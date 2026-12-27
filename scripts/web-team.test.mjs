@@ -1189,6 +1189,132 @@ const decision = {
   touched: new Set(),
   request: { messages: [], tools: [testTool] },
 };
+import { fileTools } from './web-main-fixture.mjs';
+
+// A developer must see the actual CP limits. Give only that member a new
+// decision before submission, without reissuing any peer's private work.
+for (const scenario of [
+  'page',
+  'offset',
+  'before',
+  'after',
+  'create',
+  'escaped',
+  'stream',
+  'unmetered',
+  'peer',
+  'stalled',
+]) {
+  const file = 'frontend/page.js';
+  const other = 'backend/service.js';
+  const text = 'let orders=2;';
+  const { job, plan, roster } = setup(
+    { [file]: text, [other]: 'private-server' },
+    '更新前后端，不使用子代理。',
+  );
+  const payments = [];
+  const driver = prepareTeam(
+    db,
+    job.id,
+    plan,
+    { reserve: (key) => ({ settle: (n) => payments.push([key, n]) }) },
+    { rate: 1, model: 'fixture' },
+    () => true,
+  );
+  const properties = { limit: 3000, before: 6, after: 5, text: 8 };
+  const wide = scenario === 'escaped';
+  const tools = fileTools(wide ? { ...properties, after: 16300 } : properties);
+  const request = { messages: [], tools };
+  const names = [];
+  const member = roster.members[0].workerId;
+  const read = ['read', { file }];
+  const edit = ['edit', { file, expected: 'observed', before: '=2', after: '=3🌎🌎🌎' }];
+  const create = ['create', { file: 'frontend/lib/helper.js', text: 'let a=1;' }];
+  const page = scenario === 'page' || scenario === 'offset';
+  const fresh = scenario === 'peer' || scenario === 'create';
+  const fixed = page ? read : fresh ? create : edit;
+  const wrong = page
+    ? ['read', { file, [scenario === 'page' ? 'limit' : 'offset']: scenario === 'page' ? 3001 : 1048577 }]
+    : fresh
+      ? ['create', { file: scenario === 'peer' ? 'backend/foreign.js' : create[1].file, text: 'NOT-STORED' }]
+      : [
+          'edit',
+          {
+            ...edit[1],
+            ...(scenario === 'before'
+              ? { before: 'orders=2' }
+              : {
+                  after: wide
+                    ? '"'.repeat(8140)
+                    : ['stream', 'unmetered'].includes(scenario)
+                      ? 'z'.repeat(17000)
+                      : 'NOT-STORED',
+                }),
+          },
+        ];
+  const views = [];
+  const source = (id) => ({
+    model: 'fixture',
+    async *stream(req) {
+      names.push(id);
+      if (id !== member) {
+        yield { kind: 'text', text: '{"summary":"pending","edits":[]}' };
+        yield { kind: 'end', finish: 'stop' };
+      } else {
+        const needsRead = !page && !fresh && !views.length;
+        const index = views.length - (page || fresh ? 0 : 1);
+        const [name, args] = needsRead ? read : index === 0 || scenario === 'stalled' ? wrong : fixed;
+        views.push(req);
+        const raw = JSON.stringify(args);
+        yield { kind: 'call', index: 0, id: 'turn' + views.length, name, arguments: raw.slice(0, 10000) };
+        if (raw.length > 10000) yield { kind: 'call', index: 0, arguments: raw.slice(10000) };
+        yield { kind: 'end', finish: 'tool_calls' };
+      }
+      if (id !== member || scenario !== 'unmetered' || views.length === 1)
+        yield { kind: 'usage', usage: { input: 10, output: 10, cached: 0, reasoning: 0 } };
+      yield { kind: 'done' };
+    },
+  });
+  const step = { ...decision, request, source };
+  const initial = await driver(step);
+  if (!page && !fresh) assert.deepEqual(initial.motion, { name: 'read', args: { file } });
+  const observed = { file, text, digest: textDigest(text) };
+  const result = page || fresh ? initial : await driver({ ...step, observed });
+  const failure = ['peer', 'unmetered', 'stalled'].includes(scenario);
+  const expected = failure
+    ? undefined
+    : {
+        name: fixed[0],
+        args: { ...fixed[1], ...(fixed === edit && { expected: observed.digest }) },
+      };
+  assert.deepEqual(result.motion, expected, scenario);
+  assert.equal(names.filter((id) => id !== member).length, 1);
+  assert.equal(views.length, (page || fresh ? 0 : 1) + (scenario === 'stalled' ? 3 : failure ? 1 : 2));
+  assert.equal(payments.length, names.length - Number(scenario === 'unmetered'));
+  assert(payments.every(([, tokens]) => tokens === 20));
+  assert.equal(new Set(payments.map(([key]) => key)).size, payments.length);
+  assert(!JSON.stringify(views).includes('private-server'));
+  assert(!JSON.stringify(views).includes('NOT-STORED'));
+  const schema = (name) =>
+    JSON.parse(views.at(-1).tools.find((tool) => tool.name === name).parameters).properties;
+  assert.equal(schema('read').limit.maximum, properties.limit);
+  assert.equal(schema('read').offset.maximum, 1048576);
+  assert.deepEqual(schema('read').file.enum, [file]);
+  assert.equal(schema('create').text.maxLength, properties.text);
+  if (!page && !fresh) {
+    assert.equal(schema('edit').after.maxLength, wide ? 16300 : properties.after);
+    assert.equal(schema('edit').before.maxLength, properties.before);
+    assert.deepEqual(schema('edit').expected.enum, ['observed']);
+  }
+  if (!failure) assert.match(views.at(-1).messages[0].content, /before submission/);
+  const row = readSteps(db, job.id).find((s) => s.workerId === member);
+  assert.equal(row.state, failure ? 'failed' : 'running');
+  assert(!JSON.stringify(row).includes('NOT-STORED'));
+  db.close();
+}
+console.log(
+  'Module CP limits, isolated metered corrections, Unicode, size after binding and no replay passed.',
+);
 function returnedCheck({ motion: { name, args }, callId }, exit, changes = {}) {
   const data = {
     candidate: digest('candidate'),
@@ -1267,7 +1393,7 @@ for (const previous of ['none', 'completed', 'failed', 'other-task']) {
     calls++;
     return JSON.stringify({ summary: 'fresh-report', action: 'finish' });
   });
-  const request = { messages: [], tools: [{ name: 'read' }] };
+  const request = { messages: [], tools: [fileTools()[0]] };
   const step = { ...decision, source, request };
   let result = await driver(step);
   if (previous === 'completed' || previous === 'failed') {
@@ -1386,7 +1512,7 @@ for (const scenario of ['premature', 'missing', 'forged', 'protected']) {
   });
   const request = {
     messages: [],
-    tools: [{ name: 'read' }, { name: 'edit', parameters: '{"properties":{}}' }, testTool],
+    tools: [...fileTools().slice(0, 2), testTool],
   };
   const step = { ...decision, source, touched, request };
   const first = await driver(step);
@@ -1476,7 +1602,7 @@ for (const start of [0, 57]) {
     '更新前后端，不使用子代理。',
   );
   plan.spec.context = { window: 8192 };
-  const request = { messages: [], tools: ['read', 'edit'].map((name) => ({ name, parameters: '{}' })) };
+  const request = { messages: [], tools: fileTools().slice(0, 2) };
   let page;
   const source = (id) => ({
     model: 'fixture',
@@ -2221,7 +2347,7 @@ for (const scenario of ['independent', 'failed-child', 'opt-out', 'zero', 'malfo
   });
   const request = {
     messages: [],
-    tools: [{ name: 'read', description: 'read', parameters: '{}' }, testTool],
+    tools: [fileTools()[0], testTool],
   };
   const step = await driver({ ...decision, source, request });
   assert.equal(offered.length, ['opt-out', 'zero', 'no-room'].includes(scenario) ? 0 : 2, scenario);
@@ -2320,14 +2446,7 @@ console.log(
   });
   const request = {
     messages: [],
-    tools: [
-      ...['read', 'edit', 'create'].map((name) => ({
-        name,
-        description: name,
-        parameters: JSON.stringify({ type: 'object', properties: { file: {} } }),
-      })),
-      testTool,
-    ],
+    tools: [...fileTools(), testTool],
   };
   const touched = new Set();
   let observed, checked;
@@ -2420,7 +2539,7 @@ for (const scenario of ['empty', 'wrong-owner', 'test-before-edit', 'self-route'
       yield { kind: 'done' };
     },
   });
-  const step = await driver({ ...decision, source, request: { messages: [], tools: [{ name: 'read' }] } });
+  const step = await driver({ ...decision, source, request: { messages: [], tools: [fileTools()[0]] } });
   assert.equal(step.motion, undefined);
   assert.deepEqual(
     readSteps(db, job.id).map((s) => s.state),

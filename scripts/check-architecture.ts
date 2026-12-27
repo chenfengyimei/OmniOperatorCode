@@ -397,7 +397,8 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         ['md-providers', 'product-host', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/rt-contracts/call-limit-v1' &&
         local(target) === 'runtime/contracts/src/call-limit-v1.ts' &&
-        ['rt-model', 'rt-loop', 'tests'].includes(layer.name)) ||
+        (['rt-model', 'rt-loop', 'tests'].includes(layer.name) ||
+          local(file) === 'runtime/gateway/src/turn-v1.ts')) ||
       (spec === '@omnioperator/rt-contracts/inputs-v1' &&
         local(target) === 'runtime/contracts/src/inputs-v1.ts' &&
         ['rt-session', 'rt-loop', 'rt-persistence', 'rt-recovery', 'tests'].includes(layer.name)) ||

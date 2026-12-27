@@ -27,7 +27,7 @@ import { prepareTeam } from '../product/composition/dist/engineering.js';
 import { engineeringSource } from '../product/composition/dist/main.js';
 import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
 import { observeMessages, readWorkerThread } from '../product/composition/dist/worker-thread.js';
-import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
+import { fileTools, fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
 
 const initial =
   process.argv[2] === '--dedicated-guest'
@@ -143,11 +143,7 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
           }),
         },
       ];
-      const tools = ['read', 'edit', 'create'].map((name) => ({
-        name,
-        description: name,
-        parameters: JSON.stringify({ type: 'object', properties: { file: {}, suite: {} } }),
-      }));
+      const tools = fileTools();
       tools.push({
         name: 'test',
         description: 'Run the approved unit suite.',
@@ -316,6 +312,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
   let resume = 0,
     corrections = 0,
     awaitingCorrection = false;
+  let moduleCorrections = 0;
   let submitCorrection, correctionJob;
   let submitProgress, progressJob;
   const update = '前端 Worker 刚才用了哪些工具，测试通过了吗？';
@@ -545,6 +542,10 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       if (file !== front) assert(!content.includes(correction) && !content.includes(probeReport));
       if (dedicated && file === front && batch === 1) {
         assert(body.tools.some((t) => t.function.name === 'bash'));
+        const schema = (name) =>
+          body.tools.find((t) => t.function.name === name).function.parameters.properties;
+        assert.equal(schema('read').limit.maximum, 16384);
+        assert.equal(schema('create').text.maxLength, 12000);
         if (!task.progress) {
           const tool = body.tools.find((t) => t.function.name === 'delegate');
           assert.deepEqual(tool.function.parameters.properties.kind.enum, ['explore', 'test', 'command']);
@@ -574,6 +575,19 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         if (task.progress.observed?.file === front) {
           assert.equal(task.progress.repair.count, failures ? 2 : 1);
           assert.equal(task.progress.repair.latest.exit, failures ? 1 : 7);
+          assert.equal(schema('edit').before.maxLength, 4096);
+          assert([12000, 14000].includes(schema('edit').after.maxLength));
+          if (!failures) {
+            if (!moduleCorrections++)
+              return motion('edit', {
+                file: front,
+                expected: 'observed',
+                before: original[front],
+                after: 'X'.repeat(17000),
+              });
+            assert.match(instruction, /edit was rejected before submission: JSON length was 17/);
+            assert(!content.includes('X'.repeat(100)));
+          }
           return failures
             ? motion('edit', { file: front, expected: 'observed', before: '定单', after: '订单' })
             : motion('edit', {
@@ -583,8 +597,13 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
                 after: first[front].replace('本周订单', '本周定单'),
               });
         }
-        if (task.progress.last === 'edit' && !task.progress.changed.includes(regression))
+        if (task.progress.last === 'edit' && !task.progress.changed.includes(regression)) {
+          if (moduleCorrections++ === 2)
+            return motion('create', { file: regression, text: 'Y'.repeat(12001) });
+          assert.match(instruction, /create was rejected before submission: text exceeds 12000/);
+          assert(!content.includes('Y'.repeat(100)));
           return motion('create', { file: regression, text: regressionText });
+        }
         if (task.progress.last === 'bash') {
           const result = task.progress.diagnostic;
           assert.match(result.output, /^5\./);
@@ -989,6 +1008,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       await capture(page, 'main-queries');
       await queryTurn.locator('.tool-disclosure').click();
       assert.equal(failures, 1);
+      assert.equal(moduleCorrections, 4);
       assert.equal(repairs, 1);
       assert.equal(timeoutResults, 1);
       const timed = rows[1];

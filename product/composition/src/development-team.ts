@@ -124,7 +124,13 @@ function locate(patch: Patch, body: string, page: NonNullable<Decision['observed
   if (offset >= 0) return { offset, limit: Buffer.byteLength(match) };
   return;
 }
-function proposal(raw: string, files: string[], base: FileEntry[], join: Join, limit: number) {
+function proposal(
+  raw: string,
+  files: string[],
+  base: FileEntry[],
+  join: Join,
+  limit: { before: number; after: number },
+) {
   const value = JSON.parse(raw);
   requireThat(
     typeof value.summary === 'string' &&
@@ -148,8 +154,8 @@ function proposal(raw: string, files: string[], base: FileEntry[], join: Join, l
         Object.keys(input).length === 3 &&
         typeof before === 'string' &&
         typeof after === 'string' &&
-        Array.from(before).length <= 4096 &&
-        Array.from(after).length <= limit,
+        Array.from(before).length <= limit.before &&
+        Array.from(after).length <= limit.after,
       'DENIED',
     );
     const edit = { expected: textDigest(text), before, after };
@@ -183,6 +189,27 @@ function proposal(raw: string, files: string[], base: FileEntry[], join: Join, l
   };
 }
 
+// Project only the active CP binding. In particular, a pinned candidate can
+// have different edit limits from a small inline job.
+function fileFields(request: Decision['request'], name: 'read' | 'edit' | 'create') {
+  const tool = request.tools?.find((t) => t.name === name);
+  if (!tool?.parameters) return;
+  const schema = JSON.parse(tool.parameters);
+  const fields = schema?.properties;
+  if (schema?.type !== 'object' || schema.additionalProperties !== false || !fields) return;
+  const bounded = (key: string, type: 'integer' | 'string' = 'string') => {
+    const field = fields[key];
+    if (field?.type !== type) return false;
+    const value = type === 'integer' ? field.maximum : field.maxLength;
+    return Number.isSafeInteger(value) && value > 0;
+  };
+  if (!bounded('file')) return;
+  if (name === 'read' && (!bounded('limit', 'integer') || !bounded('offset', 'integer'))) return;
+  if (name === 'edit' && (!bounded('before') || !bounded('after') || !bounded('expected'))) return;
+  if (name === 'create' && !bounded('text')) return;
+  return fields;
+}
+
 function moduleTools(
   request: Decision['request'],
   member: Member,
@@ -194,8 +221,10 @@ function moduleTools(
   const tools: Decision['request']['tools'] = [];
   // Keep the read tool usable even when the enum would overflow the schema.
   // moduleAction checks the authoritative membership for every call.
+  const read = fileFields(request, 'read');
+  if (!read) return tools;
   const readable = [...member.files, ...readOnly];
-  const file = { type: 'string', ...(JSON.stringify(readable).length <= 3700 && { enum: readable }) };
+  const file = { ...read.file, enum: readable };
   const string = { type: 'string' };
   function add(
     name: string,
@@ -203,22 +232,28 @@ function moduleTools(
     properties: Record<string, unknown>,
     required = Object.keys(properties),
   ) {
-    const parameters = JSON.stringify({ type: 'object', properties, required, additionalProperties: false });
+    const encode = () =>
+      JSON.stringify({ type: 'object', properties, required, additionalProperties: false });
+    let parameters = encode();
+    if (parameters.length > 4096 && name === 'read') {
+      properties['file'] = read.file;
+      parameters = encode();
+    }
     if (parameters.length <= 4096) tools.push({ name, description, parameters });
   }
-  if (!request.tools?.some((t) => t.name === 'read')) return tools;
   add(
     'read',
-    'Read an assigned file or read-only companion test. Continue at the next UTF-8 byte offset.',
-    { file, offset: { type: 'integer', minimum: 0 }, limit: { type: 'integer', minimum: 1 } },
+    'Read assigned files or tests. Continue at next (UTF-8 bytes).',
+    { file, offset: read.offset, limit: read.limit },
     ['file'],
   );
-  if (observed && member.files.includes(observed.file) && request.tools.some((t) => t.name === 'edit'))
-    add('edit', 'Replace a unique exact fragment of the preceding read.', {
-      file: { type: 'string', enum: [observed.file] },
+  const edit = fileFields(request, 'edit');
+  if (observed && member.files.includes(observed.file) && edit)
+    add('edit', 'Replace unique text. Fit 16384 JSON characters including escaping and bound digest.', {
+      file: { ...edit.file, enum: [observed.file] },
       expected: { type: 'string', enum: ['observed'] },
-      before: string,
-      after: string,
+      before: edit.before,
+      after: edit.after,
     });
   const command = request.tools.find((t) => usableTool(t, 'bash'));
   if (command) tools.push(command);
@@ -228,15 +263,13 @@ function moduleTools(
     target: string,
     message: { type: 'string', maxLength: 800 },
   });
-  if (roots.length && request.tools.some((t) => t.name === 'create'))
+  const create = fileFields(request, 'create');
+  if (roots.length && create)
     add(
       'create',
       'Create a new file inside this Worker module. Allowed relative parent directories: ' +
         JSON.stringify(roots),
-      {
-        file: { type: 'string', minLength: 1, maxLength: 4096 },
-        text: { type: 'string', minLength: 1, maxLength: 12000 },
-      },
+      { file: create.file, text: create.text },
     );
   return tools;
 }
@@ -272,15 +305,10 @@ function moduleAction(
   if (name === 'create') {
     const { file, text } = args;
     requireThat(
-      keys.length === 2 &&
-        typeof file === 'string' &&
-        typeof text === 'string' &&
-        text.length > 0 &&
-        Array.from(text).length <= 12000,
+      keys.length === 2 && typeof file === 'string' && typeof text === 'string' && text.length > 0,
       'DENIED',
     );
     const path = pathOf(file);
-    requireThat(fitsEditArguments(JSON.stringify({ file: path, text })), 'BUDGET');
     return { name, args: { file: path, text } };
   }
   const { file, before, after, offset, limit } = args;
@@ -317,8 +345,24 @@ function moduleAction(
     'DENIED',
   );
   const edit = { file, expected: observed.digest, before, after };
-  requireThat(fitsEditArguments(JSON.stringify(edit)), 'BUDGET');
   return { name, args: edit };
+}
+
+// Run after path ownership and the visible read have been checked. Never
+// convert a permission error or an unknown execution outcome into a retry.
+function sizeProblem(command: Motion, request: Decision['request']) {
+  if (command.name === 'bash' || command.name === 'test') return;
+  const fields = fileFields(request, command.name);
+  requireThat(fields, 'DENIED');
+  for (const [key, value] of Object.entries(command.args)) {
+    const field = fields[key];
+    if (typeof value === 'number' && value > field.maximum)
+      return key + ' exceeds ' + field.maximum + ' bytes';
+    if (typeof value === 'string' && Array.from(value).length > field.maxLength)
+      return key + ' exceeds ' + field.maxLength + ' characters';
+  }
+  if (!fitsEditArguments(JSON.stringify(command.args))) return 'the complete bound JSON is too large';
+  return undefined;
 }
 
 export function taskGroups(spec: Pick<Scope, 'writable' | 'direct'>, text: string) {
@@ -536,10 +580,18 @@ export function teamDriver(
   ) {
     if (members.length < 2) return;
     const tool = request.tools?.find((t) => t.name === 'edit');
-    const limit = (tool && JSON.parse(tool.parameters).properties?.after?.maxLength) ?? 12000;
-    requireThat(Number.isSafeInteger(limit) && limit > 0, 'INVALID');
+    const properties = tool && JSON.parse(tool.parameters).properties;
+    const limit = {
+      before: properties?.before?.maxLength ?? 4096,
+      after: properties?.after?.maxLength ?? 12000,
+    };
+    requireThat(
+      Object.values(limit).every((n) => Number.isSafeInteger(n) && n > 0),
+      'INVALID',
+    );
     const drafts = new Map<string, ReturnType<typeof proposal>>();
     const commands = new Map<string, ModuleDecision>();
+    const revisions = new Map<string, string>();
     const batch = follow ? members.filter((m) => m.workerId === follow.workerId) : members;
     const developers = developerContext(ctx, batch.length);
     const points = Array.from(input);
@@ -667,6 +719,18 @@ export function teamDriver(
         observed && objective
           ? { ...observed, text: visibleRead(observed, objective.units).text }
           : undefined;
+      const revise = (name: string, reason: string) => {
+        requireThat(['read', 'edit', 'create'].includes(name), 'BUDGET');
+        revisions.set(
+          member.workerId,
+          'Your ' +
+            name +
+            ' was rejected before submission: ' +
+            reason +
+            '. Use the current tool limits. Follow next for reads. Split large changes into smaller exact edits, re-reading between them. Fit the full JSON including escaping and the 64-character digest within 16384 characters.',
+        );
+        return '参数过大，正在按工具要求调整。';
+      };
       return {
         id: member.workerId,
         role: 'developer',
@@ -681,16 +745,19 @@ export function teamDriver(
         },
         reported(summary) {
           row.state =
-            summary === undefined ? 'failed' : commands.has(member.workerId) ? 'running' : 'completed';
+            summary === undefined
+              ? 'failed'
+              : commands.has(member.workerId) || revisions.has(member.workerId)
+                ? 'running'
+                : 'completed';
           row.summary = summary ?? unavailable;
           writeStep(db, job, row);
         },
+        onCallLimit: (name, length) => revise(name, 'JSON length was ' + length),
         acceptCall(name, raw) {
           const args = JSON.parse(raw);
-          requireThat(
-            tools.some((t) => t.name === name),
-            'DENIED',
-          );
+          const offered = tools.find((t) => t.name === name);
+          requireThat(offered, 'DENIED');
           if (name === 'delegate') {
             commands.set(member.workerId, { name, args: parseDelegate(raw, request.tools) });
             return '正在请子代理协助调查。';
@@ -711,6 +778,9 @@ export function teamDriver(
                 ?.some((text) => text.startsWith(command.target + ' ') && text.endsWith(command.message)),
               'CONFLICT',
             );
+          } else {
+            const problem = sizeProblem(command, request);
+            if (problem) return revise(name, problem);
           }
           commands.set(member.workerId, command);
           return name === 'coordinate' ? '正在向 Main 提交接口需求。' : '正在执行 ' + name;
@@ -771,6 +841,24 @@ export function teamDriver(
       return;
     }
     const { answers } = await runTeam(runnable, developers, signal);
+    // A correction is a fresh, separately metered decision. Only an
+    // acknowledged pre-submission rejection qualifies. Keep the exact view
+    // and the same owner, without rerunning peers or the original operation.
+    for (let attempt = 0; attempt < 2 && revisions.size; attempt++) {
+      const retry: Assignment[] = [];
+      for (const task of runnable) {
+        const reason = revisions.get(task.id);
+        if (!reason || !answers.delete(task.id)) continue;
+        revisions.delete(task.id);
+        const system = task.system + '\n' + reason;
+        if (fitTeamObjective(developers, system, () => task.objective, task.tools))
+          retry.push({ ...task, system, requires: [] });
+      }
+      if (!retry.length) break;
+      const correction = await runTeam(retry, developers, signal);
+      for (const [id, answer] of correction.answers) answers.set(id, answer);
+    }
+    for (const id of revisions.keys()) answers.delete(id);
     let combined = base;
     for (const m of batch) {
       const command = commands.get(m.workerId);

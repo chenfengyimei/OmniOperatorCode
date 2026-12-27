@@ -6,7 +6,7 @@ import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest } from '@omnioperator/product-store';
 import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
-import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
+import { bindObjective, rejectedCallSize } from '@omnioperator/rt-gateway/turn-v1';
 import { providerFailure } from '@omnioperator/rt-providers/catalogue-v1';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
 import { auxiliaryTokens, engineeringTimeouts } from './turn-budget.js';
@@ -27,6 +27,7 @@ export interface Assignment {
   // Only host-owned module assignments may submit a decision to the CP actor.
   tools?: Parameters<ModelSource['stream']>[0]['tools'];
   acceptCall?: (name: string, args: string) => string;
+  onCallLimit?: (name: string, length: number) => string;
   reported?: (summary?: string) => void;
 }
 
@@ -205,6 +206,20 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
           const room = Math.min(window, held) - Buffer.byteLength(JSON.stringify(view));
           requireThat(room > 0, 'BUDGET');
           let response: Awaited<ReturnType<typeof gate.decide>>;
+          // The OWA task validates a private routing decision, not an
+          // execution receipt. A request to revise arguments has no CP call.
+          const report = (text: string, usage: NonNullable<typeof response.usage>) => {
+            const summary = cleanText(text);
+            requireThat(summary.length <= 2048, 'BUDGET');
+            admitted.set(profile, summary);
+            return {
+              usage,
+              message: {
+                role: 'assistant' as const,
+                content: JSON.stringify({ summary, remaining: [], requests: [], artifacts: [], risks: [] }),
+              },
+            };
+          };
           for (let attempt = 0; ; attempt++) {
             requireThat(valid() && !signal.aborted && !inner.aborted, 'DENIED');
             const combined = AbortSignal.any([
@@ -222,6 +237,19 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
               response = await gate.decide({ ...view, maxTokens: Math.min(view.maxTokens, room) }, combined);
               requireThat(response.usage, 'REVIEW');
             } catch (e) {
+              const size = rejectedCallSize(e);
+              if (size) {
+                hold.settle(size.usage.input + size.usage.output);
+                if (
+                  valid() &&
+                  !inner.aborted &&
+                  task.role === 'developer' &&
+                  task.onCallLimit &&
+                  tools.some((t) => t.name === size.tool)
+                )
+                  return report(task.onCallLimit(size.tool, size.length), size.usage);
+                throw e;
+              }
               const fault = providerFailure(e);
               const retryable = fault?.rejected && fault.reason === 'MODEL_RATE_LIMIT';
               if (retryable && attempt < transientRetries && valid() && !signal.aborted && !inner.aborted) {
@@ -263,20 +291,12 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
             !call || (calls.length === 1 && tools.some((t) => t.name === call.name) && task.acceptCall),
             'DENIED',
           );
-          const summary = cleanText(
+          return report(
             call && task.acceptCall
               ? task.acceptCall(call.name, call.arguments)
               : task.accept(response.message.content),
+            response.usage,
           );
-          requireThat(summary.length <= 2048, 'BUDGET');
-          admitted.set(profile, summary);
-          return {
-            ...response,
-            message: {
-              role: 'assistant' as const,
-              content: JSON.stringify({ summary, remaining: [], requests: [], artifacts: [], risks: [] }),
-            },
-          };
         },
       }),
     };

@@ -384,12 +384,13 @@ test('only runtime configuration and execution consume the host tool policy', as
   expect(bad.stderr).toContain('[private] runtime/providers');
 });
 
-test('only the model assembler and the run loop exchange metered argument rejection details', async () => {
+test('only assembly, the run loop and the trusted turn projection handle metered argument rejection', async () => {
   const use = "import '@omnioperator/rt-contracts/call-limit-v1';";
   const tree = {
     'runtime/contracts/src/call-limit-v1.ts': 'export {};',
     'runtime/model/src/index.ts': use,
     'runtime/loop/src/attempt.ts': use,
+    'runtime/gateway/src/turn-v1.ts': use,
   };
   const good = await check(tree);
   expect(good.status, good.stderr).toBe(0);
@@ -397,9 +398,13 @@ test('only the model assembler and the run loop exchange metered argument reject
     ...tree,
     'runtime/providers/src/index.ts': use,
     'runtime/sdk/src/index.ts': use,
+    'runtime/gateway/src/index.ts': use,
+    'product/composition/src/team-tasks.ts': use,
   });
   expect(bad.stderr).toContain('[private] runtime/providers');
   expect(bad.stderr).toContain('[private] runtime/sdk');
+  expect(bad.stderr).toContain('[private] runtime/gateway');
+  expect(bad.stderr).toContain('[private] product/composition');
 });
 test('only Worker details and prompt assembly handle compact model arguments', async () => {
   const use = "import '@omnioperator/rt-gateway/observation-v1';";

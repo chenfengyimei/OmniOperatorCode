@@ -1,5 +1,14 @@
 import { assertSafe, ensure, hash, type ModelRequest } from '@omnioperator/rt-contracts';
+import { MeteredCallLimit } from '@omnioperator/rt-contracts/call-limit-v1';
 import type { Gateway } from './index.js';
+
+// Only a complete, usage-bearing rejection from the assembler is eligible.
+// Do not expose its class, raw arguments, or a way to construct a tool call.
+export function rejectedCallSize(error: unknown) {
+  if (error instanceof MeteredCallLimit)
+    return { tool: error.tool, length: error.length, usage: { ...error.usage } };
+  return undefined;
+}
 
 // Only the exact gateway object can resolve the full, approved objective.
 // The host owns any outer planner envelope. RT14 stores the short reference.

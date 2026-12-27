@@ -4055,3 +4055,13 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 - `pnpm run check:runtime`、`pnpm run test:runtime`、`node scripts/runtime-smoke.mjs`、`pnpm exec vitest run tests/owa/work.test.ts`、`node scripts/owa-smoke.mjs` 通过。运行时 17 文件 199 项，OWA 40 项，含跨 256 项的回执。
 - `product-pair.mjs --sync-runtime` 识别到执行包变更并在同一专用客机中核对新包。使用 Chromium、回环脚本模型、Ubuntu ARM64 VZ 专用客机和真实容器，运行 `OMNI_MODULE_PARALLEL=1 node scripts/web-modules.test.mjs --dedicated-guest <专用配对目录>`。续改最后一个 Worker 的三次编辑各缺一次必填字段。每次都收到提交前纠正提示，沿用刚才的读取。测试先退出 1，Main 协调回读后退出 0。原三个 Worker、十组桥接结果、12 单至 76 单的接口和页面均核对通过。未调用外部模型。
 - 在同一客机第二次执行，逐条读取 Worker 详情。六次编辑提案按文件显示三组 requested、returned，执行证明中只有三次编辑。`pnpm run verify` 通过，140 个测试文件通过、8 个跳过，1,426 项通过、40 项跳过。
+
+## 模块参数与局部纠正
+
+2026-12-27，基于 `d31b0f3`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。见 [ADR-299](../decisions/README.md#adr-299-模块工具参数与局部纠正)。
+
+- `node scripts/web-team.test.mjs` 在自定义 3,000 字节声明下复现向执行层发送 3,001 字节读取请求。修复后覆盖页长、偏移、替换前后片段、新建正文、转义后绑定超限、分片流、用量未知、跨模块创建和连续无进展十个情形。按码点接受表情，已知请求独立预留和结算，其他 Worker 仅调用一次。缺用量的预留未结算为零。
+- `pnpm run check:runtime` 和架构专项核对新投影的允许与拒绝路径。供应商、SDK、普通网关入口和产品调度器均不能直接导入拒绝构造器。原公开接口指纹不变。
+- `pnpm run check:web`、`pnpm run test:web-main`、`pnpm run test:web-modules`、`pnpm run web:smoke` 和 `pnpm run test:web-arcs` 通过，协作专项选中 1 项、4 项未选。第一次离线模块用例等待 submit 响应超过 9 秒，页面已显示审批请求。原用例单独重跑通过，未凭该现象认定提交失败。
+- 两次 `OMNI_MODULE_PARALLEL=1 node scripts/web-modules.test.mjs --dedicated-guest <专用配对目录>` 通过。独立 Chromium、回环脚本模型与 Ubuntu ARM64 VZ 专用客机。首批前端 Worker 的 17,000 字符编辑和 12,001 字符新建请求分别收到长度提示。重组后保留 13 条已确认操作，Main 两页核对，原用例、三个原 Worker、长需求续改及十组执行证明均通过。未调用外部模型。
+- 最终修改后再次运行模块脚本、离线网页模块用例与 `pnpm run verify`，140 个文件通过，8 个跳过，1,426 项通过、40 项跳过。

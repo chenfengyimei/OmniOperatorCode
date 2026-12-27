@@ -156,7 +156,7 @@ N03 对静态 JSON 数据启用同层读取。仅允许组件引用本组件 `sr
 
 [ADR-268](../decisions/README.md#adr-268-工作台长消息与引导领取) 的 `rt-gateway/turn-v1` 仅限 rt-composition 的 managed-v1、product-host 的 main、engineering、team-tasks 及测试。规划格式由宿主解释。模块任务只在对应分配的网关内还原正文。长标量入口 `pd-contracts/turn-v1` 仅限 product-core、product-host、product-store 和测试，原通用解码器与公开接口保留。
 
-[ADR-274](../decisions/README.md#adr-274-超长调用与用量结算) 的 `rt-contracts/call-limit-v1` 仅供 rt-model、rt-loop 与测试使用。传递工具名、参数长度与实际用量，不含参数正文、授权或可派发意图。供应商只能提供原始响应帧。
+[ADR-274](../decisions/README.md#adr-274-超长调用与用量结算) 的 `rt-contracts/call-limit-v1` 仅供 rt-model、rt-loop、rt-gateway 的 turn-v1 和测试使用。按 [ADR-299](../decisions/README.md#adr-299-模块工具参数与局部纠正) 在受信轮次入口只投影已确认拒绝的工具名、参数长度与实际用量，不含异常构造器、参数正文、授权或可派发意图。供应商只能提供原始响应帧。
 
 [ADR-276](../decisions/README.md#adr-276-模块开发会话与分批交付) 的 `owa-composition/work-v2` 只向 `product/composition/src/development-team.ts` 和测试提供任务归属、依赖顺序和接口路由校验。目标沿用已授权的集合。它不授予文件权限，不能调用工具。原 work-v1 继续负责单次执行与证据核对。
 

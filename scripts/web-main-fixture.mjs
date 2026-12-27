@@ -19,6 +19,32 @@ import { engineeringSource } from '../product/composition/dist/main.js';
 import { recordReview } from '../product/composition/dist/review.js';
 import { observeMessages } from '../product/composition/dist/worker-thread.js';
 
+// Test-only CP declarations. Keep the numbers configurable to catch
+// hard-coded limits in the module view, including stricter future bindings.
+export function fileTools({ before = 4096, after = 14000, text = 12000, limit = 16384 } = {}) {
+  const string = (maxLength, minLength = 1) => ({ type: 'string', minLength, maxLength });
+  const file = string(4096);
+  const tool = (name, properties) => ({
+    name,
+    description: name,
+    parameters: JSON.stringify({
+      type: 'object',
+      properties,
+      required: name === 'read' ? ['file'] : Object.keys(properties),
+      additionalProperties: false,
+    }),
+  });
+  return [
+    tool('read', {
+      file,
+      offset: { type: 'integer', minimum: 0, maximum: 1048576 },
+      limit: { type: 'integer', minimum: 1, maximum: limit },
+    }),
+    tool('edit', { file, expected: string(64, 64), before: string(before), after: string(after, 0) }),
+    tool('create', { file, text: string(text) }),
+  ];
+}
+
 export function fixtureEngine(folder, guest) {
   const write = (name, obj) => {
     const raw = JSON.stringify(obj);
