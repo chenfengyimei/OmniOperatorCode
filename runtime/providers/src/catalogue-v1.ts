@@ -51,11 +51,17 @@ export function providerSession(
 }
 // The original ChatConfig stays frozen. The catalogue entry accepts the
 // same per-turn effort for a local OpenAI-compatible endpoint, without a key.
-export function localSession(base: string, model: string, reasoning?: Effort, reported?: readonly Effort[]) {
+export function localSession(
+  base: string,
+  model: string,
+  reasoning?: Effort,
+  reported?: readonly Effort[],
+  serialTools = false,
+) {
   check(validModel(model, 'openai-completions'), 'DENIED');
   const selected = reasoning === undefined ? undefined : resolveEffort('local', model, reasoning, reported);
   check(reasoning === undefined || selected !== undefined);
-  return transport({ base, model, local: true, ...(selected && { reasoning: selected }) });
+  return transport({ base, model, local: true, serialTools, ...(selected && { reasoning: selected }) });
 }
 export function validModel(id: string, protocol: string) {
   return (

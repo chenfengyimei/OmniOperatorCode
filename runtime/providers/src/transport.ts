@@ -526,6 +526,7 @@ export function transport(
     stream?: boolean;
     timeoutMs?: number;
     reasoning?: Effort;
+    serialTools?: boolean;
     nativeThinking?: boolean;
     disableThinking?: boolean;
   },
@@ -620,6 +621,7 @@ export function transport(
             messages: request.messages.map((m) => messages(m, replay)),
             ...(request.tools.length
               ? {
+                  ...(config.serialTools && { parallel_tool_calls: false }),
                   tools: request.tools.map((t) => ({
                     type: 'function',
                     function: {

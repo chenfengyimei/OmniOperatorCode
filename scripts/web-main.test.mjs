@@ -126,6 +126,7 @@ globalThis.fetch = async (url, options) => {
   assert(body.messages[0].content.includes('reporting a verified isolated candidate'));
   const prompt = JSON.stringify(body.messages);
   assert(prompt.includes(note) && prompt.includes(text) && prompt.includes('finalIsolatedCheck'));
+  assert.match(body.messages.at(-1).content, /failedChecks\\?":0/);
   assert(!prompt.includes(content.slice(0, 3)) && !prompt.includes('index.html'));
   if (fault === 'disconnect') throw Error('fixture interruption');
   const frames = [

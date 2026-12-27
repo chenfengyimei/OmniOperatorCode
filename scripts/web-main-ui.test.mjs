@@ -286,7 +286,9 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
         if (text === workerCorrection) after = after.replace('雨点', '细雨');
         if (text === workCorrection) after = after.replace('清晨', '日出');
       }
-      const args = { file: latest.file, expected: latest.digest, before: latest.text, after };
+      assert.equal(latest.expected, 'observed');
+      assert.deepEqual(body.tools[0].function.parameters.properties.expected.enum, ['observed']);
+      const args = { file: latest.file, expected: latest.expected, before: latest.text, after };
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       for (const frame of [
         {

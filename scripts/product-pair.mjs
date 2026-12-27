@@ -172,6 +172,7 @@ function stale(m) {
     ['product/composition', 'product-host', 'development-team'],
     ['product/composition', 'product-host', 'dispatch-budget'],
     ['product/composition', 'product-host', 'module-progress'],
+    ['product/composition', 'product-host', 'harness-prompts'],
     ['product/composition', 'product-host', 'main'],
     ['product/composition', 'product-host', 'review'],
   ].some(

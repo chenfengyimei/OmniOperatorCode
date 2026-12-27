@@ -769,3 +769,7 @@ Worker 在提交前发现编辑参数不合要求时，可以根据工具提示�
 ### 多语言编译和回归
 
 自动开发支持同目录的 foo_test.rs、foo_test.c、foo_test.cpp 和 FooTest.java。Rust 支持 #[test]，Java 使用带 main 和断言的测试类，C 与 C++ 使用带 main 的断言程序。新专用镜像需要 OpenJDK 21。可给专用客机命令设置 OMNI_MODULE_LANGUAGE，选 rust、java、cpp、c、go 或 python。
+
+### 离线模型实测
+
+在专用测试客机命令前同时指定 `OMNI_MODULE_LANGUAGE=python OMNI_MODULE_LOCAL_PORT=18080`，可让已启动的本机 OpenAI 兼容服务驱动 Super。仅手动执行，使用临时项目，端口只连接回环地址，禁止跳转。该路径不补写模型决策或执行回执。需要模型在第一次改动后实际观察测试失败，读取预期值，修复并通过检查。没有指定端口时仍使用脚本模型。

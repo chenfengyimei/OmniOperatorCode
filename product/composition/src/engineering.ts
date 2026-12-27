@@ -111,6 +111,7 @@ import {
 } from './verification.js';
 import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
 import { readItem } from './workspace.js';
+import { workerPrompt } from './harness-prompts.js';
 
 // Creation roots are a separate candidate-only grant. Original files use
 // the exact read and write lists, including during restoration.
@@ -598,8 +599,7 @@ export function engineeringLimits(
   return { perRun, limits };
 }
 
-const developerSystem =
-  'Work inside the candidate only. Use exactly one tool per step. Read approved files first. You may create new files inside the assigned module root when the task requires them, then re-read and edit them as needed. Use exact edits for existing files and run test with suite unit. Preserve unrelated work. Only finish once all required changes are present and unit passes. Respond with JSON {"summary":"result","remaining":[],"requests":[],"artifacts":[],"risks":[]}.';
+const developerSystem = workerPrompt;
 const developerCriteria = 'Verified unit suite on the final candidate.';
 
 // RT receives the scoped objective inside a JSON assignment, itself a

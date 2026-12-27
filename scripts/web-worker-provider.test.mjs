@@ -609,6 +609,33 @@ try {
     );
     messages.splice(2);
   }
+  {
+    const proposal = (id, name) => ({
+      id,
+      type: 'function',
+      function: { name, arguments: JSON.stringify({ file }) },
+    });
+    const two = await step(
+      ['read'],
+      [{ tool_calls: [proposal('first', 'read'), proposal('second', 'read')] }],
+    );
+    assert.deepEqual(
+      two.filter((f) => f.kind === 'call').map((f) => f.id),
+      ['first'],
+    );
+    assert.deepEqual(
+      two.filter((f) => f.kind === 'usage').map((f) => f.usage.output),
+      [5],
+    );
+    const mixed = await step(
+      ['read'],
+      [{ tool_calls: [proposal('first', 'read'), proposal('second', 'test')] }],
+    );
+    assert.deepEqual(
+      mixed.filter((f) => f.kind === 'call').map((f) => f.id),
+      ['first', 'second'],
+    );
+  }
   receipt('read', { file }, { file, text, digest });
   const edit = { file, expected: 'observed', before: '首页', after: '企业官网' };
   const raw = JSON.stringify(edit);

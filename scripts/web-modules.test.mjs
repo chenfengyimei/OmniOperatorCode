@@ -1,5 +1,5 @@
 // Real browser, gateway, project journal, Main/Worker scheduling and file
-// delivery. The local model is scripted. Default to synthetic guest receipts.
+// delivery. The local model is scripted unless an explicit local port is set. Default to synthetic guest receipts.
 // A dedicated test installation is used only with the explicit manual flag.
 import assert from 'node:assert/strict';
 import cp from 'node:child_process';
@@ -24,6 +24,7 @@ import { replaceExact, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { digest, openJournal } from '@omnioperator/product-store';
 import { starterContent } from '../product/composition/dist/build-files.js';
 import { prepareTeam } from '../product/composition/dist/engineering.js';
+import { mainCoordinatePrompt, workerRepairPrompt } from '../product/composition/dist/harness-prompts.js';
 import { engineeringSource } from '../product/composition/dist/main.js';
 import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
 import { observeMessages, readWorkerThread } from '../product/composition/dist/worker-thread.js';
@@ -317,11 +318,28 @@ async function browserTrial() {
     ],
   };
   const language = dedicated ? process.env.OMNI_MODULE_LANGUAGE : undefined;
+  // A real, explicitly selected loopback endpoint may drive the same
+  // disposable language trial. Never substitute a scripted answer on failure.
+  const localPort = process.env.OMNI_MODULE_LOCAL_PORT;
+  if (localPort !== undefined)
+    assert(
+      dedicated &&
+        language &&
+        !routing &&
+        !large &&
+        /^[1-9]\d{0,4}$/.test(localPort) &&
+        Number(localPort) <= 65535 &&
+        !process.env.CI,
+    );
   if (language) assert(Object.hasOwn(cases, language));
   const [baseName, testName, source, testSource] = cases[language ?? 'python'];
   const code = 'backend/' + baseName;
   const testFile = 'backend/' + testName;
-  const behaviorTask = '修改 ' + code + '，把订单数量从 12 改为 76。不要使用子代理。';
+  const behaviorTask = localPort
+    ? '修改 ' +
+      code +
+      '。严格依次执行：先将返回值 12 改为 13，立即运行 unit 测试并确认失败。失败后再读取同目录的测试文件，找出正确的订单数量，修复并重新运行 unit。不要使用子代理或修改测试。'
+    : '修改 ' + code + '，把订单数量从 12 改为 76。不要使用子代理。';
   const largeTask = '修改 backend/server.js，把 count 从 12 改为 76。不要使用子代理。';
   const seed = 'module.exports = { count: 12 };\n';
   const count = process.env.OMNI_MODULE_LARGE === 'max' ? 1024 : 301;
@@ -419,7 +437,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         summaries++;
         return '前端、后端和图表都更新到了 76。后端修正了首次检查发现的错误。';
       }
-      if (instruction.includes('diagnosing a failed combined unit check')) {
+      if (instruction.includes(workerRepairPrompt(true))) {
         const task = JSON.parse(JSON.parse(body.messages[1].content).objective);
         assert.deepEqual(task.failure, { tool: 'test', exit: 1 });
         assert.deepEqual([...task.files].sort(), [...areas].sort());
@@ -647,7 +665,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       }
       return summary;
     }
-    if (instruction.includes('Main resolving a stalled module check')) {
+    if (instruction.includes(workerRepairPrompt(false))) {
       assert(dedicated && (batch === 1 || (parallel && batch === 5)));
       assert.equal(++repairs, batch === 1 ? 1 : 2);
       assert(!body.tools?.length);
@@ -657,7 +675,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert(!content.includes('BASH_VERSION') && !content.includes('定单'));
       return { index: task.files.indexOf(front) };
     }
-    if (instruction.includes('Resolve a module interface request')) {
+    if (instruction.includes(mainCoordinatePrompt)) {
       assert.equal(batch, 1);
       assert(!body.tools?.length);
       const task = JSON.parse(JSON.parse(body.messages[1].content).objective);
@@ -1003,6 +1021,31 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       for await (const chunk of req) data += chunk;
       assert.equal(req.url, '/v1/chat/completions');
       assert(!req.headers.authorization);
+      if (localPort) {
+        const body = JSON.parse(data);
+        const instruction = body.messages[0].content;
+        if (body.tools?.length) assert.equal(body.parallel_tool_calls, false);
+        if (instruction.includes('reporting a verified isolated candidate')) summaries++;
+        const response = await fetch('http://127.0.0.1:' + localPort + req.url, {
+          method: 'POST',
+          redirect: 'error',
+          headers: { 'Content-Type': 'application/json' },
+          body: data,
+          signal: AbortSignal.timeout(175000),
+        });
+        assert(response.ok && response.body);
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        for await (const bytes of response.body) res.write(bytes);
+        res.end();
+        console.log(
+          'Local inference',
+          body.messages.length,
+          'messages,',
+          body.tools?.length ?? 0,
+          'tools offered',
+        );
+        return;
+      }
       const output = await decision(JSON.parse(data));
       if (dedicated) console.log('Batch', batch, output.tool_calls?.[0].function.name ?? 'reply');
       const delta = output.tool_calls
@@ -1139,7 +1182,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       await current.getByRole('button', { name: '允许并保存', exact: true }).click();
       const thread = () => call({ action: 'thread', session: job.session, after: 0, watermark: 0 });
       let view;
-      for (let i = 0; i < (dedicated ? 1200 : 160); i++) {
+      for (let i = 0; i < (localPort ? 4000 : dedicated ? 1200 : 160); i++) {
         view = await thread();
         if (!view.activeWork) break;
         await delay(dedicated ? 150 : 50);
@@ -1215,15 +1258,27 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     if (language) {
       const [job] = await send(behaviorTask);
       assert.equal(summaries, 1);
-      assert.equal(disk(code), source.replace('12', '76'));
+      if (localPort) assert.match(disk(code), /\b76\b/);
+      else assert.equal(disk(code), source.replace('12', '76'));
       assert.equal(disk(testFile), testSource);
       if (language === 'go') assert.equal(disk('backend/offset.go'), 'package count\nconst offset=0\n');
       const trace = await call({ action: 'workerThread', session: job.session, run: job.id });
       assert.deepEqual(trace.files, [code]);
-      assert.deepEqual(
-        trace.operations.filter((o) => o.name === 'test').map((o) => o.test),
-        ['failed', 'passed'],
-      );
+      const checks = trace.operations.filter((o) => o.name === 'test').map((o) => o.test);
+      if (localPort) {
+        assert.equal(checks.at(-1), 'passed');
+        assert(checks.includes('failed'));
+        for (const name of ['read', 'edit', 'test']) assert(trace.operations.some((op) => op.name === name));
+        await capture(page, language);
+        console.log(
+          'Chromium Super, dedicated Linux guest, real local inference, saved',
+          language,
+          trace.operations.map((op) => op.name),
+          checks,
+        );
+        return;
+      }
+      assert.deepEqual(checks, ['failed', 'passed']);
       await capture(page, language);
       console.log(
         'Chromium Super, dedicated Linux guest, loopback model:',

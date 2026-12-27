@@ -99,6 +99,8 @@ export function reportInput(
         created: facts.created,
         createdFiles: facts.createdFiles,
         lines: facts.lines,
+        failedChecks: proof.operations.filter((op) => op.kind === 'test' && op.test?.status === 'failed')
+          .length,
         finalIsolatedCheck: 'passed',
         delivery: 'not applied',
       },

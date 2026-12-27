@@ -4123,3 +4123,9 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 ## 多语言编译和回归
 
 2026-12-27，基于 1ebfbd3，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。web:build、check:engineering、check:web、test:web-main、test:web-modules 通过。专用 Ubuntu ARM64 客机新建含 OpenJDK 21 的镜像。Chromium 和回环脚本模型逐一运行 Rust、Java、C++、C、Python 和 Go。先把 12 改为能编译的 13，行为检查失败，再读取并改为 76。各项均取得失败和通过回执，独立复验后保存，原测试未变。调整 C++20 语法检查和手动选择后重新构建并复跑团队专项和 C++ 实测通过。 见 [ADR-306](../decisions/README.md#adr-306-多语言编译和回归)。
+
+## 角色提示与本地模型纠错
+
+2026-12-28，基于 006025d，macOS ARM64，Node.js 24.16.0，pnpm 11.25.0。check:runtime、提示词单测、test:web-main 和 test:web-modules 通过。合成回执的网页测试与下列真实执行分开计数。
+
+Chromium Super、专用 Ubuntu ARM64 客机及本机 Qwen3-4B-Instruct-2507。首次真实推理暴露本地模型被要求复制完整摘要，随后发现并行读取与单步契约不符，以及模型可能在未执行中间检查时声称失败。修正后用临时 Python 项目复现错误，模型收到的任务没有给出正确值。实际读取、编辑成 13、测试失败、读取测试和原文件、改为 76、测试通过，再经独立复验保存。核对原测试未改、页面显示检查通过、收到一次 Main 总结。 见 [ADR-307](../decisions/README.md#adr-307-角色提示与本地模型纠错)。

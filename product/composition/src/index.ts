@@ -24,6 +24,17 @@ import { inventory, publishIndex, readItem, verifyRoot } from './workspace.js';
 export { globalModels, importLegacyModels } from './global-models.js';
 export { installationPath, reservedInstallation } from './profile.js';
 export { disjointRoots, identify, verifyRoot } from './workspace.js';
+export {
+  mainCoordinatePrompt,
+  mainDispatchPrompt,
+  markdownReply,
+  markdownReport,
+  moduleDeveloperPrompt,
+  subagentPrompt,
+  workerContinuationPrompt,
+  workerPrompt,
+  workerRepairPrompt,
+} from './harness-prompts.js';
 export function projectHost(root: string, directory: string, initial: ProductProject, vault?: Vault) {
   verifyRoot(initial, root);
   const id = initial.id;
