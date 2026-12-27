@@ -4065,3 +4065,11 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 - `pnpm run check:web`、`pnpm run test:web-main`、`pnpm run test:web-modules`、`pnpm run web:smoke` 和 `pnpm run test:web-arcs` 通过，协作专项选中 1 项、4 项未选。第一次离线模块用例等待 submit 响应超过 9 秒，页面已显示审批请求。原用例单独重跑通过，未凭该现象认定提交失败。
 - 两次 `OMNI_MODULE_PARALLEL=1 node scripts/web-modules.test.mjs --dedicated-guest <专用配对目录>` 通过。独立 Chromium、回环脚本模型与 Ubuntu ARM64 VZ 专用客机。首批前端 Worker 的 17,000 字符编辑和 12,001 字符新建请求分别收到长度提示。重组后保留 13 条已确认操作，Main 两页核对，原用例、三个原 Worker、长需求续改及十组执行证明均通过。未调用外部模型。
 - 最终修改后再次运行模块脚本、离线网页模块用例与 `pnpm run verify`，140 个文件通过，8 个跳过，1,426 项通过、40 项跳过。
+
+## 派工提交回执恢复
+
+2026-12-27，基于 `9e10cf3`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。只改测试观察和故障注入，不变更 WB 或产品行为。
+
+- 受控复现中，Chromium 向临时项目发出真实 Super 请求，网关接受后测试层丢弃首次响应。页面已恢复审批卡，原测试只等 submit 响应，9 秒后误报超时。先前偶发超时无原始网络证据，不能据此确认有同一原因。
+- `pnpm run test:web-modules` 通过。验证只提交一次、原键查询一次、首次审批一次，查询回执的动作、原键、引用及实际派工 ID 一致。继续三次保存、原 Worker 续改、历史分页、两次重启和撤销。用回环模型及合成执行回执。
+- 未注入故障的专用 Ubuntu ARM64 VZ 客机另跑顺序续改，使用 Chromium 和回环脚本模型。核对原提交响应、三名原 Worker、合入后的最终检查、八组执行证明，以及实际接口和页面从 12 单更新到 76 单。

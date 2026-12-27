@@ -901,16 +901,38 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
     const submit = async (text, beforeSubmit) => {
       await editor.fill(text);
-      const [response] = await Promise.all([
-        page.waitForResponse(
-          (r) => r.url().endsWith('/workbench/v1') && r.request().postDataJSON().body.action === 'submit',
-        ),
+      let command;
+      const [, response] = await Promise.all([
+        page.waitForRequest((r) => {
+          if (!r.url().endsWith('/workbench/v1')) return false;
+          const { body } = r.postDataJSON();
+          if (body.action !== 'submit' || body.text !== text) return false;
+          command = body;
+          return true;
+        }),
+        page.waitForResponse((r) => {
+          if (!command || !r.url().endsWith('/workbench/v1')) return false;
+          const { body } = r.request().postDataJSON();
+          return (
+            (body.action === 'submit' && body.key === command.key) ||
+            (body.action === 'lookup' && body.intent === command.key)
+          );
+        }),
         editor.press('Enter').then(beforeSubmit),
       ]);
-      assert.equal(response.request().postDataJSON().body.family, 'super');
-      const { result: job } = await response.json();
-      assert(job);
-      return job;
+      assert.equal(command.family, 'super');
+      const { ok, result } = await response.json();
+      assert(ok && result);
+      if (response.request().postDataJSON().body.action === 'lookup') {
+        assert.equal(result.intent.state, 'accepted');
+        assert.equal(result.intent.key, command.key);
+        assert.equal(result.intent.action, 'submit');
+        assert(result.intent.reference);
+        return { id: result.intent.reference, session: command.session };
+      }
+      assert.equal(result.session, command.session);
+      assert(result.id);
+      return result;
     };
     submitCorrection = () => submit(correction);
     submitProgress = () => submit(update);
@@ -1209,8 +1231,23 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     }
     let approvals = 0;
     let stale = false;
+    let lost,
+      written,
+      submits = 0,
+      lookups = 0;
     const race = async (route) => {
       const { request, body } = route.request().postDataJSON();
+      if (body.action === 'submit') {
+        assert.equal(++submits, 1);
+        lost = body.key;
+        // Accept the real command once, then lose only its response. The
+        // browser must find that exact run without a second submission.
+        const received = await (await route.fetch({ maxRetries: 0 })).json();
+        assert(received.ok && received.result.id);
+        written = received.result.id;
+        return route.abort();
+      }
+      if (body.action === 'lookup' && body.intent === lost) lookups++;
       if (body.action === 'decide') approvals++;
       if (approvals && body.action === 'overview' && !body.session && !stale) {
         stale = true;
@@ -1229,6 +1266,9 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     let views;
     try {
       views = await send(initial);
+      assert.equal(submits, 1);
+      assert.equal(lookups, 1);
+      assert(views.some((r) => r.id === written));
       assert.equal(approvals, 1);
       assert(stale);
       await page
@@ -1450,7 +1490,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       db.close();
     }
     console.log(
-      'Super browser: 3 saves, same Worker IDs, one Main report, CSS detail #' +
+      'Super browser: recovered lost submit once, 3 saves, same Worker IDs, one Main report, CSS detail #' +
         css.ordinal +
         ', reopen, rejected missing/foreign pages, runnable HTTP/DOM/SVG 12 → 76. Local model and synthetic guest.',
     );
