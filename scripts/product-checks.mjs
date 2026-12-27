@@ -19,7 +19,9 @@ import {
 } from '../product/composition/dist/link.js';
 import {
   bridgeTimeoutMs,
+  bridgeWindow,
   engineeringLeaseMs,
+  engineeringExpiry,
   guestTimeoutMs,
 } from '../product/composition/dist/turn-budget.js';
 import { account } from './product-account.mjs';
@@ -208,15 +210,32 @@ console.log('Bridge V2 early renewals, legacy peers, binding, revocation and tra
 mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'] });
 try {
   assert(
-    engineeringLeaseMs > 315000 && engineeringLeaseMs < bridgeTimeoutMs && bridgeTimeoutMs < guestTimeoutMs,
+    engineeringLeaseMs === 86400000 &&
+      engineeringLeaseMs < bridgeTimeoutMs &&
+      bridgeTimeoutMs < guestTimeoutMs,
   );
+  const hour = 3600000;
+  const day = hour * 24;
+  const scope = { expires: 7 * day };
+  assert.equal(bridgeWindow(0, day, 7 * day), bridgeTimeoutMs);
+  assert.equal(bridgeWindow(hour, day, hour + 25), 5025);
+  assert.equal(bridgeWindow(hour, hour + 5, day), 5005);
+  assert.equal(engineeringExpiry(0, scope), day);
+  assert.equal(engineeringExpiry(0, { expires: hour }), hour);
+  assert.equal(engineeringExpiry(2 * hour, scope, day), day);
+  assert.equal(engineeringExpiry(2 * hour, { ...scope, verification: 'job' }, day), 2 * hour + 900000);
+  assert.equal(engineeringExpiry(day - 1, { ...scope, verification: 'job' }, day), day);
+  assert.equal(engineeringExpiry(day + 1, scope, day), day);
   let exits = 0;
   let stops = 0;
   const cancel = guestWatchdog(() => exits++);
   const lease = guestLease(engineeringLeaseMs, engineeringLeaseMs * 2, () => stops++);
   const host = executionRenewals('job', 'binding', false, lease.live, () => lease.renew());
   host.accept(executionReady('job', 'binding', false, true));
-  for (let ms = 0; ms < engineeringLeaseMs - 800; ms += 800) mock.timers.tick(800);
+  for (let ms = 0; ms < engineeringLeaseMs - 800; ms += 800) {
+    mock.timers.tick(800);
+    if (ms % hour === 0) assert(lease.live());
+  }
   assert(lease.live());
   assert.equal(stops, 0);
   assert.equal(exits, 0);

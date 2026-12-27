@@ -1,15 +1,31 @@
 import type { ProductUsage } from '@omnioperator/pd-contracts';
 import type { ModelBinding } from '@omnioperator/wb-contracts';
 
-// Reservation sizes, never per-task spending limits.
-export const engineeringLeaseMs = 3600000;
+// Both the RT10 run and the kernel identity are valid for at most one day.
+// An automatic child can consume the rest of a grant, never renew it.
+export const engineeringLeaseMs = 24 * 60 * 60 * 1000;
+export function engineeringExpiry(
+  now: number,
+  scope: { expires: number; verification?: string },
+  inherited?: number,
+) {
+  return Math.min(
+    scope.expires,
+    now + (scope.verification ? 15 * 60_000 : engineeringLeaseMs),
+    inherited ?? Infinity,
+  );
+}
 // Cleanup windows never extend either the execution ticket or the project grant.
 export const bridgeTimeoutMs = engineeringLeaseMs + 5000;
 export const guestTimeoutMs = bridgeTimeoutMs + 10000;
+export function bridgeWindow(now: number, project: number, ticket: number) {
+  return Math.min(bridgeTimeoutMs, Math.max(0, Math.min(project, ticket) - now) + 5000);
+}
 // Only the development kernel opts into the longer P17 bound. A model
 // request and the command it selects can both consume time in one RT step.
 export const diagnosticWallMs = 15 * 60_000 + 10_000;
 export const engineeringTimeouts = { stepMs: diagnosticWallMs + 210_000, requestMs: 180000 } as const;
+// Reservation sizes, never per-task spending limits.
 export const auxiliaryTokens = 20480;
 export const changeTokens = 262144;
 

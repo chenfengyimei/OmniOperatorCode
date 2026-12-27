@@ -751,7 +751,9 @@ export async function build(
   // immutable snapshot while the later channel read still verifies the same
   // parts and tree digest.
   const initialEntries = pinnedEntries(plan);
-  const expires = Math.min(spec.expires, ticket.expires);
+  // A small host/guest clock offset must not put a valid grant beyond
+  // the kernel's one-day identity bound. Never extend either signed date.
+  const expires = Math.min(spec.expires, ticket.expires, Date.now() + engineeringLeaseMs);
   const live = () =>
     Date.now() < expires &&
     !signal.aborted &&

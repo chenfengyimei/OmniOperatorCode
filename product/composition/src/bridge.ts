@@ -29,7 +29,7 @@ import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview } from './review.js';
 import { sendSnapshot } from './snapshot.js';
 import { approvalDigest } from './turn-approval.js';
-import { bridgeTimeoutMs } from './turn-budget.js';
+import { bridgeWindow } from './turn-budget.js';
 import { type FailedTest, proofSnapshot } from './verification.js';
 import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
 
@@ -170,8 +170,8 @@ function launch(cfg: Config) {
 async function exchange<T>(
   cfg: Config,
   signal: AbortSignal,
+  timeoutMs: number,
   run: (wire: Wire, info: Record<string, unknown>) => Promise<T>,
-  timeoutMs = bridgeTimeoutMs,
 ) {
   signal.throwIfAborted();
   const child = launch(cfg);
@@ -184,6 +184,9 @@ async function exchange<T>(
     child.once('error', () => resolve(null));
     child.once('close', resolve);
   });
+  // A wedged launcher has no active Worker or renewable heartbeat.
+  // Do not leave it waiting for the full project grant.
+  const hello = setTimeout(stop, 60_000);
   const timeout = setTimeout(stop, timeoutMs);
   child.stderr.resume();
   child.stdin.on('error', stop);
@@ -191,6 +194,7 @@ async function exchange<T>(
   try {
     const wire = await channel(child.stdout, child.stdin, cfg.secret, 'host');
     const info = await wire.read();
+    clearTimeout(hello);
     requireThat(
       info['version'] === 2 &&
         info['platform'] === cfg.environment.platform &&
@@ -204,6 +208,7 @@ async function exchange<T>(
     requireThat((await exit) === 0, 'REVIEW');
     return result;
   } finally {
+    clearTimeout(hello);
     clearTimeout(timeout);
     signal.removeEventListener('abort', stop);
     if (child.exitCode === null) stop();
@@ -502,7 +507,8 @@ export async function remoteBuild(
     prepareTeam(db, id, plan, meter, s, live),
     meter,
   );
-  const binding = await exchange(cfg, signal, async (wire, info) => {
+  const timeout = bridgeWindow(started, spec.expires, ticket.expires);
+  const binding = await exchange(cfg, signal, timeout, async (wire, info) => {
     requireThat(
       live() && run.id === id && ticket.digest === approvalDigest(run, objective, s, trust, spec),
       'DENIED',
@@ -630,24 +636,19 @@ export async function remoteBuild(
     currentPins().environment.proof === cfg.environment.proof &&
     db.get<{ binding: string }>('bridge-intent', id)?.binding === binding;
   const result = await inspectReceipt(signal, bound, () =>
-    exchange(
-      cfg,
-      signal,
-      async (wire) => {
-        requireThat(bound(), 'DENIED');
-        wire.send({
-          version: 2,
-          action: 'inspect',
-          project: db.project,
-          id,
-          binding,
-          boot: cfg.boot,
-          paged: true,
-        });
-        return (await receiveReceipt(wire, id, binding)) as Outcome;
-      },
-      10000,
-    ),
+    exchange(cfg, signal, 10000, async (wire) => {
+      requireThat(bound(), 'DENIED');
+      wire.send({
+        version: 2,
+        action: 'inspect',
+        project: db.project,
+        id,
+        binding,
+        boot: cfg.boot,
+        paged: true,
+      });
+      return (await receiveReceipt(wire, id, binding)) as Outcome;
+    }),
   );
   requireThat(bound(), 'DENIED');
   return accept(db, id, plan, ticket.digest, result);

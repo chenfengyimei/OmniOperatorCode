@@ -54,7 +54,7 @@ import {
   auxiliaryTokens,
   availableInput,
   changeTokens,
-  engineeringLeaseMs,
+  engineeringExpiry,
   extendHold,
   turnBudget,
 } from './turn-budget.js';
@@ -274,6 +274,14 @@ export function coordinator(
       return true;
     }
     db.atomic(() => {
+      // checkSave already validated the parent grant, project, permission
+      // and generation. Preserve that actual expiry even if the environment
+      // was configured for a week. A restarted batch needs its own decision.
+      const link = instruction && !source ? continuation(db, run, project().revision) : undefined;
+      const parent = instruction && source ? source : (link?.renewed ?? link?.root);
+      const inherited =
+        parent && parent !== run.id ? db.need<ProductApproval>('approval', parent).expires : undefined;
+      const now = db.now();
       const a = validate('pd12', {
         id: run.id,
         project: db.project,
@@ -282,10 +290,7 @@ export function coordinator(
         state: 'pending',
         action: work || inspection ? 'execute' : 'disclose',
         digest: hash,
-        expires:
-          work && !work.spec.verification
-            ? Math.min(work.spec.expires, db.now() + engineeringLeaseMs)
-            : db.now() + 300000,
+        expires: work ? engineeringExpiry(now, work.spec, inherited) : now + 300000,
       });
       db.put('approval', run.id, a);
       db.put('disclosure', run.id, {

@@ -47,7 +47,7 @@ const instruction = () =>
       ? '修改 ' + Object.keys(prior).join('、')
       : text;
 const helper = 'frontend/assets/palette.css';
-let scenario, cut, close, invoked;
+let scenario, cut, close, invoked, elapsed;
 syntheticExecutor({
   delivery(spec, db, id) {
     if (scenario === 'many') {
@@ -72,6 +72,20 @@ syntheticExecutor({
         });
       }
       return { base, final };
+    }
+    if (scenario === 'long') {
+      const ticket = db.need('approval', id);
+      assert(ticket.expires > db.now() && ticket.expires <= spec.expires);
+      if (spec.verification) {
+        assert(ticket.expires <= db.need('approval', spec.verification).expires);
+        assert(ticket.expires - db.now() > 300000);
+      } else if (!invoked.length) {
+        assert(ticket.expires - db.now() > 23 * 3600000);
+        elapsed += 67 * 60000;
+      } else {
+        assert.equal(ticket.expires, db.need('approval', invoked[0]).expires);
+        assert(db.now() - db.need('run', invoked[0]).created > 3600000);
+      }
     }
     const files = spec.files.filter((f) => f !== helper);
     const base = files.map((f) => [f, scenario === 'existing' ? prior[f] : starterContent(f)]);
@@ -123,6 +137,7 @@ const { saveResult } = await import('../product/composition/dist/project-save.js
 async function exercise(name) {
   scenario = name;
   invoked = [];
+  elapsed = 0;
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'web-recovery-')));
   const project = randomUUID(),
     session = randomUUID();
@@ -158,6 +173,7 @@ async function exercise(name) {
     const journal = openJournal(join(directory, 'product.sqlite'), project);
     db = {
       ...journal,
+      now: () => journal.now() + elapsed,
       put(kind, id, value) {
         if (cut && kind === 'module-source') {
           cut = false;
@@ -205,7 +221,7 @@ async function exercise(name) {
       defaults,
       () => assert.fail('indexed'),
     );
-    cut = !['dirty', 'automatic', 'many'].includes(name);
+    cut = !['dirty', 'automatic', 'many', 'long'].includes(name);
     close = undefined;
     start();
     const intent = (key, reference, action) =>
@@ -241,7 +257,7 @@ async function exercise(name) {
       for (const f of many) assert(!existsSync(disk(f)));
       return;
     }
-    if (name === 'automatic') {
+    if (name === 'automatic' || name === 'long') {
       await until(() => invoked.length === 2 && saveResult(db, host.get(invoked[1])) === 'saved');
       assert.equal(db.need('module-next', id), invoked[1]);
       assert.equal(db.need('save-request', invoked[1]).full, 1);
@@ -332,6 +348,7 @@ try {
   for (const scenario of [
     'dirty',
     'automatic',
+    'long',
     'gap',
     'queue',
     'revoked',
@@ -344,7 +361,7 @@ try {
   ])
     await exercise(scenario);
   console.log(
-    'Module batches: rejected dirty/forged/unknown/revoked/conflicting writes, two restart boundaries, queue order, fresh decision and reverse undo passed.',
+    'Module batches: rejected dirty/forged/unknown/revoked/conflicting writes, 67-minute handoff, two restart boundaries, queue order, fresh decision and reverse undo passed.',
   );
 } finally {
   mock.restoreAll();

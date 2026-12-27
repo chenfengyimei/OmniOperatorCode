@@ -4103,3 +4103,10 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 
 - `test:integration` 47 项通过、4 项跳过，沙盒与构建设置 80 项通过，工程快照 4 项通过，包含 600 条检查的压缩计划。修正时限更新导致的预览覆盖匹配错误后，`check:engineering`、`check:web`、`test:web-main`、`test:web-modules` 通过。
 - 真实 Chromium、专用 Ubuntu ARM64 客机、回环脚本模型。分别预置 Python unittest 和 Go testing。Super 任务把 12 改成能编译的错误值 13，行为验证失败，Worker 重读再改成 76，测试通过、独立复验、写入，原测试文件不变。Go 再以依赖同目录 offset.go 的包复测通过。
+
+## 跨小时工程接续
+
+2026-12-27，基于 `8492a02`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0，见 [ADR-304](../decisions/README.md#adr-304-跨小时工程接续)。
+
+- `node scripts/product-checks.mjs` 模拟 24 小时的双端心跳、短授权、继承到期、监督退出和失联后拒绝续期。`test:web-modules` 在第一批开发时把测试项目时钟推进 67 分钟，随后执行独立复验、落盘和剩余 Worker 接续，核对继承期限、两次保存与原成员。重启、撤权、冲突及未知结果拒绝用例均通过。
+- 网页构建和运行预算 25 项、`check:web`、Main 协调与交付测试通过。同步独立客机后，Chromium Super 加回环模型重新完成 Python 失败修正、复验及保存。
