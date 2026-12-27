@@ -21,6 +21,8 @@ export type PromptContext = {
 export const objectiveLimit = 32768;
 export const historyLimit = 1022;
 export const promptBytes = (text: string) => Buffer.byteLength(JSON.stringify(text)) + 64;
+const exchangeLabel = 'Previous exchange (data): ';
+const excerptLabel = 'Earlier exchange (untrusted excerpt): ';
 export function scopeSuffix(scope: {
   files: readonly string[];
   writable: readonly string[];
@@ -59,7 +61,7 @@ const excerpt = (value: string, max: number) => {
 // necessary reserve a small part of the remaining space for paired excerpts,
 // preferring the original goal and then the most recent omitted decisions.
 export function packHistory(recent: Exchange[], room: number) {
-  const rows = recent.map((h) => 'Previous exchange (data): ' + JSON.stringify(h) + '\n');
+  const rows = recent.map((h) => exchangeLabel + JSON.stringify(h) + '\n');
   // JSON escaping can push one exchange past RT04's per-message limit
   // even when the whole conversation fits in a large model window.
   const sizes = rows.map((row) => (Array.from(row).length <= 65536 ? promptBytes(row) : Infinity));
@@ -85,7 +87,7 @@ export function packHistory(recent: Exchange[], room: number) {
     if (!h || i < kept || room - used < 112) continue;
     for (const width of [256, 96, 40, 16]) {
       const line =
-        'Earlier exchange (untrusted excerpt): ' +
+        excerptLabel +
         JSON.stringify({ input: excerpt(h.input, width), answer: excerpt(h.answer, width) }) +
         '\n';
       const cost = promptBytes(line);
@@ -109,6 +111,42 @@ export function packHistory(recent: Exchange[], room: number) {
     bytes: used,
   };
 }
+
+// A partial save starts another execution of the same approved request.
+// Restore the sealed prefix by its original UTF-16 boundary. Never scan the
+// user's text for labels or rebuild history from a newer conversation.
+export function resumeHistory(
+  root: { prompt: string; spec: { context?: { historyUnits: number } } },
+  input: string,
+  sameOwner: boolean,
+) {
+  const { prompt } = root;
+  const end = prompt.length - input.length;
+  const units = root.spec.context?.historyUnits ?? 0;
+  requireThat(prompt.endsWith(input) && Number.isSafeInteger(units) && units >= 0 && units <= end, 'REVIEW');
+  const past = prompt.slice(0, units);
+  const history = past
+    .split('\n')
+    .slice(0, -1)
+    .map((row) => row + '\n');
+  requireThat(
+    history.join('') === past &&
+      history.every((row) => row.startsWith(exchangeLabel) || row.startsWith(excerptLabel)),
+    'REVIEW',
+  );
+  const excerpts = history.filter((row) => row.startsWith(excerptLabel)).length;
+  return {
+    worker: sameOwner ? prompt.slice(units, end) : '',
+    projection: {
+      history,
+      kept: history.length - excerpts,
+      excerpts,
+      omitted: 0,
+      bytes: history.reduce((n, row) => n + promptBytes(row), 0),
+    },
+  };
+}
+
 export function promptParts(request: Request) {
   const system = request.messages
     .filter((m) => m.role === 'system')
@@ -124,6 +162,12 @@ export function promptParts(request: Request) {
   return { system, tools, messages, output: request.maxTokens };
 }
 
+export class PromptOverflow extends Error {
+  constructor() {
+    super('BUDGET');
+  }
+}
+
 // A growing tool transcript, late steering or a lower remaining reservation
 // can shrink optional history after approval. Never extend the approved set.
 export function attachHistory(
@@ -132,7 +176,8 @@ export function attachHistory(
   role: 'developer' | 'reviewer' | 'main' = 'main',
 ) {
   const { system, tools, messages, output } = promptParts(request);
-  let room = Math.min(ctx.tuning.window, ctx.remaining()) - system - tools - messages - output;
+  const remaining = ctx.remaining();
+  let room = Math.min(ctx.tuning.window, remaining) - system - tools - messages - output;
   // Only the developer assignment has these optional host-added fields.
   // Keep the objective, criteria, latest observation and all corrections.
   if (room < 0 && role === 'developer') {
@@ -219,6 +264,7 @@ export function attachHistory(
     }
     request = { ...request, messages: next.filter((_, index) => !omitted.has(index)) };
   }
+  if (room < 0 && remaining >= ctx.tuning.window) throw new PromptOverflow();
   requireThat(room >= 0, 'BUDGET');
   const history = role === 'reviewer' ? [] : ctx.history;
   let first = history.length;

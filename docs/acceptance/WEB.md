@@ -4029,3 +4029,11 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 - `node scripts/web-modules.test.mjs --dedicated-guest <专用配对目录>` 在独立 Chromium、专用 Ubuntu ARM64 VZ 客机、离线容器及本地脚本模型实测。前端还在运行时从 Super 发送进度问题。依次查询会话、派工、检查和需要处理的事项。五个检查结果和两组恢复序号匹配，查询未含原命令和源码，已恢复的前端没有要求用户处理。实际展开四条查询记录和检查说明，原三个 Worker 续改、只读测试、合并后复测、八组桥接及 HTTP、DOM、SVG 通过。
 - `pnpm run check:web`、`test:web-main`、`test:web-modules`、`web:smoke`、`test:web-arcs`（1 项通过、4 项未选）及网页类型检查通过。未测实网供应商、长期超大历史和原生三平台。
 - 最终工作树运行 `pnpm run verify`，140 个测试文件通过，1,420 项通过、40 项跳过。另一次专用客机运行复核了四条查询、恢复配对和最终交付。
+
+## 并行续接与单个 Worker 恢复
+
+2026-12-27，基于 `f99051c`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。[ADR-296](../decisions/README.md#adr-296-并行保存后按原目标续接单个-worker) 对应 N177、N182、N187、N189、N196。
+
+- 修复前在 Chromium 重现最后一批 BRIDGE_LOST。临时测试进程记录到 attachHistory 拒绝模型请求。原 32,768 窗口中消息占 28,604，系统指令 2,571，工具 2,405，输出预留 8,192，超出 9,004。根因是历史没有与原请求分开，原目标和当前指令重复。测试诊断未加入生产代码。
+- `OMNI_MODULE_PARALLEL=1 node scripts/web-modules.test.mjs --dedicated-guest <专用配对目录>` 使用独立 Chromium、离线模型脚本、Ubuntu ARM64 VZ 专用客机和真实容器。主会话从空目录开发并询问进度，再提交长需求。后端与可视化先保存，前端原 ID 单独续接，完整目标只出现一次。自动调查只运行一批。读取原断言后故意改错标题，测试退出 1。相同提案转为读取原页面，修正标题和样式后测试退出 0。原断言字节未变。共十组开发及复验桥接证明，HTTP、DOM、样式和 SVG 从 12 单更新到 76 单。去掉并行开关另跑顺序续改，合入草案后最终检查和八组证明通过。
+- `pnpm run check:web`、`pnpm run test:web-main`、`pnpm run test:web-modules`、`pnpm run web:smoke`、`pnpm run test:web-arcs` 通过，协作专项选中 1 项，另 4 项未选。追加运行 `node scripts/web-team.test.mjs` 和 `node scripts/web-worker-provider.test.mjs`，覆盖续接仍可主动派发、不同任务、历史边界、未发送的上下文溢出、直接 Work 不调用 Main、取消、不同命令、错号、未知和超时。未调用外部模型。

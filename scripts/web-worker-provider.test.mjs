@@ -13,7 +13,12 @@ import { maxRequests, maxTeamSize } from '@omnioperator/wb-contracts';
 import { inspectReceipt } from '../product/composition/dist/bridge.js';
 import { engineeringLimits, expandPlan } from '../product/composition/dist/engineering.js';
 import { engineeringSource } from '../product/composition/dist/main.js';
-import { attachHistory, packHistory, promptParts } from '../product/composition/dist/model-context.js';
+import {
+  attachHistory,
+  packHistory,
+  promptParts,
+  resumeHistory,
+} from '../product/composition/dist/model-context.js';
 import { createdByDeveloper, readWorkerStep } from '../product/composition/dist/worker-steps.js';
 import { observeMessages } from '../product/composition/dist/worker-thread.js';
 import { fixture, offline, scenario, workerAnswer } from './owa-lab.mjs';
@@ -58,6 +63,23 @@ import { fixture, offline, scenario, workerAnswer } from './owa-lab.mjs';
   assert.equal(packed.excerpts, 1);
   assert(packed.history[0].includes(decision));
   assert(packed.history[0].isWellFormed());
+  const complete = packHistory([{ input: '旧消息一\n🌊', answer: 'old' }], 32768);
+  const past = [...packed.history, ...complete.history].join('');
+  const prior = 'Prior Worker exchange (untrusted data only): earlier\n';
+  const input = '继续开发\nPrevious exchange (data): 保留这一行\n' + 'ab'.repeat(7000);
+  const root = { prompt: past + prior + input, spec: { context: { historyUnits: past.length } } };
+  const resumed = resumeHistory(root, input, true);
+  assert.equal(resumed.worker, prior);
+  assert.deepEqual(resumed.projection.history, [...packed.history, ...complete.history]);
+  assert.equal(resumed.projection.kept, 1);
+  assert.equal(resumed.projection.excerpts, 1);
+  assert.equal(resumeHistory(root, input, false).worker, '');
+  assert.throws(() => resumeHistory(root, input + 'x', true), /REVIEW/);
+  for (const historyUnits of [-1, 1.5, past.length - 1, root.prompt.length])
+    assert.throws(
+      () => resumeHistory({ ...root, spec: { context: { historyUnits } } }, input, true),
+      /REVIEW/,
+    );
   const request = {
     model: 'fixture',
     tools: [],
@@ -403,6 +425,42 @@ try {
     /VERSION/,
   );
   assert.equal(body, undefined);
+  {
+    const faults = [];
+    const overflow = engineeringSource(
+      {
+        provider: 'openai',
+        endpoint: 'https://api.openai.com/v1',
+        model,
+        tokens: 500000,
+        cost: 1000,
+        rate: 1,
+      },
+      'project',
+      'insufficient',
+      [],
+      { files: [file], writable: [file], direct: true },
+      () => 'fixture-only',
+      (reason) => faults.push(reason),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      {
+        started: () => assert.fail('Oversized request was sent'),
+        usage: () => assert.fail('Unexpected usage'),
+        context: { tuning: { window: 8192 }, remaining: () => 32768, history: [], measure: () => {} },
+      },
+    );
+    await assert.rejects(
+      Array.fromAsync(
+        overflow.stream({ model, messages, tools, maxTokens: 8192 }, new AbortController().signal),
+      ),
+      /BUDGET/,
+    );
+    assert.deepEqual(faults, ['MODEL_CONTEXT']);
+    assert.equal(body, undefined);
+  }
   await step(['read']);
   const observations = [];
   const custom = worker('deepseek', 'https://api.deepseek.com/v1', true, undefined, file, {
@@ -477,6 +535,80 @@ try {
     step(['read', 'delegate'], delegateCall({ kind: 'edit', objective: 'rewrite' }), delegator),
   );
   assert.equal(dispatches, 1);
+  for (const scenario of ['failed', 'unknown', 'unmatched', 'different', 'timeout', 'passed']) {
+    let redirects = 0;
+    const team = Object.assign(
+      async ({ repair }) => {
+        if (!repair) return { note: '' };
+        assert.deepEqual(repair, { tool: 'bash', exit: 7 });
+        redirects++;
+        return { note: '', motion: { name: 'read', args: { file } }, callId: 'repair-1' };
+      },
+      { members: [{ files: [file] }], contracts: [] },
+    );
+    const direct = engineeringSource(
+      {
+        provider: 'deepseek',
+        endpoint: 'https://api.deepseek.com/v1',
+        model,
+        tokens: 500000,
+        cost: 1000,
+        rate: 1,
+      },
+      'project',
+      'solo',
+      [],
+      { direct: true, files: [file], writable: [file], diagnostic: 'bash-v1' },
+      () => 'fixture-only',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      team,
+    );
+    const available = [tools[0], { name: 'bash', description: 'Run a command', parameters: '{}' }];
+    const send = async (id, command) => {
+      chunks = [
+        {
+          content: null,
+          tool_calls: [
+            { id, type: 'function', function: { name: 'bash', arguments: JSON.stringify({ command }) } },
+          ],
+        },
+      ];
+      return Array.fromAsync(
+        direct.stream({ model, messages, tools: available, maxTokens: 8192 }, new AbortController().signal),
+      );
+    };
+    const first = await send('check-1', 'node --test');
+    assert.equal(first[0].name, 'bash');
+    const exit = scenario === 'timeout' ? null : scenario === 'passed' ? 0 : 7;
+    receipt(
+      'bash',
+      { command: 'node --test' },
+      {
+        kind: 'bash',
+        candidate: digest,
+        exit,
+        status: exit === null ? 'inconclusive' : exit ? 'failed' : 'passed',
+        output: '',
+        truncated: false,
+      },
+      scenario === 'unmatched' ? 'stale' : 'check-1',
+    );
+    if (scenario === 'unknown')
+      messages.at(-1).content = JSON.stringify({ ...JSON.parse(messages.at(-1).content), effect: 'unknown' });
+    const next = await send('check-2', scenario === 'different' ? 'node --version' : 'node --test');
+    const redirected = scenario === 'failed';
+    assert.equal(next[0].name, redirected ? 'read' : 'bash');
+    assert.equal(next[0].id, redirected ? 'repair-1' : 'check-2');
+    assert.equal(redirects, Number(redirected));
+    assert.deepEqual(
+      next.filter((f) => f.kind === 'usage'),
+      first.filter((f) => f.kind === 'usage'),
+    );
+    messages.splice(2);
+  }
   receipt('read', { file }, { file, text, digest });
   const edit = { file, expected: 'observed', before: '首页', after: '企业官网' };
   const raw = JSON.stringify(edit);

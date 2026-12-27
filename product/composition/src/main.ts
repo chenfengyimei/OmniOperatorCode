@@ -20,10 +20,17 @@ import { type BuildTarget, pageRequest, plainName, requestBody, targetFiles } fr
 import type { TurnTuning } from './connections.js';
 import { diagnostics } from './diagnostics.js';
 import { type MainRecords, queryEvent, queryRecords, queryTools } from './main-queries.js';
-import { attachHistory, type PromptContext, promptBytes, promptParts } from './model-context.js';
+import {
+  attachHistory,
+  type PromptContext,
+  PromptOverflow,
+  promptBytes,
+  promptParts,
+} from './model-context.js';
 import { modelCheck } from './settings.js';
 import { delegationTool, parseDelegate } from './subagent.js';
 import { auxiliaryTokens } from './turn-budget.js';
+import { checkKey, checkReceipt, proposedCheck } from './worker-repair.js';
 import type { ObserveWorker } from './worker-thread.js';
 
 const markdownReply =
@@ -236,7 +243,10 @@ export function engineeringSource(
           }
         } catch (error) {
           const fault = providerFailure(error);
-          if (fault && ['main', 'developer', 'reviewer'].includes(role)) failure?.(fault.reason);
+          if (['main', 'developer', 'reviewer'].includes(role)) {
+            if (fault) failure?.(fault.reason);
+            else if (error instanceof PromptOverflow) failure?.('MODEL_CONTEXT');
+          }
           throw error;
         }
       },
@@ -268,9 +278,12 @@ export function engineeringSource(
   let previousEdit:
     | { digest: string; index: number; size?: number; overflow?: true; bytes?: true }
     | undefined;
+  let previousCheck: ReturnType<typeof proposedCheck>;
   return {
     model: s.model,
     async *stream(req, signal) {
+      const prior = previousCheck;
+      previousCheck = undefined;
       requireThat(
         req.model === s.model &&
           req.maxTokens <= engineeringOutputLimit(s.provider) &&
@@ -660,13 +673,29 @@ export function engineeringSource(
       }
       const frames = await collectFrames(developer.stream(view, signal));
       const calls = frames.filter((f) => f.kind === 'call');
-      if (team && calls.length && calls.map((c) => c.name ?? '').join('') === 'delegate') {
-        // Validate the original provider stream before starting any child.
-        // The gateway consumes only our buffered frames, never a second call.
-        requireThat(
-          view.tools.some((t) => t.name === 'delegate'),
-          'DENIED',
-        );
+      const delegation = calls.length && calls.map((c) => c.name ?? '').join('') === 'delegate';
+      // A final single-owner batch uses the CP developer directly. Match only
+      // its immediately preceding check, not shared or subagent receipts.
+      const solo = team?.members?.length === 1;
+      const next = solo ? proposedCheck(calls) : undefined;
+      const receipt = prior && checkReceipt(req, prior.motion, prior.id);
+      const repeat = prior && next && checkKey(prior.motion) === checkKey(next.motion);
+      const premature = !calls.length && frames.some((f) => f.kind === 'end' && f.finish === 'stop');
+      const repair =
+        receipt?.exit &&
+        (receipt.tool === 'bash' || checked === 'failed') &&
+        (repeat || (receipt.tool === 'test' && premature)) &&
+        req.tools.some((t) => t.name === 'read')
+          ? { tool: receipt.tool, exit: receipt.exit }
+          : undefined;
+      if (team && (delegation || repair)) {
+        // Validate the complete original stream before substituting a read
+        // or starting a child. Retain the provider's one usage record.
+        if (delegation)
+          requireThat(
+            view.tools.some((t) => t.name === 'delegate'),
+            'DENIED',
+          );
         const captured = frames;
         const decoded = await gateway(
           {
@@ -676,21 +705,31 @@ export function engineeringSource(
             },
           },
           {
-            binding: 'worker-delegation',
+            binding: 'worker-decision',
             allow: () => !signal.aborted,
           },
         ).decide(view, signal);
         const requested = decoded.message.calls;
-        requireThat(decoded.usage && requested?.length === 1 && requested[0]?.name === 'delegate', 'DENIED');
-        const delegate = parseDelegate(requested[0].arguments, req.tools);
-        const { motion, ownerFile } = await team({
+        requireThat(decoded.usage, 'DENIED');
+        let decision: Pick<import('./development-team.js').Decision, 'delegate' | 'repair'>;
+        if (repair) {
+          requireThat(
+            premature ? !requested : requested?.length === 1 && requested[0]?.name === repair.tool,
+            'DENIED',
+          );
+          decision = { repair };
+        } else {
+          requireThat(requested?.length === 1 && requested[0]?.name === 'delegate', 'DENIED');
+          decision = { delegate: parseDelegate(requested[0].arguments, req.tools) };
+        }
+        const { motion, ownerFile, callId } = await team({
           source: agent,
           signal,
           observed,
           touched,
           checked,
           request: req,
-          delegate,
+          ...decision,
         });
         requireThat(
           motion && motion.name !== 'edit' && req.tools.some((t) => t.name === motion.name),
@@ -700,7 +739,7 @@ export function engineeringSource(
           {
             kind: 'call' as const,
             index: 0,
-            id: 'team' + req.messages.length,
+            id: callId ?? 'team' + req.messages.length,
             name: motion.name,
             arguments: JSON.stringify(motion.args),
           },
@@ -712,6 +751,7 @@ export function engineeringSource(
         yield* result;
         return;
       }
+      if (next && view.tools.some((t) => t.name === next.motion.name)) previousCheck = next;
       if (
         observed &&
         calls.length &&

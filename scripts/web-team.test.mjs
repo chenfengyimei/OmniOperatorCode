@@ -32,7 +32,12 @@ import {
 } from '../product/composition/dist/work-queue.js';
 import { chooseWorkers, saveRoster, workerHistory } from '../product/composition/dist/worker-directory.js';
 import { detailKey, saveMessages } from '../product/composition/dist/worker-pages.js';
-import { checkReceipt, moduleFailures, repairRead } from '../product/composition/dist/worker-repair.js';
+import {
+  checkReceipt,
+  moduleFailures,
+  proposedCheck,
+  repairRead,
+} from '../product/composition/dist/worker-repair.js';
 import { linkedWorker, linkWorker, workerContext } from '../product/composition/dist/worker-thread.js';
 
 const root = mkdtempSync(join(tmpdir(), 'worker-test-'));
@@ -1138,6 +1143,82 @@ function returnedCheck({ motion: { name, args }, callId }, exit, changes = {}) {
   ];
 }
 {
+  const a = { index: 0, id: 'shell', name: 'ba', arguments: '{"command":' };
+  const b = { index: 0, id: 'shell', name: 'sh', arguments: '"echo hello"}' };
+  assert.deepEqual(proposedCheck([a, b]), {
+    id: 'shell',
+    motion: { name: 'bash', args: { command: 'echo hello' } },
+  });
+  for (const other of [
+    { index: 1 },
+    { id: 'wrong' },
+    { arguments: '"a","command":"b"}' },
+    { arguments: 'null}' },
+    { arguments: '"broken"' },
+  ])
+    assert.equal(proposedCheck([a, { ...b, ...other }]), undefined);
+}
+// The same instruction runs in each batch. Only a sealed earlier child of
+// this exact task prevents automatic duplication. Explicit new work is live.
+for (const previous of ['none', 'completed', 'failed', 'other-task']) {
+  const file = 'frontend/app.js';
+  const { job, plan, roster } = setup({ [file]: 'let value=1;' }, '使用一个子代理分析前端依赖');
+  const parent = { ...job, id: randomUUID() };
+  const link = { root: parent.id, previous: parent.id, next: job.id, session, trust: 1 };
+  db.atomic(() => {
+    db.put('run', parent.id, parent);
+    db.put('binding', parent.id, { trust: 1 });
+    if (previous !== 'other-task') {
+      db.put('module-next', parent.id, job.id);
+      db.put('module-source', job.id, { link, seal: digest(link) });
+    }
+  });
+  const owner = roster.members[0].workerId;
+  if (previous !== 'none')
+    writeStep(db, parent, {
+      id: randomUUID(),
+      workerId: owner,
+      role: 'subagent',
+      files: [file],
+      title: 'old',
+      state: previous === 'failed' ? 'failed' : 'completed',
+      revision: 0,
+      summary: 'old-report',
+      attempt: 1,
+      started: db.now(),
+      retryUntil: 0,
+    });
+  const driver = prepareTeam(
+    db,
+    job.id,
+    plan,
+    { reserve: team.reserve },
+    { rate: 1, model: 'fixture' },
+    () => true,
+  );
+  let calls = 0;
+  const source = respond(() => {
+    calls++;
+    return JSON.stringify({ summary: 'fresh-report', action: 'finish' });
+  });
+  const request = { messages: [], tools: [{ name: 'read' }] };
+  const step = { ...decision, source, request };
+  let result = await driver(step);
+  if (previous === 'completed' || previous === 'failed') {
+    assert.equal(calls, 0);
+    assert(result.offer && !result.note);
+    result = await driver({ ...step, delegate: { kind: 'explore', objective: 'Check another dependency.' } });
+    assert.equal(result.motion.name, 'read');
+  }
+  assert.equal(calls, 1);
+  assert(result.note.includes('fresh-report') && !result.note.includes('old-report'));
+  assert.deepEqual(
+    readSteps(db, job.id).map((s) => [s.role, s.workerId, s.state]),
+    [['subagent', owner, 'completed']],
+  );
+  db.close();
+}
+{
   const unit = { name: 'test', args: { suite: 'unit' } };
   const bash = { name: 'bash', args: { command: 'npm test' } };
   const other = { name: 'bash', args: { command: 'npm run build' } };
@@ -1269,6 +1350,26 @@ for (const scenario of ['premature', 'missing', 'forged', 'protected']) {
   db.close();
 }
 console.log('Main repair, missing and contradictory receipts, owner isolation and read-only tests passed.');
+
+{
+  const { driver, job } = setup({ 'lib/a.js': 'let a=1;', 'lib/b.js': 'let b=2;' }, '直接修改脚本', true);
+  const step = {
+    ...decision,
+    request: { messages: [], tools: [{ name: 'read' }, testTool] },
+    source: () => assert.fail('Work must not call Main'),
+    touched: new Set(['lib/b.js']),
+  };
+  await driver(step);
+  const action = await driver({ ...step, repair: { tool: 'test', exit: 1 } });
+  assert.deepEqual(action.motion, { name: 'read', args: { file: 'lib/b.js' } });
+  assert(action.callId);
+  assert(!db.page(0, 128, job.session).events.some((e) => e.kind === 'main.repair'));
+  await assert.rejects(
+    driver({ ...step, signal: AbortSignal.abort(), repair: { tool: 'test', exit: 1 } }),
+    /DENIED/,
+  );
+  db.close();
+}
 // A long user instruction must reach both module owners, including the
 // contract in the middle. Each owner only receives its own sources.
 {

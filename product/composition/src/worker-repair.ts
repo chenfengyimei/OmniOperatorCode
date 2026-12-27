@@ -54,6 +54,32 @@ export function checkReceipt(
 export type Failure = { tool: Check['tool']; exit: number };
 export const checkKey = (motion: Motion) => digest([motion.name, motion.args]);
 
+// Remember a direct developer's proposed check for one exchange only. It
+// becomes actionable only with a matching CP receipt on the next request.
+export function proposedCheck(calls: { index?: number; id?: string; name?: string; arguments?: string }[]) {
+  if (!calls.length || calls.some((frame) => frame.index !== 0)) return;
+  const name = calls.map((c) => c.name ?? '').join('');
+  if (name !== 'test' && name !== 'bash') return;
+  const id = calls.find((c) => c.id)?.id;
+  if (!id || calls.some((c) => c.id && c.id !== id)) return;
+  try {
+    const raw = calls.map((c) => c.arguments ?? '').join('');
+    // Never promote a duplicate key or a second argument into a redirect.
+    if (!/^\s*\{\s*"(?:suite|command)"\s*:\s*"(?:[^"\\]|\\.)*"\s*\}\s*$/.test(raw)) return;
+    const args = JSON.parse(raw);
+    if (
+      name === 'test'
+        ? args.suite !== 'unit'
+        : typeof args.command !== 'string' || !args.command.trim() || Array.from(args.command).length > 4096
+    )
+      return;
+    const motion: Motion = { name, args };
+    return { id, motion };
+  } catch {
+    return;
+  }
+}
+
 // A Worker can have several unrelated diagnostics outstanding. Keep only
 // compact metadata across reads. Never place command text or output in Main.
 export function moduleFailures() {

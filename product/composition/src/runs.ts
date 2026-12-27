@@ -33,6 +33,7 @@ import {
   packHistory,
   promptBytes,
   promptParts,
+  resumeHistory,
   scopeSuffix,
 } from './model-context.js';
 import { continuation } from './module-progress.js';
@@ -522,8 +523,15 @@ export function coordinator(
             linkedId(db, p.revision, run.session),
           )
         : undefined;
-      const worker = link
-        ? ''
+      const resumed = link
+        ? resumeHistory(
+            db.need('disclosure', link.root),
+            text,
+            !!team && team.members[0]?.workerId === roster(db, p.revision, link.root)?.members[0]?.workerId,
+          )
+        : undefined;
+      const worker = resumed
+        ? resumed.worker
         : workerContext(
             db,
             p.revision,
@@ -583,12 +591,12 @@ export function coordinator(
         if (previous && !targetFiles(previous).every((file) => work.spec.writable.includes(file)))
           throw new TargetError('TARGET_SCOPE');
       }
-      const current = link ? db.need<{ prompt: string }>('disclosure', link.root).prompt : worker + text;
+      const current = worker + text;
       if (conversation && !main.fitsConsultation(conversation, current, tuning.window))
         throw new TargetError('MODEL_CONTEXT');
       const cap = availableInput(s, usage(), tuning.window);
       const overhead = promptBytes(current + suffix) + (work ? 12288 : main.consultationReserve);
-      projection = packHistory(prior, Math.max(0, cap - overhead));
+      projection = resumed?.projection ?? packHistory(prior, Math.max(0, cap - overhead));
       const past = projection.history.join('');
       text = past + current;
       if (!work) consultation = overhead + projection.bytes;

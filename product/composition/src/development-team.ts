@@ -27,7 +27,7 @@ import {
   subagents,
   usableTool,
 } from './subagent.js';
-import { type RecordStep, writeStep } from './team-records.js';
+import { type RecordStep, readSteps, writeStep } from './team-records.js';
 import {
   type Assignment,
   developerContext,
@@ -74,6 +74,7 @@ export type TeamStep = {
 };
 export type Decision = {
   delegate?: Delegation;
+  repair?: Failure;
   request: Parameters<ModelSource['stream']>[0];
   signal: AbortSignal;
   source: TeamRuntime['source'];
@@ -371,7 +372,15 @@ export function teamDriver(
   const limits = dispatchLimits(db, id);
   const instruction = requestBody(input);
   const helpers = subagents(db, job, base, instruction, team.members, limits.subagents);
-  const automatic = limits.subagents ? automaticDelegation(instruction, base.length) : undefined;
+  const previousBatches = precedingBatches(db, job, trust);
+  // A continuation still contains the complete user instruction. Do not
+  // turn the same request into another automatic wave after a partial save.
+  // A remaining Worker can still explicitly delegate a fresh investigation.
+  const automatic =
+    limits.subagents &&
+    !previousBatches.some((run) => readSteps(db, run.id).some((s) => s.role === 'subagent'))
+      ? automaticDelegation(instruction, base.length)
+      : undefined;
   let delegated = false;
   const edits = new Map<string, Patch>();
   let started = false;
@@ -412,7 +421,7 @@ export function teamDriver(
   // A new execution never inherits tools or a previous read. Carry only
   // the decisions that Main actually forwarded to this same Worker.
   const contracts: string[] = [];
-  for (const parent of precedingBatches(db, job, trust)) {
+  for (const parent of previousBatches) {
     const events =
       db.get<{ run: string; from: string; to: string; accepted: boolean; target: string; answer: string }[]>(
         'module-interface',
@@ -802,6 +811,7 @@ export function teamDriver(
     checked,
     request,
     delegate,
+    repair,
   }: Decision): Promise<TeamStep> => {
     requireThat(live() && !signal.aborted, 'DENIED');
     const merged = integrating;
@@ -821,6 +831,44 @@ export function teamDriver(
       ),
       live,
     };
+    const inspect = async (owner: Member, failure: Failure) => {
+      const files = [
+        ...owner.files.filter((f) => touched.has(f)),
+        ...owner.files.filter((f) => !touched.has(f)),
+      ];
+      // Work has no Main. Use the same safe local fallback without invoking a planner.
+      const file = spec.direct ? files[0] : await repairRead(ctx, signal, instruction, files, failure);
+      requireThat(
+        file && live() && !signal.aborted && Date.now() < ctx.until && owner.files.includes(file),
+        'DENIED',
+      );
+      return file;
+    };
+    const announceRepair = (workerId: string) => {
+      if (spec.direct) return;
+      db.atomic(() =>
+        db.event({
+          kind: 'main.repair',
+          subject: workerId,
+          run: id,
+          session: job.session,
+          revision: job.revision,
+        }),
+      );
+    };
+    if (repair) {
+      const owner = members[0];
+      requireThat(
+        started && owner && members.length === 1 && !delegate && request.tools.some((t) => t.name === 'read'),
+        'DENIED',
+      );
+      const file = await inspect(owner, repair);
+      announceRepair(owner.workerId);
+      const motion = { name: 'read' as const, args: { file } };
+      const callId = randomUUID();
+      active = { workerId: owner.workerId, motion, callId };
+      return { note, motion, callId };
+    }
     const turn = delegate ?? (!started ? automatic : undefined);
     if (turn && !delegated) {
       requireThat(!declinesDelegation(instruction), 'DENIED');
@@ -973,28 +1021,12 @@ export function teamDriver(
         continue;
       }
       if (motion.name === 'repair') {
-        const files = [
-          ...owner.files.filter((f) => touched.has(f)),
-          ...owner.files.filter((f) => !touched.has(f)),
-        ];
-        const file = await repairRead(ctx, signal, instruction, files, motion.failure);
-        requireThat(
-          live() && !signal.aborted && Date.now() < ctx.until && owner.files.includes(file),
-          'DENIED',
-        );
+        const file = await inspect(owner, motion.failure);
         if (owner.files.some((f) => meter.guidance?.pending(f))) {
           await develop(ctx, signal, request, touched, { workerId, last: 'updated instructions' });
           continue;
         }
-        db.atomic(() =>
-          db.event({
-            kind: 'main.repair',
-            subject: workerId,
-            run: id,
-            session: job.session,
-            revision: job.revision,
-          }),
-        );
+        announceRepair(workerId);
         motion = { name: 'read', args: { file } };
       }
       if (motion.name === 'create') {

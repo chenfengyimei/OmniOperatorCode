@@ -33,9 +33,12 @@ const initial =
   process.argv[2] === '--dedicated-guest'
     ? '从空目录开发前后端和可视化项目，展示本周订单。'
     : '从空目录开发前后端和可视化项目，展示本周订单，不使用子代理。';
+const parallel = process.argv[2] === '--dedicated-guest' && process.env.OMNI_MODULE_PARALLEL === '1';
 const followUp =
   process.argv[2] === '--dedicated-guest'
-    ? '继续按顺序更新前后端和可视化，展示本月订单，让一个子代理运行命令检查原页面。'
+    ? '继续' +
+      (parallel ? '' : '按顺序') +
+      '更新前后端和可视化，展示本月订单，让一个子代理运行命令检查原页面。'
     : '继续更新前后端和可视化，展示本月订单，不使用子代理。';
 // Keep the interface requirement in the middle of the original request,
 // outside both excerpts used for a genuinely undersized model window.
@@ -310,6 +313,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
   let companionReads = 0,
     failures = 0,
     repairs = 0;
+  let resume = 0;
   let submitCorrection, correctionJob;
   let submitProgress, progressJob;
   const update = '前端 Worker 刚才用了哪些工具，测试通过了吗？';
@@ -404,6 +408,13 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         assert(!existsSync(join(path, chart)));
         assert.equal(existsSync(join(path, back)), batch === 3);
       }
+      if (batch === 5) {
+        assert(parallel);
+        assert.equal(disk(back), second[back]);
+        assert.equal(disk(chart), second[chart]);
+        assert.equal(disk(front), first[front]);
+        assert.equal(disk(theme), first[theme]);
+      }
       if (dedicated)
         return [
           {
@@ -430,12 +441,12 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       return summary;
     }
     if (instruction.includes('Main resolving a stalled module check')) {
-      assert(dedicated && batch === 1);
-      assert.equal(++repairs, 1);
+      assert(dedicated && (batch === 1 || (parallel && batch === 5)));
+      assert.equal(++repairs, batch === 1 ? 1 : 2);
       assert(!body.tools?.length);
       const task = JSON.parse(JSON.parse(body.messages[1].content).objective);
       assert.deepEqual(task.failure, { tool: 'test', exit: 1 });
-      assert.deepEqual(task.files, [front, regression]);
+      assert.deepEqual(task.files, [front, batch === 1 ? regression : theme]);
       assert(!content.includes('BASH_VERSION') && !content.includes('定单'));
       return { index: task.files.indexOf(front) };
     }
@@ -643,6 +654,60 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       batch > 2,
       'Do not ask the integrator to redo an unfinished peer before the ready module is saved',
     );
+    // In the parallel case the two completed proposals were saved first.
+    // The remaining developer is now the only Worker in a fresh CP run.
+    if (parallel && batch === 5) {
+      assert(!content.includes(childReport));
+      const assignment = JSON.parse(body.messages.findLast((m) => m.role === 'user').content);
+      assert.equal(assignment.objective, change);
+      assert.equal(assignment.currentRequest, undefined);
+      const last = body.messages.at(-1);
+      const result = last.role === 'tool' ? JSON.parse(JSON.parse(last.content).untrustedData) : undefined;
+      switch (++resume) {
+        case 1:
+          return motion('read', { file: regression });
+        case 2:
+          assert.equal(result.text, regressionText);
+          assert(!body.tools.some((t) => t.function.name === 'edit'));
+          companionReads++;
+          return motion('read', { file: front });
+        case 3:
+          assert.equal(result.text, first[front]);
+          return motion('edit', { file: front, expected: 'observed', before: '本周订单', after: '本月定单' });
+        case 4:
+          return motion('test', { suite: 'unit' });
+        case 5:
+          assert.equal(result.exit, 1);
+          return motion('test', { suite: 'unit' });
+        case 6:
+          assert.equal(result.file, front);
+          assert(result.text.includes('本月定单'));
+          return motion('edit', { file: front, expected: 'observed', before: '本月定单', after: '本月订单' });
+        case 7:
+          return motion('read', { file: theme });
+        case 8:
+          assert.equal(result.text, first[theme]);
+          return motion('edit', {
+            file: theme,
+            expected: 'observed',
+            before: first[theme],
+            after: second[theme],
+          });
+        case 9:
+          return motion('test', { suite: 'unit' });
+        case 10:
+          assert.equal(result.exit, 0);
+          return {
+            summary: '通过原断言，已更新标题和样式。',
+            risks: [],
+            requests: [],
+            remaining: [],
+            artifacts: [],
+          };
+        default:
+          assert.fail('Unexpected extra continuation');
+      }
+    }
     if (batch === 3 && substep < 2) {
       assert(content.includes(contract));
       const name = ++substep === 1 ? 'read' : 'edit';
@@ -961,10 +1026,11 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       const updated = await send(change);
       assert.equal(summaries, 2);
       const next = { session: updated[0].session, run: updated[0].id };
-      const current = await owners(updated[0]);
+      const parent = parallel ? { session: updated[1].session, run: updated[1].id } : next;
+      const current = await owners(updated[parallel ? 1 : 0]);
       assert.equal(investigations, 1);
       assert.equal(childResults, 1);
-      const children = (await call({ action: 'developmentTeam', ...next })).steps.filter(
+      const children = (await call({ action: 'developmentTeam', ...parent })).steps.filter(
         (s) => s.role === 'subagent',
       );
       assert.equal(children.length, 1);
@@ -979,21 +1045,38 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       // Require both tests in order, with no later mutation or extra retry.
       const checks = childTrace.calls.filter((c) => c.name === 'test');
       assert.equal(checks.length, 2);
-      assert([front, theme].includes(checks[0].file));
+      if (parallel) {
+        assert.equal(resume, 10);
+        assert.equal(repairs, 2);
+        const finalTeam = await call({ action: 'developmentTeam', ...next });
+        assert.deepEqual(
+          finalTeam.members.map((m) => m.workerId),
+          [probeOwner],
+        );
+        assert(!finalTeam.steps.some((s) => s.role === 'subagent'));
+        const firstTest = await call({
+          action: 'workerStep',
+          ...next,
+          ordinal: childTrace.calls.indexOf(checks[0]) + 1,
+        });
+        assert.equal(firstTest.exit, 1);
+      } else assert([front, theme].includes(checks[0].file));
       assert(childTrace.calls.findLastIndex((c) => c.name === 'edit') > childTrace.calls.indexOf(checks[0]));
       assert(!checks[1].file);
       assert.equal(childTrace.calls.at(-1), checks[1]);
       const finalCheck = await call({ action: 'workerStep', ...next, ordinal: childTrace.calls.length });
       assert.equal(finalCheck.exit, 0);
       assert.equal(finalCheck.status, 'passed');
-      assert.deepEqual(
-        current.filter((m) => m.files.includes(regression)).map((m) => m.module),
-        ['frontend'],
-      );
+      if (!parallel)
+        assert.deepEqual(
+          current.filter((m) => m.files.includes(regression)).map((m) => m.module),
+          ['frontend'],
+        );
+      const initialTrace = parallel ? await call({ action: 'workerThread', ...parent }) : childTrace;
       const childOrdinal =
-        childTrace.calls.findIndex((c) => c.name === 'other' && c.file === children[0].files[0]) + 1;
+        initialTrace.calls.findIndex((c) => c.name === 'other' && c.file === children[0].files[0]) + 1;
       assert(childOrdinal > 0);
-      const investigationDetail = await call({ action: 'workerStep', ...next, ordinal: childOrdinal });
+      const investigationDetail = await call({ action: 'workerStep', ...parent, ordinal: childOrdinal });
       assert.equal(investigationDetail.command, investigation);
       assert.equal(investigationDetail.exit, 0);
       assert(!existsSync(join(path, 'child-scratch')));
@@ -1008,10 +1091,13 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         .waitFor();
       await capture(page, 'follow-up');
       const info = await opened.inspect();
-      assert.equal(info.bridges.length, 8);
+      assert.equal(info.bridges.length, parallel ? 10 : 8);
       assert(info.bridges.every((b) => b.verified));
       console.log(
-        'Chromium Super, dedicated Linux guest, loopback model: Node test 1 → 0, live CSS correction, Bash 7 → 0, 30s timeout, module delegate and automatic subagent Bash exit 0, Main redirected 2 repeats and queried recovery, 3 saves, same 3 Worker IDs, read-only companion and post-merge unit check, HTTP/DOM/SVG 12 → 76, all 8 build and recheck bridges verified.',
+        'Chromium Super, dedicated Linux guest, loopback model: Node test 1 → 0, live CSS correction, Bash 7 → 0, 30s timeout, module delegate and automatic subagent Bash exit 0, Main redirected repeats and queried recovery, same 3 Worker IDs, read-only companion, HTTP/DOM/SVG 12 → 76.',
+        parallel
+          ? 'Parallel continuation: no repeated child, solo recovery, 10 bridges verified.'
+          : 'Merged candidate rechecked, 8 bridges verified.',
       );
       return;
     }
