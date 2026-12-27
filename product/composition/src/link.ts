@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { validate } from '@omnioperator/pd-contracts';
 import { frameLimit, requireThat } from '@omnioperator/product-core';
+import { guestTimeoutMs } from './turn-budget.js';
 
 export const checksum = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex');
 
@@ -57,6 +58,39 @@ export function executionRenewals(
 export function executionReady(id: string, binding: string, verification: boolean, buildReady: unknown) {
   if (verification) return { type: 'verification-ready', id, binding };
   return buildReady === true ? { type: 'build-ready', id, binding } : undefined;
+}
+
+export function guestWatchdog(exit: () => void) {
+  const timer = setTimeout(exit, guestTimeoutMs);
+  return () => clearTimeout(timer);
+}
+
+// A renew can keep the transport alive only within both signed deadlines.
+// Reject a late frame even when the interval callback has not run yet.
+export function guestLease(ticket: number, spec: number, stop: () => void) {
+  const expires = Math.min(ticket, spec);
+  let deadline = Math.min(expires, Date.now() + 5000);
+  let closed = false;
+  const live = () => !closed && Date.now() < deadline;
+  function close() {
+    closed = true;
+    clearInterval(clock);
+  }
+  const clock = setInterval(() => {
+    if (!live()) {
+      close();
+      stop();
+    }
+  }, 250);
+  return {
+    live,
+    renew() {
+      const now = Date.now();
+      requireThat(!closed && now < deadline, 'DENIED');
+      deadline = Math.min(expires, now + 5000);
+    },
+    close,
+  };
 }
 
 export function restricted(file: string, limit: number) {

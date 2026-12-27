@@ -3,6 +3,9 @@ import type { ModelBinding } from '@omnioperator/wb-contracts';
 
 // Reservation sizes, never per-task spending limits.
 export const engineeringLeaseMs = 3600000;
+// Cleanup windows never extend either the execution ticket or the project grant.
+export const bridgeTimeoutMs = engineeringLeaseMs + 5000;
+export const guestTimeoutMs = bridgeTimeoutMs + 10000;
 export const engineeringTimeouts = { stepMs: 240000, requestMs: 180000 } as const;
 export const auxiliaryTokens = 20480;
 export const changeTokens = 262144;

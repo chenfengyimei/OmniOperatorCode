@@ -3958,3 +3958,10 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 - `node scripts/web-modules.test.mjs --dedicated-guest <配对目录>` 从 Chromium 输入 Super 请求。前端、后端、可视化三名 Worker，经 Main 转发一次接口约定，分三批检查并保存，前端在子目录新增样式。两次 Bash 退出码为 7 和 0。临时文件未进入下次命令及工作目录。点开前端 Worker 工具记录，核对命令、退出码和所属。跨模块续改后仍为原三个 Worker。对照固定样例完整字节后启动 HTTP 服务，实测 DOM、样式与 SVG 从 12 单、宽 48 更新到 76 单、宽 304。四次开发与四次复验共八组桥接回执全部核对通过。
 - `check:engineering`、`check:runtime`、`check:sandbox`、`test:integration`（47 通过、4 跳过）、`check:web`、`test:web-main`、`test:web-modules`、`web:smoke`、`test:web-arcs`（1 通过、4 未选）通过。补测了普通绑定、参数增列、嵌套、过长、敏感输出和复验拒绝。全量复查发现 8K 窗口对话被新增说明挤占，精简后该用例通过。
 - 精简后再次运行 `pnpm run verify` 通过，Vitest 1420 通过、40 跳过。不包含外部模型、原生 Linux 桌面或跨平台联验。
+
+## 工程时限与续约
+
+2026-12-27，基于 `983c5f6`。macOS ARM64、Node.js 24.16.0。产品宿主构建、`node scripts/product-checks.mjs`、`pnpm run check:web` 及 `pnpm run test:integration`（47 通过、4 跳过）通过。
+
+- 模拟时钟驱动真实心跳和客机计时器，跨过 315 秒，在一小时授权终点停止。覆盖更短的项目有效期、迟到帧、断联、撤权、清理及兜底退出。
+- 更新独立 Ubuntu ARM64 客机后在 Chromium 重跑 `web-modules.test.mjs --dedicated-guest`。本地脚本模型下 Bash 退出 7 后修正至 0，三次分批交付、原三个 Worker 续改、HTTP 与页面验收、八组开发和复验桥接核对通过。实际短链路与时钟模拟分开计证。

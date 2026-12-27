@@ -9,7 +9,16 @@ import { caps, requireThat } from '@omnioperator/product-core';
 import { digest, openJournal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { BuildStopped, build, type Plan } from './engineering.js';
-import { channel, checksum, executionReady, restricted, receiptLimit, sendReceipt } from './link.js';
+import {
+  channel,
+  checksum,
+  executionReady,
+  guestLease,
+  guestWatchdog,
+  restricted,
+  receiptLimit,
+  sendReceipt,
+} from './link.js';
 import { checkedSettings } from './settings.js';
 import { receiveSnapshot } from './snapshot.js';
 import { approvalDigest } from './turn-approval.js';
@@ -121,7 +130,7 @@ async function run() {
       ticket.digest === approvalDigest(record, objective, settings, trust, spec) &&
       ticket.action === 'execute' &&
       ticket.state === 'approved' &&
-      ticket.expires > Date.now() &&
+      Math.min(ticket.expires, spec.expires) > Date.now() &&
       ticket.run === id &&
       ticket.project === project &&
       binding === digest([ticket.digest, info, request['generation']]) &&
@@ -170,22 +179,19 @@ async function run() {
   }
   const db = openJournal(join(dir, 'ledger.sqlite'), project);
   const abort = new AbortController();
-  let deadline = Date.now() + 5000;
   let response: ReturnType<typeof Promise.withResolvers<unknown>> | undefined;
   const stop = () => {
     abort.abort();
     response?.reject(Error('REVIEW'));
   };
-  const clock = setInterval(() => {
-    if (Date.now() >= deadline) stop();
-  }, 250);
-  const live = () => !abort.signal.aborted && Date.now() < Math.min(ticket.expires, deadline);
+  const lease = guestLease(ticket.expires, spec.expires, stop);
+  const live = () => !abort.signal.aborted && lease.live();
   async function receive() {
     while (live()) {
       const m = await wire.read();
       requireThat(live(), 'DENIED');
       if (m['type'] === 'renew') {
-        deadline = Date.now() + 5000;
+        lease.renew();
         continue;
       }
       requireThat(m['type'] === 'frames' && response);
@@ -216,6 +222,7 @@ async function run() {
     },
   };
   try {
+    requireThat(live(), 'DENIED');
     db.atomic(() => {
       db.put('approval', id, ticket);
       db.put('run', id, record);
@@ -269,12 +276,12 @@ async function run() {
     writeFileSync(receipt, saved, { flag: 'wx', mode: 0o600, flush: true });
     wire.send({ type: 'committed', id, binding });
   } finally {
-    clearInterval(clock);
+    lease.close();
     db.close();
   }
 }
 process.stdout.on('error', () => process.exit(3));
-const timeout = setTimeout(() => process.exit(4), 315000);
+const cancelWatchdog = guestWatchdog(() => process.exit(4));
 try {
   await run();
   process.stdin.destroy();
@@ -283,5 +290,5 @@ try {
   process.exitCode = 3;
   process.stdin.destroy();
 } finally {
-  clearTimeout(timeout);
+  cancelWatchdog();
 }

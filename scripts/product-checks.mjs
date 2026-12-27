@@ -12,9 +12,16 @@ import {
   channel,
   executionReady,
   executionRenewals,
+  guestLease,
+  guestWatchdog,
   sendReceipt,
   receiveReceipt,
 } from '../product/composition/dist/link.js';
+import {
+  bridgeTimeoutMs,
+  engineeringLeaseMs,
+  guestTimeoutMs,
+} from '../product/composition/dist/turn-budget.js';
 import { account } from './product-account.mjs';
 
 const directory = realpathSync(mkdtempSync(join(tmpdir(), 'phase6-ledger-')));
@@ -197,6 +204,52 @@ try {
   mock.timers.reset();
 }
 console.log('Bridge V2 early renewals, legacy peers, binding, revocation and transport closure passed');
+
+mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'] });
+try {
+  assert(
+    engineeringLeaseMs > 315000 && engineeringLeaseMs < bridgeTimeoutMs && bridgeTimeoutMs < guestTimeoutMs,
+  );
+  let exits = 0;
+  let stops = 0;
+  const cancel = guestWatchdog(() => exits++);
+  const lease = guestLease(engineeringLeaseMs, engineeringLeaseMs * 2, () => stops++);
+  const host = executionRenewals('job', 'binding', false, lease.live, () => lease.renew());
+  host.accept(executionReady('job', 'binding', false, true));
+  for (let ms = 0; ms < engineeringLeaseMs - 800; ms += 800) mock.timers.tick(800);
+  assert(lease.live());
+  assert.equal(stops, 0);
+  assert.equal(exits, 0);
+  mock.timers.tick(800);
+  assert(!lease.live());
+  assert.throws(lease.renew, /DENIED/);
+  assert.equal(stops, 1);
+  host.close();
+  mock.timers.tick(bridgeTimeoutMs - engineeringLeaseMs);
+  assert.equal(exits, 0);
+  mock.timers.tick(guestTimeoutMs - bridgeTimeoutMs);
+  assert.equal(exits, 1);
+  cancel();
+  const cleanup = guestWatchdog(() => exits++);
+  const now = Date.now();
+  const shorter = guestLease(now + 8000, now + 2101, () => stops++);
+  const lost = guestLease(now + 8000, now + 8000, () => stops++);
+  mock.timers.tick(2100);
+  shorter.renew();
+  mock.timers.tick(1);
+  assert.throws(shorter.renew, /DENIED/);
+  assert(!shorter.live() && lost.live());
+  mock.timers.tick(2899);
+  assert.throws(lost.renew, /DENIED/);
+  assert.equal(stops, 3);
+  cleanup();
+  mock.timers.tick(guestTimeoutMs);
+  assert.equal(exits, 1);
+  assert.equal(stops, 3);
+} finally {
+  mock.timers.reset();
+}
+console.log('Bridge V2 long execution, ticket and grant expiry, heartbeat loss and watchdog passed');
 
 const kinds = ['assist', 'takeover', 'integration', 'review', 'arbitration', 'recovery', 'human', 'domain'];
 const hidden = 'private-content';

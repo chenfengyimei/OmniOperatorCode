@@ -28,7 +28,7 @@ import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview } from './review.js';
 import { sendSnapshot } from './snapshot.js';
 import { approvalDigest } from './turn-approval.js';
-import { engineeringLeaseMs } from './turn-budget.js';
+import { bridgeTimeoutMs } from './turn-budget.js';
 import { type FailedTest, proofSnapshot } from './verification.js';
 import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
 
@@ -170,7 +170,7 @@ async function exchange<T>(
   cfg: Config,
   signal: AbortSignal,
   run: (wire: Wire, info: Record<string, unknown>) => Promise<T>,
-  timeoutMs = engineeringLeaseMs + 5000,
+  timeoutMs = bridgeTimeoutMs,
 ) {
   signal.throwIfAborted();
   const child = launch(cfg);

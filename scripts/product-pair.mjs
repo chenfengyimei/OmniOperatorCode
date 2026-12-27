@@ -150,6 +150,7 @@ function stale(m) {
     ['owa/core', 'owa-core', 'scheduler'],
     ['product/composition', 'product-host', 'guest'],
     ['product/composition', 'product-host', 'link'],
+    ['product/composition', 'product-host', 'turn-budget'],
     ['product/composition', 'product-host', 'verification'],
     ['product/composition', 'product-host', 'engineering'],
     ['product/composition', 'product-host', 'review'],
