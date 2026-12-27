@@ -40,7 +40,8 @@ type Offer = {
   key?: string;
 };
 type Binding = { trust: number; policy?: BudgetPolicy; budgetPrompt?: true };
-export const sequential = (text: string) => /依次|按顺序|先.+再|sequential|in order/i.test(requestBody(text));
+export const sequential = (text: string) =>
+  /依次|按顺序|先.+(?:再|然后)|sequential|in order|\bfirst\b.+\bthen\b/i.test(requestBody(text));
 export function parentRequests(
   spec: { mainReport?: boolean; independentReview?: boolean; target?: BuildTarget },
   groups: number,

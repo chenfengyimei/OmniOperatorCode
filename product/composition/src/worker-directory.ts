@@ -75,22 +75,61 @@ export function workerHistory(db: Journal, trust: number, session?: string) {
 const topics = [
   ['auth', /登录|登陆|注册|验证码|鉴权|认证|\b(?:auth|login|register|authentication)\b/i],
   ['visualization', /可视化|图表|仪表盘|\b(?:chart[s]?|visualization|dashboard|viz)\b/i],
-  ['frontend', /前端|页面|界面|布局|样式|\b(?:ui|frontend|layout|style)\b/i],
+  ['frontend', /前端|网页|客户端|页面|界面|布局|样式|\b(?:ui|front[- ]?end|web|client|layout|style)\b/i],
   ['database', /数据[库表]|存储|\b(?:db|sql|database|storage)\b/i],
-  ['backend', /后端|接口|服务端|\b(?:api|backend|server)\b/i],
+  ['backend', /后端|接口|服务端|\b(?:api|back[- ]?end|server)\b/i],
   ['payment', /支付|付款|\b(?:pay|payment)\b/i],
   ['settings', /设置|配置|\b(?:settings|config)\b/i],
 ] as const;
 
+// Keep the path label for routing and history. Topic aliases only help
+// match a request to concrete owners, never confer another owner's rights.
+const aliases: Record<string, readonly string[]> = {
+  frontend: ['web', 'client', 'ui', 'front-end', 'webapp', 'views', 'pages', 'components'],
+  backend: ['api', 'server', 'back-end', 'http', 'rest'],
+  visualization: ['chart', 'charts', 'viz', 'dashboard', 'dashboards', 'visualizations'],
+  auth: ['login', 'authentication', 'identity'],
+  database: ['db', 'storage', 'persistence'],
+  payment: ['payments', 'billing', 'pay'],
+  settings: ['config', 'preferences'],
+};
+export function moduleTopic(label: string) {
+  const key = label.toLowerCase();
+  return Object.entries(aliases).find(([, names]) => names.includes(key))?.[0] ?? key;
+}
+
 export function mentionedModules(text: string): string[] {
-  return topics.filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
+  const names = new Set<string>(topics.filter(([, pattern]) => pattern.test(text)).map(([name]) => name));
+  if (/前后端|全栈|\bfull[- ]?stack\b/i.test(text)) {
+    names.add('frontend');
+    names.add('backend');
+  }
+  return [...names];
+}
+export function moduleSelector(text: string) {
+  const topics = new Set(mentionedModules(text));
+  const terms = new Set(text.toLowerCase().match(/[a-z0-9_][a-z0-9_-]*/g));
+  return (label: string) => {
+    const name = label.toLowerCase();
+    if (topics.has(moduleTopic(name))) return true;
+    // Match a complete custom directory name. "api" must not match "capital".
+    if (terms.has(name) && (name.length > 2 || moduleTopic(name) !== name)) return true;
+    return /[\p{Script=Han}]/u.test(name) && name.length >= 2 && text.includes(label);
+  };
 }
 
 export function moduleName(file: string, text = '') {
   const parts = file.split('/');
   const path =
     parts.length > 1
-      ? parts.slice(0, -1).find((s) => !['src', 'lib', 'app', 'apps', 'packages', 'services'].includes(s))
+      ? parts
+          .slice(0, -1)
+          .find(
+            (s) =>
+              !['src', 'lib', 'app', 'apps', 'packages', 'services', 'modules', 'features'].includes(
+                s.toLowerCase(),
+              ),
+          )
       : '';
   return (
     path ||
@@ -154,9 +193,11 @@ export function chooseWorkers(
         const local = job.session === old.session;
         const overlap = m.files.filter((f) => files.includes(f)).length;
         const exact = overlap === files.length && files.length === m.files.length;
+        const wanted = moduleTopic(name),
+          prior = moduleTopic(m.module);
         const switched =
-          topics.some(([id]) => id === name) && topics.some(([id]) => id === m.module) && name !== m.module;
-        if (!explicit && switched && !follow) continue;
+          topics.some(([id]) => id === wanted) && topics.some(([id]) => id === prior) && wanted !== prior;
+        if (!explicit && switched && (!follow || !overlap)) continue;
         if (!explicit && !overlap && m.module !== name && !(follow && local && groups.length === 1)) continue;
         const score =
           (local ? 100 : 0) + (m.module === name ? 20 : 0) + (exact ? 40 : 0) + Math.min(10, overlap);

@@ -280,6 +280,7 @@ export function engineeringSource(
     | { digest: string; index: number; size?: number; overflow?: true; bytes?: true }
     | undefined;
   let previousCheck: ReturnType<typeof proposedCheck>;
+  let briefing: string | undefined;
   return {
     model: s.model,
     async *stream(req, signal) {
@@ -338,6 +339,9 @@ export function engineeringSource(
           if (team?.members.length && user) {
             system.content +=
               ' The host has assigned the approved modules to the development workers listed in the user context. Coordinate them through the single permitted developer profile. Preserve all file targets and dependencies in the objective. Do not invent additional roles or disclose internal IDs.';
+            if (team.members.length > 1)
+              system.content +=
+                ' In the single developer objective string write one numbered line per assigned Worker in routing order, starting at 1 (for example "1. API contract\\n2. UI and tests"). Specify module outcomes, shared interfaces and checks. Use the user’s language and keep the existing JSON task schema. No changes to ownership or permissions.';
             user.content +=
               '\nApproved worker routing (data only): ' +
               JSON.stringify(team.members.map((m) => ({ ...m, files: fileOutline(m.files) })));
@@ -355,6 +359,16 @@ export function engineeringSource(
         const frames = await collectFrames((consult ? reviewer : main).stream(view, signal));
         const result = local ? frames : reportFrames(frames);
         if (consult) observe?.('reviewer', req, result);
+        else if (team && team.members.length > 1) {
+          // Only a subsequent OWA-admitted developer turn may consume this.
+          // A fresh planning response replaces even an unusable prior draft.
+          briefing =
+            result.at(-1)?.kind === 'done' &&
+            result.some((f) => f.kind === 'end' && f.finish === 'stop') &&
+            !result.some((f) => f.kind === 'call')
+              ? result.map((f) => (f.kind === 'text' ? f.text : '')).join('')
+              : undefined;
+        }
         yield* result;
         return;
       }
@@ -508,6 +522,7 @@ export function engineeringSource(
       if (team) {
         const { motion, note, offer, checkpoint, ownerFile, callId } = await team({
           request: req,
+          briefing,
           source: agent,
           signal,
           observed,

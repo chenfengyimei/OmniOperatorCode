@@ -40,16 +40,45 @@ const prior = {
   [chart]: 'const chart="before";',
 };
 const many = ['alpha', 'bravo', 'charlie', 'delta', 'echo'].map((label) => label + '/entry.js');
+const shards = Array.from({ length: 12 }, (_, i) => 'area' + i + '/main.js');
 const instruction = () =>
-  scenario === 'many'
-    ? '创建 ' + many.join('、')
-    : scenario === 'existing'
-      ? '修改 ' + Object.keys(prior).join('、')
-      : text;
+  scenario === 'shards'
+    ? '创建 ' + shards.join('、')
+    : scenario === 'many'
+      ? '创建 ' + many.join('、')
+      : scenario === 'existing'
+        ? '修改 ' + Object.keys(prior).join('、')
+        : text;
 const helper = 'frontend/assets/palette.css';
 let scenario, cut, close, invoked, elapsed;
 syntheticExecutor({
   delivery(spec, db, id) {
+    if (scenario === 'shards') {
+      const owner = roster(db, 2, spec.verification ?? id).members[0];
+      const base = spec.files.map((file) => [file, starterContent(file)]);
+      const final = base.map(([file, old]) => [file, owner.files.includes(file) ? '// ' + file : old]);
+      if (!spec.verification) {
+        if (invoked.length) {
+          const original = roster(db, 2, invoked[0]).members;
+          assert.deepEqual(roster(db, 2, id).members, original.slice(invoked.length));
+        }
+        invoked.push(id);
+        writeStep(db, db.need('run', id), {
+          id: randomUUID(),
+          workerId: owner.workerId,
+          role: 'worker',
+          title: owner.module,
+          files: owner.files,
+          state: 'completed',
+          summary: 'ready',
+          revision: 0,
+          attempt: 1,
+          started: db.now(),
+          retryUntil: 0,
+        });
+      }
+      return { base, final };
+    }
     if (scenario === 'many') {
       const base = spec.files.map((f) => [f, starterContent(f)]);
       const final = base.map(([f, b], i) => [f, i ? b : '// ' + f]);
@@ -221,7 +250,7 @@ async function exercise(name) {
       defaults,
       () => assert.fail('indexed'),
     );
-    cut = !['dirty', 'automatic', 'many', 'long'].includes(name);
+    cut = !['dirty', 'shards', 'automatic', 'many', 'long'].includes(name);
     close = undefined;
     start();
     const intent = (key, reference, action) =>
@@ -248,6 +277,13 @@ async function exercise(name) {
       const reverted = op({ action: 'approve', ticket: ticket.id, digest: ticket.digest });
       assert.equal(reverted.state, 'restored');
     };
+    if (name === 'shards') {
+      await until(() => invoked.length === 8 && saveResult(db, host.get(invoked.at(-1))) === 'saved');
+      for (const f of shards) assert.equal(readFileSync(disk(f), 'utf8'), '// ' + f);
+      for (const run of invoked.toReversed()) undo(run);
+      for (const f of shards) assert(!existsSync(disk(f)));
+      return;
+    }
     if (name === 'many') {
       await until(
         () => invoked.length === many.length && saveResult(db, host.get(invoked.at(-1))) === 'saved',
@@ -349,6 +385,7 @@ try {
     'dirty',
     'automatic',
     'long',
+    'shards',
     'gap',
     'queue',
     'revoked',
@@ -361,7 +398,7 @@ try {
   ])
     await exercise(scenario);
   console.log(
-    'Module batches: rejected dirty/forged/unknown/revoked/conflicting writes, 67-minute handoff, two restart boundaries, queue order, fresh decision and reverse undo passed.',
+    'Module batches: rejected dirty/forged/unknown/revoked/conflicting writes, 67-minute handoff, 12 modules over 8 owners, two restart boundaries, queue order, fresh decision and reverse undo passed.',
   );
 } finally {
   mock.restoreAll();

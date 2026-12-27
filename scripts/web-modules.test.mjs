@@ -266,6 +266,17 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
 async function browserTrial() {
   const dedicated = process.argv[2] === '--dedicated-guest';
   const installation = process.argv[3];
+  const routing = dedicated && process.env.OMNI_MODULE_ROUTING === '1';
+  const routeTask = '更新前端、后端和可视化，让三个模块的订单数量都改为 76，不使用子代理。';
+  const api = 'services/api/count.js';
+  const areas = ['apps/web/main.js', api, 'packages/charts/display.js'];
+  const goals = new Map(
+    areas.map((file, i) => [file, ['更新订单页面到 76', '修改接口计数并校验', '修改图表数据为 76'][i]]),
+  );
+  const initialOwners = new Set();
+  const companion = 'services/api/count.test.cjs';
+  const suiteBody =
+    "const {test}=require('node:test');test('count',()=>require('node:assert/strict').equal(require('./count').count,76));";
   const large = dedicated && ['1', 'max'].includes(process.env.OMNI_MODULE_LARGE);
   const language =
     dedicated && ['python', 'go'].includes(process.env.OMNI_MODULE_LANGUAGE)
@@ -361,6 +372,59 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
   const decision = async (body) => {
     const instruction = body.messages[0].content;
     const content = JSON.stringify(body.messages);
+    if (routing) {
+      if (content.includes('Approved worker routing')) {
+        batch++;
+        const list = JSON.parse(
+          body.messages
+            .find((m) => m.role === 'user')
+            .content.split('Approved worker routing (data only): ')
+            .at(-1),
+        );
+        assert.deepEqual(list.map((m) => m.files[0]).sort(), [...areas].sort());
+        const objective = list.map(({ files }, i) => i + 1 + '. ' + goals.get(files[0])).join('\n');
+        return [{ local: 'repair', profile: 'developer', objective, criteria: 'pass unit', requires: [] }];
+      }
+      if (instruction.includes('reporting a verified isolated candidate')) {
+        summaries++;
+        return '前端、后端和图表都更新到了 76。后端修正了首次检查发现的错误。';
+      }
+      if (instruction.includes('diagnosing a failed combined unit check')) {
+        const task = JSON.parse(JSON.parse(body.messages[1].content).objective);
+        assert.deepEqual(task.failure, { tool: 'test', exit: 1 });
+        assert.deepEqual([...task.files].sort(), [...areas].sort());
+        assert(!body.tools?.length);
+        repairs++;
+        return { index: task.files.indexOf(api) };
+      }
+      if (instruction.includes('module developer')) {
+        const task = JSON.parse(JSON.parse(body.messages[1].content).objective);
+        const file = task.progress ? task.files[0] : task.files[0][0];
+        assert.equal(task.moduleGoal, goals.get(file));
+        assert(task.request.includes(routeTask));
+        if (!task.progress) {
+          assert(!initialOwners.has(file));
+          initialOwners.add(file);
+          return {
+            summary: '调整模块计数',
+            edits: [{ file, before: 'count: 12', after: file === api ? 'count: 13' : 'count: 76' }],
+          };
+        }
+        assert.equal(file, api);
+        assert.equal(repairs, 1);
+        assert.deepEqual(task.readOnlyTests, [companion]);
+        if (task.progress.last === 'read') {
+          assert.equal(task.progress.repair.unit.exit, 1);
+          assert(task.progress.observed.text.includes('count: 13'));
+          return motion('edit', { file, expected: 'observed', before: 'count: 13', after: 'count: 76' });
+        }
+        if (task.progress.last === 'edit') return motion('test', { suite: 'unit' });
+        assert.equal(task.progress.checked, 'passed');
+        return { summary: '修正后端计数，测试通过。' };
+      }
+      assert(content.includes('passed'));
+      return { summary: '各模块已通过合并检查。', risks: [], requests: [], remaining: [], artifacts: [] };
+    }
     if (large || language) {
       if (content.includes('Approved worker routing')) {
         batch++;
@@ -933,6 +997,13 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     for (const dir of [path, guest]) mkdirSync(dir, { mode: 0o700 });
+    if (routing) {
+      for (const file of areas) {
+        mkdirSync(join(path, file.slice(0, file.lastIndexOf('/'))), { recursive: true });
+        writeFileSync(join(path, file), seed);
+      }
+      writeFileSync(join(path, companion), suiteBody);
+    }
     if (language) {
       mkdirSync(join(path, 'backend'));
       writeFileSync(join(path, code), source);
@@ -1061,6 +1132,11 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         rows.every((item) => item.delivery === 'saved'),
         JSON.stringify(view),
       );
+      if (routing || language || large) {
+        // The journal may settle before the last browser refresh. Assert both.
+        await current.getByText('修改已完成', { exact: true }).waitFor({ timeout: 15000 });
+        await current.getByText(/项目检查已通过/).waitFor({ timeout: 15000 });
+      }
       return rows;
     };
     async function launch(expected, count) {
@@ -1083,6 +1159,27 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       } finally {
         child.kill();
       }
+    }
+    if (routing) {
+      const [job] = await send(routeTask);
+      assert.equal(summaries, 1);
+      assert.equal(repairs, 1);
+      assert.equal(initialOwners.size, 3);
+      for (const file of areas) assert.equal(disk(file), seed.replace('12', '76'));
+      assert.equal(disk(companion), suiteBody);
+      const team = await call({ action: 'developmentTeam', session: job.session, run: job.id });
+      assert.equal(team.members.length, 3);
+      assert.equal(team.steps.filter((s) => s.state === 'completed').length, 3);
+      const trace = await call({ action: 'workerThread', session: job.session, run: job.id });
+      assert.deepEqual(
+        trace.operations.filter((o) => o.name === 'test').map((o) => o.test),
+        ['failed', 'passed'],
+      );
+      await capture(page, 'routing');
+      console.log(
+        'Chromium Super, dedicated Linux guest, loopback model: three natural-language module goals, failed shared test, original API owner repaired, rechecked and saved.',
+      );
+      return;
     }
     if (language) {
       const [job] = await send(behaviorTask);

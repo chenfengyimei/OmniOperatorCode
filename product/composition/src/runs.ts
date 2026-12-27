@@ -524,7 +524,9 @@ export function coordinator(
             p.revision,
             run,
             input.text,
-            taskGroups(work.spec, input.text),
+            // Preserve the remaining owners even if a smaller inventory
+            // would now fit a different partition of the modules.
+            link?.units.map((u) => u.files) ?? taskGroups(work.spec, input.text),
             linkedId(db, p.revision, run.session),
           )
         : undefined;

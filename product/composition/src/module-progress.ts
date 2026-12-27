@@ -3,7 +3,7 @@ import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { checkable, creationRoots, maxBuildFileBytes, testEntry, withinRoots } from './build-files.js';
 import { type BuildTarget, requestBody } from './build-target.js';
-import { mentionedModules, moduleName } from './worker-directory.js';
+import { moduleSelector, moduleName } from './worker-directory.js';
 import { inventory } from './workspace.js';
 
 // Only auto-managed scopes may collect supporting sources. Keep explicitly
@@ -16,11 +16,7 @@ export function existingModules(input: string, index: WorkspaceItem[], named: st
     )
   )
     return [];
-  const modules = new Set(mentionedModules(text));
-  if (/前后端|全栈|full[- ]?stack/i.test(text)) {
-    modules.add('frontend');
-    modules.add('backend');
-  }
+  const matches = moduleSelector(text);
   const roots = creationRoots(named.filter((f) => f.includes('/')));
   return index
     .filter(({ file, size }) => {
@@ -35,7 +31,7 @@ export function existingModules(input: string, index: WorkspaceItem[], named: st
       )
         return false;
       if (named.length) return withinRoots(file, roots) && !named.includes(file);
-      return modules.has(moduleName(file));
+      return matches(moduleName(file));
     })
     .map((row) => row.file);
 }

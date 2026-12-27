@@ -1,6 +1,7 @@
 import { ensure, fingerprint, ledger, type scheduler } from '@omnioperator/owa-core';
 import type { Allocation, Budget, Goal, Plan, Profile, Task, Acceptance } from '@omnioperator/ow-contracts';
-import { digest as storedDigest, type Store } from '@omnioperator/project-store';
+import type { Store } from '@omnioperator/project-store';
+import { digest as storedDigest } from '@omnioperator/project-store';
 import { digest } from '@omnioperator/protocols';
 import type { Handle, Observation } from '@omnioperator/owa-adapters';
 import { workerFacts, workerBudget, type WorkerFacts } from '@omnioperator/owa-adapters/facts-v1';

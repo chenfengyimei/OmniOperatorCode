@@ -2,7 +2,7 @@ import type { Conversation, ProductApproval, ProductInput, ProductRun } from '@o
 import { cleanText, pending, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
-import { requestedTarget, targetFiles } from './build-target.js';
+import { requestBody, requestedTarget, targetFiles } from './build-target.js';
 import { runModel } from './connections.js';
 import { objectiveLimit as limit } from './model-context.js';
 import { saveInstruction } from './project-save.js';
@@ -10,7 +10,7 @@ import { conversationMode } from './session-mode.js';
 import { readSteps, reportedMembers } from './team-records.js';
 import type { Guidance, Update } from './team-tasks.js';
 import { acceptedIntent } from './web-intent.js';
-import { mentionedModules, ownsNewPath, type Roster, roster } from './worker-directory.js';
+import { moduleSelector, ownsNewPath, type Roster, roster } from './worker-directory.js';
 import { createdByDeveloper } from './worker-steps.js';
 import { linkedId } from './worker-thread.js';
 
@@ -155,12 +155,9 @@ function destination(db: Journal, text: string, team: Roster, linked?: string) {
   if (explicit || files.length) return eligible.length === 1 ? eligible[0] : undefined;
   // Reuse the same module vocabulary as the initial Worker assignment.
   // A named module must belong to the selected Worker, even in a side chat.
-  const topics = mentionedModules(text);
+  const matches = moduleSelector(requestBody(text));
   const named = members.filter(
-    (m) =>
-      m.files.some((f) => text.includes(f)) ||
-      text.toLowerCase().includes(m.module.toLowerCase()) ||
-      topics.includes(m.module),
+    (m) => m.files.some((f) => requestBody(text).includes(f)) || matches(m.module),
   );
   if (named.length)
     return named.length === 1 && named[0] && eligible.includes(named[0]) ? named[0] : undefined;

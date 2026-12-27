@@ -441,7 +441,10 @@ export function prepareBuild(
     !extras.length &&
     !cfg['independentReview'] &&
     !term
-      ? independentUnits(taskGroups({ writable: permitted }, message), requestedFiles)
+      ? independentUnits(
+          link?.units.map((u) => u.files) ?? taskGroups({ writable: permitted }, message),
+          requestedFiles,
+        )
       : undefined;
   const spec = {
     ...(units && { units }),
@@ -617,7 +620,7 @@ export function fitsInstruction(
 }
 
 export function requiredRequests(spec: Plan['spec'], text: string) {
-  const groups = taskGroups(spec, text).length;
+  const groups = spec.units?.length ?? taskGroups(spec, text).length;
   return (groups > 1 ? groups : 0) + parentRequests(spec, groups) + Number(!spec.direct);
 }
 

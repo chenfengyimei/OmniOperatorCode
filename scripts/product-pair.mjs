@@ -165,6 +165,12 @@ function stale(m) {
     ['product/composition', 'product-host', 'verification'],
     ['product/composition', 'product-host', 'engineering'],
     ['product/composition', 'product-host', 'build-files'],
+    ['product/composition', 'product-host', 'worker-directory'],
+    ['product/composition', 'product-host', 'worker-repair'],
+    ['product/composition', 'product-host', 'development-team'],
+    ['product/composition', 'product-host', 'dispatch-budget'],
+    ['product/composition', 'product-host', 'module-progress'],
+    ['product/composition', 'product-host', 'main'],
     ['product/composition', 'product-host', 'review'],
   ].some(
     ([src, name, file]) =>

@@ -21,7 +21,8 @@ import {
   moduleChecks,
   nodeTest,
 } from '../product/composition/dist/build-files.js';
-import { taskGroups } from '../product/composition/dist/development-team.js';
+import { existingModules } from '../product/composition/dist/module-progress.js';
+import { moduleGoals, taskGroups } from '../product/composition/dist/development-team.js';
 import { diagnosticOutput, diagnostics } from '../product/composition/dist/diagnostics.js';
 import {
   mainRecords,
@@ -48,6 +49,46 @@ import {
   repairRead,
 } from '../product/composition/dist/worker-repair.js';
 import { linkedWorker, linkWorker, workerContext } from '../product/composition/dist/worker-thread.js';
+
+{
+  const files = [
+    'apps/web/home.js',
+    'apps/web/profile.js',
+    'services/api/handler.py',
+    'packages/charts/order.ts',
+    'modules/warehouse/inventory.ts',
+    'modules/warehouse/test_inventory.py',
+    'modules/capital/index.js',
+    'modules/仓储/main.js',
+  ];
+  const entries = files.map((file) => ({ file, size: 22 }));
+  const discover = (text, named = []) => existingModules(text, entries, named);
+  assert.deepEqual(discover('更新前后端和可视化'), files.slice(0, 4));
+  assert.deepEqual(discover('Update the web client and API.'), files.slice(0, 3));
+  assert.deepEqual(discover('调整 warehouse 模块'), [files[4]]);
+  assert.deepEqual(discover('更新仓储模块'), [files[7]]);
+  assert.deepEqual(discover('更新 capital 模块\n\n[Source reference {}]\n后端'), [files[6]]);
+  assert.deepEqual(discover('只改 apps/web/home.js', [files[0]]), []);
+  assert.deepEqual(discover('修改 apps/web/home.js\n\n[Source reference {}]\n后端', [files[0]]), [files[1]]);
+  assert.deepEqual(taskGroups({ writable: discover('完整更新全栈和图表') }, '完整更新全栈和图表'), [
+    files.slice(0, 2),
+    [files[2]],
+    [files[3]],
+  ]);
+  const goals = (objective) => moduleGoals(JSON.stringify([{ profile: 'developer', objective }]), 2);
+  assert.deepEqual(goals('1. 实现查询\n2. 校验图表'), ['实现查询', '校验图表']);
+  for (const invalid of [
+    '1. one',
+    '2. first\n1. second',
+    '1. duplicated\n1. again',
+    '1. one\n2. two\n3. extra',
+    '1.   \n2. ok',
+    '1. token=private\n2. valid',
+  ])
+    assert.deepEqual(goals(invalid), []);
+  assert.deepEqual(moduleGoals('not a plan', 2), []);
+  assert.deepEqual(moduleGoals('[{"profile":"reviewer","objective":"1. a\\n2. b"}]', 2), []);
+}
 
 const root = mkdtempSync(join(tmpdir(), 'worker-test-'));
 const project = randomUUID(),
@@ -135,6 +176,28 @@ try {
   const many = Array.from({ length: 12 }, (_, i) => 'file' + i + '.js');
   assert.equal(taskGroups({ writable: many }, '开发').length, 8);
   assert.deepEqual(taskGroups({ writable: many }, '开发').flat(), many);
+  const fragmented = Array.from({ length: 24 }, (_, i) => 'module' + i + '/file.js');
+  const balanced = taskGroups({ writable: fragmented }, '开发');
+  assert.deepEqual(balanced.flat(), fragmented);
+  assert.deepEqual(
+    balanced.map((group) => group.length),
+    Array(8).fill(3),
+  );
+  const heavy = Array.from({ length: 40 }, (_, i) => 'big/file' + i + '.js');
+  const mixed = [...fragmented.slice(0, 10), ...heavy, ...fragmented.slice(10)];
+  const split = taskGroups({ writable: mixed }, '开发');
+  assert.equal(split.length, 8);
+  assert.deepEqual(split.flat(), mixed);
+  assert(split.some((unit) => unit.length === 40 && unit[0] === heavy[0]));
+  assert.deepEqual(taskGroups({ writable: groups.flat() }, '先做后端，再做图表，最后做前端'), [
+    groups[1],
+    groups[2],
+    groups[0],
+  ]);
+  assert.deepEqual(taskGroups({ writable: ['apps/web/a.js', 'services/api/b.js'] }, 'First API, then web'), [
+    ['services/api/b.js'],
+    ['apps/web/a.js'],
+  ]);
   assert(groupSuite(many));
   assert.equal(groupSuite(['../unsafe.js', 'src/b.js']), undefined);
   assert.equal(groupSuite(['a.js', 'a.js']), undefined);
@@ -1595,6 +1658,73 @@ for (const previous of ['none', 'completed', 'failed', 'other-task']) {
   assert.equal(await choose({ available: () => 1, source: respond(() => '{"index":1}') }), 'orders.js');
   await assert.rejects(choose({}, AbortSignal.abort()), /DENIED/);
 }
+// A failed aggregate check returns to one changed owner only. Never use
+// an incomplete, contradictory or unrelated receipt to start another call.
+for (const scenario of ['shared', 'wrong-call', 'inconclusive', 'missing', 'contradiction', 'stale']) {
+  const files = { 'apps/web/main.js': 'let v=1;', 'services/api/main.js': 'let x=1;' };
+  const { driver, roster, job } = setup(files, '更新前后端，不使用子代理。');
+  const [web, api] = roster.members;
+  const touched = new Set();
+  let main = 0;
+  const source = respond((id, req) => {
+    const member = roster.members.find((m) => m.workerId === id);
+    const task = JSON.parse(JSON.parse(req.messages[1].content).objective);
+    if (!member) {
+      main++;
+      assert.equal(req.tools.length, 0);
+      assert.deepEqual(task.failure, { tool: 'test', exit: 1 });
+      assert.deepEqual(task.files, Object.keys(files).reverse());
+      return '{"index":0}';
+    }
+    assert.equal(task.moduleGoal, id === web.workerId ? '前端目标' : '后端目标');
+    return JSON.stringify({ summary: 'edit', edits: [{ file: member.files[0], before: '=1', after: '=2' }] });
+  });
+  const request = { messages: [], tools: [...fileTools().slice(0, 2), testTool] };
+  const step = {
+    ...decision,
+    source,
+    touched,
+    request,
+    briefing: JSON.stringify([{ profile: 'developer', objective: '1. 前端目标\n2. 后端目标' }]),
+  };
+  for (const [file, text] of Object.entries(files)) {
+    assert.deepEqual((await driver(step)).motion, { name: 'read', args: { file } });
+    assert.equal(
+      (await driver({ ...step, observed: { file, text, digest: textDigest(text) } })).motion.name,
+      'edit',
+    );
+    touched.add(file);
+  }
+  const test = await driver(step);
+  assert.equal(test.motion.name, 'test');
+  request.messages = returnedCheck(test, scenario === 'inconclusive' ? null : 1);
+  if (scenario === 'wrong-call') request.messages[0].calls[0].id = randomUUID();
+  if (scenario === 'missing') request.messages = [];
+  const next = () =>
+    driver({
+      ...step,
+      checked: scenario === 'contradiction' ? 'passed' : scenario === 'stale' ? undefined : 'failed',
+    });
+  if (scenario === 'shared') {
+    const repair = await next();
+    assert.equal(main, 1);
+    assert.deepEqual(repair.motion, { name: 'read', args: { file: api.files[0] } });
+    const rows = readSteps(db, job.id);
+    assert.equal(rows.find((r) => r.workerId === api.workerId).state, 'running');
+    assert.equal(rows.find((r) => r.workerId === web.workerId).state, 'completed');
+    assert.equal(
+      db
+        .page(0, 128, job.session)
+        .events.filter((e) => e.kind === 'main.repair' && e.subject === api.workerId).length,
+      1,
+    );
+  } else {
+    await assert.rejects(next(), /REVIEW/);
+    assert.equal(main, 0);
+  }
+  db.close();
+}
+
 for (const scenario of ['premature', 'missing', 'forged', 'protected']) {
   const front = 'frontend/main.js',
     back = 'backend/lib.js',
