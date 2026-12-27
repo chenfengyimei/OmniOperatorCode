@@ -27,8 +27,11 @@ type Data = {
 };
 const platforms = { linux: 'Linux · Docker', vz: 'macOS · Lima VZ', wsl2: 'Windows · WSL2', other: '—' };
 const testEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
+const readOnlyTest = (file: string) =>
+  testEntry.test(file) ||
+  /(?:^|\/)test_[^/]+\.py$|[^/]_test\.(?:py|go|rs|c|cc|cpp|cxx)$|[^/]Test\.java$/.test(file);
 const checkable =
-  /\.(?:[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs|html)$|^[a-z0-9\p{Script=Han}][a-z0-9_\p{Script=Han}.-]{0,62}\.txt$/iu;
+  /\.(?:[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs|java|html|css)$|^[a-z0-9\p{Script=Han}][a-z0-9_\p{Script=Han}.-]{0,62}\.txt$/iu;
 const usable = (item: Entry) => item.size > 0 && item.size <= 1024 * 1024;
 const sizes = (list: Entry[]) => list.reduce((n, item) => n + item.size, 0);
 
@@ -48,7 +51,7 @@ function recommend(entries: Entry[]) {
   const source = entries.filter((item) => usable(item) && checkable.test(item.file));
   const test = source.find((item) => testEntry.test(item.file));
   const code = source
-    .filter((item) => !testEntry.test(item.file))
+    .filter((item) => !readOnlyTest(item.file))
     .sort(
       (a, b) =>
         Number(/\.txt$/i.test(a.file)) - Number(/\.txt$/i.test(b.file)) ||
@@ -533,7 +536,7 @@ export function EnvironmentSettings({
                           autoComplete="off"
                           type="checkbox"
                           checked={selection.writable.includes(item.id)}
-                          disabled={!usable(item) || testEntry.test(item.file) || !!busy}
+                          disabled={!usable(item) || readOnlyTest(item.file) || !!busy}
                           aria-label={(en ? 'Edit ' : '可写 ') + item.file}
                           onChange={() => toggle(item.id, true)}
                         />

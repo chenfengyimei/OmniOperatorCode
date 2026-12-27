@@ -26,6 +26,21 @@ buildroot(){
  cp -L "$binary" usr/bin/node.tmp
  mv usr/bin/node.tmp usr/bin/node
  ln -s dash usr/bin/sh
+ # Pin only the JDK runtime, compiler and configuration. Keep the same
+ # paths across Debian architecture suffixes. No Maven, downloads or host mounts.
+ jdk="/usr/lib/jvm/java-21-openjdk-$(dpkg --print-architecture)"
+ mkdir -p usr/lib/jvm/omni/bin
+ cp -L "$jdk"/bin/{java,javac} usr/lib/jvm/omni/bin/
+ cp -RL "$jdk"/conf usr/lib/jvm/omni/
+ mkdir -p usr/lib/jvm/omni/lib
+ for part in "$jdk"/lib/*; do
+   [[ "${part##*/}" = src.zip ]] || cp -RL "$part" usr/lib/jvm/omni/lib/
+ done
+ for tool in "$jdk"/bin/{java,javac} "$jdk"/lib/{libjava,libjli,libzip,server/libjvm}.so; do
+   ldd "$tool" | awk '{for(i=1;i<=NF;i++)if($i ~ /^\/(usr\/)?lib\// && $i !~ /\/jvm\//)print $i}' | xargs -r cp -L --parents -t .
+ done
+ ln -s ../lib/jvm/omni/bin/java usr/bin/java
+ ln -s ../lib/jvm/omni/bin/javac usr/bin/javac
  ln -s gcc usr/bin/cc
  ln -s g++ usr/bin/c++
  arch="$(gcc -dumpmachine)"

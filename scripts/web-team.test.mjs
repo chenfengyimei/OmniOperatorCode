@@ -2865,6 +2865,28 @@ console.log(
   assert(!behaviorTest(cases[0], 'node-test-v1'));
   assert(!behaviorTest('../test_server.py', 'behavior-v2'));
   assert(!moduleChecks([...src, ...cases]));
+  for (const [file, test, sample, label] of [
+    ['Count.java', 'CountTest.java', 'public static void main(String[] args){ assert ok; }', 'java'],
+    ['count.c', 'count_test.c', 'int main(void){assert(count());}', 'gcc'],
+    ['count.cpp', 'count_test.cpp', 'int main(){return count()!=76;}', 'g++'],
+    ['count.rs', 'count_test.rs', '#[test] fn checks() {}', 'rustc'],
+  ]) {
+    const path = 'src/' + file,
+      companion = 'src/' + test;
+    assert.deepEqual(companionTests([path], ['extra/' + test, companion]), [companion]);
+    assert(!behaviorTest(companion, 'behavior-v2'));
+    assert(behaviorTest(companion, 'behavior-v3'));
+    assert(declaredTest(companion, sample));
+    assert(!declaredTest(companion, '// placeholder'));
+    assert(!moduleChecks([path, companion]));
+    assert(moduleChecks([path, companion], [companion]));
+    const [cmd] = additionalChecks([path, companion], [path], 'behavior-v3').commands;
+    assert.equal(cmd.program, 'python');
+    assert.equal(cmd.args.at(-1), './' + companion);
+    assert(cmd.args[3].includes('/usr/bin/' + label) && !cmd.args[3].includes(companion));
+    assert(!cmd.shell && cmd.timeoutMs === 60000);
+  }
+  assert(moduleChecks(['src/Latest.java']));
   const v2 = additionalChecks([...src, ...cases], src, 'behavior-v2');
   assert.deepEqual(v2.covers, cases);
   assert.deepEqual(

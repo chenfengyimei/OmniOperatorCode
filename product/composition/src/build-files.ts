@@ -39,7 +39,7 @@ export function fixedSuite(input: unknown, regression?: Regression) {
       suite.cwd === '.' &&
       !suite.shell &&
       !suite.environmentRefs.length &&
-      suite.timeoutMs <= (regression === 'behavior-v2' ? 60000 : 3500),
+      suite.timeoutMs <= (extendedRegression(regression) ? 60000 : 3500),
     'DENIED',
   );
   return suite;
@@ -48,24 +48,45 @@ export function fixedSuite(input: unknown, regression?: Regression) {
 // Only a host-defined check can be derived from an observed file name.
 // Explicit test entries are read-only and cannot be replaced by the Worker.
 export const jsEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
-export const testEntry =
+const legacyTestEntry =
   /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$|(?:^|\/)test_[^/]+\.py$|[^/]_test\.(?:py|go)$/i;
-export type Regression = 'node-test-v1' | 'behavior-v2';
+const nativeTest = /(?:_test\.(?:rs|cc|cpp|cxx|c)|[^/]Test\.java)$/;
+export const testEntry = { test: (file: string) => legacyTestEntry.test(file) || nativeTest.test(file) };
+export type Regression = 'node-test-v1' | 'behavior-v2' | 'behavior-v3';
+export const extendedRegression = (policy?: Regression) =>
+  policy === 'behavior-v2' || policy === 'behavior-v3';
+export function testLabel(file: string) {
+  if (nodeTest(file)) return 'node --test';
+  if (file.endsWith('.go')) return 'go test';
+  if (file.endsWith('.py')) return 'python -m unittest';
+  if (file.endsWith('.rs')) return 'rustc --test';
+  if (file.endsWith('.java')) return 'javac + java -ea';
+  return file.endsWith('.c') ? 'gcc + test' : 'g++ + test';
+}
 export function nodeTest(file: string) {
   return publicPath(file) && /[^/.]\.(?:test|spec)\.[cm]?js$/i.test(file) && !/[*?{}[\]]/.test(file);
 }
 export function behaviorTest(file: string, policy?: Regression) {
   if (!policy || !publicPath(file)) return false;
-  return nodeTest(file) || (policy === 'behavior-v2' && testEntry.test(file) && /\.(py|go)$/.test(file));
+  return (
+    nodeTest(file) ||
+    (policy === 'behavior-v3' && nativeTest.test(file)) ||
+    (extendedRegression(policy) && legacyTestEntry.test(file) && /\.(py|go)$/.test(file))
+  );
 }
 export function declaredTest(file: string, text: string) {
   if (nodeTest(file)) return /\b(?:from\s*|import\s*|(?:require|import)\s*\(\s*)['"]node:test['"]/.test(text);
-  if (!behaviorTest(file, 'behavior-v2')) return false;
+  if (!behaviorTest(file, 'behavior-v3')) return false;
+  if (file.endsWith('.rs')) return /#\s*\[\s*test\s*\]/.test(text);
+  if (file.endsWith('.java'))
+    return /\bstatic\s+(?:public\s+)?void\s+main\s*\(/.test(text) && /\b(?:assert|throw)\b/.test(text);
+  if (nativeTest.test(file))
+    return /\bint\s+main\s*\(/.test(text) && /\b(?:assert|return|abort)\b/.test(text);
   if (file.endsWith('.py')) return /^\s*(?:import\s+unittest\b|from\s+unittest\s+import\b)/m.test(text);
   return /^\s*func\s+Test(?:[^\p{Ll}\s]\w*)?\s*\(/mu.test(text) && /"testing"/.test(text);
 }
 export const regressionHint =
-  'Add meaningful colocated tests for behavior: <name>.test.cjs using node:test, test_<name>.py or <name>_test.py using unittest, or <name>_test.go using testing. Unit runs them after fixed checks. Existing tests are read-only. Use bash to inspect failures and fix the source.';
+  'Add meaningful colocated tests for behavior: <name>.test.cjs using node:test, test_<name>.py or <name>_test.py using unittest, or <name>_test.go using testing, Rust #[test] inline or in <name>_test.rs, C/C++ <name>_test.c or <name>_test.cpp with main and assertions, or <Name>Test.java with main and assertions. Unit runs them after fixed checks. Existing tests are read-only. Use bash to inspect failures and fix the source.';
 export function companionTests(files: string[], inventory: string[]) {
   const entries = new Set<string>();
   for (const file of files) {
@@ -76,11 +97,13 @@ export function companionTests(files: string[], inventory: string[]) {
       entries.add(dir + 'test_' + stem.slice(dir.length) + '.py');
       entries.add(stem + '_test.py');
     } else if (file.endsWith('.go')) entries.add(stem + '_test.go');
+    else if (file.endsWith('.java')) entries.add(stem + 'Test.java');
+    else if (/\.(?:rs|c|cpp|cxx|cc)$/.test(file)) entries.add(stem + '_test' + file.slice(stem.length));
     else
       for (const ext of ['js', 'mjs', 'cjs'])
         for (const suffix of ['test', 'spec']) entries.add(stem + '.' + suffix + '.' + ext);
   }
-  return inventory.filter((f) => behaviorTest(f, 'behavior-v2') && !files.includes(f) && entries.has(f));
+  return inventory.filter((f) => behaviorTest(f, 'behavior-v3') && !files.includes(f) && entries.has(f));
 }
 export function nodeTestSyntax(file: string) {
   requireThat(nodeTest(file), 'DENIED');
@@ -193,12 +216,83 @@ const goBehavior = [
   '  sys.exit(0 if proc.wait()==0 and passed else 1)',
 ].join('\n');
 export function timedSuite(cmd: ReturnType<typeof fixedSuite>, policy?: Regression) {
-  if (policy !== 'behavior-v2') return cmd;
+  if (!extendedRegression(policy)) return cmd;
+  if (
+    policy === 'behavior-v3' &&
+    cmd.program === 'rustc' &&
+    cmd.args[1] === '--emit=metadata' &&
+    cmd.args[2] === '--out-dir' &&
+    cmd.args[3] === '/tmp' &&
+    cmd.args.length === 5 &&
+    cmd.args[0] === '--sysroot=/usr' &&
+    cmd.args[4]?.startsWith('./') &&
+    cmd.args[4].endsWith('.rs')
+  )
+    return nativeCommand(cmd.args[4].slice(2));
+  if (
+    policy === 'behavior-v3' &&
+    cmd.program === 'gcc' &&
+    cmd.args[0] === '-fsyntax-only' &&
+    cmd.args.length > 1 &&
+    cmd.args.slice(1).every((f) => /\.(?:cc|cpp|cxx)$/.test(f))
+  )
+    return fixedSuite({ ...cmd, args: ['-std=c++20', ...cmd.args], timeoutMs: 60000 }, policy);
   const args =
     cmd.program === 'python' && cmd.args[2] === goCheck
       ? cmd.args.map((a) => (a === goCheck ? goPackage : a))
       : cmd.args;
   return fixedSuite({ ...cmd, args, timeoutMs: 60000 }, policy);
+}
+// Compile and run only inside the disposable guest. /tmp is noexec.
+// Do not interpolate file names into programs or search for executables in the project.
+const javaCompile = String.raw`import os,subprocess,sys,tempfile
+p=sys.argv[1]
+with tempfile.TemporaryDirectory(dir="/work/out") as tmp:
+ subprocess.run(["/usr/bin/javac","-J-XX:ActiveProcessorCount=2","-J-Xmx192m","-encoding","UTF-8","-proc:none","-d",tmp,"-sourcepath",os.path.dirname(p)+":.",p],check=True)`;
+const nativeRunner = String.raw`import os,re,subprocess,sys,tempfile
+p=sys.argv[1]
+src=open(p,encoding="utf-8").read()
+ext=os.path.splitext(p)[1]
+with tempfile.TemporaryDirectory(dir="/work/out") as tmp:
+ exe=tmp+"/regression"
+ if ext==".rs":
+  test=p.endswith("_test.rs") or re.search(r"#\s*\[\s*test\s*\]",src)
+  args=["/usr/bin/rustc","--sysroot=/usr","--edition=2021","--crate-name","candidate",p,"-o",exe]
+  subprocess.run(args+(["--test"] if test else ["--crate-type=lib","--emit=metadata"]),check=True)
+  if test:
+   passed=False
+   with subprocess.Popen([exe,"--test-threads=1"],stdout=subprocess.PIPE) as proc:
+    for line in proc.stdout:
+     sys.stdout.buffer.write(line)
+     if re.match(rb"test result: ok\. [1-9]\d* passed;",line): passed=True
+    sys.exit(0 if proc.wait()==0 and passed else 1)
+ elif ext==".java":
+  if not re.search(r"\b(assert|throw)\b",src): sys.exit(1)
+  package=re.search(r"^\s*package\s+([\w.]+)\s*;",src,re.M)
+  name=(package[1]+"." if package else "")+os.path.basename(p)[:-5]
+  if not re.fullmatch(r"[\w.]+",name): sys.exit(1)
+  subprocess.run(["/usr/bin/javac","-J-XX:ActiveProcessorCount=2","-J-Xmx192m","-encoding","UTF-8","-proc:none","-d",tmp,"-sourcepath",os.path.dirname(p)+":.",p],check=True)
+  subprocess.run(["/usr/bin/java","-XX:ActiveProcessorCount=2","-Xmx192m","-ea","-cp",tmp,name],check=True)
+ else:
+  if not re.search(r"\b(assert|return|abort)\b",src): sys.exit(1)
+  other=p[:-len("_test"+ext)]+ext
+  link=[other] if os.path.isfile(other) and not re.search(r'^\s*#\s*include\s*["<][^">]*\.(c|cc|cpp|cxx)[">]',src,re.M) else []
+  cc=["/usr/bin/gcc","-std=c17"] if ext==".c" else ["/usr/bin/g++","-std=c++20"]
+  subprocess.run(cc+[p]+link+["-o",exe],check=True)
+  subprocess.run([exe],check=True)`;
+function nativeCommand(file: string) {
+  requireThat(publicPath(file) && (nativeTest.test(file) || file.endsWith('.rs')), 'DENIED');
+  return fixedSuite(
+    {
+      program: 'python',
+      args: ['-I', '-B', '-c', nativeRunner, './' + file],
+      cwd: '.',
+      shell: false,
+      environmentRefs: [],
+      timeoutMs: 60000,
+    },
+    'behavior-v3',
+  );
 }
 function behaviorChecks(tests: string[]) {
   const suites: ReturnType<typeof fixedSuite>[] = [];
@@ -214,6 +308,7 @@ function behaviorChecks(tests: string[]) {
       },
       'behavior-v2',
     );
+  for (const f of tests.filter((f) => nativeTest.test(f)).sort()) suites.push(nativeCommand(f));
   for (const f of tests.filter((f) => f.endsWith('.py')).sort()) suites.push(command(pythonBehavior, f));
   for (const dir of new Set(
     tests
@@ -265,6 +360,7 @@ export function checkSuite(file: string, writable: boolean, lines?: number) {
       );
     return suite('node', '--check', target);
   }
+  if (/\.java$/i.test(file)) return suite('python', '-I', '-c', javaCompile, target);
   if (/\.py$/i.test(file))
     return suite('python', '-X', 'pycache_prefix=/tmp/cache', '-m', 'py_compile', target);
   if (/\.(?:c|cc|cpp|cxx)$/i.test(file)) return suite('gcc', '-fsyntax-only', target);
@@ -345,6 +441,7 @@ const templates = {
   'main.py': '# New file',
   'app.py': '# New file',
   'main.c': '// New file',
+  'Main.java': 'public class Main {}',
   'main.cpp': '// New file',
   'main.rs': 'fn main() {}',
   'main.go': 'package main\nfunc main() {}',
@@ -371,11 +468,12 @@ export function creationTargets(spec: {
 }
 export function starterContent(file: string) {
   if (plainName(file)) return '[New text file]';
-  requireThat(publicPath(file) && (!testEntry.test(file) || behaviorTest(file, 'behavior-v2')), 'DENIED');
+  requireThat(publicPath(file) && (!testEntry.test(file) || behaviorTest(file, 'behavior-v3')), 'DENIED');
   if (Object.hasOwn(templates, file)) return templates[file as keyof typeof templates];
   if (/\.html$/i.test(file)) return '<html><body><!-- New file --></body></html>';
   if (/\.css$/i.test(file)) return templates['style.css'];
   if (/\.py$/i.test(file)) return templates['main.py'];
+  if (/\.java$/i.test(file)) return templates['main.js'];
   if (/\.go$/i.test(file)) return templates['main.go'];
   if (/\.rs$/i.test(file)) return templates['main.rs'];
   if (/\.(?:[cm]?[jt]s|c|cc|cpp|cxx)$/i.test(file)) return templates['main.js'];
@@ -419,7 +517,10 @@ export function additionalChecks(files: string[], initial: string[], regression?
     covers.every(
       (f) =>
         publicPath(f) &&
-        (!(regression === 'node-test-v1' ? jsEntry : testEntry).test(f) || tests.includes(f)),
+        (!(
+          regression === 'node-test-v1' ? jsEntry : regression === 'behavior-v2' ? legacyTestEntry : testEntry
+        ).test(f) ||
+          tests.includes(f)),
     ),
     'DENIED',
   );
@@ -435,7 +536,7 @@ export function additionalChecks(files: string[], initial: string[], regression?
   // Go builds its whole authorized package, including newly created helpers.
   const goFolders = new Set<string>();
   const compile = programs.filter((f) => {
-    if (regression !== 'behavior-v2' || !f.endsWith('.go')) return true;
+    if (!extendedRegression(regression) || !f.endsWith('.go')) return true;
     const dir = folder(f);
     if (goFolders.has(dir)) return false;
     goFolders.add(dir);
@@ -473,7 +574,7 @@ export function additionalChecks(files: string[], initial: string[], regression?
       }),
     );
   for (const batch of batches(tests.filter(nodeTest))) commands.push(nodeTestSuite(batch));
-  if (regression === 'behavior-v2') commands.push(...behaviorChecks(tests));
+  if (extendedRegression(regression)) commands.push(...behaviorChecks(tests));
   return { covers, commands: commands.map((cmd) => timedSuite(cmd, regression)) };
 }
 // Keep a single unit action. The guest runs the fixed checks for other
@@ -485,7 +586,7 @@ export function moduleChecks(files: string[], newTests: string[] = []) {
     files.some(
       (f) =>
         !publicPath(f) ||
-        (testEntry.test(f) && !(behaviorTest(f, 'behavior-v2') && newTests.includes(f))) ||
+        (testEntry.test(f) && !(behaviorTest(f, 'behavior-v3') && newTests.includes(f))) ||
         !checkable.test(f) ||
         /\.txt$/i.test(f),
     )
@@ -499,7 +600,7 @@ export function moduleChecks(files: string[], newTests: string[] = []) {
     return {
       suite: nodeTest(file)
         ? nodeTestSyntax(file)
-        : file.endsWith('.go')
+        : file.endsWith('.go') || nativeTest.test(file)
           ? fixedSuite({
               program: 'node',
               args: [
@@ -539,6 +640,7 @@ export function starterFile(message: string): keyof typeof templates {
     .match(/\b(?:index|main|app|server|style|styles|script)\.(?:js|ts|html|css|py|c|cpp|rs|go)\b/i)?.[0]
     ?.toLowerCase();
   if (name && Object.hasOwn(templates, name)) return name as keyof typeof templates;
+  if (/\bjava\b|\.java\b/i.test(message)) return 'Main.java';
   if (/python|\bpy\b|\.py\b|flask|django|fastapi/i.test(message)) return 'main.py';
   if (/typescript|\bts\b/i.test(message)) return 'index.ts';
   // A web-page request is a complete HTML starter. Keep a style-only request

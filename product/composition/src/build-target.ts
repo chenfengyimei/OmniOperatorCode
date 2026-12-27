@@ -106,7 +106,7 @@ function lineCount(text: string) {
   return [...counts][0];
 }
 
-const sourceExtension = /\.(?:[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs|html|css|txt)/;
+const sourceExtension = /\.(?:[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs|java|html|css|txt)/;
 export const checkable = new RegExp(sourceExtension.source + '$', 'i');
 const joiner = new RegExp('(?<=' + sourceExtension.source + ')[和与及](?=[\\p{L}\\p{N}_./\\\\-])', 'iu');
 

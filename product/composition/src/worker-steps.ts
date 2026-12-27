@@ -12,6 +12,8 @@ import {
 import {
   checkSuite,
   behaviorTest,
+  extendedRegression,
+  testLabel,
   timedSuite,
   type creationTarget,
   creationTargets,
@@ -290,10 +292,8 @@ function commandFor(spec: Scope, tests?: string[]) {
             ? nodeTestSyntax(file)
             : checkSuite(file, spec.writable.includes(file), spec.target?.lines);
       if (digest(timedSuite(cmd, spec.regression)) !== digest(spec.suite)) continue;
-      if (spec.regression === 'behavior-v2' && tests?.length && !tests.every(nodeTest)) {
-        const labels = tests.map((f) =>
-          nodeTest(f) ? 'node --test' : f.endsWith('.go') ? 'go test' : 'python -m unittest',
-        );
+      if (extendedRegression(spec.regression) && tests?.length && !tests.every(nodeTest)) {
+        const labels = tests.map(testLabel);
         return safe([...new Set(labels)].join(' + ') + ' · ' + tests.join(', '), 3072);
       }
       // Report the reproducible regression command for a matching candidate.

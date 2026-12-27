@@ -765,3 +765,7 @@ Worker 在提交前发现编辑参数不合要求时，可以根据工具提示�
 如果合并后的共同检查明确失败，Main 可以选择由哪个已改文件的原 Worker 先排查。Worker 按最新候选读取和修改，再运行检查。其他已完成模块保留结果。命令结果无法确认时不会重复提交。
 
 在上面的专用测试客机命令前分别设置 `OMNI_MODULE_ROUTING=1`、`OMNI_MODULE_LARGE=max`、`OMNI_MODULE_LANGUAGE=python` 或 `OMNI_MODULE_LANGUAGE=go` 可单独复测调度、大候选和多语言检查。每次只选择一种场景。
+
+### 多语言编译和回归
+
+自动开发支持同目录的 foo_test.rs、foo_test.c、foo_test.cpp 和 FooTest.java。Rust 支持 #[test]，Java 使用带 main 和断言的测试类，C 与 C++ 使用带 main 的断言程序。新专用镜像需要 OpenJDK 21。可给专用客机命令设置 OMNI_MODULE_LANGUAGE，选 rust、java、cpp、c、go 或 python。

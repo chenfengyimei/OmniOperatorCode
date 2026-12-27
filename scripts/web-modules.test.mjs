@@ -278,20 +278,50 @@ async function browserTrial() {
   const suiteBody =
     "const {test}=require('node:test');test('count',()=>require('node:assert/strict').equal(require('./count').count,76));";
   const large = dedicated && ['1', 'max'].includes(process.env.OMNI_MODULE_LARGE);
-  const language =
-    dedicated && ['python', 'go'].includes(process.env.OMNI_MODULE_LANGUAGE)
-      ? process.env.OMNI_MODULE_LANGUAGE
-      : undefined;
-  const python = language === 'python';
-  const code = python ? 'backend/count.py' : 'backend/count.go';
-  const testFile = python ? 'backend/test_count.py' : 'backend/count_test.go';
+  const cases = {
+    python: [
+      'count.py',
+      'test_count.py',
+      'def total():\n    return 12\n',
+      'import unittest\nfrom count import total\nclass Count(unittest.TestCase):\n    def test_total(self): self.assertEqual(total(),76)\n',
+    ],
+    go: [
+      'count.go',
+      'count_test.go',
+      'package count\nfunc Total() int { return 12 + offset }\n',
+      'package count\nimport "testing"\nfunc TestTotal(t *testing.T){if Total()!=76 {t.Fatal("wrong total")}}\n',
+    ],
+    rust: [
+      'count.rs',
+      'count_test.rs',
+      'pub fn total()->i32 { return 12; }\n',
+      'mod count;\n#[test] fn total(){ assert_eq!(count::total(),76); }\n',
+    ],
+    cpp: [
+      'count.cpp',
+      'count_test.cpp',
+      'int total(){ return 12; }\n',
+      '#include <cassert>\nint total();\nint main(){ assert(total()==76); }\n',
+    ],
+    c: [
+      'count.c',
+      'count_test.c',
+      'int total(void){ return 12; }\n',
+      '#include <assert.h>\n#include "count.c"\nint main(void){ assert(total()==76); }\n',
+    ],
+    java: [
+      'Count.java',
+      'CountTest.java',
+      'package backend;\npublic class Count { static int total(){ return 12; } }\n',
+      'package backend;\npublic class CountTest { public static void main(String[] args) { assert Count.total()==76; } }\n',
+    ],
+  };
+  const language = dedicated ? process.env.OMNI_MODULE_LANGUAGE : undefined;
+  if (language) assert(Object.hasOwn(cases, language));
+  const [baseName, testName, source, testSource] = cases[language ?? 'python'];
+  const code = 'backend/' + baseName;
+  const testFile = 'backend/' + testName;
   const behaviorTask = '修改 ' + code + '，把订单数量从 12 改为 76。不要使用子代理。';
-  const source = python
-    ? 'def total():\n    return 12\n'
-    : 'package count\nfunc Total() int { return 12 + offset }\n';
-  const testSource = python
-    ? 'import unittest\nfrom count import total\nclass Count(unittest.TestCase):\n    def test_total(self): self.assertEqual(total(),76)\n'
-    : 'package count\nimport "testing"\nfunc TestTotal(t *testing.T){if Total()!=76 {t.Fatal("wrong total")}}\n';
   const largeTask = '修改 backend/server.js，把 count 从 12 改为 76。不要使用子代理。';
   const seed = 'module.exports = { count: 12 };\n';
   const count = process.env.OMNI_MODULE_LARGE === 'max' ? 1024 : 301;
@@ -1007,7 +1037,8 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     if (language) {
       mkdirSync(join(path, 'backend'));
       writeFileSync(join(path, code), source);
-      if (!python) writeFileSync(join(path, 'backend/offset.go'), 'package count\nconst offset=0\n');
+      if (language === 'go')
+        writeFileSync(join(path, 'backend/offset.go'), 'package count\nconst offset=0\n');
       writeFileSync(join(path, testFile), testSource);
     }
     if (large) {
@@ -1186,7 +1217,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(summaries, 1);
       assert.equal(disk(code), source.replace('12', '76'));
       assert.equal(disk(testFile), testSource);
-      if (!python) assert.equal(disk('backend/offset.go'), 'package count\nconst offset=0\n');
+      if (language === 'go') assert.equal(disk('backend/offset.go'), 'package count\nconst offset=0\n');
       const trace = await call({ action: 'workerThread', session: job.session, run: job.id });
       assert.deepEqual(trace.files, [code]);
       assert.deepEqual(

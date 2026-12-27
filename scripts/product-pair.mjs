@@ -165,6 +165,8 @@ function stale(m) {
     ['product/composition', 'product-host', 'verification'],
     ['product/composition', 'product-host', 'engineering'],
     ['product/composition', 'product-host', 'build-files'],
+    ['product/composition', 'product-host', 'build-target'],
+    ['product/composition', 'product-host', 'worker-steps'],
     ['product/composition', 'product-host', 'worker-directory'],
     ['product/composition', 'product-host', 'worker-repair'],
     ['product/composition', 'product-host', 'development-team'],

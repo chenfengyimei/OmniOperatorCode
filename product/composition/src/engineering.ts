@@ -47,6 +47,7 @@ import {
   checkSuite,
   companionTests,
   declaredTest,
+  extendedRegression,
   timedSuite,
   creationRoots,
   creationTargets,
@@ -316,7 +317,7 @@ export function prepareBuild(
   const writable = original?.writable ?? group ?? (scopedText ? [namedText.file] : config.writable);
   const permitted = group ?? (requested ? targetFiles(requested) : writable);
   const regression =
-    original?.regression ?? (development && permitted.length ? ('behavior-v2' as const) : undefined);
+    original?.regression ?? (development && permitted.length ? ('behavior-v3' as const) : undefined);
   if (!recheck && !requested && writable.every(plainName) && pageRequest(message))
     throw new TargetError('TARGET_SCOPE');
   if (!recheck && requested && !targetFiles(requested).every((file) => writable.includes(file)))
@@ -903,7 +904,11 @@ export async function build(
     program: { executable: 'node', executableDigest, cwd: '.', args: ['start.mjs'], environment: [] },
     // Short read and edit intents keep their own 8-second deadline.
     budget: {
-      wallMs: diagnostics(spec).length ? diagnosticWallMs : spec.regression === 'behavior-v2' ? 310000 : 5000,
+      wallMs: diagnostics(spec).length
+        ? diagnosticWallMs
+        : extendedRegression(spec.regression)
+          ? 310000
+          : 5000,
       outputBytes: 4096,
       concurrent: 1,
       scratchBytes: 128 * 1024 * 1024,
@@ -1145,7 +1150,7 @@ export async function build(
         outputs: output,
         entries: initialEntries,
         suites: { unit: spec.suite },
-        ...(spec.regression === 'behavior-v2' && { extendedChecks: true }),
+        ...(extendedRegression(spec.regression) && { extendedChecks: true }),
         ...(diagnostics(spec).length && { diagnosticOutput }),
         additionalChecks: (files: string[]) =>
           additionalChecks(files, spec.checkBase ?? spec.files, spec.regression),
