@@ -637,7 +637,8 @@ export function teamDriver(
         requires: follow ? [] : member.requires,
         tools,
         system,
-        start() {
+        start(_assignment, attempt = 1) {
+          row.attempt = Math.max(row.attempt, attempt);
           if (!row.revision) row.started = db.now();
           writeStep(db, job, row);
         },
@@ -783,7 +784,7 @@ export function teamDriver(
       requireThat(!declinesDelegation(instruction), 'DENIED');
       requireThat(!touched.size, 'DENIED');
       delegated = true;
-      await helpers.dispatch(turn, ctx, signal);
+      await helpers.dispatch(turn, ctx, signal, request.tools);
     }
     if (delegated) {
       const motion = await helpers.check(request, ctx, signal);

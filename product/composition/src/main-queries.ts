@@ -55,6 +55,26 @@ export function mainRecords(
       const owner = mine.find((row) => row.role === 'worker');
       const state = owner?.state;
       const live = run.state === 'running';
+      const subagentRows = mine.filter((row) => row.role === 'subagent');
+      const activeSubagents = subagentRows.filter((row) => row.state === 'running').length;
+      const interruptedSubagents = subagentRows.filter((row) => row.state === 'interrupted').length;
+      const last = activity.at(-1);
+      // A missing detail is an unknown receipt, not a failed tool. It is
+      // normal while a Worker is still running and must never be reported as
+      // a failed command. A non-zero exit is the only tool-level failure that
+      // this read-only projection can establish.
+      const failed = activity.findLast(
+        (item) => item.returned && item.exit !== undefined && item.exit !== null && item.exit !== 0,
+      );
+      const unconfirmed = !live && last && !last.returned ? last : undefined;
+      const workerState =
+        !live && (state === 'interrupted' || state === 'running') ? 'stopped' : (state ?? run.state);
+      const needsIntervention =
+        ['review', 'failed', 'waiting-review'].includes(run.state) ||
+        ['failed', 'interrupted', 'stopped'].includes(workerState) ||
+        !!failed ||
+        !!unconfirmed ||
+        interruptedSubagents > 0;
       records.push({
         workerId: m.workerId,
         module: cleanText(m.module),
@@ -62,10 +82,22 @@ export function mainRecords(
         state: run.state,
         ...(run.reason && { reason: run.reason }),
         ...(delivery && { delivery }),
-        workerState:
-          !live && (state === 'interrupted' || state === 'running') ? 'stopped' : (state ?? run.state),
+        workerState,
         files: owner?.files.length ?? m.files.length,
-        subagents: mine.filter((row) => row.role === 'subagent').length,
+        subagents: subagentRows.length,
+        activeSubagents,
+        ...(last && {
+          lastTool: last.name,
+          lastToolReturned: last.returned,
+          ...(last.exit !== undefined && { lastExit: last.exit }),
+        }),
+        ...(failed && { lastFailedTool: failed.name, lastFailedOrdinal: failed.ordinal }),
+        ...(unconfirmed && {
+          lastUnconfirmedTool: unconfirmed.name,
+          lastUnconfirmedOrdinal: unconfirmed.ordinal,
+        }),
+        ...(interruptedSubagents > 0 && { interruptedSubagents }),
+        ...(needsIntervention && { needsIntervention: true }),
         // The underlying CP actor is shared. Do not attribute shared calls
         // or a project's entire test result to an individual module.
         ...(thread && { runCalls: thread.count ?? thread.calls.length }),
@@ -80,7 +112,7 @@ export type MainRecords = ReturnType<typeof mainRecords>;
 export const queryTools = ['list_worker_sessions', 'get_worker_records'].map((name, index) => ({
   name,
   description: index
-    ? 'Get records by full workerId in this Main chat, newest first. Optional activity samples recent Worker tools. returned indicates a receipt. Exit is for that command or unit suite. runCalls counts whole-run attempts.'
+    ? 'Get records by full workerId in this Main chat, newest first. Optional activity samples recent Worker tools. returned indicates a receipt. A nonzero exit establishes a failed command. Missing receipts remain unconfirmed. runCalls counts whole-run attempts. needsIntervention marks a failed, interrupted, unconfirmed or review state.'
     : 'List Worker sessions for this Main chat, latest assignment per workerId. Use next as offset. Worker completion alone does not establish delivery.',
   parameters: JSON.stringify({
     type: 'object',
@@ -117,7 +149,20 @@ export function queryRecords(records: MainRecords, name: string, raw: string) {
   });
   const page = rows.slice(offset, offset + 5).map((row) => {
     if (detail) return row;
-    const { activity: _, ...summary } = row;
+    const summary = { ...row };
+    for (const key of [
+      'activity',
+      'lastTool',
+      'lastToolReturned',
+      'lastExit',
+      'lastFailedTool',
+      'lastFailedOrdinal',
+      'lastUnconfirmedTool',
+      'lastUnconfirmedOrdinal',
+      'activeSubagents',
+      'interruptedSubagents',
+    ] as const)
+      delete summary[key];
     return summary;
   });
   return {

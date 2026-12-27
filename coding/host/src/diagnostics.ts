@@ -11,6 +11,11 @@ type View = {
   source: { snapshot: { file: string; digest: string } } | { state: { file: string; digest: string } };
 };
 
+// A diagnostic is still bounded and offline, but 7.5 seconds was too short
+// for ordinary project tests. The host and guest use this single documented
+// budget for one disposable command. It never extends the engineering lease.
+export const diagnosticTimeoutMs = 30000;
+
 // Auxiliary operations have their own ledger and stop evidence. They are
 // never mapped to a read, a candidate edit, or a passing unit check.
 export function diagnosticBinding(
@@ -63,7 +68,7 @@ export function diagnosticBinding(
             args: ['--noprofile', '--norc', '-o', 'pipefail', '-c', script],
             cwd: '.',
             shell: true,
-            timeoutMs: 7500,
+            timeoutMs: diagnosticTimeoutMs,
             environmentRefs: [],
           },
           ['bash'],
@@ -90,7 +95,7 @@ export function diagnosticBinding(
           generation: scope.generation,
           assignment: scope.assignment,
           scope: guard.binding,
-          timeoutMs: 14000,
+          timeoutMs: diagnosticTimeoutMs + 7000,
           expires: scope.expires,
           args: chunks,
         });

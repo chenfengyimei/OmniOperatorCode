@@ -17,7 +17,7 @@ export interface Assignment {
   objective: string;
   system: string;
   requires: string[];
-  start: (assignment: string) => void;
+  start: (assignment: string, attempt?: number) => void;
   accept: (text: string) => string;
   // Only host-owned module assignments may submit a decision to the CP actor.
   tools?: Parameters<ModelSource['stream']>[0]['tools'];
@@ -148,6 +148,13 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
   const admitted = new Map<string, string>();
   const rejected = new Set<string>();
   const interrupted = new Set<string>();
+  // Only an explicit provider rejection may be retried automatically. A
+  // timeout or interruption has unknown model usage, so it keeps its hold and
+  // returns through the existing interrupted/reconciliation path. Once a
+  // response is admitted, the normal receipt path owns the operation and this
+  // loop is never entered again.
+  const attempts = new Map<string, number>();
+  const transientRetries = 2;
   const runtime = runtimeAdapter({ memory: true, maxWorkers: concurrency }, (id, profile) => {
     const assignment = bound.find(({ task }) => task.id === profile);
     requireThat(assignment && valid(), 'DENIED');
@@ -155,9 +162,12 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
     const tools = task.tools ?? [];
     requireThat(
       !tools.length ||
-        (task.role === 'developer' &&
-          task.acceptCall &&
-          tools.every((t) => ['read', 'edit', 'create', 'test', 'bash', 'coordinate'].includes(t.name))),
+        (task.acceptCall &&
+          tools.every((t) =>
+            task.role === 'developer'
+              ? ['read', 'edit', 'create', 'test', 'bash', 'coordinate'].includes(t.name)
+              : ['test', 'bash'].includes(t.name),
+          )),
       'DENIED',
     );
     const needed =
@@ -187,32 +197,53 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
         ...gate,
         async decide(req: Parameters<typeof gate.decide>[0], inner: AbortSignal) {
           requireThat(valid() && !admitted.has(profile), 'DENIED');
-          const combined = AbortSignal.any([
-            signal,
-            inner,
-            AbortSignal.timeout(Math.max(0, ctx.until - Date.now())),
-          ]);
           const view = { ...req, tools };
           const room = Math.min(window, held) - Buffer.byteLength(JSON.stringify(view));
           requireThat(room > 0, 'BUDGET');
-          const hold = ctx.reserve(id, 0, held);
-          requireThat(hold, 'BUDGET');
-          task.start(id);
           let response: Awaited<ReturnType<typeof gate.decide>>;
-          try {
-            response = await gate.decide({ ...view, maxTokens: Math.min(view.maxTokens, room) }, combined);
-          } catch (e) {
-            const fault = providerFailure(e);
-            if (fault?.rejected) {
-              hold.settle(0);
-              if (fault.reason === 'MODEL_RATE_LIMIT') rejected.add(profile);
-            } else if (fault?.reason === 'MODEL_INTERRUPTED' || fault?.reason === 'MODEL_TIMEOUT')
-              interrupted.add(profile);
-            throw e;
+          for (let attempt = 0; ; attempt++) {
+            requireThat(valid() && !signal.aborted && !inner.aborted, 'DENIED');
+            const combined = AbortSignal.any([
+              signal,
+              inner,
+              AbortSignal.timeout(Math.max(0, ctx.until - Date.now())),
+            ]);
+            // Include this team invocation in the reservation key. A manual
+            // reconciliation retry is a new invocation and must not collide
+            // with the unknown hold retained by the interrupted invocation.
+            const hold = ctx.reserve(id + ':' + projectId + ':attempt:' + attempt, 0, held);
+            requireThat(hold, 'BUDGET');
+            task.start(id, attempt + 1);
+            try {
+              response = await gate.decide({ ...view, maxTokens: Math.min(view.maxTokens, room) }, combined);
+              requireThat(response.usage, 'REVIEW');
+              hold.settle(response.usage.input + response.usage.output);
+              attempts.set(profile, attempt + 1);
+              break;
+            } catch (e) {
+              const fault = providerFailure(e);
+              const retryable = fault?.rejected && fault.reason === 'MODEL_RATE_LIMIT';
+              if (retryable && attempt < transientRetries && valid() && !signal.aborted && !inner.aborted) {
+                // No model tool call has been admitted at this point. Release
+                // only this auxiliary hold and retry the identical request.
+                // A tool write can never be reached from this branch.
+                // A rejected HTTP request is explicitly known to have no
+                // model usage. Unknown interruptions never enter this branch.
+                hold.settle(0);
+                await delay(250 * (attempt + 1), undefined, { signal });
+                continue;
+              }
+              if (fault?.rejected) {
+                hold.settle(0);
+                if (fault.reason === 'MODEL_RATE_LIMIT') rejected.add(profile);
+              } else if (fault?.reason === 'MODEL_INTERRUPTED' || fault?.reason === 'MODEL_TIMEOUT') {
+                interrupted.add(profile);
+              }
+              attempts.set(profile, attempt + 1);
+              throw e;
+            }
           }
-          requireThat(response.usage, 'REVIEW');
-          hold.settle(response.usage.input + response.usage.output);
-          requireThat(valid() && !combined.aborted, 'DENIED');
+          requireThat(valid() && !signal.aborted && !inner.aborted, 'DENIED');
           const calls = response.message.calls ?? [];
           const call = calls[0];
           requireThat(
@@ -323,7 +354,7 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
     // Auxiliary work has no file handles. Only a completed, validated
     // reply counts. A local timeout leaves the parent in charge of the job.
     requireThat(ctx.live() && !signal.aborted, 'DENIED');
-    return { answers, rejected, interrupted };
+    return { answers, rejected, interrupted, attempts };
   } finally {
     await host.close();
   }

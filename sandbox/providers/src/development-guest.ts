@@ -379,7 +379,7 @@ async function execute() {
           'pipefail',
           '-c',
         ]) ||
-        plan.command.timeoutMs !== 7500 ||
+        plan.command.timeoutMs !== 30000 ||
         plan.command.environmentRefs.length ||
         !(plan.state || plan.snapshot))
     )

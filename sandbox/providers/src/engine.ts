@@ -62,7 +62,10 @@ export function engine(image: string) {
   );
 }
 export const limits = {
-  wallMs: 10000,
+  // Physical candidates may run a bounded development diagnostic for up to
+  // thirty seconds. The policy still chooses the shorter task-specific
+  // deadline, and the bridge/lease remain independent upper bounds.
+  wallMs: 60000,
   outputBytes: 1048576,
   concurrent: 1,
   cpuMs: 1000,

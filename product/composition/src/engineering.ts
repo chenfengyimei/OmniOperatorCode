@@ -871,7 +871,9 @@ export async function build(
     },
     workspace: { ...workspace, writable: ['out'] },
     program: { executable: 'node', executableDigest, cwd: '.', args: ['start.mjs'], environment: [] },
-    budget: { wallMs: diagnostics(spec).length ? 10000 : 5000, outputBytes: 4096, concurrent: 1 },
+    // Fixed checks remain short. A Worker Bash diagnostic gets a bounded
+    // disposable window long enough for normal project tests and compilers.
+    budget: { wallMs: diagnostics(spec).length ? 30000 : 5000, outputBytes: 4096, concurrent: 1 },
     network: { mode: 'offline', routes: [] },
     credentials: [],
   };

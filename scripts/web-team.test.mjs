@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { digest, openJournal } from '@omnioperator/product-store';
+import { RuntimeFault } from '@omnioperator/rt-contracts';
 import {
   additionalChecks,
   checkSuite,
@@ -263,6 +264,38 @@ assert.equal(results.answers.size, 3);
 assert.equal(ends[0], 2);
 assert.equal(starts.at(-1), 'database');
 console.log('Two simultaneous OWA workers followed by one dependent worker passed.');
+{
+  const settled = [];
+  let calls = 0;
+  const interrupted = {
+    ...team,
+    reserve: () => ({ settle: (tokens) => settled.push(tokens) }),
+    source: () => ({
+      model: 'fixture',
+      async *stream() {
+        if (!calls++) throw new RuntimeFault('INTERRUPTED');
+        yield { kind: 'text', text: 'recovered' };
+        yield { kind: 'end', finish: 'stop' };
+        yield { kind: 'usage', usage: { input: 10, output: 10, cached: 0, reasoning: 0 } };
+        yield { kind: 'done' };
+      },
+    }),
+  };
+  const result = await runTeam(
+    [
+      {
+        ...jobs[0],
+        id: 'interrupted',
+        requires: [],
+      },
+    ],
+    interrupted,
+    new AbortController().signal,
+  );
+  assert(result.interrupted.has('interrupted'));
+  assert.deepEqual(settled, []);
+  console.log('Interrupted model calls retain unknown usage and never settle as zero.');
+}
 
 import { hash, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { prepareTeam } from '../product/composition/dist/engineering.js';
@@ -340,8 +373,16 @@ function setup(files, text, direct = false, policy, available) {
   assert.equal(actions(auth.workerId).length, 6);
   assert.deepEqual(actions(auth.workerId).at(-1), { name: 'bash', ordinal: 256, returned: true, exit: 7 });
   assert.deepEqual(actions(payment.workerId), [{ name: 'read', ordinal: 258, returned: false }]);
+  assert.equal(records.find((row) => row.workerId === auth.workerId).needsIntervention, true);
+  assert.equal(records.find((row) => row.workerId === payment.workerId).needsIntervention, undefined);
   assert(!JSON.stringify(records).includes('private-command'));
-  assert(!JSON.stringify(queryRecords(records, 'list_worker_sessions', '{}')).includes('activity'));
+  const listSummary = queryRecords(records, 'list_worker_sessions', '{}');
+  assert(!JSON.stringify(listSummary).includes('activity'));
+  assert(!JSON.stringify(listSummary).includes('lastTool'));
+  const terminal = mainRecords(db, session, 1, [{ ...job, state: 'completed' }], () => undefined);
+  const terminalPayment = terminal.find((row) => row.workerId === payment.workerId);
+  assert.equal(terminalPayment.lastUnconfirmedTool, 'read');
+  assert.equal(terminalPayment.needsIntervention, true);
   db.atomic(() => db.put(...detailKey(job.id, 240), { payload: detail, seal: 'invalid' }));
   assert(capture().every((r) => !r.activity));
   assert.equal(actions(auth.workerId).at(-1).exit, 7);
@@ -1187,6 +1228,89 @@ assert.throws(() => parseDelegate('{"kind":"command","objective":"check","comman
   assert.equal(readSteps(db, job.id)[0].state, 'completed');
   db.close();
 }
+{
+  const { driver, job } = setup({ 'file.js': '//ok' }, '让子代理运行 Bash 调查', true);
+  const bash = {
+    name: 'bash',
+    description: 'Run a bounded disposable Bash investigation.',
+    parameters: JSON.stringify({
+      type: 'object',
+      properties: { command: { type: 'string', minLength: 1, maxLength: 4096 } },
+      required: ['command'],
+      additionalProperties: false,
+    }),
+  };
+  let calls = 0;
+  // The simple response helper emits text. Replace the first provider lane
+  // with a tool-call stream so the parent receives a real Bash motion.
+  const toolSource = (_id) => ({
+    model: 'fixture',
+    async *stream(req) {
+      if (calls++ === 0) {
+        assert.equal(req.tools[0].name, 'bash');
+        yield {
+          kind: 'call',
+          index: 0,
+          id: 'child-bash',
+          name: 'bash',
+          arguments: JSON.stringify({ command: 'printf subagent output' }),
+        };
+        yield { kind: 'end', finish: 'tool_calls' };
+      } else {
+        assert.match(JSON.stringify(req.messages), /subagent output/);
+        yield {
+          kind: 'text',
+          text: JSON.stringify({ summary: 'Bash found the expected output', action: 'finish' }),
+        };
+        yield { kind: 'end', finish: 'stop' };
+      }
+      yield { kind: 'usage', usage: { input: 10, output: 10, cached: 0, reasoning: 0 } };
+      yield { kind: 'done' };
+    },
+  });
+  const first = await driver({
+    ...decision,
+    source: toolSource,
+    request: { messages: [], tools: [bash] },
+  });
+  assert.deepEqual(first.motion, { name: 'bash', args: { command: 'printf subagent output' } });
+  const candidate = treeDigest([['file.js', '//ok']]);
+  const second = await driver({
+    ...decision,
+    source: toolSource,
+    request: {
+      tools: [bash],
+      messages: [
+        {
+          role: 'assistant',
+          calls: [
+            { name: 'bash', id: 'team0', arguments: JSON.stringify({ command: 'printf subagent output' }) },
+          ],
+        },
+        {
+          role: 'tool',
+          callId: 'team0',
+          content: JSON.stringify({
+            callId: 'team0',
+            status: 'ok',
+            effect: 'none',
+            untrustedData: JSON.stringify({
+              kind: 'bash',
+              status: 'passed',
+              exit: 0,
+              candidate,
+              output: 'subagent output',
+              truncated: false,
+            }),
+          }),
+        },
+      ],
+    },
+  });
+  assert.match(second.note, /Bash found the expected output/);
+  assert.equal(readSteps(db, job.id)[0].state, 'completed');
+  db.close();
+}
 console.log('Parallel one-shot agents, search, command and receipt handoff passed.');
 {
   const { driver, job } = setup({ 'main.ts': '// one' }, '子代理分析', true);
@@ -1214,7 +1338,7 @@ console.log('Parallel one-shot agents, search, command and receipt handoff passe
   assert.equal(calls.length, 3);
   assert.deepEqual(calls[1], calls[2]);
   assert.equal(readSteps(db, job.id)[0].attempt, 2);
-  console.log('Interrupted search resumes the last step exactly once after a manual retry.');
+  console.log('Interrupted search resumes the same subagent step exactly once after a manual retry.');
   db.close();
 }
 
