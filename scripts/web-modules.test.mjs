@@ -20,10 +20,12 @@ import { mock } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { replaceExact, textDigest, treeDigest } from '@omnioperator/cp-core';
+import { digest, openJournal } from '@omnioperator/product-store';
 import { starterContent } from '../product/composition/dist/build-files.js';
 import { prepareTeam } from '../product/composition/dist/engineering.js';
 import { engineeringSource } from '../product/composition/dist/main.js';
-import { observeMessages } from '../product/composition/dist/worker-thread.js';
+import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
+import { observeMessages, readWorkerThread } from '../product/composition/dist/worker-thread.js';
 import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
 
 const initial = '从空目录开发前后端和可视化项目，展示本周订单，不使用子代理。';
@@ -124,6 +126,38 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
       assert(planFrames.some((f) => f.kind === 'text' && f.text.includes('developer')));
       const working = new Map(expected.base);
       const checked = [];
+      // Exercise the read view across a full page before the actual edit.
+      // These are synthetic guest observations, not paid model requests.
+      if (text === initial && spec.files.includes(front)) {
+        const file = front;
+        const contents = working.get(file);
+        const args = JSON.stringify({ file });
+        const result = { file, text: contents, digest: textDigest(contents) };
+        for (let n = 0; n < 256; n++) {
+          const call = { id: 'page-' + n, name: 'read', arguments: args };
+          observe('developer', { messages }, [
+            { ...call, kind: 'call', index: 0 },
+            { kind: 'end', finish: 'tool_calls' },
+            { kind: 'done' },
+          ]);
+          observe('developer', {
+            messages: [
+              { role: 'assistant', content: '', calls: [call] },
+              {
+                role: 'tool',
+                callId: call.id,
+                content: JSON.stringify({
+                  callId: call.id,
+                  status: 'ok',
+                  effect: 'none',
+                  untrustedData: JSON.stringify(result),
+                }),
+              },
+            ],
+          });
+          checked.push({ kind: 'read' });
+        }
+      }
       for (let index = 0; index < 18; index++) {
         const frames = await decide(tools);
         const call = frames.find((f) => f.kind === 'call');
@@ -447,13 +481,49 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
         assert.equal(member.workerId, owners.find((m) => m.module === member.module).workerId);
     }
     const originalTurn = page.locator('main .thread .chat [data-turn="' + views.at(-1).id + '"]');
+    const run = views.at(-1).id;
+    const threadRequest = { action: 'workerThread', session: views[0].session, run };
+    const head = await call(threadRequest);
+    assert.equal(head.calls.length, 256);
+    assert(head.page?.calls > 256, 'Executable steps after #256 disappeared from the Worker conversation');
+    const tail = await call({ ...threadRequest, offset: 256 });
+    assert.equal(tail.page.offset, 256);
+    assert.equal(tail.calls.length + 256, head.page.calls);
+    assert.equal(tail.operations.at(-1).test, 'passed');
+    await assert.rejects(call({ ...threadRequest, offset: 512 }), /DENIED/);
+    await assert.rejects(
+      call({ action: 'workerStep', session: views[0].session, run, ordinal: head.page.calls + 1 }),
+      /DENIED/,
+    );
+    const proof = await call({ action: 'toolTrace', run, offset: 256 });
+    assert.equal(proof.page.total, head.page.operations);
+    assert.equal(proof.operations[0].ordinal, 257);
+    assert(proof.operations.every((o) => o.result && o.stop));
     await originalTurn.locator('.worker-links button').filter({ hasText: 'frontend' }).click();
     const worker = page.locator('#inspector .pane-worker:visible .chat');
     await worker.locator('.tool-disclosure').click();
     const steps = worker.locator('.tool-step');
     assert.equal(await steps.filter({ hasText: back }).count(), 0);
-    await steps.filter({ hasText: theme }).click();
+    assert.equal(await steps.count(), 100);
+    const [detail] = await Promise.all([
+      page.waitForResponse((r) => {
+        if (!r.url().endsWith('/workbench/v1')) return false;
+        const { body } = r.request().postDataJSON();
+        return body.action === 'workerStep' && body.run === run && body.ordinal > 256;
+      }),
+      steps.filter({ hasText: theme }).click(),
+    ]);
     await worker.locator('.tool-patch .plus').filter({ hasText: 'teal' }).waitFor();
+    const css = (await detail.json()).result;
+    assert.equal(css.file, theme);
+    await worker.getByRole('button', { name: '显示更早的 100 条记录' }).click();
+    assert.equal(await steps.count(), 200);
+    await worker.getByRole('button', { name: /显示更早的/ }).click();
+    assert.equal(
+      await steps.count(),
+      [...head.calls, ...tail.calls].filter((c) => frontend.files.includes(c.file)).length,
+    );
+    assert.equal(await steps.filter({ hasText: back }).count(), 0);
     await worker.getByRole('button', { name: '返回主会话' }).click();
     await launch(first, 12);
     // Make the race deterministic. The editor can accept text before the
@@ -542,8 +612,53 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
     assert.equal(await editor.inputValue(), '本地草稿');
     assert.equal(await button.getAttribute('aria-busy'), 'false');
     assert.equal(submissions.length, 1);
+    await browser.close();
+    browser = page = undefined;
+    await web.close();
+    web = undefined;
+    client.close();
+    client = undefined;
+    await daemon.close();
+    daemon = undefined;
+    const db = openJournal(join(root, 'projects', project, 'product.sqlite'), project);
+    try {
+      const job = db.need('run', run);
+      const read = (journal) => readWorkerThread(journal, job, trust, session, 256);
+      const restored = read(db);
+      assert.deepEqual(restored.calls, tail.calls);
+      assert.deepEqual(restored.operations, tail.operations);
+      assert.equal(readWorkerStep(db, restored, css.ordinal).patch, css.patch);
+      const pages = 'worker-pages:' + run;
+      const wrong = (key, replace) => ({
+        ...db,
+        get(kind, id) {
+          const entry = db.get(kind, id);
+          return kind === pages && id === key ? replace(entry) : entry;
+        },
+      });
+      assert.throws(() => read(wrong('calls:256', () => undefined)), /REVIEW/);
+      const swapped = wrong('calls:256', (entry) => {
+        const payload = { ...entry.payload, run: updated[0].id };
+        return { payload, seal: digest(payload) };
+      });
+      assert.throws(() => read(swapped), /REVIEW/);
+      assert.throws(
+        () =>
+          readWorkerStep(
+            wrong('steps:256', () => db.need(pages, 'steps:240')),
+            restored,
+            css.ordinal,
+          ),
+        /REVIEW/,
+      );
+      assert.throws(() => readWorkerThread(db, job, trust + 1, session, 256), /DENIED/);
+    } finally {
+      db.close();
+    }
     console.log(
-      'Super browser: one request, 3 independent saves, same Worker IDs, one Main report, runnable HTTP/DOM/SVG 12 → 76 on cross-module update. Local model and synthetic guest.',
+      'Super browser: 3 saves, same Worker IDs, one Main report, CSS detail #' +
+        css.ordinal +
+        ', reopen, rejected missing/foreign pages, runnable HTTP/DOM/SVG 12 → 76. Local model and synthetic guest.',
     );
   } catch (e) {
     if (existsSync(join(base, 'failure'))) console.error(readFileSync(join(base, 'failure'), 'utf8'));

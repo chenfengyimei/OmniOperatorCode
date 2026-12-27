@@ -3,7 +3,7 @@ import { cleanText, publicPath, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { matchesObservation } from '@omnioperator/rt-gateway/observation-v1';
-import { type WorkerStep, type WorkerThread, workerStep } from '@omnioperator/wb-contracts';
+import { type WorkerStep, type WorkerThread, workerStep37 as workerStep } from '@omnioperator/wb-contracts';
 import {
   checkSuite,
   type creationTarget,
@@ -16,6 +16,7 @@ import {
 import { checksum } from './link.js';
 import { hunk, recentReviews } from './review.js';
 import { proofSnapshot } from './verification.js';
+import { detailKey, detailSize, pageStart } from './worker-pages.js';
 import { sourceText } from './workspace.js';
 
 type Scope = Parameters<typeof creationTarget>[0] & {
@@ -35,7 +36,7 @@ type Recorded = {
   test?: string;
   auxiliary?: true;
 };
-type History = { project: string; run: string; steps: Record<number, Recorded> };
+type History = { project: string; run: string; offset?: number; steps: Record<number, Recorded> };
 
 function safe(text: string, limit: number) {
   requireThat(typeof text === 'string' && text.length <= limit);
@@ -65,7 +66,12 @@ function codeExcerpt(text: string, limit: number) {
 // Keep only bounded file views. Arguments, IDs, raw output and system messages
 // are never part of the saved detail. A display failure cannot block work.
 export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry[]) {
-  const history: History = { project: db.project, run, steps: {} };
+  let history: History = { project: db.project, run, offset: 0, steps: {} };
+  function record(ordinal: number, detail: Recorded) {
+    const offset = pageStart(ordinal, detailSize);
+    if (history.offset !== offset) history = { project: db.project, run, offset, steps: {} };
+    history.steps[ordinal] = detail;
+  }
   // Never reconstruct a page from a live workspace. Keep an in-memory view
   // of the approved snapshot and advance it only on matching edit receipts.
   const current = new Map(base);
@@ -133,7 +139,7 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
           // Results and arguments from extensions can contain arbitrary
           // private text. Record only that the original invocation returned.
           detail.auxiliary = true;
-          history.steps[ref.ordinal] = detail;
+          record(ref.ordinal, detail);
           return true;
         }
         const result = JSON.parse(receipt.untrustedData);
@@ -216,14 +222,17 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
             current.set(file, right);
           } else return false;
         } else return false;
-        history.steps[ref.ordinal] = detail;
+        record(ref.ordinal, detail);
         return true;
       } catch {
         return false;
       }
     },
     save() {
-      db.put('worker-steps', run, { payload: history, seal: digest(history) });
+      db.put(...detailKey(run, history.offset ?? 0), {
+        payload: history,
+        seal: digest(history),
+      });
     },
   };
 }
@@ -264,8 +273,8 @@ function matches(op: { key: string; digest: string }, file: string, text: string
 
 export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: number) {
   const { project, trust, generation, session, run, cursor, calls, operations } = thread;
-  const call = calls[ordinal - 1];
-  requireThat(call && ordinal >= 1 && ordinal <= 256, 'DENIED');
+  const call = calls[ordinal - 1 - (thread.page?.offset ?? 0)];
+  requireThat(call && Number.isSafeInteger(ordinal) && ordinal >= 1, 'DENIED');
   const result: WorkerStep = {
     project,
     trust,
@@ -283,15 +292,21 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
     aggregate: false,
     created: false,
   };
-  const stored = db.get<{ payload: History; seal: string }>('worker-steps', run);
+  const offset = pageStart(ordinal, detailSize);
+  type Entry = { payload: History; seal: string };
+  const block = db.get<Entry>(...detailKey(run, offset));
+  // Older single-record histories had no offset. Never take a record from
+  // another step page to fill a gap in a new history.
+  const stored = block ?? (offset && !thread.page ? db.get<Entry>('worker-steps', run) : undefined);
   if (stored)
     requireThat(
-      stored.payload.run === run &&
+      (block ? (stored.payload.offset ?? 0) === offset : !stored.payload.offset) &&
+        stored.payload.run === run &&
         stored.payload.project === project &&
         digest(stored.payload) === stored.seal,
       'REVIEW',
     );
-  const item = stored?.payload.steps[ordinal];
+  const item = block || stored?.payload.offset === undefined ? stored?.payload.steps[ordinal] : undefined;
   if (item) requireThat(item.binding === digest(call), 'CONFLICT');
   const spec = db.get<{ spec: Scope }>('disclosure', run)?.spec;
   if (!spec || spec.project !== project || spec.verification) return workerStep(result);
@@ -311,10 +326,12 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
   }
   // readWorkerThread has already checked the original receipt set. A single
   // matching test or an exact returned test digest is required for an exit.
-  if (!operations.length || result.status === 'returned') return workerStep(result);
+  if (!(thread.page?.operations ?? operations.length) || result.status === 'returned')
+    return workerStep(result);
   const proof = proofSnapshot(db, run);
   const sameKind = proof.operations.filter((op) => op.kind === call.name);
-  const single = calls.filter((c) => c.name === call.name).length === 1 && sameKind.length === 1;
+  const single =
+    !thread.page && calls.filter((c) => c.name === call.name).length === 1 && sameKind.length === 1;
   if (call.name === 'test') {
     const tests = sameKind.filter(
       ({ test }) =>

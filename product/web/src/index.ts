@@ -42,6 +42,7 @@ import {
   buildOptionsSchema,
   catalogue,
   latestCatalogue,
+  catalogue36,
   currentCatalogue,
   clearPreviewSchema,
   developmentTeamSchema27,
@@ -91,6 +92,8 @@ import {
   threadPageSchema28,
   threadPageSchema36,
   toolTraceSchema,
+  toolTraceSchema37,
+  tracePageSize,
   turnPointSchema,
   turnPreviewSchema,
   twelfth,
@@ -109,6 +112,9 @@ import {
   workerStepSchema35,
   workerThreadSchema35,
   workerThreadSchema36,
+  workerThreadSchema37,
+  workerStepSchema37,
+  workerPageSize,
 } from './schema.js';
 
 export type {
@@ -181,7 +187,8 @@ export type Envelope = {
     | '1.33.0'
     | '1.34.0'
     | '1.35.0'
-    | '1.36.0';
+    | '1.36.0'
+    | '1.37.0';
   request: string;
   build: string;
   instance: string;
@@ -289,7 +296,8 @@ const v132 = byAction<Envelope>(thirtyThird, '1.32.0');
 const v133 = byAction<Envelope>(thirtyFourth, '1.33.0');
 const v134 = byAction<Envelope>(catalogue, '1.34.0');
 const priorCurrent = byAction<Envelope>(latestCatalogue, '1.35.0');
-const current = byAction<Envelope>(currentCatalogue, '1.36.0');
+const v136 = byAction<Envelope>(catalogue36, '1.36.0');
+const current = byAction<Envelope>(currentCatalogue, '1.37.0');
 
 export { maxRequests, maxTeamSize, minRequests } from './schema.js';
 export const budgetPolicy = checker<BudgetPolicy>(budgetPolicySchema);
@@ -309,6 +317,28 @@ export const replyFile = checker<ReplyFile>(replyFileSchema);
 export const workerStep = checker<WorkerStep>(workerStepSchema35);
 export const workerThread = checker<WorkerThread>(workerThreadSchema35);
 export const workerThread36 = checker<WorkerThread>(workerThreadSchema36);
+export { workerPageSize, tracePageSize };
+export const workerStep37 = checker<WorkerStep>(workerStepSchema37);
+const thread37 = checker<WorkerThread>(workerThreadSchema37);
+function pageLength(offset: number, total: number, width: number) {
+  return Math.min(width, Math.max(0, total - offset));
+}
+export function workerThread37(value: unknown) {
+  const result = thread37(value);
+  if (result.page) {
+    const { offset, calls, operations } = result.page;
+    const total = Math.max(calls, operations);
+    if (
+      total <= workerPageSize ||
+      offset >= total ||
+      offset % workerPageSize ||
+      result.calls.length !== pageLength(offset, calls, workerPageSize) ||
+      result.operations.length !== pageLength(offset, operations, workerPageSize)
+    )
+      throw Error('INVALID');
+  }
+  return result;
+}
 export const layout = checker<Layout>(layoutSchema);
 export const layoutView31 = checker<LayoutView>(layoutViewSchema31);
 export const layoutView32 = checker<LayoutView>(layoutViewSchema32);
@@ -341,15 +371,27 @@ export const boardPages = {
 export const clearPreview = checker<ClearPreview>(clearPreviewSchema);
 const declaration = checker<Readiness>(readinessSchema);
 const trace = checker<ToolTrace>(toolTraceSchema);
+const trace37 = checker<ToolTrace>(toolTraceSchema37);
 export function readiness(value: unknown) {
   const r = declaration(value);
   if (r.state === 'declared' && r.writable > r.files) throw Error('INVALID');
   return r;
 }
 export function toolTrace(value: unknown) {
-  const t = trace(value);
+  return checkedTrace(trace(value));
+}
+export function toolTrace37(value: unknown) {
+  return checkedTrace(trace37(value));
+}
+function checkedTrace(t: ToolTrace) {
+  const offset = t.page?.offset ?? 0;
   if (
-    t.operations.some((op, i) => op.ordinal !== i + 1) ||
+    (t.page &&
+      (t.page.total <= tracePageSize ||
+        offset >= t.page.total ||
+        offset % tracePageSize ||
+        t.operations.length !== pageLength(offset, t.page.total, tracePageSize))) ||
+    t.operations.some((op, i) => op.ordinal !== offset + i + 1) ||
     (t.terminal?.service === 'stopped' && !t.terminal.verified) ||
     (t.terminal?.verified &&
       (!t.operations.length ||
@@ -390,7 +432,8 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.33.0') return v133(raw);
     if (raw.version === '1.34.0') return v134(raw);
     if (raw.version === '1.35.0') return priorCurrent(raw);
-    if (raw.version === '1.36.0') return current(raw);
+    if (raw.version === '1.36.0') return v136(raw);
+    if (raw.version === '1.37.0') return current(raw);
     if (raw.version === '1.30.0') return v130(raw);
     if (raw.version === '1.22.0') return v122(raw);
     if (raw.version === '1.21.0') return v121(raw);

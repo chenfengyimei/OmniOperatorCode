@@ -157,15 +157,40 @@ const services = {
   review: ['服务停止待核查', 'Service stop unconfirmed'],
   stopped: ['已核对服务停止证明', 'Service stop verified'],
 };
+async function loadTrace(request: Tools['request'], run: string, signal: AbortSignal) {
+  const head = await request<ToolTrace>({ action: 'toolTrace', run }, signal);
+  if (head.run !== run || head.page?.offset) throw Error('CONFLICT');
+  if (!head.page) return head;
+  const { page, ...result } = head;
+  while (result.operations.length < page.total) {
+    signal.throwIfAborted();
+    const offset = result.operations.length;
+    const part = await request<ToolTrace>({ action: 'toolTrace', run, offset }, signal);
+    if (
+      part.run !== run ||
+      part.page?.offset !== offset ||
+      part.page.total !== page.total ||
+      part.approval !== head.approval ||
+      JSON.stringify(part.terminal) !== JSON.stringify(head.terminal) ||
+      !part.operations.length ||
+      part.operations[0]?.result !== head.operations[0]?.result ||
+      part.operations[0]?.stop !== head.operations[0]?.stop
+    )
+      throw Error('CONFLICT');
+    result.operations.push(...part.operations);
+  }
+  return result;
+}
+
 export function ToolObservation({ tools, run }: { tools: Tools; run: string }) {
   const { request, error, lang: en } = tools;
   const [attempt, refresh] = useState(0);
   const [last, settle] = useState<{ run: string; attempt: number; data?: ToolTrace }>();
   useEffect(() => {
     let live = true;
-    void request<ToolTrace>({ action: 'toolTrace', run })
+    const controller = new AbortController();
+    void loadTrace(request, run, controller.signal)
       .then((data) => {
-        if (data.run !== run) throw Error('CONFLICT');
         if (live) settle({ run, attempt, data });
       })
       .catch((e) => {
@@ -176,6 +201,7 @@ export function ToolObservation({ tools, run }: { tools: Tools; run: string }) {
       });
     return () => {
       live = false;
+      controller.abort();
     };
   }, [request, error, run, attempt]);
   // A failed refresh cannot leave an old verified status on screen.

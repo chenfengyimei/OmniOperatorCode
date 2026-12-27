@@ -1701,7 +1701,7 @@ export const latestCatalogue = catalogue.map((command) =>
 // locks remain byte-for-byte unchanged, while the new projection widens only
 // user-authored text and worker conversation fields. Host-side PD09 and RT04
 // still enforce their own validated limits after this transport step.
-export const currentCatalogue = latestCatalogue.map((command) => {
+export const catalogue36 = latestCatalogue.map((command) => {
   if (command.action === 'turnPreview') {
     const binding = record({ ...selection, contextWindow: windowSize }, [
       'connection',
@@ -1725,7 +1725,36 @@ export const currentCatalogue = latestCatalogue.map((command) => {
 });
 export const requestSchema35 = wire('1.35.0', latestCatalogue);
 export const ipcSchema35 = local(latestCatalogue);
-export const requestSchema = wire('1.36.0', currentCatalogue);
+// WB 1.37 keeps the size of each read bounded. Ordinals belong to the
+// original run, even if the client is showing just one member's tools.
+export const workerPageSize = 256;
+export const tracePageSize = 64;
+const step37 = { session, run, ordinal: pos };
+export const workerStepSchema37 = workerStepView(step37, 65536, 65536);
+export const workerThreadSchema37 = {
+  ...workerThreadSchema36,
+  properties: {
+    ...workerThreadSchema36.properties,
+    page: record({ offset: nat, calls: nat, operations: nat }),
+  },
+};
+export const toolTraceSchema37 = {
+  ...toolTraceSchema,
+  properties: {
+    ...toolTraceSchema.properties,
+    operations: list(record({ ordinal: pos, result: yes, stop: yes }), tracePageSize),
+    page: record({ offset: nat, total: pos }),
+  },
+};
+export const currentCatalogue = catalogue36.map((command) => {
+  const { action, schema } = command;
+  if (action === 'workerStep')
+    return { ...command, schema: record({ action: { const: action }, ...step37 }) };
+  if (action !== 'workerThread' && action !== 'toolTrace') return command;
+  const offset = { ...nat, multipleOf: action === 'workerThread' ? workerPageSize : tracePageSize };
+  return { ...command, schema: { ...schema, properties: { ...schema.properties, offset } } };
+});
+export const requestSchema = wire('1.37.0', currentCatalogue);
 export const ipcSchema = local(currentCatalogue);
 export const replySchema = {
   oneOf: [

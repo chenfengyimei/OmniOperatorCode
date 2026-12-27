@@ -15,6 +15,9 @@ import {
   type WebCommand,
   workbenchRequest,
   workerStep,
+  workerStep37,
+  workerThread37,
+  toolTrace37,
   workerThread,
 } from '@omnioperator/wb-contracts';
 import { decode, pairing } from '@omnioperator/web-gateway';
@@ -64,6 +67,18 @@ test.each(descriptions())(
     const body = example(schema as Shape) as WebCommand;
     const current = { ...command(body), version: '1.34.0' };
     const longVersion = { ...current, version: '1.36.0' };
+    const paged = { ...current, version: '1.37.0' };
+    expect(envelope(paged).body).toEqual(body);
+    if (body.action === 'workerThread' || body.action === 'toolTrace') {
+      expect(write).toBe(false);
+      expect(() => envelope(longVersion)).toThrow('INVALID');
+      const size = body.action === 'workerThread' ? 256 : 64;
+      for (const offset of [size, 2 * size])
+        expect(envelope({ ...paged, body: { ...body, offset } }).body).toMatchObject({ offset });
+      for (const offset of [-1, 1, size + 1, 2 ** 31])
+        expect(() => envelope({ ...paged, body: { ...body, offset } })).toThrow('INVALID');
+      delete body.offset;
+    }
     expect(envelope(longVersion).body).toEqual(body);
     if (['turnPreview', 'submit', 'feedback', 'save'].includes(body.action)) {
       const text = '🌍'.repeat(32768);
@@ -272,6 +287,8 @@ test.each(descriptions())(
     if (action === 'workerStep') {
       const extended = { ...current, version: '1.35.0', body: { ...body, ordinal: 256 } };
       expect(envelope(extended)).toEqual(extended);
+      expect(envelope({ ...paged, body: { ...body, ordinal: 527 } }).body).toMatchObject({ ordinal: 527 });
+      expect(() => envelope({ ...longVersion, body: { ...body, ordinal: 257 } })).toThrow('INVALID');
       expect(() => envelope({ ...extended, body: { ...body, ordinal: 257 } })).toThrow('INVALID');
       expect(write).toBe(false);
       expect(envelope(current)).toEqual(current);
@@ -811,6 +828,13 @@ test('WB12 Worker conversations exclude provider messages, raw calls, output and
     exit: null,
   };
   expect(workerStep(step)).toEqual(step);
+  expect(workerStep37({ ...step, ordinal: 527 }).ordinal).toBe(527);
+  expect(() => workerStep({ ...step, ordinal: 527 })).toThrow('INVALID');
+  const page = { offset: 512, calls: 513, operations: 255 };
+  expect(workerThread37({ ...thread, page }).calls).toEqual([read]);
+  for (const patch of [{ offset: 513 }, { offset: 511 }, { calls: 514 }, { operations: 513 }])
+    expect(() => workerThread37({ ...thread, page: { ...page, ...patch } })).toThrow('INVALID');
+  expect(() => workerThread({ ...thread, page })).toThrow('INVALID');
   expect(workerStep({ ...step, ordinal: 256, source: '界'.repeat(65536) }).ordinal).toBe(256);
   expect(workerThread({ ...thread, calls: Array(256).fill(read) }).calls).toHaveLength(256);
   for (const invalid of [
@@ -861,6 +885,15 @@ test('WB19 accepts only bounded declarations and correlated receipt markers', ()
     terminal: { service: 'stopped', verified: true, expires: 44000, generation: 1, output: 'digest-only' },
   };
   expect(toolTrace(trace)).toEqual(trace);
+  const last = {
+    ...trace,
+    page: { offset: 64, total: 65 },
+    operations: [{ ordinal: 65, result: true, stop: true }],
+  };
+  expect(toolTrace37(last)).toEqual(last);
+  expect(() => toolTrace(last)).toThrow('INVALID');
+  expect(() => toolTrace37({ ...last, operations: trace.operations })).toThrow('INVALID');
+  expect(() => toolTrace37({ ...last, page: { offset: 64, total: 66 } })).toThrow('INVALID');
   for (const patch of [
     { approval: 'pending' },
     { approval: 'unavailable' },

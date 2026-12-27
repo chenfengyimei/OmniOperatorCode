@@ -73,6 +73,10 @@ test('Worker messages stay bound to one Super run and disappear when its thread 
         db.put('recheck', recheck, { run, trust });
         db.put('worker-thread', run, { payload, seal: journalDigest(payload) });
         db.put('worker-steps', run, { payload: steps, seal: journalDigest(steps) });
+        // Orphan pages are still private and must be erased with the run.
+        db.put('worker-pages:' + run, 'calls:256', { damaged: true });
+        db.put('worker-pages:' + run, 'steps:256', { damaged: true });
+        db.put('worker-pages:' + other.id, 'steps:256', { retained: true });
         db.put('disclosure', run, {
           spec: { project: p.id, files: ['index.html'], writable: [] },
         });
@@ -193,6 +197,8 @@ test('Worker messages stay bound to one Super run and disappear when its thread 
     try {
       expect(reopened.get('worker-thread', run)).toBeUndefined();
       expect(reopened.get('worker-steps', run)).toBeUndefined();
+      expect(reopened.list('worker-pages:' + run)).toEqual([]);
+      expect(reopened.list('worker-pages:' + other.id)).toEqual([{ retained: true }]);
     } finally {
       reopened.close();
     }

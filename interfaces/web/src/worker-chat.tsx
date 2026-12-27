@@ -65,7 +65,12 @@ export function WorkerChat({
     const controller = new AbortController();
     const { signal } = controller;
     async function load() {
-      const data = await readWorker(request, { project, trust, generation, run, session, cursor }, signal);
+      const data = await readWorker(
+        request,
+        { project, trust, generation, run, session, cursor },
+        signal,
+        roleId === 'developer',
+      );
       if (signal.aborted) return;
       let initial = resolved;
       if (supported && initial === undefined && data[roleId]) {

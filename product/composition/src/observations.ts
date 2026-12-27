@@ -7,7 +7,7 @@ import {
 import { requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import { approvalDigest } from './turn-approval.js';
-import { type ToolTrace, toolTrace } from '@omnioperator/wb-contracts';
+import { type ToolTrace, toolTrace37 as toolTrace, tracePageSize } from '@omnioperator/wb-contracts';
 import { runModel } from './connections.js';
 import type { Plan } from './engineering.js';
 import { mcpKind } from './environment.js';
@@ -52,10 +52,10 @@ function originalScope(
   };
 }
 
-export function traceView(db: Journal, run: ProductRun, p: ProductProject): ToolTrace {
+export function traceView(db: Journal, run: ProductRun, p: ProductProject, offset = 0): ToolTrace {
   const id = run.id;
   const { count, paired, terminal: view } = executionObservation(db, run, p.revision);
-  requireThat(count <= 64, 'BUDGET');
+  requireThat(offset === 0 || (offset > 0 && offset % tracePageSize === 0 && offset < count), 'DENIED');
   let terminal: ToolTrace['terminal'] = null;
   if (view) {
     const { verified } = view;
@@ -77,6 +77,11 @@ export function traceView(db: Journal, run: ProductRun, p: ProductProject): Tool
     run: id,
     ...originalScope(db, run, p),
     terminal,
-    operations: Array.from({ length: count }, (_, i) => ({ ordinal: i + 1, result: paired, stop: paired })),
+    ...(count > tracePageSize && { page: { offset, total: count } }),
+    operations: Array.from({ length: Math.min(count - offset, tracePageSize) }, (_, i) => ({
+      ordinal: offset + i + 1,
+      result: paired,
+      stop: paired,
+    })),
   });
 }

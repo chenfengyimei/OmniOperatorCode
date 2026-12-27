@@ -7,7 +7,8 @@ import {
   type WorkerSession,
   type WorkerThread,
   workerSession,
-  workerThread36 as workerThread,
+  workerThread37 as workerThread,
+  workerPageSize,
 } from '@omnioperator/wb-contracts';
 import { withinRoots } from './build-files.js';
 import { interruptedBuild } from './build-recovery.js';
@@ -18,6 +19,7 @@ import { conversationMode } from './session-mode.js';
 import { readSteps } from './team-records.js';
 import { operationEvidence, proofSnapshot } from './verification.js';
 import { memberFor, workerHistory } from './worker-directory.js';
+import { callPage, saveMessages, storedMessages } from './worker-pages.js';
 import { stepRecorder } from './worker-steps.js';
 
 type Messages = Pick<WorkerThread, 'developer' | 'reviewer' | 'calls'>;
@@ -107,7 +109,6 @@ export function observeMessages(
       const calls = frames.filter((f) => f.kind === 'call');
       if (stop === 'tool_calls' && role === 'developer') {
         for (const index of new Set(calls.map((c) => c.index))) {
-          if (data.calls.length >= 256) break;
           const parts = calls.filter((c) => c.index === index);
           const rawName = parts.map((c) => c.name ?? '').join('');
           // Creation is an edit from empty content in the WB patch view.
@@ -151,12 +152,11 @@ export function observeMessages(
         milestone = 'model.reported';
       } else return;
     }
-    const payload = { project: db.project, run: id, ...data };
     // This optional transcript must never turn an already received provider
     // response into an unknown outcome or cause a second model request.
     try {
       db.atomic(() => {
-        db.put('worker-thread', id, { payload, seal: digest(payload) });
+        saveMessages(db, id, data, prior);
         if (received) recorder.save();
         // The bridge already publishes model steps. On the local path, wake
         // the same event feed alongside the transcript, never with arguments.
@@ -180,28 +180,13 @@ export function observeMessages(
   };
 }
 
-function storedMessages(db: Journal, run: string) {
-  const entry = db.get<{ payload: Messages & { project: string; run: string }; seal: string }>(
-    'worker-thread',
-    run,
-  );
-  if (entry)
-    requireThat(
-      entry.payload.run === run &&
-        entry.payload.project === db.project &&
-        entry.seal === digest(entry.payload),
-      'REVIEW',
-    );
-  return entry?.payload;
-}
-
 // OW01 WorkerOutput.summary counts Unicode code points.
 export const workerNoteLimit = 2048;
 export function workerNote(db: Journal, run: string) {
   return visible(storedMessages(db, run)?.developer.report?.summary, workerNoteLimit);
 }
 
-export function readWorkerThread(db: Journal, job: ProductRun, trust: number, session: string) {
+export function readWorkerThread(db: Journal, job: ProductRun, trust: number, session: string, offset = 0) {
   const run = job.id;
   const current = db.need<Conversation>('conversation', session);
   requireThat(
@@ -225,12 +210,15 @@ export function readWorkerThread(db: Journal, job: ProductRun, trust: number, se
     'DENIED',
   );
   const entry = storedMessages(db, run);
-  const { developer, reviewer, calls } = entry ?? fresh();
+  const { developer, reviewer } = entry ?? fresh();
+  const calls = entry ? callPage(db, entry, offset) : [];
+  let callCount = entry?.count ?? entry?.calls.length ?? 0;
   if (!entry) {
     for (const step of db.modelSteps(session, run)) {
       const name = tool(step.kind.slice('model.'.length));
-      if (name !== 'other' || step.kind === 'model.other') calls.push({ name, at: step.at, file: null });
-      if (calls.length === 256) break;
+      if (name === 'other' && step.kind !== 'model.other') continue;
+      if (callCount++ >= offset && calls.length < workerPageSize)
+        calls.push({ name, at: step.at, file: null });
     }
   }
   for (const lane of [developer, reviewer]) {
@@ -242,16 +230,21 @@ export function readWorkerThread(db: Journal, job: ProductRun, trust: number, se
   }
   for (const call of calls) if (call.file) cleanText(call.file);
   const operations: WorkerThread['operations'] = [];
+  let operationCount = 0;
   let files: string[] = [];
   if (job.state === 'completed' && operationEvidence(db, run, trust).paired) {
     const proof = proofSnapshot(db, run);
-    for (const op of proof.operations.slice(0, 256)) {
+    operationCount = proof.operations.length;
+    for (const op of proof.operations.slice(offset, offset + workerPageSize)) {
       const test = op.test?.status;
       operations.push({ name: tool(op.kind), test: test === 'passed' || test === 'failed' ? test : null });
     }
     files = recentReviews(db, trust, run)[0]?.changes.map((change) => change.file) ?? [];
   }
+  const total = Math.max(callCount, operationCount);
+  requireThat(offset === 0 || (offset > 0 && offset % workerPageSize === 0 && offset < total), 'DENIED');
   const result = workerThread({
+    ...(total > workerPageSize && { page: { offset, calls: callCount, operations: operationCount } }),
     project: db.project,
     trust,
     generation: db.generation,

@@ -231,7 +231,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
   function modelSteps(session: string, run: string) {
     const rows = prepare(
       `SELECT body FROM events WHERE session=? AND json_extract(body,'$.run')=?
-        AND json_extract(body,'$.kind') GLOB 'model.*' ORDER BY seq LIMIT 256`,
+        AND json_extract(body,'$.kind') GLOB 'model.*' ORDER BY seq`,
     ).all(session, run);
     return rows.map((row) => {
       const e = validateTurn('pd11', JSON.parse(String(row['body'])));
@@ -269,6 +269,9 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     requireThat(db.isTransaction, 'CONFLICT');
     put('system', 'current', false);
     prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, id);
+    // Remove all overflow pages in the same clear transaction. Deletion must
+    // not depend on trusting a potentially damaged transcript or its count.
+    if (kind === 'worker-thread') prepare('DELETE FROM records WHERE kind=?').run('worker-pages:' + id);
   }
   const cursor = () => Number(row('SELECT coalesce(max(seq),0) AS seq FROM events')?.['seq']);
   function event(data: Omit<ProductEvent, 'sequence' | 'at' | 'project'>) {

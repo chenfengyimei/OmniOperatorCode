@@ -19,19 +19,58 @@ type Trace = {
   files: string[];
 };
 
-export async function readWorker(request: Request, source: StepSource, signal: AbortSignal) {
+export async function readWorker(
+  request: Request,
+  source: StepSource,
+  signal: AbortSignal,
+  includeTools = true,
+) {
   const { session, run, project, trust, generation, cursor } = source;
-  const data = await request<WorkerThread>({ action: 'workerThread', session, run }, signal);
-  if (
-    data.project !== project ||
-    data.trust !== trust ||
-    data.generation !== generation ||
-    data.session !== session ||
-    data.run !== run ||
-    data.cursor < cursor
-  )
+  const load = async (offset: number) => {
+    signal.throwIfAborted();
+    const data = await request<WorkerThread>(
+      { action: 'workerThread', session, run, ...(offset && { offset }) },
+      signal,
+    );
+    if (
+      data.project !== project ||
+      data.trust !== trust ||
+      data.generation !== generation ||
+      data.session !== session ||
+      data.run !== run ||
+      data.cursor < cursor ||
+      (data.page?.offset ?? 0) !== offset
+    )
+      throw Error('CONFLICT');
+    return data;
+  };
+  const head = await load(0);
+  if (!includeTools || !head.page) return head;
+  // A live Worker may append while we read. Stop at the first response's
+  // boundary and let the next event refresh the rest, never chase a moving tail.
+  const { page, ...result } = head;
+  const total = Math.max(page.calls, page.operations);
+  let offset = Math.max(result.calls.length, result.operations.length);
+  while (offset < total) {
+    if (!offset) throw Error('CONFLICT');
+    const part = await load(offset);
+    if (
+      !part.page ||
+      part.mode !== head.mode ||
+      part.cursor < head.cursor ||
+      part.page.calls < page.calls ||
+      part.page.operations < page.operations
+    )
+      throw Error('CONFLICT');
+    const size = Math.max(part.calls.length, part.operations.length);
+    if (!size) throw Error('CONFLICT');
+    result.calls.push(...part.calls.slice(0, page.calls - result.calls.length));
+    result.operations.push(...part.operations.slice(0, page.operations - result.operations.length));
+    offset += size;
+  }
+  if (result.calls.length !== page.calls || result.operations.length !== page.operations)
     throw Error('CONFLICT');
-  return data;
+  return result;
 }
 
 // Main owns coordination. Work and the selected developer own the actual
@@ -94,7 +133,12 @@ export function useTurnTrace(
     if (!enabled) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void readWorker(request, { project, generation, trust, run: id, session, cursor: through }, signal)
+    void readWorker(
+      request,
+      { project, generation, trust, run: id, session, cursor: through },
+      signal,
+      mode === 'work',
+    )
       .then((data) => {
         if (signal.aborted) return;
         if (data.mode !== mode) throw Error('CONFLICT');
@@ -503,6 +547,9 @@ export function ToolActivity({
     ? mainRows(trace, events, en, team)
     : executionRows(trace, events, en, live, team, progress?.member);
   const { rows } = group;
+  const [visible, reveal] = useState(100);
+  const hidden = Math.max(0, rows.length - visible);
+  const earlier = Math.min(100, hidden);
   if (!rows.length && (!live || actor === 'developer')) return null;
   const running = events.find((e) => e.kind === 'run.running')?.at;
   const finished = events.findLast((e) => /^run\.(completed|failed|review|cancelled)$/.test(e.kind))?.at;
@@ -586,8 +633,14 @@ export function ToolActivity({
       <div id={uid} hidden={!open}>
         {open && (
           <>
+            {hidden > 0 && (
+              <button type="button" className="tool-disclosure" onClick={() => reveal(visible + earlier)}>
+                <Icon name="up" size={14} />
+                {en ? 'Show ' + earlier + ' earlier steps' : '显示更早的 ' + earlier + ' 条记录'}
+              </button>
+            )}
             <ol aria-label={main ? (en ? 'Main coordination' : 'Main 调度') : en ? 'Tool calls' : '工具调用'}>
-              {rows.map((row) => (
+              {rows.slice(hidden).map((row) => (
                 <ActivityItem
                   key={row.key}
                   row={row}

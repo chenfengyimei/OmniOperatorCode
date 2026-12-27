@@ -714,6 +714,7 @@ export type WebCommand =
   | {
       action: 'toolTrace';
       run: string;
+      offset?: number;
     }
   | {
       action: 'clearPreview';
@@ -1024,6 +1025,7 @@ export type WebCommand =
       action: 'workerThread';
       session: string;
       run: string;
+      offset?: number;
     }
   | {
       action: 'pinSession';
@@ -1888,6 +1890,11 @@ export interface WorkerThread {
    * @maxItems 128
    */
   files: string[];
+  page?: {
+    offset: number;
+    calls: number;
+    operations: number;
+  };
 }
 
 export interface ModelBinding {
@@ -3409,6 +3416,10 @@ export interface ToolTrace {
     service: 'none' | 'pending' | 'review' | 'stopped';
     output: 'digest-only';
   } | null;
+  page?: {
+    offset: number;
+    total: number;
+  };
 }
 
 export interface ClearPreview {

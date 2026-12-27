@@ -90,6 +90,7 @@ const {
   deliveryThreadPageSchema,
   workerStepSchema,
   workerStepSchema35,
+  workerStepSchema37,
   previousThreadPageSchema,
   twentiethIPC,
   twentiethRequest,
@@ -113,6 +114,7 @@ const {
   workerThreadSchema,
   workerThreadSchema35,
   workerThreadSchema36,
+  workerThreadSchema37,
   priorProjection,
   thirteenth,
   thirteenthIPC,
@@ -129,6 +131,7 @@ const {
   eleventhRequest,
   catalogue,
   latestCatalogue,
+  catalogue36,
   currentCatalogue,
   clearPreviewSchema,
   eighth,
@@ -182,12 +185,13 @@ const {
   thirdRequest,
   threadPageSchema,
   toolTraceSchema,
+  toolTraceSchema37,
   layoutSchema,
   layoutViewSchema,
   wire,
 } = await import('../product/web/src/schema.ts');
 
-const latest = '1.36.0';
+const latest = '1.37.0';
 await check('1.0.0', original, originalRequest, originalIPC);
 await check('1.1.0', second, secondRequest, secondIPC);
 await check('1.2.0', third, thirdRequest, thirdIPC);
@@ -224,6 +228,7 @@ await check('1.32.0', thirtyThird, thirtyThirdRequest, thirtyThirdIPC);
 await check('1.33.0', thirtyFourth, thirtyFourthRequest, thirtyFourthIPC);
 await check('1.34.0', catalogue, wire('1.34.0', catalogue), local(catalogue));
 await check('1.35.0', latestCatalogue, wire('1.35.0', latestCatalogue), local(latestCatalogue));
+await check('1.36.0', catalogue36, wire('1.36.0', catalogue36), local(catalogue36));
 await check(latest, currentCatalogue, requestSchema, ipcSchema);
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(new Set(catalogue.map((c) => c.protocol)).size, 20);
@@ -273,12 +278,20 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     }),
     ...(minor >= 24 && { DevelopmentTeam: minor >= 27 ? developmentTeamSchema27 : developmentTeamSchema }),
     ...(minor >= 23 && { ReplyFile: replyFileSchema }),
-    ...(minor >= 22 && { WorkerStep: minor >= 35 ? workerStepSchema35 : workerStepSchema }),
+    ...(minor >= 22 && {
+      WorkerStep: minor >= 37 ? workerStepSchema37 : minor >= 35 ? workerStepSchema35 : workerStepSchema,
+    }),
     ...(minor >= 20 && { WorkerSession: workerSessionSchema }),
     ...(minor >= 19 && { TurnPreview: turnPreviewSchema }),
     ...(minor >= 15 && {
       WorkerThread:
-        minor >= 36 ? workerThreadSchema36 : minor >= 35 ? workerThreadSchema35 : workerThreadSchema,
+        minor >= 37
+          ? workerThreadSchema37
+          : minor >= 36
+            ? workerThreadSchema36
+            : minor >= 35
+              ? workerThreadSchema35
+              : workerThreadSchema,
     }),
     ...(expandedModels && {
       ModelBinding: modelBindingSchema,
@@ -320,7 +333,10 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
                       : previousThreadPageSchema,
       BranchPage: minor >= 36 ? branchPageSchema36 : branchPageSchema,
     }),
-    ...(minor >= 5 && { Readiness: readinessSchema, ToolTrace: toolTraceSchema }),
+    ...(minor >= 5 && {
+      Readiness: readinessSchema,
+      ToolTrace: minor >= 37 ? toolTraceSchema37 : toolTraceSchema,
+    }),
     ...(minor >= 6 && { ClearPreview: clearPreviewSchema }),
     ...(minor >= 10 && { TurnPoint: turnPointSchema }),
     ...(minor >= 13 && { PersonalProfile: personalProfileSchema }),

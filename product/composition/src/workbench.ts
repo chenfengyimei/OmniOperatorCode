@@ -19,6 +19,7 @@ import {
   threadPage36 as threadPage,
   turnPoint,
   type WorkbenchRequest,
+  workerPageSize,
 } from '@omnioperator/wb-contracts';
 import { board } from './board.js';
 import { creationTarget, creationTargets } from './build-files.js';
@@ -54,6 +55,7 @@ import { buildEvidence, verification, verifyCandidate } from './verification.js'
 import type { WebIntent as Intent } from './web-intent.js';
 import { activeWork, dispatchView, type FollowUp, queueView } from './work-queue.js';
 import { readWorkbenchLayout, saveWorkbenchLayout } from './workbench-layout.js';
+import { pageStart } from './worker-pages.js';
 import { readWorkerStep } from './worker-steps.js';
 import { linkedWorker, linkWorker, readWorkerThread } from './worker-thread.js';
 import { readItem } from './workspace.js';
@@ -366,13 +368,14 @@ export async function dispatch(
       case 'workerThread': {
         const run = visible(b.run);
         requireThat(run.id === b.run, 'DENIED');
-        const thread = readWorkerThread(db, run, trust, b.session);
+        const offset = b.action === 'workerStep' ? pageStart(b.ordinal, workerPageSize) : b.offset;
+        const thread = readWorkerThread(db, run, trust, b.session, offset);
         return b.action === 'workerStep' ? readWorkerStep(db, thread, b.ordinal) : thread;
       }
       case 'toolTrace': {
         const run = visible(b.run);
         requireThat(run.id === b.run && run.mode === 'build' && run.project === p.id, 'DENIED');
-        return traceView(db, run, p);
+        return traceView(db, run, p, b.offset);
       }
       case 'modelConnections':
         if (b.session)

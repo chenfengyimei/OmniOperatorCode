@@ -35,13 +35,17 @@ import {
   workerStep,
   workerThread,
   workerThread36,
+  workerThread37,
+  workerStep37,
+  toolTrace37,
 } from '@omnioperator/wb-contracts';
 import { decode, ensure, type Mode, pairing, RepeatedWrite, route, type Scope } from './security.js';
 
 export { decode, pairing } from './security.js';
 
 const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex');
-const isCurrentVersion = (version: string) => version === '1.35.0' || version === '1.36.0';
+const isCurrentVersion = (version: string) =>
+  version === '1.35.0' || version === '1.36.0' || version === '1.37.0';
 function assets(dir: string) {
   const base = realpathSync(dir);
   const manifest = JSON.parse(readFileSync(join(base, 'manifest.json'), 'utf8')) as {
@@ -183,7 +187,7 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
       return file;
     }
     case 'workerStep': {
-      const result = workerStep(value);
+      const result = version === '1.37.0' ? workerStep37(value) : workerStep(value);
       if (!isCurrentVersion(version)) {
         // Old clients cannot identify an excerpt. Omit oversized detail.
         if (result.source && result.source.length > 8192) result.source = null;
@@ -196,8 +200,13 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
       return result;
     }
     case 'workerThread': {
-      const result = workerThread36(value);
-      if (version !== '1.36.0') {
+      const result = workerThread37(value);
+      ensure((result.page?.offset ?? 0) === (body.offset ?? 0), 'CONFLICT');
+      if (version !== '1.37.0') {
+        delete result.page;
+        workerThread36(result);
+      }
+      if (version !== '1.36.0' && version !== '1.37.0') {
         legacyInput(result);
         for (const lane of [result.developer, result.reviewer]) {
           if (lane?.assignment) lane.assignment.objective = legacyText(lane.assignment.objective, 8192);
@@ -329,7 +338,7 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
     }
     case 'thread': {
       const page28 = threadPage36(value);
-      if (version !== '1.36.0') {
+      if (version !== '1.36.0' && version !== '1.37.0') {
         page28.items.forEach(legacyInput);
         page28.branch.forEach(legacyInput);
         threadPage(page28);
@@ -361,14 +370,19 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
     }
     case 'branchHistory': {
       const page = branchPage36(value);
-      if (version === '1.36.0') return page;
+      if (version === '1.36.0' || version === '1.37.0') return page;
       page.items.forEach(legacyInput);
       return branchPage(page);
     }
     case 'readiness':
       return readiness(value);
     case 'toolTrace': {
-      const t = toolTrace(value);
+      const t = toolTrace37(value);
+      ensure((t.page?.offset ?? 0) === (body.offset ?? 0), 'CONFLICT');
+      if (version !== '1.37.0') {
+        ensure(!t.page, 'BUDGET');
+        toolTrace(t);
+      }
       ensure(body.run === t.run, 'CONFLICT');
       return t;
     }
@@ -609,6 +623,7 @@ export async function startWeb(options: {
               '1.34.0',
               '1.35.0',
               '1.36.0',
+              '1.37.0',
             ],
             build,
           });
