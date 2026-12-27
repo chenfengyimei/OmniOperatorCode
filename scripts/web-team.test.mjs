@@ -13,6 +13,8 @@ import {
   candidateBytes,
   fitsCandidate,
   checkSuite,
+  behaviorTest,
+  declaredTest,
   companionTests,
   creationRoots,
   groupSuite,
@@ -2714,6 +2716,36 @@ console.log(
     companionTests(['backend/server.js'], [...tests, 'backend/other.test.js', 'check.mjs']),
     tests,
   );
+  const cases = ['backend/test_server.py', 'backend/server_test.py', 'lib/count_test.go'];
+  const src = ['backend/server.py', 'lib/count.go'];
+  assert.deepEqual(
+    companionTests(src, [
+      ...cases,
+      'lib/test_count.py',
+      'lib/bad_test.go',
+      'backend/server.test.js',
+      '../test_server.py',
+    ]),
+    cases,
+  );
+  assert(!declaredTest(cases[0], 'def test_simple(): pass'));
+  assert(!declaredTest(cases[2], 'package foo\nfunc TestFake(){}'));
+  assert(declaredTest(cases[2], 'package foo\nimport "testing"\nfunc TestFoo(t *testing.T){}'));
+  assert(declaredTest(cases[1], 'from unittest import TestCase'));
+  assert(!behaviorTest(cases[0], 'node-test-v1'));
+  assert(!behaviorTest('../test_server.py', 'behavior-v2'));
+  assert(!moduleChecks([...src, ...cases]));
+  const v2 = additionalChecks([...src, ...cases], src, 'behavior-v2');
+  assert.deepEqual(v2.covers, cases);
+  assert.deepEqual(
+    v2.commands.map((c) => c.args.at(-1)),
+    ['./backend/server_test.py', './backend/test_server.py', './lib/'],
+  );
+  for (const cmd of v2.commands) {
+    assert(!cmd.shell && cmd.program === 'python' && cmd.timeoutMs === 60000);
+    assert.deepEqual(cmd.args.slice(0, 3), ['-I', '-B', '-c']);
+  }
+  assert(v2.commands[2].args[3].includes('GOPROXY="off"'));
   const regression = additionalChecks([...files, ...tests], files, 'node-test-v1');
   assert.deepEqual(regression.covers, tests);
   assert.equal(regression.commands.length, 1);

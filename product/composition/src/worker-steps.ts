@@ -11,6 +11,8 @@ import {
 } from '@omnioperator/wb-contracts';
 import {
   checkSuite,
+  behaviorTest,
+  timedSuite,
   type creationTarget,
   creationTargets,
   fitsEditArguments,
@@ -181,12 +183,8 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
           if (args.suite !== 'unit' || !validCheck('test', result)) return false;
           detail.test = digest([result.candidate, result.status, result.exit, result.outputDigest]);
           detail.testExit = result.exit;
-          if (
-            spec?.regression === 'node-test-v1' &&
-            current.size &&
-            treeDigest([...current]) === result.candidate
-          ) {
-            const tests = [...current.keys()].filter(nodeTest);
+          if (spec?.regression && current.size && treeDigest([...current]) === result.candidate) {
+            const tests = [...current.keys()].filter((f) => behaviorTest(f, spec.regression));
             if (tests.length) detail.regressions = tests;
           }
         } else if (file && publicPath(file) && args.file === file && result.file === file) {
@@ -286,15 +284,21 @@ function commandFor(spec: Scope, tests?: string[]) {
     if (!publicPath(file)) continue;
     try {
       const cmd =
-        group && digest(group) === digest(spec.suite)
+        group && digest(timedSuite(group, spec.regression)) === digest(spec.suite)
           ? group
           : spec.regression && nodeTest(file) && !primary.length
             ? nodeTestSyntax(file)
             : checkSuite(file, spec.writable.includes(file), spec.target?.lines);
-      if (digest(cmd) !== digest(spec.suite)) continue;
+      if (digest(timedSuite(cmd, spec.regression)) !== digest(spec.suite)) continue;
+      if (spec.regression === 'behavior-v2' && tests?.length && !tests.every(nodeTest)) {
+        const labels = tests.map((f) =>
+          nodeTest(f) ? 'node --test' : f.endsWith('.go') ? 'go test' : 'python -m unittest',
+        );
+        return safe([...new Set(labels)].join(' + ') + ' · ' + tests.join(', '), 3072);
+      }
       // Report the reproducible regression command for a matching candidate.
       // Its exit status is always that of the complete unit suite.
-      const shown = tests?.length && spec.regression === 'node-test-v1' ? nodeTestSuite(tests) : cmd;
+      const shown = tests?.length && spec.regression ? nodeTestSuite(tests) : cmd;
       const quoted = shown.args.map((arg) =>
         /^[a-z0-9_./=-]+$/i.test(arg) ? arg : "'" + arg.replaceAll("'", "'\\''") + "'",
       );

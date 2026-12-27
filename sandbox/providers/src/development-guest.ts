@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 import { isDeepStrictEqual } from 'node:util';
 
 function localCandidate(root: string, files: [string, string][]) {
@@ -315,7 +316,22 @@ async function execute() {
     process.argv[1] !== '/work/start.mjs'
   )
     throw Error('container only');
-  const plan = JSON.parse(process.argv.slice(2).join(''));
+  let plan = JSON.parse(process.argv.slice(2).join(''));
+  if (plan.kind === 'test' && typeof plan.checksGzip === 'string') {
+    const decoded = JSON.parse(
+      gunzipSync(Buffer.from(plan.checksGzip, 'base64'), { maxOutputLength: 4 * 1024 * 1024 }).toString(
+        'utf8',
+      ),
+    );
+    if (
+      decoded.key !== plan.key ||
+      decoded.kind !== 'test' ||
+      decoded.testWindowMs !== 300000 ||
+      decoded.files
+    )
+      throw Error();
+    plan = decoded;
+  }
   if (!/^[a-f0-9]{64}$/.test(plan.key)) throw Error();
   let files = plan.files;
   if (!files && plan.state) {
@@ -351,7 +367,7 @@ async function execute() {
     total += Buffer.byteLength(entry[1]);
     if (total > 32 * 1024 * 1024) throw Error();
   }
-  const root = mkdtempSync('/tmp/job-');
+  let root = mkdtempSync('/tmp/job-');
   const file = (path: string) => {
     if (
       !path ||
@@ -361,11 +377,14 @@ async function execute() {
       throw Error();
     return join(root, path);
   };
-  for (const [path, value] of files) {
-    const p = file(path);
-    mkdirSync(dirname(p), { recursive: true });
-    writeFileSync(p, value, { flag: 'wx', mode: 0o600 });
-  }
+  const materialize = () => {
+    for (const [path, value] of files) {
+      const p = file(path);
+      mkdirSync(dirname(p), { recursive: true });
+      writeFileSync(p, value, { flag: 'wx', mode: 0o600 });
+    }
+  };
+  materialize();
   function content(path: string) {
     const bytes = readFileSync(path);
     if (plan.kind === 'read') {
@@ -422,15 +441,26 @@ async function execute() {
     )
       throw Error();
     const checks = plan.kind === 'test' ? (plan.checks ?? []) : [];
-    const until = Date.now() + plan.command.timeoutMs;
+    const expanded = plan.kind === 'test' && plan.testWindowMs === 300000 && !!(plan.snapshot || plan.state);
+    const until = Date.now() + (expanded ? plan.testWindowMs : plan.command.timeoutMs);
     const output = createHash('sha256');
     // A regression can run arbitrary project code in this disposable copy.
     // Never let such a test rewrite the input to a fixed compiler or checker.
     const commands = [...checks, plan.command];
     const regression = (cmd: { program: string; args: string[] }) =>
-      cmd.program === 'node' && cmd.args[0] === '--test';
+      (cmd.program === 'node' && cmd.args[0] === '--test') ||
+      (expanded &&
+        cmd.program === 'python' &&
+        cmd.args[0] === '-I' &&
+        cmd.args[1] === '-B' &&
+        cmd.args[2] === '-c');
     commands.sort((a, b) => Number(regression(a)) - Number(regression(b)));
     for (const { program, args, timeoutMs, cwd } of commands) {
+      if (expanded && regression({ program, args })) {
+        rmSync(root, { recursive: true, force: true });
+        root = mkdtempSync('/tmp/job-');
+        materialize();
+      }
       const executable = diagnostic
         ? '/usr/bin/bash'
         : new Map([

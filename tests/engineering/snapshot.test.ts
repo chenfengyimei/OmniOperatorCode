@@ -1,6 +1,7 @@
 import { observedActions as originalActions } from '@omnioperator/coding-pack/project-v1';
 import { observedActions } from '@omnioperator/coding-pack/project-v2';
 import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
@@ -79,18 +80,17 @@ test.skipIf(process.platform === 'win32')(
         outputs: root,
         now: Date.now,
         ledger: storage.ledger,
+        extendedChecks: true,
         additionalChecks: (files: string[]) => ({
           covers: files.filter((f) => additions.has(f)),
-          commands: [
-            {
-              program: 'node',
-              args: ['--check', extra],
-              cwd: '.',
-              shell: false,
-              environmentRefs: [],
-              timeoutMs: 2000,
-            },
-          ],
+          commands: Array.from({ length: 600 }, () => ({
+            program: 'node',
+            args: ['--check', extra],
+            cwd: '.',
+            shell: false,
+            environmentRefs: [],
+            timeoutMs: 60000,
+          })),
         }),
         suites: {
           unit: {
@@ -103,8 +103,19 @@ test.skipIf(process.platform === 'win32')(
           },
         },
         host: {
-          register(request: { key: string; args: string[] }) {
-            const parsed = JSON.parse(request.args.join(''));
+          register(request: { key: string; args: string[]; timeoutMs: number }) {
+            const envelope = JSON.parse(request.args.join(''));
+            const parsed = envelope.checksGzip
+              ? JSON.parse(gunzipSync(Buffer.from(envelope.checksGzip, 'base64')).toString('utf8'))
+              : envelope;
+            expect(request.timeoutMs).toBe(parsed.kind === 'test' ? 320000 : 8000);
+            if (parsed.kind === 'test' && additions.size) {
+              expect(envelope.key).toBe(parsed.key);
+              expect(envelope.checksGzip).toBeTypeOf('string');
+              expect(parsed.testWindowMs).toBe(300000);
+              expect(parsed.checks).toHaveLength(600);
+              expect(parsed.checks[599].args).toEqual(['--check', extra]);
+            }
             expect(parsed.files).toBeUndefined();
             expect(parsed[submitted ? 'state' : 'snapshot']).toEqual({
               file: submitted ? 'candidate-state.json' : 'candidate.json',

@@ -267,6 +267,20 @@ async function browserTrial() {
   const dedicated = process.argv[2] === '--dedicated-guest';
   const installation = process.argv[3];
   const large = dedicated && ['1', 'max'].includes(process.env.OMNI_MODULE_LARGE);
+  const language =
+    dedicated && ['python', 'go'].includes(process.env.OMNI_MODULE_LANGUAGE)
+      ? process.env.OMNI_MODULE_LANGUAGE
+      : undefined;
+  const python = language === 'python';
+  const code = python ? 'backend/count.py' : 'backend/count.go';
+  const testFile = python ? 'backend/test_count.py' : 'backend/count_test.go';
+  const behaviorTask = '修改 ' + code + '，把订单数量从 12 改为 76。不要使用子代理。';
+  const source = python
+    ? 'def total():\n    return 12\n'
+    : 'package count\nfunc Total() int { return 12 + offset }\n';
+  const testSource = python
+    ? 'import unittest\nfrom count import total\nclass Count(unittest.TestCase):\n    def test_total(self): self.assertEqual(total(),76)\n'
+    : 'package count\nimport "testing"\nfunc TestTotal(t *testing.T){if Total()!=76 {t.Fatal("wrong total")}}\n';
   const largeTask = '修改 backend/server.js，把 count 从 12 改为 76。不要使用子代理。';
   const seed = 'module.exports = { count: 12 };\n';
   const count = process.env.OMNI_MODULE_LARGE === 'max' ? 1024 : 301;
@@ -347,14 +361,14 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
   const decision = async (body) => {
     const instruction = body.messages[0].content;
     const content = JSON.stringify(body.messages);
-    if (large) {
+    if (large || language) {
       if (content.includes('Approved worker routing')) {
         batch++;
         return [
           {
             local: 'repair',
             profile: 'developer',
-            objective: largeTask,
+            objective: language ? behaviorTask : largeTask,
             criteria: 'pass unit',
             requires: [],
           },
@@ -363,6 +377,21 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       if (instruction.includes('reporting a verified isolated candidate')) {
         summaries++;
         return '已将订单数量更新到 76。';
+      }
+      if (language) {
+        assert(++substep <= 7);
+        if (substep === 4) assert(content.includes('failed'));
+        if (substep === 1 || substep === 4) return motion('read', { file: code });
+        if (substep === 2 || substep === 5)
+          return motion('edit', {
+            file: code,
+            expected: 'observed',
+            before: substep === 2 ? 'return 12' : 'return 13',
+            after: substep === 2 ? 'return 13' : 'return 76',
+          });
+        if (substep === 3 || substep === 6) return motion('test', { suite: 'unit' });
+        assert(content.includes('passed'));
+        return { summary: '修复订单计数并通过测试。', risks: [], requests: [], remaining: [], artifacts: [] };
       }
       assert(++substep < 8);
       switch (substep) {
@@ -904,6 +933,12 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     for (const dir of [path, guest]) mkdirSync(dir, { mode: 0o700 });
+    if (language) {
+      mkdirSync(join(path, 'backend'));
+      writeFileSync(join(path, code), source);
+      if (!python) writeFileSync(join(path, 'backend/offset.go'), 'package count\nconst offset=0\n');
+      writeFileSync(join(path, testFile), testSource);
+    }
     if (large) {
       mkdirSync(join(path, 'backend'));
       writeFileSync(join(path, back), seed);
@@ -1048,6 +1083,26 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       } finally {
         child.kill();
       }
+    }
+    if (language) {
+      const [job] = await send(behaviorTask);
+      assert.equal(summaries, 1);
+      assert.equal(disk(code), source.replace('12', '76'));
+      assert.equal(disk(testFile), testSource);
+      if (!python) assert.equal(disk('backend/offset.go'), 'package count\nconst offset=0\n');
+      const trace = await call({ action: 'workerThread', session: job.session, run: job.id });
+      assert.deepEqual(trace.files, [code]);
+      assert.deepEqual(
+        trace.operations.filter((o) => o.name === 'test').map((o) => o.test),
+        ['failed', 'passed'],
+      );
+      await capture(page, language);
+      console.log(
+        'Chromium Super, dedicated Linux guest, loopback model:',
+        language,
+        'behavior failed, repaired, rechecked and saved. Companion unchanged.',
+      );
+      return;
     }
     if (large) {
       const [job] = await send(largeTask);

@@ -32,14 +32,14 @@ export const fitsCandidate = (files: readonly (readonly string[])[]) =>
   files.length <= candidateFileLimit &&
   Buffer.byteLength(JSON.stringify({ format: 1, project: 'x'.repeat(96), files })) <= candidateBytes;
 
-export function fixedSuite(input: unknown) {
+export function fixedSuite(input: unknown, regression?: Regression) {
   const suite = command('cp12', input);
   requireThat(
     ['node', 'python', 'go', 'rustc', 'gcc'].includes(suite.program) &&
       suite.cwd === '.' &&
       !suite.shell &&
       !suite.environmentRefs.length &&
-      suite.timeoutMs <= 3500,
+      suite.timeoutMs <= (regression === 'behavior-v2' ? 60000 : 3500),
     'DENIED',
   );
   return suite;
@@ -47,20 +47,40 @@ export function fixedSuite(input: unknown) {
 
 // Only a host-defined check can be derived from an observed file name.
 // Explicit test entries are read-only and cannot be replaced by the Worker.
-export const testEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
-export type Regression = 'node-test-v1';
-// A named companion test is distinct from an existing project check entry.
-// Always pass a literal relative path, never a pattern to Node's test runner.
+export const jsEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
+export const testEntry =
+  /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$|(?:^|\/)test_[^/]+\.py$|[^/]_test\.(?:py|go)$/i;
+export type Regression = 'node-test-v1' | 'behavior-v2';
 export function nodeTest(file: string) {
   return publicPath(file) && /[^/.]\.(?:test|spec)\.[cm]?js$/i.test(file) && !/[*?{}[\]]/.test(file);
 }
+export function behaviorTest(file: string, policy?: Regression) {
+  if (!policy || !publicPath(file)) return false;
+  return nodeTest(file) || (policy === 'behavior-v2' && testEntry.test(file) && /\.(py|go)$/.test(file));
+}
+export function declaredTest(file: string, text: string) {
+  if (nodeTest(file)) return /\b(?:from\s*|import\s*|(?:require|import)\s*\(\s*)['"]node:test['"]/.test(text);
+  if (!behaviorTest(file, 'behavior-v2')) return false;
+  if (file.endsWith('.py')) return /^\s*(?:import\s+unittest\b|from\s+unittest\s+import\b)/m.test(text);
+  return /^\s*func\s+Test(?:[^\p{Ll}\s]\w*)?\s*\(/mu.test(text) && /"testing"/.test(text);
+}
 export const regressionHint =
-  'Add meaningful colocated <name>.test.cjs files using node:test for behavior. Unit runs them after fixed checks. Existing tests are read-only. Use bash to inspect failures and fix the source.';
+  'Add meaningful colocated tests for behavior: <name>.test.cjs using node:test, test_<name>.py or <name>_test.py using unittest, or <name>_test.go using testing. Unit runs them after fixed checks. Existing tests are read-only. Use bash to inspect failures and fix the source.';
 export function companionTests(files: string[], inventory: string[]) {
-  const stems = new Set(files.filter((f) => !testEntry.test(f)).map((f) => f.replace(/\.[^.]+$/, '')));
-  return inventory.filter(
-    (f) => nodeTest(f) && !files.includes(f) && stems.has(f.replace(/\.(test|spec)\.[cm]?js$/i, '')),
-  );
+  const entries = new Set<string>();
+  for (const file of files) {
+    if (!publicPath(file) || testEntry.test(file)) continue;
+    const stem = file.replace(/\.[^.]+$/, '');
+    if (file.endsWith('.py')) {
+      const dir = stem.slice(0, stem.lastIndexOf('/') + 1);
+      entries.add(dir + 'test_' + stem.slice(dir.length) + '.py');
+      entries.add(stem + '_test.py');
+    } else if (file.endsWith('.go')) entries.add(stem + '_test.go');
+    else
+      for (const ext of ['js', 'mjs', 'cjs'])
+        for (const suffix of ['test', 'spec']) entries.add(stem + '.' + suffix + '.' + ext);
+  }
+  return inventory.filter((f) => behaviorTest(f, 'behavior-v2') && !files.includes(f) && entries.has(f));
 }
 export function nodeTestSyntax(file: string) {
   requireThat(nodeTest(file), 'DENIED');
@@ -131,14 +151,80 @@ for(const f of process.argv.slice(1)){
 }`;
 // Use the guest's pinned, offline standard library cache within the fixed
 // time limit. The output directory is private to this disposable job.
-const goCheck = [
-  'import os,shutil,subprocess,sys,tempfile',
+const goBuilder = (pkg: boolean) =>
+  [
+    'import os,shutil,subprocess,sys,tempfile',
+    'with tempfile.TemporaryDirectory(dir="/work/out") as tmp:',
+    ' cache=tmp+"/cache"',
+    ' shutil.copytree("/usr/share/go-cache",cache)',
+    ' env=dict(os.environ,GOCACHE=cache,GOTMPDIR=tmp,GOENV="off",GOMAXPROCS="2",GOTOOLCHAIN="local",CGO_ENABLED="0")',
+    pkg
+      ? ' sys.exit(subprocess.run(["/usr/bin/go","build","-o",tmp+"/program","."],cwd=os.path.dirname(sys.argv[1]),env=dict(env,GO111MODULE="off",GOPROXY="off")).returncode)'
+      : ' sys.exit(subprocess.run(["/usr/bin/go","build","-o",tmp+"/program",sys.argv[1]],env=env).returncode)',
+  ].join('\n');
+const goCheck = goBuilder(false);
+const goPackage = goBuilder(true);
+const folder = (f: string) => f.slice(0, f.lastIndexOf('/') + 1);
+// These are fixed offline launchers. Project paths are separate literal argv
+// entries. A runner that finds no runnable tests must not attest success.
+const pythonBehavior = [
+  'import importlib.util,os,sys,unittest',
+  'p=os.path.abspath(sys.argv[1])',
+  'sys.path[:0]=[os.path.dirname(p),os.getcwd()]',
+  'spec=importlib.util.spec_from_file_location("_candidate_test",p)',
+  'm=importlib.util.module_from_spec(spec)',
+  'sys.modules[spec.name]=m',
+  'spec.loader.exec_module(m)',
+  'r=unittest.TextTestRunner().run(unittest.defaultTestLoader.loadTestsFromModule(m))',
+  'sys.exit(0 if r.wasSuccessful() and r.testsRun>len(r.skipped) else 1)',
+].join('\n');
+const goBehavior = [
+  'import json,os,shutil,subprocess,sys,tempfile',
   'with tempfile.TemporaryDirectory(dir="/work/out") as tmp:',
   ' cache=tmp+"/cache"',
   ' shutil.copytree("/usr/share/go-cache",cache)',
-  ' env=dict(os.environ,GOCACHE=cache,GOTMPDIR=tmp,GOENV="off",GOMAXPROCS="2",GOTOOLCHAIN="local",CGO_ENABLED="0")',
-  ' sys.exit(subprocess.run(["/usr/bin/go","build","-o",tmp+"/program",sys.argv[1]],env=env).returncode)',
+  ' env=dict(os.environ,GOCACHE=cache,GOTMPDIR=tmp,GOENV="off",GOMAXPROCS="2",GOTOOLCHAIN="local",CGO_ENABLED="0",GO111MODULE="off",GOPROXY="off")',
+  ' with subprocess.Popen(["/usr/bin/go","test","-json","-count=1","-vet=off","."],cwd=sys.argv[1],env=env,stdout=subprocess.PIPE) as proc:',
+  '  passed=False',
+  '  for line in proc.stdout:',
+  '   event=json.loads(line)',
+  '   if event.get("Action")=="pass" and event.get("Test"):passed=True',
+  '   sys.stdout.buffer.write(line)',
+  '  sys.exit(0 if proc.wait()==0 and passed else 1)',
 ].join('\n');
+export function timedSuite(cmd: ReturnType<typeof fixedSuite>, policy?: Regression) {
+  if (policy !== 'behavior-v2') return cmd;
+  const args =
+    cmd.program === 'python' && cmd.args[2] === goCheck
+      ? cmd.args.map((a) => (a === goCheck ? goPackage : a))
+      : cmd.args;
+  return fixedSuite({ ...cmd, args, timeoutMs: 60000 }, policy);
+}
+function behaviorChecks(tests: string[]) {
+  const suites: ReturnType<typeof fixedSuite>[] = [];
+  const command = (script: string, ...paths: string[]) =>
+    fixedSuite(
+      {
+        program: 'python',
+        args: ['-I', '-B', '-c', script, ...paths.map((f) => './' + f)],
+        cwd: '.',
+        shell: false,
+        environmentRefs: [],
+        timeoutMs: 60000,
+      },
+      'behavior-v2',
+    );
+  for (const f of tests.filter((f) => f.endsWith('.py')).sort()) suites.push(command(pythonBehavior, f));
+  for (const dir of new Set(
+    tests
+      .filter((f) => f.endsWith('.go'))
+      .map(folder)
+      .sort(),
+  )) {
+    suites.push(command(goBehavior, dir));
+  }
+  return suites;
+}
 // The source is fixed. The guest reads the approved candidate as data only.
 // Count nonblank logical lines, including a final line without a newline.
 const textCheck = [
@@ -285,7 +371,7 @@ export function creationTargets(spec: {
 }
 export function starterContent(file: string) {
   if (plainName(file)) return '[New text file]';
-  requireThat(publicPath(file) && (!testEntry.test(file) || nodeTest(file)), 'DENIED');
+  requireThat(publicPath(file) && (!testEntry.test(file) || behaviorTest(file, 'behavior-v2')), 'DENIED');
   if (Object.hasOwn(templates, file)) return templates[file as keyof typeof templates];
   if (/\.html$/i.test(file)) return '<html><body><!-- New file --></body></html>';
   if (/\.css$/i.test(file)) return templates['style.css'];
@@ -328,9 +414,13 @@ export function withinRoots(file: string, roots: readonly string[] | undefined) 
 }
 export function additionalChecks(files: string[], initial: string[], regression?: Regression) {
   const covers = files.filter((f) => !initial.includes(f));
-  const tests = regression === 'node-test-v1' ? covers.filter(nodeTest) : [];
+  const tests = covers.filter((f) => behaviorTest(f, regression));
   requireThat(
-    covers.every((f) => publicPath(f) && (!testEntry.test(f) || tests.includes(f))),
+    covers.every(
+      (f) =>
+        publicPath(f) &&
+        (!(regression === 'node-test-v1' ? jsEntry : testEntry).test(f) || tests.includes(f)),
+    ),
     'DENIED',
   );
   const sources = covers.filter((f) => !tests.includes(f));
@@ -342,8 +432,17 @@ export function additionalChecks(files: string[], initial: string[], regression?
   // one invocation per source file.
   const batches = (items: string[]) =>
     Array.from({ length: Math.ceil(items.length / 128) }, (_, i) => items.slice(i * 128, i * 128 + 128));
+  // Go builds its whole authorized package, including newly created helpers.
+  const goFolders = new Set<string>();
+  const compile = programs.filter((f) => {
+    if (regression !== 'behavior-v2' || !f.endsWith('.go')) return true;
+    const dir = folder(f);
+    if (goFolders.has(dir)) return false;
+    goFolders.add(dir);
+    return true;
+  });
   for (const group of Object.values(
-    Object.groupBy(programs, (f) =>
+    Object.groupBy(compile, (f) =>
       /\.py$/i.test(f)
         ? 'py'
         : /\.(c|cc|cpp|cxx)$/i.test(f)
@@ -373,8 +472,9 @@ export function additionalChecks(files: string[], initial: string[], regression?
         ],
       }),
     );
-  for (const batch of batches(tests)) commands.push(nodeTestSuite(batch));
-  return { covers, commands };
+  for (const batch of batches(tests.filter(nodeTest))) commands.push(nodeTestSuite(batch));
+  if (regression === 'behavior-v2') commands.push(...behaviorChecks(tests));
+  return { covers, commands: commands.map((cmd) => timedSuite(cmd, regression)) };
 }
 // Keep a single unit action. The guest runs the fixed checks for other
 // languages before its primary command and returns one final receipt.
@@ -385,7 +485,7 @@ export function moduleChecks(files: string[], newTests: string[] = []) {
     files.some(
       (f) =>
         !publicPath(f) ||
-        (testEntry.test(f) && !(nodeTest(f) && newTests.includes(f))) ||
+        (testEntry.test(f) && !(behaviorTest(f, 'behavior-v2') && newTests.includes(f))) ||
         !checkable.test(f) ||
         /\.txt$/i.test(f),
     )
@@ -397,7 +497,22 @@ export function moduleChecks(files: string[], newTests: string[] = []) {
     const file = files[0];
     if (!file) return;
     return {
-      suite: nodeTestSyntax(file),
+      suite: nodeTest(file)
+        ? nodeTestSyntax(file)
+        : file.endsWith('.go')
+          ? fixedSuite({
+              program: 'node',
+              args: [
+                '-e',
+                "if(!require('node:fs').readFileSync(process.argv[1],'utf8').trim())process.exit(1)",
+                './' + file,
+              ],
+              cwd: '.',
+              shell: false,
+              environmentRefs: [],
+              timeoutMs: 3500,
+            })
+          : checkSuite(file, false),
       primary: [],
     };
   }

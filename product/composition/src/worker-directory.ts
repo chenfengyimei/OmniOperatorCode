@@ -1,7 +1,7 @@
 import type { Conversation, ProductRun } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { creationRoots, nodeTest, type Regression, testEntry, withinRoots } from './build-files.js';
+import { creationRoots, behaviorTest, type Regression, testEntry, withinRoots } from './build-files.js';
 import { requestBody } from './build-target.js';
 
 export type Member = { workerId: string; module: string; files: string[] };
@@ -18,7 +18,7 @@ export function ownsNewPath(
 ) {
   if (
     !withinRoots(path, scope.createRoots) ||
-    (testEntry.test(path) && !(scope.regression === 'node-test-v1' && nodeTest(path))) ||
+    (testEntry.test(path) && !behaviorTest(path, scope.regression)) ||
     scope.files.includes(path)
   )
     return false;

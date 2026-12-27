@@ -46,6 +46,8 @@ import {
   checkable,
   checkSuite,
   companionTests,
+  declaredTest,
+  timedSuite,
   creationRoots,
   creationTargets,
   fitsCandidate,
@@ -314,7 +316,7 @@ export function prepareBuild(
   const writable = original?.writable ?? group ?? (scopedText ? [namedText.file] : config.writable);
   const permitted = group ?? (requested ? targetFiles(requested) : writable);
   const regression =
-    original?.regression ?? (development && permitted.length ? ('node-test-v1' as const) : undefined);
+    original?.regression ?? (development && permitted.length ? ('behavior-v2' as const) : undefined);
   if (!recheck && !requested && writable.every(plainName) && pageRequest(message))
     throw new TargetError('TARGET_SCOPE');
   if (!recheck && requested && !targetFiles(requested).every((file) => writable.includes(file)))
@@ -340,7 +342,7 @@ export function prepareBuild(
     requireThat(old && old.size <= maxBuildFileBytes, 'CONFLICT');
     return [f, readItem(p.path, old, identities[at]).text];
   });
-  // Discover only co-located Node tests for this approved source set.
+  // Discover only co-located tests declaring a supported runner for this approved source set.
   // Never run an unrelated Jest/Vitest suite, add an existing test to
   // writable, or rediscover project files during independent verification.
   if (regression && !original) {
@@ -352,8 +354,7 @@ export function prepareBuild(
       const item = index[at];
       if (!item || files.includes(file) || item.size > maxBuildFileBytes) continue;
       const text = readItem(p.path, item, identities[at]).text;
-      if (/\b(?:from\s*|import\s*|(?:require|import)\s*\(\s*)['"]node:test['"]/.test(text))
-        entries.push([file, text]);
+      if (declaredTest(file, text)) entries.push([file, text]);
     }
   }
   requireThat(entries.length <= candidateFileLimit, 'BUDGET');
@@ -396,12 +397,13 @@ export function prepareBuild(
   }
   const chosen = explicit ? undefined : discoverSuites(entries, catalogRows, () => treeDigest(entries));
   if (chosen) requireThat(chosen.unresolved.length === 0 && chosen.suites.length === 1, 'CONFLICT');
-  const suite =
-    (original && fixedSuite(original.suite)) ??
+  const selectedSuite =
+    (original && fixedSuite(original.suite, regression)) ??
     groupCheck ??
     (namedText && (scopedText || (managedDeclaration(cfg) && cfg['checkFile'] === namedText.file))
       ? checkSuite(namedText.file, true, namedText.lines)
       : (explicit ?? fixedSuite(catalogRows.find((r) => r.id === chosen?.suites[0])?.command)));
+  const suite = original ? selectedSuite : timedSuite(selectedSuite, regression);
   const extras: string[] = [];
   for (const e of extensions) {
     const names = extensionFiles(e);
@@ -633,7 +635,7 @@ export function buildCapacity(
         if (!checkable.test(file) || testEntry.test(file)) return false;
         try {
           return (
-            hash(checkSuite(file, true, spec.target?.lines)) === hash(unit) ||
+            hash(timedSuite(checkSuite(file, true, spec.target?.lines), spec.regression)) === hash(unit) ||
             (unit.program === 'node' &&
               ['--check', '-c'].includes(unit.args[0] ?? '') &&
               unit.args.length === 2 &&
@@ -689,7 +691,7 @@ export function buildCapacity(
   const groupCheck = groupSuite(spec.files);
   const covered = selected
     ? [selected]
-    : spec.checkBase || (groupCheck && hash(groupCheck) === hash(unit))
+    : spec.checkBase || (groupCheck && hash(timedSuite(groupCheck, spec.regression)) === hash(unit))
       ? spec.files
       : [];
   return { scope, assessment, perRun, selected, covered };
@@ -896,7 +898,7 @@ export async function build(
     program: { executable: 'node', executableDigest, cwd: '.', args: ['start.mjs'], environment: [] },
     // Short read and edit intents keep their own 8-second deadline.
     budget: {
-      wallMs: diagnostics(spec).length ? diagnosticWallMs : 5000,
+      wallMs: diagnostics(spec).length ? diagnosticWallMs : spec.regression === 'behavior-v2' ? 310000 : 5000,
       outputBytes: 4096,
       concurrent: 1,
       scratchBytes: 128 * 1024 * 1024,
@@ -1138,6 +1140,7 @@ export async function build(
         outputs: output,
         entries: initialEntries,
         suites: { unit: spec.suite },
+        ...(spec.regression === 'behavior-v2' && { extendedChecks: true }),
         ...(diagnostics(spec).length && { diagnosticOutput }),
         additionalChecks: (files: string[]) =>
           additionalChecks(files, spec.checkBase ?? spec.files, spec.regression),

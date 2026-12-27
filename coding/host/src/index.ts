@@ -1,4 +1,5 @@
 import { lstatSync, realpathSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { candidateScope } from './candidate-scope.js';
 import { staging, observations, snapshots, type ObservedTarget } from './staging.js';
@@ -25,6 +26,7 @@ import type { Options } from './options.js';
 import { diagnosticBinding } from './diagnostics.js';
 type Proof = { key: string; operationId: string; digest: string };
 type CandidateOptions = Options & {
+  extendedChecks?: boolean;
   diagnosticOutput?: (value: string) => string;
   additionalChecks?: (files: string[]) => { covers: string[]; commands: Options['suites'][string][] };
 };
@@ -137,6 +139,8 @@ export function createCodingHost(input: Options) {
   const { host, client, grantId, targetId, current, now, outputs } = input;
   const snapshot = snapshots.get(input.entries);
   if (snapshot) must(treeDigest(input.entries) === snapshot.tree, 'CONFLICT');
+  const extendedChecks = !!snapshot && (input as CandidateOptions).extendedChecks === true;
+  const commandLimit = extendedChecks ? 60000 : 3500;
   const { additionalChecks, diagnosticOutput }: CandidateOptions = input;
   const [scope, subject, suites] = structuredClone([input.scope, input.subject, input.suites] as const);
   must(scope.actor === subject.principalId && scope.project === subject.spaceId);
@@ -225,12 +229,13 @@ export function createCodingHost(input: Options) {
         const command = validate('cp12', suites[suite]);
         must(
           command.cwd === '.' &&
-            command.timeoutMs <= 3500 &&
+            command.timeoutMs <= commandLimit &&
             !command.shell &&
             !command.environmentRefs.length &&
             ['node', 'python', 'go', 'rustc', 'gcc'].includes(command.program),
         );
         plan['command'] = command;
+        if (extendedChecks) plan['testWindowMs'] = 300000;
         const extra = additionalChecks?.(requested);
         if (extra?.covers.length) {
           must(extra.commands.length && extra.covers.every((file) => requested.includes(file)), 'DENIED');
@@ -238,7 +243,7 @@ export function createCodingHost(input: Options) {
             const item = validate('cp12', raw);
             must(
               item.cwd === '.' &&
-                item.timeoutMs <= 3500 &&
+                item.timeoutMs <= commandLimit &&
                 !item.shell &&
                 !item.environmentRefs.length &&
                 ['node', 'python', 'go', 'rustc', 'gcc'].includes(item.program),
@@ -324,7 +329,13 @@ export function createCodingHost(input: Options) {
           info.compact = true;
         }
       }
-      const arg = JSON.stringify(plan);
+      let arg = JSON.stringify(plan);
+      // Large compiler plans repeat the fixed program for many files. Keep
+      // the transport frame bounded and verify the decoded plan in the guest.
+      if (extendedChecks && kind === 'test' && Buffer.byteLength(arg) > 60000) {
+        must(Buffer.byteLength(arg) <= 4 * 1024 * 1024, 'LIMIT');
+        arg = JSON.stringify({ key, kind, checksGzip: gzipSync(arg).toString('base64') });
+      }
       must(Buffer.byteLength(arg) <= 60000, 'LIMIT');
       const chunks = arg.match(/.{1,1800}/gsu);
       must(chunks && chunks.join('') === arg);
@@ -334,7 +345,7 @@ export function createCodingHost(input: Options) {
         generation: scope.generation,
         assignment: scope.assignment,
         scope: guard.binding,
-        timeoutMs: 8000,
+        timeoutMs: kind === 'test' && extendedChecks ? 320000 : 8000,
         expires: scope.expires,
         args: chunks,
       });

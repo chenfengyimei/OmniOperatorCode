@@ -4096,3 +4096,10 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 
 - `pnpm run generate`、`check:protocols`、`test:contracts` 253 项、`check:web`、`check:engineering` 和 `check:owa` 通过。`test:integration` 47 项通过、4 项跳过。网页、快照及协作专项 510 项通过、1 项跳过。工程和网页契约复测 265 项通过、18 项跳过。另通过 `test:web-main`、`test:web-modules`、`web:smoke` 及 `test:web-arcs` 选定用例。
 - 专用 Ubuntu ARM64 客机、Chromium 和回环脚本模型。301 文件初测先暴露模型上下文超窗，再发现复验客机未同步更新，均修复。301 文件和 1,024 文件均通过。最后一次 1,024 文件，仅填充内容约 24.4 MiB。Super 修改 backend/server.js 中的计数，独立复验后保存，逐个核对其余 1,023 个文件不变。补测中文候选封装恰好 32 MiB 和多一个字节。
+
+## 多语言行为测试
+
+2026-12-27，基于 `d39b55d`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0，见 [ADR-303](../decisions/README.md#adr-303-多语言行为测试)。
+
+- `test:integration` 47 项通过、4 项跳过，沙盒与构建设置 80 项通过，工程快照 4 项通过，包含 600 条检查的压缩计划。修正时限更新导致的预览覆盖匹配错误后，`check:engineering`、`check:web`、`test:web-main`、`test:web-modules` 通过。
+- 真实 Chromium、专用 Ubuntu ARM64 客机、回环脚本模型。分别预置 Python unittest 和 Go testing。Super 任务把 12 改成能编译的错误值 13，行为验证失败，Worker 重读再改成 76，测试通过、独立复验、写入，原测试文件不变。Go 再以依赖同目录 offset.go 的包复测通过。

@@ -12,6 +12,7 @@ import {
   creationTargets,
   groupSuite,
   starterContent,
+  timedSuite,
 } from '../product/composition/dist/build-files.js';
 import * as engineering from '../product/composition/dist/engineering.js';
 import { checksum } from '../product/composition/dist/link.js';
@@ -92,9 +93,12 @@ export function syntheticExecutor(options) {
       assert.deepEqual(spec.writable, spec.verification ? [] : spec.files);
       assert.deepEqual(
         spec.suite,
-        expected.base.length > 1
-          ? groupSuite(expected.base.map(([file]) => file))
-          : checkSuite(expected.base[0][0], true),
+        timedSuite(
+          expected.base.length > 1
+            ? groupSuite(expected.base.map(([file]) => file))
+            : checkSuite(expected.base[0][0], true),
+          spec.regression,
+        ),
       );
       let actions;
       if (spec.verification) {
@@ -130,7 +134,7 @@ export function syntheticExecutor(options) {
       const { base, final } = group;
       const text = group === options.review && !spec.verification ? db.need('input', id).text : group.text;
       const recheck = !!spec.verification;
-      assert.deepEqual(spec.suite, groupSuite(spec.files));
+      assert.deepEqual(spec.suite, timedSuite(groupSuite(spec.files), spec.regression));
       assert.equal(treeDigest(recheck ? final : base), spec.base);
       if (!recheck) {
         if (group === options.review) {
@@ -289,7 +293,7 @@ export function syntheticExecutor(options) {
     assert.deepEqual(spec.files, [file]);
     assert.deepEqual(spec.writable, recheck ? [] : [file]);
     assert.deepEqual(spec.target, target);
-    assert.deepEqual(spec.suite, checkSuite(file, true, target?.lines));
+    assert.deepEqual(spec.suite, timedSuite(checkSuite(file, true, target?.lines), spec.regression));
     if (!recheck) {
       if (options.worker && !edit && spec.direct) {
         assert.equal(spec.mainReport, undefined);
