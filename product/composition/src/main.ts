@@ -795,7 +795,15 @@ export function engineeringSource(
 type Request = Parameters<ModelSource['stream']>[0];
 function progress(req: Request, previousEdits: ReadonlySet<string>) {
   let observed:
-    | { file: string; digest: string; index: number; text: string; next?: number; total?: number }
+    | {
+        file: string;
+        digest: string;
+        callId: string;
+        index: number;
+        text: string;
+        next?: number;
+        total?: number;
+      }
     | undefined;
   const touched = new Set(previousEdits);
   let edited = touched.size > 0;
@@ -841,6 +849,7 @@ function progress(req: Request, previousEdits: ReadonlySet<string>) {
       ) {
         observed = {
           file: data.file,
+          callId: call.id,
           digest: data.digest,
           index: i,
           text: data.text,

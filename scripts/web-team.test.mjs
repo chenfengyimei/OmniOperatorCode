@@ -1315,6 +1315,139 @@ for (const scenario of [
 console.log(
   'Module CP limits, isolated metered corrections, Unicode, size after binding and no replay passed.',
 );
+// A search is navigation, never authority to edit. Match only the original
+// unmodified owner files and read-only companion tests, then require CP read.
+for (const scenario of [
+  'text',
+  'symbol',
+  'regex',
+  'glob',
+  'peer',
+  'edited',
+  'stale',
+  'unsupported',
+  'readonly',
+  'repeat',
+  'changed',
+  'minified',
+  'wrong-call',
+  'wrong-page',
+  'substituted',
+]) {
+  const file = 'frontend/orders.js',
+    peer = 'backend/server.js',
+    test = 'frontend/orders.test.cjs';
+  const start = '甲🌳'.repeat(5100) + (scenario === 'minified' ? '' : '\r\n');
+  const line = 'const orderCount = 1;\n';
+  const text = start + line + 'return orderCount;';
+  const { driver, roster, plan } = setup(
+    { [file]: text, [peer]: 'peerSecret', [test]: 'assert(orderCount);' },
+    '更新前后端，不使用子代理。',
+    false,
+    undefined,
+    undefined,
+    [file, peer],
+  );
+  plan.spec.regression = 'node-test-v1';
+  const touched = new Set(scenario === 'edited' ? [file] : []);
+  const request = { tools: fileTools(), messages: [] };
+  const lookup = {
+    text: ['text', 'orderCount'],
+    minified: ['text', 'orderCount'],
+    symbol: ['symbol', 'orderCount'],
+    regex: ['regex', '^const order[A-Z]'],
+    glob: ['glob', 'frontend/*.js'],
+    peer: ['text', 'peerSecret'],
+    edited: ['text', 'const orderCount'],
+    stale: ['text', 'orderCount'],
+    unsupported: ['regex', '(x+)+'],
+    readonly: ['text', 'assert('],
+  };
+  const [kind, query] = lookup[scenario] ?? lookup.symbol;
+  const states = [];
+  let sibling = 0;
+  const source = (id) => ({
+    model: 'fixture',
+    async *stream(req) {
+      const other = id !== roster.members[0].workerId;
+      const task = JSON.parse(JSON.parse(req.messages[1].content).objective);
+      const last = task.progress?.search;
+      let call;
+      if (other) sibling++;
+      else {
+        states.push({ last, names: req.tools.map((t) => t.name), observed: task.progress?.observed });
+        if (!last || (last.cursor && ['symbol', 'repeat'].includes(scenario))) {
+          call = {
+            name: 'search',
+            arguments: JSON.stringify({
+              kind,
+              query,
+              ...(scenario === 'stale' && { cursor: 'a'.repeat(64) + '.1' }),
+              ...(scenario === 'symbol' && last && { cursor: last.cursor }),
+            }),
+          };
+        } else call = { name: 'read', arguments: JSON.stringify({ file }) };
+      }
+      if (call) yield { kind: 'call', index: 0, id: 'find', ...call };
+      else yield { kind: 'text', text: '{"summary":"pending","edits":[]}' };
+      yield { kind: 'end', finish: call ? 'tool_calls' : 'stop' };
+      yield { kind: 'usage', usage: { input: 10, output: 10, cached: 0, reasoning: 0 } };
+      yield { kind: 'done' };
+    },
+  });
+  const step = { ...decision, request, source, touched };
+  const first = await driver(step);
+  assert(states[0]?.names.includes('search'), scenario);
+  assert.equal(sibling, 1);
+  const failure = { peer: 'empty', edited: 'empty', stale: 'stale', unsupported: 'unsupported' }[scenario];
+  if (failure) {
+    assert.equal(states[1].last.status, failure);
+    assert(!states[1].observed && !states[1].names.includes('search'));
+    assert.deepEqual(first.motion, { name: 'read', args: { file } });
+  } else {
+    const companion = scenario === 'readonly';
+    const path = companion ? test : file;
+    const offset =
+      scenario === 'glob' || companion
+        ? 0
+        : scenario === 'minified'
+          ? Buffer.byteLength(start) - 60
+          : Buffer.byteLength(start);
+    assert.deepEqual(first.motion, { name: 'read', args: { file: path, offset } }, scenario);
+    const body = companion ? 'assert(orderCount);' : text;
+    const visible = scenario === 'glob' ? '甲🌳'.repeat(100) : Buffer.from(body).subarray(offset).toString();
+    const observed = {
+      file: path,
+      callId: scenario === 'wrong-call' ? randomUUID() : first.callId,
+      text: scenario === 'substituted' ? visible.replace('orderCount', 'wrongCount') : visible,
+      next: offset + Buffer.byteLength(visible) - Number(scenario === 'wrong-page'),
+      total: Buffer.byteLength(body),
+      digest: textDigest(scenario === 'changed' ? 'changed' : body),
+    };
+    const next = await driver({ ...step, observed });
+    if (['changed', 'wrong-call', 'wrong-page', 'substituted'].includes(scenario)) {
+      assert.equal(states[1].last.status, 'stale');
+      assert(!states[1].observed && !states[1].names.includes('edit'));
+    } else {
+      assert.equal(states[1].last.status, 'found');
+      assert.equal(states[1].last.line, offset && scenario !== 'minified' ? 2 : 1);
+      assert.equal(states[1].observed.text, observed.text);
+      assert.equal(states[1].names.includes('edit'), !companion);
+    }
+    if (scenario === 'symbol') {
+      assert(states[1].last.cursor);
+      assert.deepEqual(next.motion.args, { file, offset: offset + Buffer.byteLength(line) });
+      assert.notEqual(next.callId, first.callId);
+    }
+    if (scenario === 'repeat') {
+      assert.equal(states[2].last.status, 'repeat');
+      assert.equal(states[2].observed.text, observed.text);
+      assert.deepEqual(next.motion.args, { file });
+    }
+  }
+  db.close();
+}
+console.log('Module search: CP09 modes, matching reads, byte offsets, cursors and owner isolation passed.');
 function returnedCheck({ motion: { name, args }, callId }, exit, changes = {}) {
   const data = {
     candidate: digest('candidate'),

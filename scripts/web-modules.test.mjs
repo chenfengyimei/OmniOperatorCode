@@ -641,7 +641,12 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           assert.equal(result.exit, null);
           assert.match(result.output, /Command timed out/);
           assert.equal(++timeoutResults, 1);
-          return motion('read', { file });
+          assert(body.tools.some((t) => t.function.name === 'search'));
+          return motion('search', { kind: 'glob', query: 'backend/*.js' });
+        }
+        if (task.progress.last === 'read') {
+          assert.deepEqual(task.progress.search, { status: 'found', line: 1 });
+          assert.equal(task.progress.observed.text, original[file]);
         }
       }
       if (batch <= 2) {
@@ -686,12 +691,14 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         const progress = task.progress;
         if (!progress) {
           assert(tools.find((t) => t.name === 'read').parameters.properties.file.enum.includes(regression));
-          return motion('read', { file: regression });
+          assert(tools.some((t) => t.name === 'search'));
+          return motion('search', { kind: 'text', query: 'order title' });
         }
         const current = progress.observed;
         if (current?.file === regression) {
           assert.equal(++companionReads, 1);
-          assert.equal(current.text, regressionText);
+          assert.deepEqual(progress.search, { status: 'found', line: 3 });
+          assert.equal(current.text, regressionText.split('\n')[2]);
           assert(!tools.some((t) => t.name === 'edit'));
           return motion('read', { file: front });
         }
@@ -899,6 +906,10 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     page.setDefaultTimeout(9000);
     const editor = page.locator('main .composer textarea');
     await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
+    // The one-time launch file transfers to the HTTP workbench. Attach
+    // interception to the loaded workbench, not a renderer being replaced.
+    await page.waitForURL((url) => url.origin === web.origin, { waitUntil: 'load' });
+    await editor.waitFor();
     const submit = async (text, beforeSubmit) => {
       await editor.fill(text);
       let command;
@@ -1046,6 +1057,16 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(detail.command, waitCommand);
       assert.equal(detail.status, 'returned');
       assert.equal(detail.exit, null);
+      const located = await call({
+        action: 'workerStep',
+        session: timed.session,
+        run: timed.id,
+        ordinal: timedIndex + 2,
+      });
+      assert.equal(located.name, 'read');
+      assert.equal(located.file, back);
+      assert.equal(located.status, 'returned');
+      assert.equal(located.source, original[back]);
       assert.equal(disk(regression), regressionText);
       assert.deepEqual(exits, [7, 0]);
       assert(!existsSync(join(path, 'stray')));
@@ -1151,6 +1172,13 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(companionReads, 1);
       assert.equal(childTrace.calls.filter((c) => c.name === 'read' && c.file === regression).length, 1);
       assert(!childTrace.calls.some((c) => c.name === 'edit' && c.file === regression));
+      const assertionRead = await call({
+        action: 'workerStep',
+        ...next,
+        ordinal: childTrace.calls.findIndex((c) => c.name === 'read' && c.file === regression) + 1,
+      });
+      assert.equal(assertionRead.status, 'returned');
+      assert.equal(assertionRead.source, parallel ? regressionText : regressionText.split('\n')[2]);
       // A valid module result cannot prove patches integrated afterwards.
       // Require both tests in order, with no later mutation or extra retry.
       const checks = childTrace.calls.filter((c) => c.name === 'test');
