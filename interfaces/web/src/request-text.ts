@@ -4,6 +4,17 @@ import { uuid } from './channel.ts';
 // build lane. Mixed instructions stay in the ordinary approval flow.
 export function discussion(text: string) {
   const ask = text.trim();
+  // A past-tense tool lookup can contain an execution verb. Match the
+  // whole question so a request to run something still enters development.
+  if (
+    /^(?:请问[，, ]*)?(?:(?:前端|后端|可视化|测试|开发)?\s*(?:worker|工作会话|子代理)(?:[ :：]+[a-z0-9_-]+)?\s*)?(?:刚才|刚刚|最近|这次|已经)?(?:(?:运行|执行|调用|使用|用|跑)了(?:哪些|什么)(?:工具|命令|测试)(?:[，, ]*测试通过了吗)?|测试(?:通过了吗|结果如何|成功了吗|失败了吗|结果怎么样))[?？。!！]*$/i.test(
+      ask,
+    ) ||
+    /^(?:what (?:tools|commands|tests) did (?:the )?(?:[\w-]+ )?worker (?:use|run|call)|did (?:the )?tests pass)\??$/i.test(
+      ask,
+    )
+  )
+    return true;
   if (
     !ask ||
     /[\n\r]|(?:继续|顺便|请把|帮我|需要你|改成|改为|更换|新增|增加|添加|修复|重做|调整|重试|重构|合并|优化|实现|创建|删除|运行|执行命令|部署|更新|写入|取消|停止)|\b(?:change|fix|edit|run|add|remove|update|implement|deploy|retry|stop|cancel)\b/i.test(

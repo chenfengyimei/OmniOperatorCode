@@ -29,6 +29,7 @@ import {
   unlink,
 } from '../product/composition/dist/work-queue.js';
 import { chooseWorkers, saveRoster, workerHistory } from '../product/composition/dist/worker-directory.js';
+import { detailKey, saveMessages } from '../product/composition/dist/worker-pages.js';
 import { linkedWorker, linkWorker, workerContext } from '../product/composition/dist/worker-thread.js';
 
 const root = mkdtempSync(join(tmpdir(), 'worker-test-'));
@@ -315,6 +316,40 @@ function setup(files, text, direct = false, policy, available) {
 {
   const { job, roster, plan } = setup({ 'auth.js': 'a', 'payment.js': 'b' }, '修改登录和支付');
   const [auth, payment] = roster.members;
+  const calls = Array.from({ length: 258 }, (_, i) => ({
+    name: i === 255 ? 'other' : i === 256 ? 'test' : 'read',
+    file: i === 256 ? null : i === 257 ? 'payment.js' : 'auth.js',
+    at: db.now(),
+  }));
+  const detail = {
+    run: job.id,
+    project,
+    offset: 240,
+    steps: {
+      256: { binding: digest(calls[255]), bash: { command: 'echo private-command', exit: 7 } },
+    },
+  };
+  db.atomic(() => {
+    saveMessages(db, job.id, { developer: { assignment: null, report: null }, reviewer: null, calls }, 0);
+    db.put(...detailKey(job.id, 240), { payload: detail, seal: digest(detail) });
+  });
+  const capture = () => mainRecords(db, session, 1, [job], () => undefined);
+  const records = capture();
+  const actions = (workerId) =>
+    queryRecords(records, 'get_worker_records', JSON.stringify({ workerId })).records[0].activity;
+  assert.equal(actions(auth.workerId).length, 6);
+  assert.deepEqual(actions(auth.workerId).at(-1), { name: 'bash', ordinal: 256, returned: true, exit: 7 });
+  assert.deepEqual(actions(payment.workerId), [{ name: 'read', ordinal: 258, returned: false }]);
+  assert(!JSON.stringify(records).includes('private-command'));
+  assert(!JSON.stringify(queryRecords(records, 'list_worker_sessions', '{}')).includes('activity'));
+  db.atomic(() => db.put(...detailKey(job.id, 240), { payload: detail, seal: 'invalid' }));
+  assert(capture().every((r) => !r.activity));
+  assert.equal(actions(auth.workerId).at(-1).exit, 7);
+  db.atomic(() => {
+    db.remove('worker-thread', job.id);
+    db.remove('worker-pages:' + job.id, 'calls:256');
+    db.remove(...detailKey(job.id, 240));
+  });
   const destination = { model: 'offline', revision: 1 };
   const save = (r) => ({ key: r.key, trust: 1, generation: db.generation, permission: 0, full: 0 });
   db.atomic(() => {

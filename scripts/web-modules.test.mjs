@@ -272,6 +272,10 @@ const assert=require('node:assert/strict');
 test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/index.html','utf8'),/<h1>本[周月]订单<\/h1>/));`;
   let failures = 0;
   let submitCorrection, correctionJob;
+  let submitProgress, progressJob;
+  const update = '前端 Worker 刚才用了哪些工具，测试通过了吗？';
+  const progressAnswer = '前端已运行 Bash 和测试，最近一次检查通过，仍在开发中。';
+  let queries = 0;
   let redirected = 0;
   const shell =
     'printf "%s\\n" "$BASH_VERSION"; test ! -e stray && echo scratch > stray && grep -q 本周订单 frontend/index.html || exit 7';
@@ -294,6 +298,36 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
   const decision = async (body) => {
     const instruction = body.messages[0].content;
     const content = JSON.stringify(body.messages);
+    if (dedicated && body.tools?.some((t) => t.function.name === 'list_worker_sessions')) {
+      assert(content.includes(update));
+      const replies = body.messages.filter((m) => m.role === 'tool');
+      if (!replies.length) {
+        queries++;
+        return motion('list_worker_sessions', {});
+      }
+      const list = JSON.parse(replies[0].content).records;
+      const owner = list.find((r) => r.module === 'frontend');
+      assert.equal(owner.state, 'running');
+      assert(!list.some((r) => r.activity));
+      if (replies.length === 1) {
+        queries++;
+        return motion('get_worker_records', { workerId: owner.workerId });
+      }
+      const response = replies[1].content;
+      const record = JSON.parse(response).records[0];
+      assert.equal(record.workerId, owner.workerId);
+      assert(
+        !response.includes('BASH_VERSION') && !response.includes(theme) && !response.includes(correction),
+      );
+      assert.deepEqual(
+        record.activity.slice(-2).map(({ name, returned, exit }) => [name, returned, exit]),
+        [
+          ['bash', true, 0],
+          ['test', true, 0],
+        ],
+      );
+      return progressAnswer;
+    }
     if (content.includes('Approved worker routing')) {
       batch++;
       if (batch === 2 || batch === 3) {
@@ -342,6 +376,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       if (dedicated && file === front && batch === 1) {
         assert(body.tools.some((t) => t.function.name === 'bash'));
         if (!task.progress) return motion('bash', { command: shell });
+        if (task.progress.checked === 'passed') progressJob = await submitProgress();
         if (task.progress.checked === 'failed') {
           assert.equal(++failures, 1);
           assert(task.progress.changed.includes(regression));
@@ -547,6 +582,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       return job;
     };
     submitCorrection = () => submit(correction);
+    submitProgress = () => submit(update);
     const send = async (text, beforeSubmit) => {
       const job = await submit(text, beforeSubmit);
       const current = page.locator('main .thread .chat [data-turn="' + job.id + '"]');
@@ -558,9 +594,19 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         if (!view.activeWork) break;
         await delay(dedicated ? 150 : 50);
       }
-      const rows = view.items.filter((item) => item.id !== correctionJob?.id);
-      if (correctionJob) {
-        const dispatch = view.items.find((item) => item.id === correctionJob.id)?.dispatch;
+      const items = [...view.items];
+      while (view.next != null && !items.some((item) => item.id === job.id)) {
+        view = await call({
+          action: 'thread',
+          session: job.session,
+          after: view.next,
+          watermark: view.cursor,
+        });
+        items.push(...view.items);
+      }
+      const rows = items.filter((item) => item.id !== correctionJob?.id && item.id !== progressJob?.id);
+      if (correctionJob && text === initial) {
+        const dispatch = items.find((item) => item.id === correctionJob.id)?.dispatch;
         assert.equal(dispatch?.state, 'included', JSON.stringify(dispatch));
       }
       assert(
@@ -603,6 +649,12 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(summaries, 1);
       assert.equal(routed, 1);
       assert.equal(redirected, 1);
+      assert.equal(progressJob.mode, 'ask');
+      assert.equal(queries, 2);
+      await page
+        .locator('main .chat [data-turn="' + progressJob.id + '"]')
+        .getByText(progressAnswer, { exact: false })
+        .waitFor();
       assert.equal(failures, 1);
       assert.equal(disk(regression), regressionText);
       assert.deepEqual(exits, [7, 0]);
@@ -638,6 +690,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         assert.equal(detail.source, null);
       }
       const originTurn = page.locator('main .chat [data-turn="' + origin.id + '"]');
+      if (!(await originTurn.isVisible())) await page.getByRole('button', { name: /加载更早记录/ }).click();
       await originTurn.locator('.worker-links button').filter({ hasText: 'frontend' }).click();
       const worker = page.locator('#inspector .pane-worker:visible .chat');
       await worker.locator('.tool-disclosure').click();
@@ -664,6 +717,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         await worker.getByText('退出码 ' + exit, { exact: true }).waitFor();
         await worker.locator('.tool-command').filter({ hasText: 'BASH_VERSION' }).first().waitFor();
       }
+      if (await page.locator('main .latest').isVisible()) await page.locator('main .latest').click();
       const updated = await send(change);
       assert.equal(summaries, 2);
       const current = await owners(updated[0]);

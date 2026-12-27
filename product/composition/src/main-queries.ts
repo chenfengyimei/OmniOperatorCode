@@ -1,9 +1,10 @@
 import type { ProductRun } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
-import { readSteps } from './team-records.js';
+import { readSteps, reportedMembers } from './team-records.js';
 import { roster } from './worker-directory.js';
 import { storedMessages } from './worker-pages.js';
+import { recentActivity } from './worker-steps.js';
 
 // Capture before disclosure. Reuse across pages and across the approval wait.
 // A stable Worker id proves affinity, never a right to read a different chat.
@@ -15,6 +16,7 @@ export function mainRecords(
   deliveryOf: (run: ProductRun) => string | undefined,
 ) {
   const records = [];
+  let recentRuns = 0;
   for (const run of runs.toReversed()) {
     if (
       run.project !== db.project ||
@@ -30,7 +32,25 @@ export function mainRecords(
     const steps = readSteps(db, run.id);
     const thread = storedMessages(db, run.id);
     const delivery = deliveryOf(run);
-    for (const m of team.members) {
+    const members = reportedMembers(team, steps);
+    let events: ReturnType<typeof recentActivity> = [];
+    if (thread && recentRuns++ < 5) {
+      try {
+        events = recentActivity(db, thread);
+      } catch {
+        // Unavailable or inconsistent detail pages cannot establish a return.
+        // Leave the assignment visible without asserting any tool outcomes.
+      }
+    }
+    for (const m of members) {
+      const activity = events
+        .flatMap(({ file, activity }) =>
+          members.length === 1 ||
+          (file && m.files.includes(file) && !members.some((peer) => peer !== m && peer.files.includes(file)))
+            ? [activity]
+            : [],
+        )
+        .slice(-6);
       const mine = steps.filter((row) => row.workerId === m.workerId);
       const owner = mine.find((row) => row.role === 'worker');
       const state = owner?.state;
@@ -49,6 +69,7 @@ export function mainRecords(
         // The underlying CP actor is shared. Do not attribute shared calls
         // or a project's entire test result to an individual module.
         ...(thread && { runCalls: thread.count ?? thread.calls.length }),
+        ...(activity.length && { activity }),
       });
     }
   }
@@ -59,7 +80,7 @@ export type MainRecords = ReturnType<typeof mainRecords>;
 export const queryTools = ['list_worker_sessions', 'get_worker_records'].map((name, index) => ({
   name,
   description: index
-    ? 'Get task records for one full workerId, newest first, limited to this Main chat. runCalls counts attempts for the whole run, not successful tools.'
+    ? 'Get records by full workerId in this Main chat, newest first. Optional activity samples recent Worker tools. returned indicates a receipt. Exit is for that command or unit suite. runCalls counts whole-run attempts.'
     : 'List Worker sessions for this Main chat, latest assignment per workerId. Use next as offset. Worker completion alone does not establish delivery.',
   parameters: JSON.stringify({
     type: 'object',
@@ -94,7 +115,11 @@ export function queryRecords(records: MainRecords, name: string, raw: string) {
     seen.add(row.workerId);
     return true;
   });
-  const page = rows.slice(offset, offset + 5);
+  const page = rows.slice(offset, offset + 5).map((row) => {
+    if (detail) return row;
+    const { activity: _, ...summary } = row;
+    return summary;
+  });
   return {
     records: page,
     total: rows.length,

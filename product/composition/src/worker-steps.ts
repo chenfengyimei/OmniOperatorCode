@@ -46,6 +46,7 @@ type Recorded = {
   patch?: string;
   created?: true;
   test?: string;
+  testExit?: number | null;
   regressions?: string[];
   auxiliary?: true;
   bash?: { command: string; exit: number | null };
@@ -179,6 +180,14 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
         } else if (name === 'test') {
           if (args.suite !== 'unit' || !result.candidate || !result.outputDigest) return false;
           detail.test = digest([result.candidate, result.status, result.exit, result.outputDigest]);
+          if (result.status === 'inconclusive' && result.exit === null) detail.testExit = null;
+          else if (
+            Number.isInteger(result.exit) &&
+            result.exit >= 0 &&
+            result.exit <= 255 &&
+            result.status === (result.exit === 0 ? 'passed' : 'failed')
+          )
+            detail.testExit = result.exit;
           if (
             spec?.regression === 'node-test-v1' &&
             current.size &&
@@ -315,8 +324,7 @@ function matches(op: { key: string; digest: string }, file: string, text: string
   return op.digest === checksum(full) || op.digest === checksum(compact);
 }
 
-function recordedStep(db: Journal, run: string, call: Call, ordinal: number, legacy: boolean) {
-  const offset = pageStart(ordinal, detailSize);
+function detailPage(db: Journal, run: string, offset: number, legacy: boolean) {
   type Entry = { payload: History; seal: string };
   const block = db.get<Entry>(...detailKey(run, offset));
   // Older single-record histories had no offset. Never take a record from
@@ -330,9 +338,47 @@ function recordedStep(db: Journal, run: string, call: Call, ordinal: number, leg
         digest(stored.payload) === stored.seal,
       'REVIEW',
     );
-  const item = block || stored?.payload.offset === undefined ? stored?.payload.steps[ordinal] : undefined;
+  return block || stored?.payload.offset === undefined ? stored?.payload.steps : undefined;
+}
+
+function recordedStep(db: Journal, run: string, call: Call, ordinal: number, legacy: boolean) {
+  const item = detailPage(db, run, pageStart(ordinal, detailSize), legacy)?.[ordinal];
   if (item) requireThat(item.binding === digest(call), 'CONFLICT');
   return item;
+}
+
+// Main gets only bounded activity metadata. Never return the private step,
+// file path, command, result body, patch or an unverified provider argument.
+export function recentActivity(db: Journal, thread: NonNullable<ReturnType<typeof storedMessages>>) {
+  const total = thread.count ?? thread.calls.length;
+  const first = Math.max(0, total - 12);
+  const events = [];
+  let block = -1;
+  let details: ReturnType<typeof detailPage>;
+  for (let offset = pageStart(first + 1, workerPageSize); offset < total; offset += workerPageSize) {
+    for (const [i, call] of callPage(db, thread, offset).entries()) {
+      const ordinal = offset + i + 1;
+      if (ordinal <= first) continue;
+      const start = pageStart(ordinal, detailSize);
+      if (block !== start) {
+        details = detailPage(db, thread.run, start, false);
+        block = start;
+      }
+      const item = details?.[ordinal];
+      if (item) requireThat(item.binding === digest(call), 'CONFLICT');
+      const name = item?.bash ? 'bash' : item?.created ? 'create' : call.name;
+      if (
+        !['read', 'edit', 'create', 'bash', 'test', 'skill', 'symbols', 'mcp_query', 'other'].includes(name)
+      )
+        continue;
+      const exit = item?.bash ? item.bash.exit : item?.testExit;
+      events.push({
+        file: call.file,
+        activity: { ordinal, name, returned: !!item, ...(exit !== undefined && { exit }) },
+      });
+    }
+  }
+  return events;
 }
 
 // A single developer has no module step. Only look up explicitly requested
