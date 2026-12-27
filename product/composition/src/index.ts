@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import {
   type Conversation,
+  type ProductInput,
   type ProductProject,
   validate,
   type WorkspaceItem,
@@ -20,6 +21,13 @@ import { recentReviews } from './review.js';
 import { coordinator } from './runs.js';
 import { clearProofs } from './verification.js';
 import { inventory, publishIndex, readItem, verifyRoot } from './workspace.js';
+import { digest } from '@omnioperator/product-store';
+import { projectWebhooks, webhookRequestKey } from './webhook.js';
+import type {
+  WebhookDelivery,
+  WebhookSessionRequest,
+  WebhookSubmission,
+} from '@omnioperator/pd-contracts/webhook-v1';
 
 export { globalModels, importLegacyModels } from './global-models.js';
 export { installationPath, reservedInstallation } from './profile.js';
@@ -107,6 +115,10 @@ export function projectHost(root: string, directory: string, initial: ProductPro
           runs.route,
         ),
       );
+    if (r.method === 'webhook.v1') {
+      requireThat(r.params.project === id, 'DENIED');
+      return webhooks.dispatch(r.params.delivery, r.params.rule, r.params.key);
+    }
     if (r.method === 'collaboration.v1')
       return import('./collaboration.js').then(({ edit }) => edit(db, directory, project(), r.params));
     if (r.method === 'operator.v1') return operate(db, project(), directory, r.params);
@@ -211,6 +223,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
             db.remove('module-next', run.id);
             db.remove('worker-steps', run.id);
             db.remove('main-report', run.id);
+            db.remove('webhook-source', run.id);
             db.remove('save-request', run.id);
             db.remove('disclosure', run.id);
             db.remove('review', run.id);
@@ -355,14 +368,98 @@ export function projectHost(root: string, directory: string, initial: ProductPro
     if (m === 'workers.list') return runs.workers();
     throw Error('DENIED');
   }
+  const submitWebhook = (
+    input: WebhookSessionRequest,
+    delivery: Readonly<WebhookDelivery>,
+  ): WebhookSubmission => {
+    const p = project();
+    requireThat(p.trusted && input.project === p.id, 'DENIED');
+    const requestedMode = input.mode ?? 'ask';
+    const family = input.family ?? (requestedMode === 'work' ? 'direct' : 'super');
+    const mode: ProductInput['mode'] = requestedMode === 'work' ? 'build' : requestedMode;
+    const direct = family === 'direct' && mode === 'build';
+    requireThat(family === 'direct' || family === 'super', 'INVALID');
+    if (requestedMode === 'work') requireThat(family === 'direct', 'CONFLICT');
+    if (family === 'super') requireThat(mode === 'ask' || mode === 'plan' || mode === 'build', 'DENIED');
+    const key = input.requestKey ?? webhookRequestKey(p.id, delivery);
+    const thread = input.thread ?? delivery.thread;
+    const commandKey = 'webhook.v1:' + key;
+    // Receive time is transport metadata and may differ on a redelivery. The
+    // signed event identity and content remain part of the idempotency hash.
+    const stableDelivery = { ...delivery, receivedAt: 0 };
+    const result = db.command(commandKey, ['webhook.v1', p.id, p.revision, input, stableDelivery], () => {
+      let c: Conversation;
+      const mapped = thread
+        ? db.get<{ session: string; trust: number }>(
+            'webhook-thread',
+            digest(['webhook-thread.v1', delivery.kind, delivery.source, thread]),
+          )
+        : undefined;
+      if (input.session) {
+        c = session(input.session);
+        requireThat(c.project === p.id && c.state === 'open', 'CONFLICT');
+      } else if (mapped) {
+        c = session(mapped.session);
+        requireThat(mapped.trust === p.revision && c.project === p.id && c.state === 'open', 'CONFLICT');
+      } else {
+        c = createConversation(db, p.revision, input.title ?? `${delivery.kind} event`);
+      }
+      const productInput: ProductInput = {
+        project: p.id,
+        session: c.id,
+        mode,
+        text: input.prompt,
+        key,
+      };
+      const run = runs.submit(productInput, undefined, undefined, direct, true, undefined, undefined, family);
+      db.put('webhook-source', run, {
+        run,
+        session: c.id,
+        project: p.id,
+        trust: p.revision,
+        requestKey: key,
+        kind: delivery.kind,
+        source: delivery.source,
+        deliveryId: delivery.deliveryId,
+        receivedAt: delivery.receivedAt,
+      });
+      db.put('webhook-delivery', key, {
+        requestKey: key,
+        project: p.id,
+        trust: p.revision,
+        run,
+        session: c.id,
+        kind: delivery.kind,
+        source: delivery.source,
+        deliveryId: delivery.deliveryId,
+        digest: digest(stableDelivery),
+        receivedAt: delivery.receivedAt,
+      });
+      if (thread)
+        db.put('webhook-thread', digest(['webhook-thread.v1', delivery.kind, delivery.source, thread]), {
+          session: c.id,
+          trust: p.revision,
+          kind: delivery.kind,
+          source: delivery.source,
+          thread,
+        });
+      db.event({ kind: 'webhook.accepted', subject: run, session: c.id, run, revision: 1 });
+      return { project: p.id, session: c.id, run };
+    });
+    runs.wake();
+    return result;
+  };
+  const webhooks = projectWebhooks(db, project, submitWebhook);
   const timer = setInterval(() => runs.expire(), 5000);
   timer.unref();
   runs.wake();
   return {
     handle: (request: LocalRequest) => handle(request),
+    registerWebhook: webhooks.register,
     async close() {
       clearInterval(timer);
       try {
+        await webhooks.close();
         await runs.close();
         db.checkpoint(checkpointFilter(db));
       } finally {

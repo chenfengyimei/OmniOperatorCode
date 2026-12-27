@@ -7,6 +7,10 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./webhook-v1": {
+      "types": "./src/webhook-v1.ts",
+      "import": "./dist/webhook-v1.js"
     }
   },
   "scripts": {

@@ -19,6 +19,10 @@
     "./collaboration-v1": {
       "types": "./src/collaboration.ts",
       "import": "./dist/collaboration.js"
+    },
+    "./webhook-v1": {
+      "types": "./src/webhook.ts",
+      "import": "./dist/webhook.js"
     }
   },
   "scripts": {

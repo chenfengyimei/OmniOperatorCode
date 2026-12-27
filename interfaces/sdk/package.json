@@ -23,6 +23,10 @@
     "./workbench-v1": {
       "types": "./src/workbench-v1.ts",
       "import": "./dist/workbench-v1.js"
+    },
+    "./webhook-v1": {
+      "types": "./src/webhook-v1.ts",
+      "import": "./dist/webhook-v1.js"
     }
   },
   "scripts": {

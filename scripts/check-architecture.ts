@@ -452,6 +452,18 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
           layer.name,
         ) ||
           local(file) === 'interfaces/sdk/src/operator-v1.ts')) ||
+      (spec === '@omnioperator/pd-contracts/webhook-v1' &&
+        local(target) === 'product/contracts/src/webhook.ts' &&
+        (['product-core', 'product-host', 'product-daemon', 'product-transport', 'tests'].includes(
+          layer.name,
+        ) ||
+          local(file) === 'interfaces/sdk/src/webhook-v1.ts')) ||
+      (spec === '@omnioperator/product-core/webhook-v1' &&
+        local(target) === 'product/core/src/webhook-v1.ts' &&
+        ['product-host', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/product-daemon/webhook-v1' &&
+        local(target) === 'services/daemon/src/webhook.ts' &&
+        layer.name === 'tests') ||
       (spec === '@omnioperator/product-sdk/operator-v1' &&
         local(target) === 'interfaces/sdk/src/operator-v1.ts' &&
         ['tests', 'omnicode'].includes(layer.name)) ||

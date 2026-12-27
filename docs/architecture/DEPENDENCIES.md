@@ -70,15 +70,15 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | git-governance | domains/git-agent/ | cp-contracts, cp-core, ow-contracts | Git 引用与发布治理，merge-v1 只向 coding-pack 与测试提供三方候选计算，禁止直接执行宿主 Git |
 | test-governance | domains/test-agent/ | cp-contracts, cp-core, ow-contracts | 验证计划、证据及独立验收条件。catalog-v1 只向 coding-pack 与测试提供静态发现 |
 | coding-pack | coding/pack/ | engineering-host, git-governance, test-governance, cp-contracts, cp-core, ex-core, ex-contracts, ow-contracts, owa-adapters | 受信装配、工程 SDK 和 OWA 执行契约绑定。governance-v1 与 context-v1 仅限受信组装，仓内只允许测试驱动引用 |
-| pd-contracts | product/contracts/ | protocols | 产品边界协议，operator-v1 子入口只允许 product-core、product-host、product-daemon、product-transport、SDK 的 operator-v1 和测试 |
+| pd-contracts | product/contracts/ | protocols | 产品边界协议，operator-v1、webhook-v1 等版本化子入口只允许对应的 product-core、product-host、product-daemon、product-transport、SDK 和测试消费者 |
 | product-core | product/core/ | wb-contracts, pd-contracts | 请求校验、审批与事件约束 |
 | product-delivery | product/delivery/ | product-core, pd-contracts, git-governance | 交付、撤销与双端发布核查，实际写入仅通过已绑定的受信端口 |
 | product-store | product/persistence/ | product-core, pd-contracts | 产品事务、事件与恢复 |
 | product-host | product/composition/ | wb-contracts, product-core, product-delivery, pd-contracts, product-store, owa-composition, owa-adapters, rt-budget, rt-gateway, rt-providers, cp-core, protocols, sb-contracts, sb-providers, sb-workspace, composition, engineering-host, coding-pack, cp-contracts, ex-core, arcs-sdk | 仅 collaboration.ts 消费 arcs-sdk。仅 mcp.ts 使用 ex-core 的 EX07 连接端口。项目宿主、模型和受控工程装配，仅 engineering.ts 可消费 coding-pack 的 workbench-v1 与 governance-v1 子入口、owa-composition/control-v1 的 explain 只读投影 |
 | product-transport | services/transport/ | product-core, pd-contracts | 私有目录及双向认证帧 |
 | product-api | interfaces/api/ | product-core, pd-contracts | 回环端口及事件流 |
-| product-daemon | services/daemon/ | product-core, pd-contracts, product-store, product-transport, product-api, product-host | 进程监管、认证路由 |
-| product-sdk | interfaces/sdk/ | wb-contracts, product-transport, product-core, pd-contracts | 本机用户 SDK |
+| product-daemon | services/daemon/ | product-core, pd-contracts, product-store, product-transport, product-api, product-host | 进程监管、认证路由和显式外部渠道网关，webhook-v1 不改变旧根入口 |
+| product-sdk | interfaces/sdk/ | wb-contracts, product-transport, product-core, pd-contracts | 本机用户 SDK，版本化 webhook-v1 仅发送已归一化的外部事件 |
 | wb-contracts | product/web/ | — | WB 1.0.0 至 1.11.0 十二版信封、受限命令及只读投影校验 |
 | web-gateway | services/web/ | wb-contracts, product-sdk, product-store | 仅 launcher.ts 调用 exclusive 独占 Web 入口锁与专用构建环境安装锁。同源配对，经 workbench-v1 和 SDK 登记目录。仅 launcher.ts 可载入 directory.ts、desktop.ts、bootstrap.ts 和处理本机重复启动的 reopen.ts。网关包仅前三处可导入 child_process，分别限于系统目录选择、打开本机窗口、固定的专用环境安装与复核。网页不能触发安装或提供程序和路径 |
 | web-ui | interfaces/web/ | wb-contracts | 浏览器只消费 WB 类型和无特权表单描述。界面依赖 React、react-dom/client，react-dom 仅允许具名导入 createPortal 以保留跨面板编辑器 |

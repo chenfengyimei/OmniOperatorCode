@@ -48,7 +48,9 @@ export function bindFamily(
   const selected = family ?? current;
   if (!selected) return;
   requireThat(
-    selected === 'super' ? (mode === 'build' && !direct) || mode === 'ask' : mode !== 'build' || direct,
+    selected === 'super'
+      ? (mode === 'build' && !direct) || mode === 'ask' || mode === 'plan'
+      : mode !== 'build' || direct,
     'DENIED',
   );
   if (family && lock?.trust !== trust) db.put('session-family', session, { trust, family });

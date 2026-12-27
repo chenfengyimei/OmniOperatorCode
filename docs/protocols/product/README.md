@@ -64,3 +64,9 @@ PD12 的工程批准绑定任务、项目、模型配置和待执行描述。描
 [独立的请求 Schema 与 TypeScript 类型](../../../product/contracts/src/collaboration.ts)和[初始兼容锁](../../../product/contracts/baselines/collaboration-1.0.0.json)定义产品所有者的协作命令。保留 PD01–26 与 operator.v1。通过 `@omnioperator/product-sdk/collaboration-v1` 的 collaborate(project, command, root?) 发起。command 包含 action、trust、key 和 data。请求采用本机认证通道的 JSON-RPC 2.0 信封，限制 32768 个序列化字符和 24 个一级业务字段。拒绝未知操作、伪造身份和直接写入生效结果。HTTP 及模型均不暴露该命令。
 
 18 个编辑与 12 个查询的名称以 edits、queries 为准。具体语义见[手册](../../specifications/PRODUCT.md)与[产品适配器](../../../product/composition/src/collaboration.ts)。底层关系、契约版本、表决、交付仍按 AR01–15 校验。写入重用原键须保持原请求一致。旧信任修订拒绝，命令结果丢失时先查询历史。intervene 限制在所属会话，申请只改变下次双 Worker 构建的审批内容，不能改变已有派发。接管先核销旧审查员，介入依据缺失时不得将该项标记为完成。
+
+## 本机 webhook.v1
+
+外部渠道使用独立的 [webhook-v1 子入口](../../../product/contracts/src/webhook.ts) 和 [外部渠道规范](../../specifications/WEBHOOKS.md)。请求仍是本机认证 IPC 的 JSON-RPC 2.0 信封，参数包含固定项目、请求键和已验证的 `WebhookDelivery`。`event` 只允许闭合 JSON，限制深度、条目、字符串和总字节数。未知字段、访问器、循环对象、原型对象、无效数字和不受信的额外载荷均拒绝。
+
+`WebhookAdapter` 在守护进程中完成供应商认证与字段归一化。Project Host 将请求键、授信修订、外部来源、会话、运行和线程映射放进同一事务。重复投递按原键返回原结果，正文变化产生冲突。该入口只创建普通 Super 或受规则约束的 Work 运行，不能替换 OWA、审批、预算、Sandbox、交付和恢复状态机。旧只读 HTTP 不获得写入能力。

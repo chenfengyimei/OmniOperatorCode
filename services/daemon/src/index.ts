@@ -262,7 +262,12 @@ export async function startDaemon(root = home()) {
   }
   async function dispatch(r: LocalRequest): Promise<unknown> {
     requireThat(!closing, 'UNAVAILABLE');
-    if (r.method === 'workbench.v1' || r.method === 'operator.v1' || r.method === 'collaboration.v1')
+    if (
+      r.method === 'workbench.v1' ||
+      r.method === 'operator.v1' ||
+      r.method === 'collaboration.v1' ||
+      r.method === 'webhook.v1'
+    )
       return route(r.params.project).ask(r);
     const m = r.method;
     if (m === 'daemon.status')
