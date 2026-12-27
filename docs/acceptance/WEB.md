@@ -3912,3 +3912,11 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 
 - `pnpm run test:web-modules` 通过。输入变动取消旧意图。相同配置恢复后连续两次回车只提交一条，三个原 Worker 改完同一订单项目。恢复期间改为完全权限则提示核对。点击发送时另一端保存了新草稿会保留两份文本，以上两种情况都未提交。
 - `web:model`、`web:permissions`、`test:web-main`、`check:web`、`web:smoke`、网页类型检查与 lint 通过。草稿专项首次运行停在默认 Super 和旧版归档按钮。按当前界面显式选择 Chat、从会话菜单恢复，`node scripts/web-draft-receipts.mjs` 的默认场景、`--submission` 和 `--overlap` 共 20 项通过。未调用实网模型，未验其他浏览器。
+
+## 长任务回执与验收
+
+2026-12-27，基于 `8e1e418`，macOS ARM64，Node 24.16.0，pnpm 11.25.0。见 [ADR-282](../decisions/README.md#adr-282-长任务的验收与回执存储)。
+
+- 同一 Worker 连续执行 34 步、263 次工具操作，第 256 次调用之后还包含新建、修改与最终检查。修复前所有操作均已结算，验收却停在 `review`。修复后为 `completed`，两个目标、最后的检查、原始调用顺序和计量均匹配。
+- `pnpm run verify` 通过，Vitest 1,418 项通过、40 项跳过。OWA 离线冒烟另用 527 条合成记录验证事务回滚、SQLite 重开、多字节内容、调换和删减操作、缺页、换页与跨分配替换。单帧摘要保持原值。
+- `pnpm run test:web-modules` 通过。浏览器重测空目录三次保存、刷新后原成员续改、实际订单服务从 12 单变为 76 单，恢复与撤销用例通过。使用回环模型与合成工程回执。长序列在 Runtime 和 OWA 内验证，未使用外部模型、专用 Linux 工程容器或其他平台。

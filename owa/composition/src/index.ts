@@ -1,3 +1,4 @@
+import { withReceiptPages } from './receipt-pages.js';
 import { bindControls, controls } from './control-store.js';
 import { results, workSources, workStore } from './work-store.js';
 import { bindArcs, type Governance } from '@omnioperator/arcs-sdk';
@@ -71,7 +72,7 @@ export function createOwaHost() {
 const attached = new WeakSet<RuntimeAdapter>();
 export function openProject(options: Options, detach = () => {}) {
   ensure(!attached.has(options.runtime), 'RUNTIME_OWNED');
-  const db = openStore(options);
+  const db = withReceiptPages(openStore(options));
   try {
     const { owner, projectId, now } = db,
       rt = options.runtime,

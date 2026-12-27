@@ -7,6 +7,7 @@ import { assessWork, matchedProgress, type WorkScope, type WorkSnapshot } from '
 import { ModuleBinding, assessWork as assessModule } from './module-binding.js';
 import * as modules from './module-progress.js';
 import { correctedReceipts, executionReceipts } from './work-receipts.js';
+import { snapshotFingerprint } from './receipt-pages.js';
 import type { Validator } from './evidence.js';
 
 export interface WorkAuthority {
@@ -33,14 +34,14 @@ type Receipt = {
   issue?: 'unavailable' | 'revoked';
 };
 
-function captureProgress<T>(
+function captureProgress<T extends modules.WorkSnapshot>(
   snapshot: T,
   scope: WorkScope,
   facts: WorkerFacts,
   verify: (scope: WorkScope, snapshot: T, facts: WorkerFacts) => ReturnType<typeof matchedProgress>,
 ) {
   const progress = verify(scope, snapshot, facts);
-  return { snapshot: fingerprint(snapshot), progress };
+  return { snapshot: snapshotFingerprint(snapshot), progress };
 }
 
 export function workStore(
@@ -255,7 +256,10 @@ export function workStore(
     const a = db.need<Allocation>('allocation', t.assignment);
     const entry = receipt(a);
     if (entry.snapshot)
-      ensure(fingerprint((module ?? source).snapshot(structuredClone(a))) === entry.snapshot, 'STALE');
+      ensure(
+        snapshotFingerprint((module ?? source).snapshot(structuredClone(a))) === entry.snapshot,
+        'STALE',
+      );
   }
   // A locally rejected edit has no operation to prove. Keep every attempt
   // for accounting and audit, and only project the executed operations once

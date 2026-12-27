@@ -156,6 +156,7 @@ function trial(
     missingUsage?: boolean;
     drift?: boolean;
     dynamic?: 'covered' | 'uncovered' | 'stale' | 'replaced';
+    longBatch?: boolean;
     goal?: ReturnType<typeof bindObjective>;
     rejection?: 'CONFLICT' | 'INVALID' | 'LIMIT' | 'DENIED' | 'issued' | 'applied' | 'late';
   } = {},
@@ -168,6 +169,15 @@ function trial(
   if (config.dynamic) {
     sequence.splice(2, 0, ['create', 'b.js']);
     if (config.dynamic === 'stale') sequence.pop();
+  }
+  if (config.longBatch) {
+    // Alternate different batches. All receipts go through the normal tool
+    // lifecycle, including the created path and final check after item 256.
+    const prefix: (typeof sequence)[number][] = [];
+    for (let i = 0; i < 32; i++) {
+      for (let j = 0; j < 8; j++) prefix.push([j === 7 && i % 2 ? 'edit' : 'read', 'a.js']);
+    }
+    sequence.unshift(...prefix);
   }
   if (config.rejection) {
     if (config.rejection === 'late') sequence.push(['edit', 'b.js']);
@@ -190,6 +200,7 @@ function trial(
           config: {
             definition: { ...definition, tools: main ? [] : assignedTools },
             price,
+            ...(config.longBatch && !main && { continueOnLimit: true }),
             limits: { ...limits, window, steps: config.low ? 3 : 10 },
           },
           gateway: gateway(
@@ -210,8 +221,10 @@ function trial(
                 );
               }
               views.push(text);
-              const item = sequence[count.worker++];
-              if (item) return calls(item[0]);
+              const size = config.longBatch ? 8 : 1;
+              const start = count.worker++ * size;
+              const batch = sequence.slice(start, start + size);
+              if (batch.length) return calls(...batch.map(([name]) => name));
               const result = answer(config.badOutput ? 'malformed' : JSON.stringify(output));
               return config.missingUsage ? result.filter((f) => f.kind !== 'usage') : result;
             }),
@@ -484,6 +497,27 @@ test.each(['covered', 'uncovered', 'stale', 'replaced'] as const)(
     }
   },
 );
+
+test('a managed Worker can settle and verify its complete history across the 256th tool', async () => {
+  const f = trial(scopeOf(['a.js']), { dynamic: 'covered', longBatch: true });
+  const h = f.open();
+  try {
+    await h.ready;
+    const id = h.connect().createGoal('continuous', spec).id;
+    h.commitPlan('direct', id, 1, 0, [proposal('a')]);
+    await completedWorker(h, id);
+    await h.tick();
+    const result = modules.workResult(h, id);
+    expect(f.count.worker).toBe(34);
+    expect(f.actions).toHaveLength(263);
+    expect(h.usage()).toMatchObject({ steps: 34, tools: 263 });
+    expect(result.rows[0]?.receipt?.facts.calls.map((c) => c.key)).toEqual(f.actions.map((a) => a.key));
+    expect(result.state).toBe('completed');
+    expect(result.progress).toMatchObject({ changed: ['a.js', 'b.js'], passed: ['unit'] });
+  } finally {
+    await h.close();
+  }
+});
 
 test('a multibyte goal survives OWA planning and every managed developer step', async () => {
   // Below 6144 JS characters, above the 16 KiB P01 string ceiling.

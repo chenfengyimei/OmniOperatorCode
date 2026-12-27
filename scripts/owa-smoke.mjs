@@ -7,6 +7,7 @@ const guard = registerHooks({
   },
 });
 try {
+  await import('./owa-receipts.test.mjs');
   const { scenario } = await import('./owa-lab.mjs');
   console.log('Offline OWA through managed Runtime', await scenario());
 } finally {
