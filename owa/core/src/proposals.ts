@@ -12,7 +12,7 @@ import {
 } from '@omnioperator/ow-contracts';
 import type { Dependency } from '@omnioperator/ar-contracts';
 import { ensure, move, strictJson, cycle, waiting } from './graph.js';
-import { fingerprint, type scheduler, type Gate, limits } from './scheduler.js';
+import { fingerprint, type scheduler, type Gate } from './scheduler.js';
 import type { Unit } from './registry.js';
 type Dispatch = ReturnType<typeof scheduler>;
 /** A suggestion only becomes a linked subplan after the scheduler rechecks all obligations. */
@@ -35,14 +35,18 @@ export function processRequests(
       'DENIED',
     );
     const tasks = s.reg.listTasks(t.goalId);
-    ensure(tasks.length + output.requests.length <= limits.tasks && output.requests.length <= 8, 'LIMIT');
+    ensure(
+      tasks.length + output.requests.length <= s.capacity.tasks &&
+        output.requests.length <= s.capacity.proposalRequests,
+      'LIMIT',
+    );
     let ancestor = t,
       depth = 1;
     while (ancestor.parent) {
       ancestor = s.reg.getTask(ancestor.parent);
       depth++;
     }
-    ensure(depth < limits.depth, 'DEPTH');
+    ensure(depth < s.capacity.depth, 'DEPTH');
     const childIds: string[] = [],
       goal = s.reg.getGoal(t.goalId);
     const flow = db.need<Workflow>('workflow', t.planId);
@@ -151,11 +155,12 @@ export function repair(db: Unit, s: Dispatch, t: Task) {
   const repeats = db.get<string[]>('repairs', t.id) ?? [];
   const result = fingerprint(output);
   const possible =
-    !meter.unknown &&
-    a.state === 'settled' &&
-    ops.every((o) => o.result?.effect === 'none') &&
-    !repeats.includes(result) &&
-    repeats.length < limits.replan;
+    (!meter.unknown &&
+      a.state === 'settled' &&
+      ops.every((o) => o.result?.effect === 'none') &&
+      !repeats.includes(result) &&
+      s.capacity.replan === 0) ||
+    repeats.length < s.capacity.replan;
   db.command(db.owner, fingerprint(['repair', a.id]), ['repair', t.id, t.revision], (emit) => {
     if (!possible) {
       const ref = validate('ow18', {

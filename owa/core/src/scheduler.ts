@@ -14,6 +14,7 @@ import {
 } from '@omnioperator/ow-contracts';
 import { strictJson, ensure, move } from './graph.js';
 import { registry, type Unit } from './registry.js';
+import { resolveCapacity, type OwaCapacity } from './capacity.js';
 export function fingerprint(input: unknown) {
   const d = digest('owa.v1', input);
   ensure(d.ok);
@@ -35,17 +36,6 @@ export const roles = [
   'security',
   'documentation',
 ] as const;
-export const limits = {
-  workers: 2,
-  tasks: 64,
-  depth: 5,
-  attempts: 3,
-  replan: 2,
-  stalls: 3,
-  interventions: 2,
-  messages: 32,
-  corrections: 2,
-};
 export function route(tasks: Proposal[], continuous = false) {
   const mode = !tasks.length
     ? 'direct'
@@ -158,13 +148,16 @@ export function scheduler(
   profiles: Profile[],
   budget: Budget,
   gate: (task: Task, profile: Profile) => Gate,
-  max = 2,
+  max: number | undefined = undefined,
   prepare?: Parameters<typeof registry>[4],
   bind?: (allocation: Allocation) => void,
+  configuredCapacity?: Partial<OwaCapacity>,
 ) {
   const { owner, id, now } = db,
-    accounts = ledger(db, budget);
-  ensure(Number.isSafeInteger(max) && max > 0 && max <= 64);
+    accounts = ledger(db, budget),
+    capacity = resolveCapacity(configuredCapacity),
+    concurrency = max ?? capacity.workers;
+  ensure(Number.isSafeInteger(concurrency) && concurrency > 0 && concurrency <= capacity.workers);
   const candidates = new Map(profiles.map((p) => [p.id, validate('ow11', p)]));
   ensure(candidates.size === profiles.length && !candidates.has('main'));
   const reg = registry(
@@ -186,6 +179,7 @@ export function scheduler(
       );
     },
     prepare,
+    capacity,
   );
   const all = () => db.list<Allocation>('allocation');
   const pending = () => all().filter((a) => !['settled', 'cancelled'].includes(a.state));
@@ -196,13 +190,13 @@ export function scheduler(
       g = reg.getGoal(t.goalId),
       reasons = [...reg.reasons(t), ...info.reasons];
     const active = pending();
-    if (t.generation >= limits.attempts) reasons.push('attempt-limit');
+    if (capacity.attempts > 0 && t.generation >= capacity.attempts) reasons.push('attempt-limit');
     if (active.some((a) => a.contract.workspace === profile.workspace)) reasons.push('workspace');
     if (active.some((a) => a.taskId === t.id)) reasons.push('owner');
     if (
       active.filter(
         (a) => !['paused', 'waiting-review', 'waiting-approval'].includes(reg.getTask(a.taskId).state),
-      ).length >= max
+      ).length >= concurrency
     )
       reasons.push('capacity');
     if (!accounts.permits(info.budget, g)) reasons.push('budget');
@@ -390,5 +384,5 @@ export function scheduler(
       return next;
     });
   }
-  return { reg, accounts, all, pending, inspect, reserve, start, rejectDormant, report };
+  return { reg, accounts, all, pending, inspect, reserve, start, rejectDormant, report, capacity };
 }

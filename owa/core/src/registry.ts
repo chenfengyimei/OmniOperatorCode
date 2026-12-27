@@ -13,6 +13,7 @@ import {
   type Dependency,
 } from '@omnioperator/ow-contracts';
 import { graph, ensure, move, cycle, waiting } from './graph.js';
+import { DEFAULT_CAPACITY, type OwaCapacity } from './capacity.js';
 export type Emit = (kind: string, id: string, revision?: number) => void;
 export interface Unit {
   projectId: string;
@@ -34,6 +35,7 @@ export function registry(
   allowed: (p: Proposal) => boolean,
   admit?: (task: Task) => void,
   prepare?: (goal: Goal, proposed: Plan) => Proposal[],
+  capacity: Pick<OwaCapacity, 'tasks' | 'planTasks' | 'depth'> = DEFAULT_CAPACITY,
 ) {
   const goal = (id: string) => db.need<Goal>('goal', id),
     task = (id: string) => db.need<Task>('task', id);
@@ -97,17 +99,17 @@ export function registry(
         revision: expectedPlan + 1,
         tasks: items,
       });
-      graph(plan.tasks);
+      graph(plan.tasks, capacity.depth, capacity.planTasks);
       ensure(plan.tasks.every(allowed), 'DENIED');
       if (prepare) {
         const proposed = prepare(g, structuredClone(plan));
         items = validate('ow06', { ...plan, tasks: proposed }).tasks;
-        graph(items);
+        graph(items, capacity.depth, capacity.planTasks);
         ensure(items.every(allowed), 'DENIED');
         plan.tasks = items;
       }
       const history = list(id);
-      ensure(history.length + items.length <= 64, 'TASK_LIMIT');
+      ensure(history.length + items.length <= capacity.tasks, 'TASK_LIMIT');
       for (const t of history)
         if (t.planId === prior?.id && !finished(t)) {
           if (t.goalRevision === revision)
@@ -252,8 +254,15 @@ export function registry(
               .map((t) => t.id)
           : [id],
       );
-      for (let n = 0; n < 5; n++)
-        for (const t of list()) if (t.parent && selected.has(t.parent)) selected.add(t.id);
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const t of list())
+          if (t.parent && selected.has(t.parent) && !selected.has(t.id)) {
+            selected.add(t.id);
+            changed = true;
+          }
+      }
       for (const ref of selected) {
         const t = task(ref);
         if (finished(t)) continue;

@@ -18,6 +18,7 @@ import {
   type Evidence,
   type Domain,
 } from '@omnioperator/ow-contracts';
+import { resolveCapacity, type OwaCapacity } from '@omnioperator/owa-core';
 import type { Change, Relationship } from '@omnioperator/ar-contracts';
 import {
   scheduler,
@@ -54,6 +55,11 @@ export interface Options extends StoreOptions {
   approval?: (task: Task, policy: string[], decision: string) => boolean;
   concurrency?: number;
   autonomous?: boolean;
+  /** Project-scoped OWA capacity. These values tune coordination and do not
+   * grant capabilities or bypass the kernel, policy or Sandbox checks. */
+  capacity?: Partial<OwaCapacity>;
+  /** Explicitly trusted domain manifests supplied by the host. */
+  domains?: readonly Domain[];
 }
 export function createOwaHost() {
   const projects = new Map<string, ReturnType<typeof openProject>>();
@@ -78,9 +84,10 @@ export function openProject(options: Options, detach = () => {}) {
       rt = options.runtime,
       profiles = options.profiles.map((p) => validate('ow11', p));
     const perRun = validate('ow24', options.perRun),
-      budget = validate('ow24', options.budget);
+      budget = validate('ow24', options.budget),
+      capacity = resolveCapacity(options.capacity);
     const files = vault(options.directory),
-      gov = governance(db);
+      gov = governance(db, options.domains);
     const source = workSources.get(rt);
     const work = source && workStore(db, source, profiles, perRun, budget, options.validator);
     const project = validate('ow02', {
@@ -97,6 +104,13 @@ export function openProject(options: Options, detach = () => {}) {
       return true;
     });
     for (const m of [contracts, acceptance]) {
+      if (!db.get<Domain>('domain', m.id)) {
+        gov.domain(db.id(), m);
+        gov.domain(db.id(), { ...m, state: 'enabled' });
+      }
+    }
+    for (const manifest of options.domains ?? []) {
+      const m = validate('ow17', manifest);
       if (!db.get<Domain>('domain', m.id)) {
         gov.domain(db.id(), m);
         gov.domain(db.id(), { ...m, state: 'enabled' });
@@ -241,14 +255,23 @@ export function openProject(options: Options, detach = () => {}) {
       if (work && !work.allowed(t, budget)) reasons.push('capabilities');
       return { policies, relations, contracts, budget, reasons };
     }
-    const s = scheduler(db, profiles, budget, gate, options.concurrency, work?.prepare, (a) => {
-        if (a.contract.relations.length)
-          db.put(
-            'relation-revisions',
-            a.id,
-            a.contract.relations.map((id) => arcs.getRelationship(id).revision),
-          );
-      }),
+    const s = scheduler(
+        db,
+        profiles,
+        budget,
+        gate,
+        options.concurrency,
+        work?.prepare,
+        (a) => {
+          if (a.contract.relations.length)
+            db.put(
+              'relation-revisions',
+              a.id,
+              a.contract.relations.map((id) => arcs.getRelationship(id).revision),
+            );
+        },
+        capacity,
+      ),
       reg = s.reg;
     const proof = evidence(db, s, files, work?.guarded ?? options.validator, authorized);
     const main = mainAgent(db, s, profiles, { ...perRun, tools: 0, steps: 1 }, rt.main, work?.preflight);
@@ -257,11 +280,16 @@ export function openProject(options: Options, detach = () => {}) {
         next = profiles.find((p) => p.id === b);
       return !!old && !!next && next.capabilities.every((n) => old.capabilities.includes(n));
     });
-    const messages = communications(db, proof, (id, ref) => {
-      const t = reg.getTask(id);
-      if (t.assignment && t.state === 'running' && !reg.reasons(t).length)
-        workers.get(t.assignment)?.notify(ref, ref);
-    });
+    const messages = communications(
+      db,
+      proof,
+      (id, ref) => {
+        const t = reg.getTask(id);
+        if (t.assignment && t.state === 'running' && !reg.reasons(t).length)
+          workers.get(t.assignment)?.notify(ref, ref);
+      },
+      capacity,
+    );
     function suspend(a: Allocation, reason: string) {
       const t = reg.getTask(a.taskId);
       if (t.state === 'waiting-review' || t.assignment !== a.id) return;
@@ -554,8 +582,11 @@ export function openProject(options: Options, detach = () => {}) {
             validate('ow27', {
               goalId: g.id,
               enabled: true,
-              maxDepth: 5,
-              maxAttempts: 3,
+              maxDepth: capacity.depth,
+              // OW27 is a positive protocol field. A zero capacity means
+              // unlimited coordinator attempts, represented by the safety
+              // ceiling while scheduler inspection remains unbounded.
+              maxAttempts: capacity.attempts || 65536,
               deadline: g.deadline,
             }),
           );

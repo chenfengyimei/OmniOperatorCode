@@ -40,7 +40,7 @@ it('A E I direct Main, strict planning, independent host and detached client, no
 });
 it('G revocation between enqueue and consume defeats a cached delivery, verify digest on every read', async () => {
   const home = disk(),
-    p = openProject(options(home));
+    p = openProject(options({ ...home, capacity: { messageBytes: 4096, messages: 32 } }));
   try {
     const c = p.connect(),
       a = p.arcs('alice');

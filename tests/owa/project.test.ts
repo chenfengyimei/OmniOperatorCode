@@ -1,5 +1,5 @@
 import { openStore } from '@omnioperator/project-store';
-import { registry, graph, cycle, move, strictJson } from '@omnioperator/owa-core';
+import { registry, graph, cycle, move, strictJson, resolveCapacity } from '@omnioperator/owa-core';
 import { it, expect } from 'vitest';
 import { disk, project, proposal, spec } from './common.js';
 it('F01 F02 rollback projections, command and event together', () => {
@@ -90,4 +90,10 @@ it('generated DAGs and injected cycles, seed 553', () => {
     waits.set('t0', ['t' + (i - 1)]);
     expect(cycle(waits)?.at(0)).toBe('t0');
   }
+});
+it('OWA capacity leaves room for large plans while retaining explicit safety ceilings', () => {
+  const rows = Array.from({ length: 65 }, (_, n) => proposal('large-' + n, n ? ['large-' + (n - 1)] : []));
+  expect(() => graph(rows)).not.toThrow();
+  expect(resolveCapacity({ workers: 5, tasks: 8192 }).workers).toBe(5);
+  expect(() => resolveCapacity({ workers: 65 })).toThrow('CAPACITY');
 });

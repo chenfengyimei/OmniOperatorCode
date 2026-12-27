@@ -12,15 +12,15 @@ import { visit, type ParseError, parse } from 'jsonc-parser';
 export function ensure(ok: unknown, reason = 'INVALID'): asserts ok {
   if (!ok) throw Error(reason);
 }
-export function strictJson(input: string): unknown {
-  ensure(input.length <= 65536);
+export function strictJson(input: string, maxBytes = 4 * 1024 * 1024, maxDepth = 64): unknown {
+  ensure(typeof input === 'string' && new TextEncoder().encode(input).byteLength <= maxBytes);
   const keys: Set<string>[] = [];
   const options = { disallowComments: true, allowTrailingComma: false };
   visit(
     input,
     {
       onObjectBegin: () => {
-        ensure(keys.length < 32);
+        ensure(keys.length < maxDepth);
         keys.push(new Set());
       },
       onObjectEnd: () => {
@@ -61,9 +61,9 @@ export function cycle(edges: Map<string, string[]>) {
   }
   return;
 }
-export function graph(tasks: Proposal[], maxDepth = 5) {
+export function graph(tasks: Proposal[], maxDepth = 32, maxTasks = 1024) {
   const ids = new Set(tasks.map((t) => t.local));
-  ensure(tasks.length && ids.size === tasks.length && tasks.length <= 64, 'SIZE');
+  ensure(tasks.length && ids.size === tasks.length && tasks.length <= maxTasks, 'SIZE');
   const hard = new Map<string, string[]>(),
     tree = new Map<string, string[]>();
   for (const t of tasks) {

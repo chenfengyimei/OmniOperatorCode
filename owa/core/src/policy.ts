@@ -47,8 +47,14 @@ export function evaluate(input: Policy[], action: string) {
     preference,
   };
 }
-export function governance(db: Unit) {
+export function governance(db: Unit, trustedDomains: readonly Domain[] = []) {
   const { owner } = db;
+  const trusted = new Map(
+    trustedDomains.map((domain) => {
+      const value = validate('ow17', domain);
+      return [value.id + '/' + value.version, fingerprint({ ...value, state: 'registered' })] as const;
+    }),
+  );
   function stage(key: string, input: Policy, author: string) {
     const rule = validate('ow15', input);
     ensure(rule.state === 'draft');
@@ -120,7 +126,9 @@ export function governance(db: Unit) {
   }
   function domain(key: string, spec: Domain) {
     const d = validate('ow17', spec);
-    ensure(['acceptance', 'contracts'].includes(d.id) && !d.capabilities.length, 'DENIED');
+    const builtin = ['acceptance', 'contracts'].includes(d.id) && !d.capabilities.length;
+    const trustedManifest = trusted.get(d.id + '/' + d.version);
+    ensure(builtin || trustedManifest === fingerprint({ ...d, state: 'registered' }), 'DENIED');
     return db.command(owner, key, ['domain', d], (emit) => {
       const old = db.get<Domain>('domain', d.id);
       if (!old) ensure(d.state === 'registered');

@@ -4,11 +4,13 @@ import { validate, type Task, type Notice } from '@omnioperator/ow-contracts';
 import type { channel } from '@omnioperator/owa-adapters';
 import type { Relationship } from '@omnioperator/ar-contracts';
 import type { evidence } from './evidence.js';
+import type { OwaCapacity } from '@omnioperator/owa-core';
 export type Transport = ReturnType<typeof channel>;
 export function communications(
   db: Store,
   proof: ReturnType<typeof evidence>,
   notify: (taskId: string, reference: string) => void,
+  capacity?: Pick<OwaCapacity, 'messages' | 'messageBytes'>,
 ) {
   const { now } = db;
   function permitted(n: Notice, rev: number) {
@@ -44,8 +46,8 @@ export function communications(
       const rev = db.need<Relationship>('ar.relation', n.relationship).revision;
       permitted(n, rev);
       ensure(
-        Buffer.byteLength(n.body) <= 4096 &&
-          db.list<Notice>('notice').filter((m) => m.taskId === n.taskId).length < 32,
+        Buffer.byteLength(n.body) <= (capacity?.messageBytes ?? 32768) &&
+          db.list<Notice>('notice').filter((m) => m.taskId === n.taskId).length < (capacity?.messages ?? 256),
         'LIMIT',
       );
       db.put('notice', n.id, n);

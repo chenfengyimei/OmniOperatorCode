@@ -45,6 +45,27 @@ it('domains drain and re-enable independently, incomplete contract and stale evi
   );
   db.close();
 });
+it('only explicitly trusted domain manifests can extend the OWA domain registry', () => {
+  const db = openStore(project);
+  const manifest = validate('ow17', {
+    id: 'custom-review',
+    version: '1.0.0',
+    mode: 'hybrid',
+    state: 'registered',
+    triggers: ['review'],
+    capabilities: ['review.read'],
+    validators: ['custom'],
+  });
+  try {
+    expect(() => governance(db).domain(db.id(), manifest)).toThrow('DENIED');
+    const g = governance(db, [manifest]);
+    g.domain(db.id(), manifest);
+    g.domain(db.id(), { ...manifest, state: 'enabled' });
+    expect(g.enabled(manifest.id, 'review')).toBe(true);
+  } finally {
+    db.close();
+  }
+});
 it('emergency withdrawal keeps the same scope closed until a replacement is independently approved', () => {
   const db = openStore(project),
     g = governance(db);
