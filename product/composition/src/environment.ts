@@ -4,7 +4,7 @@ import { pathOf } from '@omnioperator/cp-core';
 import { validate as checkRecord } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
-import { type Readiness, readiness } from '@omnioperator/wb-contracts';
+import { candidateFileLimit, type Readiness, readiness } from '@omnioperator/wb-contracts';
 import { checkSuite, fixedSuite, starterContent } from './build-files.js';
 import { checksum, pins, restricted } from './link.js';
 import { httpsSettings } from './mcp.js';
@@ -43,7 +43,7 @@ const bindingFields = [
 // A declaration contains one entry for every approved source file. Keep a
 // generous host-side envelope so a real multi-file project does not fail just
 // because its manifest is larger than the old 8 KiB transport hint.
-export const environmentLimit = 64 * 1024;
+export const environmentLimit = 2 * 1024 * 1024;
 const creationFields = new Set([...bindingFields, 'starter']);
 const indexedFields = new Set([...bindingFields, 'files', 'writable', 'checkFile', 'suite']);
 export function managedDeclaration(cfg: Record<string, unknown>) {
@@ -78,7 +78,7 @@ export function parseDeclaration(raw: Buffer, projectId: string, target = 'index
   requireThat(
     Array.isArray(files) &&
       files.length > 0 &&
-      files.length <= 128 &&
+      files.length <= candidateFileLimit &&
       Array.isArray(writable) &&
       writable.length > 0 &&
       writable.every((f) => files.includes(f)) &&

@@ -98,6 +98,7 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
     throw Error('VERSION');
   const negotiated = (
     [
+      '1.38.0',
       '1.37.0',
       '1.36.0',
       '1.35.0',

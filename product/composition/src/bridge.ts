@@ -15,6 +15,7 @@ import {
   BuildStopped,
   checkReference,
   type Instrument,
+  inputBinding,
   outputBinding,
   type Plan,
   pinnedEntries,
@@ -299,7 +300,7 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
       version.workspaceRevision === spec.workspaceRevision &&
       version.approval === approval &&
       version.toolchain === hash([spec.image, spec.executableDigest, spec.suite]) &&
-      version.inputs === hash([spec.files, spec.mirror ?? null]) &&
+      version.inputs === inputBinding(spec) &&
       version.outputs === outputBinding(spec) &&
       version.delivery === hash(['candidate-only', id]) &&
       evidence.proofs.length === operations.length &&

@@ -2,7 +2,7 @@ import { candidateScope } from './candidate-scope.js';
 import { join } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { vault } from '@omnioperator/project-store';
-import { hash, must, treeDigest, type Scope, type FileEntry } from '@omnioperator/cp-core';
+import { bindScope, must, treeDigest, type Scope, type FileEntry } from '@omnioperator/cp-core';
 import { openEngineeringLedger, type EngineeringLedger } from './ledger.js';
 import { staging } from './staging.js';
 
@@ -41,7 +41,7 @@ export function openCandidateWorkspace(
     };
     function restore(key: string, raw: Scope) {
       const scope = structuredClone(raw),
-        binding = hash(scope);
+        binding = bindScope(scope, opts.now, () => '').binding;
       const current = () => (opts.allow(binding, scope.workspace, scope.actor) ? binding : '');
       must(scope.project === project && current() === binding && scope.expires > opts.now(), 'DENIED');
       const row = port?.lookup(key);

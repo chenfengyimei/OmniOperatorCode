@@ -210,7 +210,7 @@ export async function channel(input: Readable, output: Writable, key: Buffer, si
 // Large review receipts travel only on the authenticated inspect connection.
 // A partial response is never an instruction to execute again.
 type ReceiptWire = Awaited<ReturnType<typeof channel>>;
-export const receiptLimit = 16 * 1024 * 1024;
+export const receiptLimit = 96 * 1024 * 1024;
 const partSize = 512 * 1024;
 export function sendReceipt(
   wire: Pick<ReceiptWire, 'send'>,

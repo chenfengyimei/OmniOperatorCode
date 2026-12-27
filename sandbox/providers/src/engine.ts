@@ -107,7 +107,9 @@ export function createArgs(
     '--memory-swap=' + (budget.memoryBytes ?? limits.memoryBytes),
     '--cpu-period=100000',
     '--cpu-quota=' + (budget.cpuMs ?? limits.cpuMs) * 100,
-    '--ulimit=fsize=16777216:16777216',
+    budget.scratchBytes && budget.scratchBytes >= 33554432
+      ? '--ulimit=fsize=33554432:33554432'
+      : '--ulimit=fsize=16777216:16777216',
     '--tmpfs=/tmp:rw,nosuid,nodev,noexec,mode=1777,size=' + (budget.scratchBytes ?? limits.scratchBytes),
     '--mount=type=bind,src=' + root + ',dst=/work,readonly,bind-recursive=disabled',
   ];

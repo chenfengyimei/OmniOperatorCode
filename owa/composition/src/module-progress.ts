@@ -12,7 +12,7 @@ interface EvidenceScope {
   createRoots?: string[];
 }
 export const unique = (items: string[]) =>
-  items.length <= 128 &&
+  items.length <= 1024 &&
   items.every(
     (v) =>
       typeof v === 'string' && !!v.trim() && v.length <= 1024 && [...v].every((c) => c.charCodeAt(0) >= 32),

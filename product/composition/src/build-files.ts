@@ -2,6 +2,7 @@ import { lstatSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { validate as command } from '@omnioperator/cp-contracts';
 import type { FileEntry } from '@omnioperator/cp-core';
+import { candidateFileLimit } from '@omnioperator/wb-contracts';
 import type { WorkspaceItem } from '@omnioperator/pd-contracts';
 import { caps, publicPath, requireThat } from '@omnioperator/product-core';
 import { type BuildTarget, checkable, newTargets, plainName } from './build-target.js';
@@ -25,9 +26,11 @@ export function wholeEditRoom(file: string, expected: string, before: string) {
     Math.min(argumentLimit - Array.from(envelope).length, guestBudget - Buffer.byteLength(envelope)),
   );
 }
-// Include the persisted candidate envelope in the vault's 4 MiB limit.
+// Count the actual UTF-8 envelope. Keep room for the longest project id.
+export const candidateBytes = 32 * 1024 * 1024;
 export const fitsCandidate = (files: readonly (readonly string[])[]) =>
-  Buffer.byteLength(JSON.stringify({ format: 1, project: 'x'.repeat(96), files })) <= 4 * 1024 * 1024;
+  files.length <= candidateFileLimit &&
+  Buffer.byteLength(JSON.stringify({ format: 1, project: 'x'.repeat(96), files })) <= candidateBytes;
 
 export function fixedSuite(input: unknown) {
   const suite = command('cp12', input);
@@ -333,9 +336,29 @@ export function additionalChecks(files: string[], initial: string[], regression?
   const sources = covers.filter((f) => !tests.includes(f));
   const programs = sources.filter((f) => checkable.test(f) && !/\.txt$/i.test(f));
   const assets = sources.filter((f) => !programs.includes(f));
-  const combined = groupSuite(programs);
-  const commands = combined ? [combined] : programs.map((f) => checkSuite(f, true));
-  if (assets.length)
+  const commands: ReturnType<typeof fixedSuite>[] = [];
+  // CP12 argv and the fixed checker remain bounded per invocation.
+  // Route mixed modules by compiler so a second language never forces
+  // one invocation per source file.
+  const batches = (items: string[]) =>
+    Array.from({ length: Math.ceil(items.length / 128) }, (_, i) => items.slice(i * 128, i * 128 + 128));
+  for (const group of Object.values(
+    Object.groupBy(programs, (f) =>
+      /\.py$/i.test(f)
+        ? 'py'
+        : /\.(c|cc|cpp|cxx)$/i.test(f)
+          ? 'c'
+          : /\.([cm]?js|css|html)$/i.test(f)
+            ? 'web'
+            : 'other',
+    ),
+  )) {
+    for (const batch of batches(group ?? [])) {
+      const combined = groupSuite(batch);
+      commands.push(...(combined ? [combined] : batch.map((f) => checkSuite(f, true))));
+    }
+  }
+  for (const batch of batches(assets))
     commands.push(
       fixedSuite({
         program: 'node',
@@ -346,11 +369,11 @@ export function additionalChecks(files: string[], initial: string[], regression?
         args: [
           '-e',
           "for(const f of process.argv.slice(1)){const s=require('node:fs').readFileSync(f,'utf8');if(!s.trim()||s.includes('\\0'))process.exit(1);if(/\\.json$/i.test(f))JSON.parse(s)}",
-          ...assets.map((f) => './' + f),
+          ...batch.map((f) => './' + f),
         ],
       }),
     );
-  if (tests.length) commands.push(nodeTestSuite(tests));
+  for (const batch of batches(tests)) commands.push(nodeTestSuite(batch));
   return { covers, commands };
 }
 // Keep a single unit action. The guest runs the fixed checks for other
@@ -358,7 +381,7 @@ export function additionalChecks(files: string[], initial: string[], regression?
 export function moduleChecks(files: string[], newTests: string[] = []) {
   if (
     !files.length ||
-    files.length > 128 ||
+    files.length > candidateFileLimit ||
     files.some(
       (f) =>
         !publicPath(f) ||
@@ -378,9 +401,10 @@ export function moduleChecks(files: string[], newTests: string[] = []) {
       primary: [],
     };
   }
-  const combined = groupSuite(sources);
+  const batch = sources.slice(0, 128);
+  const combined = groupSuite(batch);
   return combined
-    ? { suite: combined, primary: sources }
+    ? { suite: combined, primary: batch }
     : { suite: checkSuite(first, true), primary: [first] };
 }
 export function starterModules(text: string, fallback: string) {

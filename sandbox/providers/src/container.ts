@@ -77,6 +77,7 @@ function snapshot(o: ContainerOptions) {
     outId = directoryIdentity(out);
   if (lstatSync(out).uid !== base.uid || lstatSync(out).dev !== base.dev) throw Error('output binding');
   let total = 0;
+  let development = false;
   function check(parent: string, n: string) {
     const file = join(parent, n),
       s = lstatSync(file);
@@ -86,14 +87,25 @@ function snapshot(o: ContainerOptions) {
       s.nlink !== 1 ||
       s.uid !== base.uid ||
       s.dev !== base.dev ||
-      s.size > 16777216
+      s.size >
+        (development &&
+        ((parent === o.root && n === 'candidate.json') || (parent === out && n === 'candidate-state.json'))
+          ? 33554432
+          : 16777216)
     )
       throw Error('unsafe input');
     return file;
   }
+  development =
+    allowed.size === 2 &&
+    allowed.has('start.mjs') &&
+    allowed.has('candidate.json') &&
+    readFileSync(check(o.root, 'start.mjs')).equals(
+      readFileSync(new URL('./development-guest.js', import.meta.url)),
+    );
   const outputs = readdirSync(out);
-  const state = allowed.has('candidate.json') && outputs.includes('candidate-state.json');
-  if (outputs.length > 128 + Number(state)) throw Error('excess outputs');
+  const state = development && outputs.includes('candidate-state.json');
+  if (outputs.length > (development ? 8192 : 128) + Number(state)) throw Error('excess outputs');
   // Only the pinned repository workload can have a managed subtree. A normal
   // developer command never mounts a persistent Git database.
   for (const n of outputs) {
@@ -134,10 +146,10 @@ function snapshot(o: ContainerOptions) {
   const entries = o.inputs.toSorted().map((n) => {
     const path = check(o.root, n);
     total += lstatSync(path).size;
-    if (total > 33554432) throw Error('manifest too large');
+    if (total > (development ? 33554432 + 1048576 : 33554432)) throw Error('manifest too large');
     return [n, E.sha(readFileSync(path))];
   });
-  return { identity: ws, inputDigest: E.sha(JSON.stringify([ws, outId, entries])) };
+  return { development, identity: ws, inputDigest: E.sha(JSON.stringify([ws, outId, entries])) };
 }
 const always = { aborted: false, onCancel: () => () => {} };
 function identityOf(o: ContainerOptions) {
@@ -392,11 +404,12 @@ class ContainerProvider implements S.Provider {
       (budget.cpuMs !== undefined && (budget.cpuMs < 10 || budget.cpuMs > E.limits.cpuMs)) ||
       (budget.memoryBytes !== undefined &&
         (budget.memoryBytes < 33554432 ||
-          budget.memoryBytes > E.limits.memoryBytes ||
+          budget.memoryBytes > (this.#manifest.development ? 768 * 1024 * 1024 : E.limits.memoryBytes) ||
           budget.memoryBytes % 4096 !== 0)) ||
       (budget.processes !== undefined && (budget.processes < 8 || budget.processes > E.limits.processes)) ||
       (budget.scratchBytes !== undefined &&
-        (budget.scratchBytes > E.limits.scratchBytes || budget.scratchBytes % 4096 !== 0)) ||
+        (budget.scratchBytes > (this.#manifest.development ? 128 * 1024 * 1024 : E.limits.scratchBytes) ||
+          budget.scratchBytes % 4096 !== 0)) ||
       budget.wallMs > E.limits.wallMs ||
       budget.outputBytes > E.limits.outputBytes
     )

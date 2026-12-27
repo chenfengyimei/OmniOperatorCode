@@ -963,12 +963,12 @@ export type WebCommand =
       stamp: string;
       /**
        * @minItems 1
-       * @maxItems 128
+       * @maxItems 1024
        */
       files: number[];
       /**
        * @minItems 1
-       * @maxItems 128
+       * @maxItems 1024
        */
       writable: number[];
       check: number;
@@ -1718,7 +1718,7 @@ export interface DevelopmentTeam {
     module: string;
     /**
      * @minItems 0
-     * @maxItems 128
+     * @maxItems 1024
      */
     files: string[];
     /**
@@ -1738,7 +1738,7 @@ export interface DevelopmentTeam {
     title: string;
     /**
      * @minItems 0
-     * @maxItems 128
+     * @maxItems 1024
      */
     files: string[];
     state: 'running' | 'completed' | 'interrupted' | 'failed' | 'cancelled';
@@ -1799,23 +1799,23 @@ export interface TurnPreview {
   kind: 'inspect' | 'change';
   /**
    * @minItems 0
-   * @maxItems 128
+   * @maxItems 1024
    */
   files: string[];
   /**
    * @minItems 0
-   * @maxItems 128
+   * @maxItems 1024
    */
   writable: string[];
   /**
    * @minItems 0
-   * @maxItems 128
+   * @maxItems 1024
    */
   required: string[];
   check: 'none' | 'file' | 'suite' | 'service' | 'terminal';
   /**
    * @minItems 0
-   * @maxItems 128
+   * @maxItems 1024
    */
   covered: string[];
   tools: number;
@@ -1887,7 +1887,7 @@ export interface WorkerThread {
   }[];
   /**
    * @minItems 0
-   * @maxItems 128
+   * @maxItems 1024
    */
   files: string[];
   page?: {
@@ -3484,12 +3484,12 @@ export interface BuildOptions {
   source: 'none' | 'managed' | 'external' | 'invalid';
   /**
    * @minItems 0
-   * @maxItems 128
+   * @maxItems 1024
    */
   files: number[];
   /**
    * @minItems 0
-   * @maxItems 128
+   * @maxItems 1024
    */
   writable: number[];
   check: number | null;

@@ -289,7 +289,7 @@ const capabilities = {
   mcp: choice('none', 'stdio', 'https'),
   language: yes,
 };
-export const readinessSchema = {
+const readinessView = (count: number) => ({
   oneOf: [
     record({ state: choice('absent', 'invalid', 'expired', 'expiring') }),
     record({
@@ -297,12 +297,13 @@ export const readinessSchema = {
       expires: num(1, Number.MAX_SAFE_INTEGER),
       model: choice('missing', 'matched', 'incompatible'),
       suite: choice('fixed', 'catalog', 'terminal', 'service'),
-      files: num(1, 128),
-      writable: num(1, 128),
+      files: num(1, count),
+      writable: num(1, count),
       ...capabilities,
     }),
   ],
-};
+});
+export const readinessSchema = readinessView(128);
 export const toolTraceSchema = record({
   run,
   approval: choice('unavailable', 'pending', 'approved', 'expired', 'rejected'),
@@ -445,18 +446,20 @@ add(
   },
   true,
 );
-export const buildOptionsSchema = record({
-  stamp: digest,
-  index: nat,
-  engine: choice('missing', 'invalid', 'registered', 'unsupported'),
-  platform: choice('linux', 'vz', 'wsl2', 'other'),
-  source: choice('none', 'managed', 'external', 'invalid'),
-  files: list(nat, 128),
-  writable: list(nat, 128),
-  check: nullable(nat),
-  changed: yes,
-  busy: yes,
-});
+const buildOptionsView = (count: number) =>
+  record({
+    stamp: digest,
+    index: nat,
+    engine: choice('missing', 'invalid', 'registered', 'unsupported'),
+    platform: choice('linux', 'vz', 'wsl2', 'other'),
+    source: choice('none', 'managed', 'external', 'invalid'),
+    files: list(nat, count),
+    writable: list(nat, count),
+    check: nullable(nat),
+    changed: yes,
+    busy: yes,
+  });
+export const buildOptionsSchema = buildOptionsView(128);
 const permissionMode = choice('ask', 'assist', 'full');
 const preferences = {
   mode: conversationMode,
@@ -738,7 +741,7 @@ for (const [i, cmd] of twentyEighth.entries()) {
   ]);
   catalogue[i] = { ...cmd, schema: { ...cmd.schema, properties: { ...cmd.schema.properties, binding } } };
 }
-const developmentTeamView = (maxMembers: number) =>
+const developmentTeamView = (maxMembers: number, count = 128) =>
   record({
     project: id,
     trust: pos,
@@ -747,7 +750,7 @@ const developmentTeamView = (maxMembers: number) =>
     session,
     run,
     members: list(
-      record({ workerId: uuid, module: text(96), files: list(file, 128), history: list(run, 32) }),
+      record({ workerId: uuid, module: text(96), files: list(file, count), history: list(run, 32) }),
       maxMembers,
     ),
     steps: list(
@@ -756,7 +759,7 @@ const developmentTeamView = (maxMembers: number) =>
         workerId: uuid,
         role: choice('worker', 'subagent'),
         title: text(256),
-        files: list(file, 128),
+        files: list(file, count),
         state: choice('running', 'completed', 'interrupted', 'failed', 'cancelled'),
         revision: pos,
         summary: text(2048, 0),
@@ -776,32 +779,33 @@ export const workerSessionSchema = record({
   ...workerSource,
   id: nullable(session),
 });
-export const turnPreviewSchema = record({
-  kind: choice('inspect', 'change'),
-  files: list(file, 128),
-  writable: list(file, 128),
-  required: list(file, 128),
-  check: choice('none', 'file', 'suite', 'service', 'terminal'),
-  covered: list(file, 128),
-  tools: nat,
-  available: nat,
-  requests: nat,
-  tokens: nat,
-  cost: amount,
-  environment: choice('snapshot', 'container', 'bridge', 'unavailable'),
-  issue: choice(
-    'none',
-    'scope',
-    'coverage',
-    'budget',
-    'environment',
-    'model',
-    'ambiguous',
-    'exists',
-    'limit',
-    'stale',
-  ),
-});
+const turnPreviewView = (count: number) =>
+  record({
+    kind: choice('inspect', 'change'),
+    files: list(file, count),
+    writable: list(file, count),
+    required: list(file, count),
+    check: choice('none', 'file', 'suite', 'service', 'terminal'),
+    covered: list(file, count),
+    tools: nat,
+    available: nat,
+    requests: nat,
+    tokens: nat,
+    cost: amount,
+    environment: choice('snapshot', 'container', 'bridge', 'unavailable'),
+    issue: choice(
+      'none',
+      'scope',
+      'coverage',
+      'budget',
+      'environment',
+      'model',
+      'ambiguous',
+      'exists',
+      'limit',
+      'stale',
+    ),
+  });
 const workTool = choice('read', 'edit', 'test', 'skill', 'symbols', 'mcp_query', 'other');
 const workerStepView = (fields: typeof step, source: number, patch: number) =>
   record({
@@ -829,6 +833,7 @@ const workerMessagesView = (objectiveMax = 8192, summaryMax = 8192) =>
     report: nullable(record({ summary: text(summaryMax), at: amount })),
   });
 const workerMessages = workerMessagesView();
+export const turnPreviewSchema = turnPreviewView(128);
 const workerThreadView = (calls: number, operations: number, inputMax = 8000, messages = workerMessages) =>
   record({
     project: id,
@@ -1746,7 +1751,7 @@ export const toolTraceSchema37 = {
     page: record({ offset: nat, total: pos }),
   },
 };
-export const currentCatalogue = catalogue36.map((command) => {
+export const catalogue37 = catalogue36.map((command) => {
   const { action, schema } = command;
   if (action === 'workerStep')
     return { ...command, schema: record({ action: { const: action }, ...step37 }) };
@@ -1754,7 +1759,36 @@ export const currentCatalogue = catalogue36.map((command) => {
   const offset = { ...nat, multipleOf: action === 'workerThread' ? workerPageSize : tracePageSize };
   return { ...command, schema: { ...schema, properties: { ...schema.properties, offset } } };
 });
-export const requestSchema = wire('1.37.0', currentCatalogue);
+// WB 1.38 increases the candidate manifest only. IPC still accepts observed
+// indices, and ordinal paging, per-file limits and earlier wires are unchanged.
+export const candidateFileLimit = 1024;
+export const readinessSchema38 = readinessView(candidateFileLimit);
+export const buildOptionsSchema38 = buildOptionsView(candidateFileLimit);
+export const developmentTeamSchema38 = developmentTeamView(maxTeamSize, candidateFileLimit);
+export const turnPreviewSchema38 = turnPreviewView(candidateFileLimit);
+export const workerThreadSchema38 = {
+  ...workerThreadSchema37,
+  properties: {
+    ...workerThreadSchema37.properties,
+    files: list(file, candidateFileLimit),
+  },
+};
+export const currentCatalogue = catalogue37.map((command) =>
+  command.action === 'configureBuild'
+    ? {
+        ...command,
+        schema: {
+          ...command.schema,
+          properties: {
+            ...command.schema.properties,
+            files: list(nat, candidateFileLimit, 1),
+            writable: list(nat, candidateFileLimit, 1),
+          },
+        },
+      }
+    : command,
+);
+export const requestSchema = wire('1.38.0', currentCatalogue);
 export const ipcSchema = local(currentCatalogue);
 export const replySchema = {
   oneOf: [

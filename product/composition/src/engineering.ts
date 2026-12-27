@@ -8,7 +8,7 @@ import { observedActions } from '@omnioperator/coding-pack/project-v2';
 import { openTaskWorkbench } from '@omnioperator/coding-pack/workbench-v1';
 import { createDevelopmentKernel } from '@omnioperator/composition/development-v1';
 import type { Command } from '@omnioperator/cp-contracts';
-import { type FileEntry, hash, pathOf, type Scope, treeDigest } from '@omnioperator/cp-core';
+import { bindScope, type FileEntry, hash, pathOf, type Scope, treeDigest } from '@omnioperator/cp-core';
 import { createCodingHost } from '@omnioperator/engineering-host';
 import { snapshotInput } from '@omnioperator/engineering-host/snapshot-v1';
 import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
@@ -24,8 +24,8 @@ import {
 import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { validate as checkRecord } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
-import type { Journal } from '@omnioperator/product-store';
-import { ok, type Result } from '@omnioperator/protocols';
+import { digest as storedDigest, type Journal } from '@omnioperator/product-store';
+import { digest as frameDigest, ok, type Result } from '@omnioperator/protocols';
 import {
   bindingOf,
   describeContent,
@@ -39,7 +39,7 @@ import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
 import type { Policy } from '@omnioperator/sb-contracts';
 import { directoryPort, openContainer, openJournal } from '@omnioperator/sb-providers';
 import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
-import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
+import { candidateFileLimit, type ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import {
   absentFile,
   additionalChecks,
@@ -299,7 +299,7 @@ export function prepareBuild(
         !original.verification &&
         original.workspaceRevision === workspaceRevision &&
         original.configDigest === checksum(raw) &&
-        hash(original.target ?? null) === hash(requested ?? null) &&
+        manifestBinding(original.target ?? null) === manifestBinding(requested ?? null) &&
         recheck.files.length >= original.files.length &&
         new Set(original.files).size === original.files.length &&
         new Set(recheck.files.map(([file]) => file)).size === recheck.files.length &&
@@ -356,7 +356,7 @@ export function prepareBuild(
         entries.push([file, text]);
     }
   }
-  requireThat(entries.length <= 128, 'BUDGET');
+  requireThat(entries.length <= candidateFileLimit, 'BUDGET');
   if (recheck) {
     const { check, files: candidate } = recheck;
     // CP exports its tree in sorted path order. The approval also binds
@@ -489,10 +489,21 @@ export function prepareBuild(
   return { spec, content, chunks };
 }
 export type Plan = ReturnType<typeof prepareBuild>;
+// Preserve every previously issued binding. Large scope metadata is
+// authenticated with the product's canonical digest inside a tagged frame.
+function manifestBinding(value: unknown) {
+  const single = frameDigest('engineering.v1', value);
+  if (single.ok) return single.value;
+  requireThat(single.error.code === 'LIMIT', 'INVALID');
+  return hash(['engineering.manifest.v2', storedDigest(value)]);
+}
+export function inputBinding(spec: Plan['spec']) {
+  return manifestBinding([spec.files, spec.mirror ?? null]);
+}
 export function outputBinding(spec: Plan['spec']) {
   return spec.createRoots?.length || spec.checkBase
-    ? hash([spec.writable, spec.createRoots ?? [], spec.checkBase ?? null])
-    : hash(spec.writable);
+    ? manifestBinding([spec.writable, spec.createRoots ?? [], spec.checkBase ?? null])
+    : manifestBinding(spec.writable);
 }
 export function prepareTeam(
   db: Journal,
@@ -807,7 +818,7 @@ export async function build(
     bootId: options.bootId,
     generation: db.generation,
     toolchain: hash([image, executableDigest, spec.suite]),
-    inputs: hash([spec.files, spec.mirror ?? null]),
+    inputs: inputBinding(spec),
     outputs: outputBinding(spec),
     delivery: hash(['candidate-only', id]),
     approval: ticket.digest,
@@ -868,12 +879,29 @@ export async function build(
     backendRevision: 1,
     mode: 'workspace-write',
     requirements: {
-      features: ['read', 'tree', 'stop', 'offline', 'wallMs', 'outputBytes', 'concurrent', 'write'],
+      features: [
+        'read',
+        'tree',
+        'stop',
+        'offline',
+        'wallMs',
+        'outputBytes',
+        'concurrent',
+        'write',
+        'scratchBytes',
+        'memoryBytes',
+      ],
     },
     workspace: { ...workspace, writable: ['out'] },
     program: { executable: 'node', executableDigest, cwd: '.', args: ['start.mjs'], environment: [] },
     // Short read and edit intents keep their own 8-second deadline.
-    budget: { wallMs: diagnostics(spec).length ? diagnosticWallMs : 5000, outputBytes: 4096, concurrent: 1 },
+    budget: {
+      wallMs: diagnostics(spec).length ? diagnosticWallMs : 5000,
+      outputBytes: 4096,
+      concurrent: 1,
+      scratchBytes: 128 * 1024 * 1024,
+      memoryBytes: 768 * 1024 * 1024,
+    },
     network: { mode: 'offline', routes: [] },
     credentials: [],
   };
@@ -1091,12 +1119,12 @@ export async function build(
         generation: db.generation,
         tools: diagnostics(spec).length ? [...tools, 'shell'] : tools,
         expires,
-        policy: hash([spec, binding]),
+        policy: manifestBinding([spec, binding]),
         read: spec.files,
         write: spec.writable,
         create: spec.createRoots,
       };
-      active = hash(scope);
+      active = bindScope(scope, Date.now, () => active).binding;
       const options = {
         ledger: candidate.ledger,
         scope,

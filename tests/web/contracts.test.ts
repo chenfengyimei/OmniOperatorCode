@@ -907,3 +907,21 @@ test('WB19 accepts only bounded declarations and correlated receipt markers', ()
   ])
     expect(() => toolTrace({ ...trace, ...patch })).toThrow('INVALID');
 });
+
+test('WB 1.38 binds large scopes to observed indices only and keeps 1.37 bounded', () => {
+  const files = Array.from({ length: 1024 }, (_, i) => i);
+  const body = {
+    action: 'configureBuild',
+    key: randomUUID(),
+    stamp: build,
+    files,
+    writable: files,
+    check: 0,
+    duration: 'day',
+  };
+  const message = { ...command(body), version: '1.38.0' };
+  expect(envelope(message).body).toEqual(body);
+  expect(() => envelope({ ...message, version: '1.37.0' })).toThrow();
+  for (const items of [[...files, 1024], [...files.slice(1), 1], ['index.js']])
+    expect(() => envelope({ ...message, body: { ...body, files: items } })).toThrow();
+});

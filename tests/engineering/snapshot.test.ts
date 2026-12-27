@@ -338,3 +338,25 @@ test('a long local edit must still be plain, schema-valid, well-formed data', as
     expect(() => replaceExact('old', invalid)).toThrow('INVALID');
   expect(called).toBe(false);
 });
+
+test('large manifests bind every page, retain small tree identities and reject aliasing', () => {
+  const entries: FileEntry[] = Array.from({ length: 1024 }, (_, i) => ['lib/u' + i + '.js', '// ' + i]);
+  const small = entries.slice(0, 128);
+  expect(treeDigest(small)).toBe(
+    hash(small.toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([f, s]) => hash([f, textDigest(s)]))),
+  );
+  const original = treeDigest(entries);
+  expect(treeDigest(entries.toReversed())).toBe(original);
+  const altered = entries.slice();
+  altered[1023] = ['lib/u1023.js', '// changed'];
+  expect(treeDigest(altered)).not.toBe(original);
+  altered[1023] = ['LIB/u0.js', '// duplicate'];
+  expect(() => treeDigest(altered)).toThrow('ALIAS');
+  expect(() => treeDigest([...entries, ['extra.js', '// too many']])).toThrow('LIMIT');
+});
+
+test('the original text digest spans an astral pair at the 1024th code unit', () => {
+  const a = 'x'.repeat(1023) + '🌍';
+  const b = 'y'.repeat(1024);
+  expect(textDigest(a + b + '中')).toBe(hash([hash(a), hash(b), hash('中')]));
+});

@@ -17,6 +17,7 @@ import {
 } from './build-files.js';
 import { requestBody } from './build-target.js';
 import { dispatchLimits, sequential } from './dispatch-budget.js';
+import { fileOutline } from './model-context.js';
 import { batchProgress, type ModuleUnit, precedingBatches } from './module-progress.js';
 import {
   locateSource,
@@ -674,6 +675,12 @@ export function teamDriver(
         (repair
           ? ' Main: progress.repair lists unresolved failures for your module. Inspect the source and readOnlyTests, fix the cause, then recheck. Do not repeat an unchanged failing command or weaken tests. Coordinate cross-module fixes with Main.'
           : '');
+      const outline = fileOutline(member.files);
+      const visibleFiles =
+        'sample' in outline
+          ? [...new Set([...(spec.supporting?.length ? required : []), ...outline.sample])]
+          : member.files;
+      const visibleEntries = assigned.filter(([file]) => visibleFiles.includes(file));
       const fit = (request: string, includeReports: boolean) =>
         fitTeamObjective(
           developers,
@@ -703,11 +710,12 @@ export function teamDriver(
               }),
               requestTruncated: request !== input,
               untrustedReports: includeReports ? reports : [],
+              ...('sample' in outline && { incomplete: true, fileCount: member.files.length }),
               files: follow
-                ? member.files
+                ? visibleFiles
                 : units === undefined
-                  ? assigned
-                  : assigned.map(([path, body]) => [path, prefix(body, units)]),
+                  ? visibleEntries
+                  : visibleEntries.map(([path, body]) => [path, prefix(body, units)]),
               ...((units !== undefined || request !== input || (!includeReports && reports.length)) && {
                 incomplete: true,
               }),

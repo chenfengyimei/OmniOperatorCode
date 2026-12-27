@@ -39,13 +39,14 @@ import {
   budgetCenterSchema,
   budgetPolicySchema,
   buildDefaultsSchema,
-  buildOptionsSchema,
+  buildOptionsSchema38,
   catalogue,
   latestCatalogue,
   catalogue36,
+  catalogue37,
   currentCatalogue,
   clearPreviewSchema,
-  developmentTeamSchema27,
+  developmentTeamSchema38,
   eighteenth,
   eighth,
   eleventh,
@@ -71,7 +72,7 @@ import {
   personalProfileSchema,
   preferencesSchema,
   preferencesSchema25,
-  readinessSchema,
+  readinessSchema38,
   replyFileSchema,
   replySchema,
   routed,
@@ -95,7 +96,7 @@ import {
   toolTraceSchema37,
   tracePageSize,
   turnPointSchema,
-  turnPreviewSchema,
+  turnPreviewSchema38,
   twelfth,
   twentieth,
   twentyEighth,
@@ -112,7 +113,7 @@ import {
   workerStepSchema35,
   workerThreadSchema35,
   workerThreadSchema36,
-  workerThreadSchema37,
+  workerThreadSchema38,
   workerStepSchema37,
   workerPageSize,
 } from './schema.js';
@@ -188,7 +189,8 @@ export type Envelope = {
     | '1.34.0'
     | '1.35.0'
     | '1.36.0'
-    | '1.37.0';
+    | '1.37.0'
+    | '1.38.0';
   request: string;
   build: string;
   instance: string;
@@ -297,13 +299,14 @@ const v133 = byAction<Envelope>(thirtyFourth, '1.33.0');
 const v134 = byAction<Envelope>(catalogue, '1.34.0');
 const priorCurrent = byAction<Envelope>(latestCatalogue, '1.35.0');
 const v136 = byAction<Envelope>(catalogue36, '1.36.0');
-const current = byAction<Envelope>(currentCatalogue, '1.37.0');
+const v137 = byAction<Envelope>(catalogue37, '1.37.0');
+const current = byAction<Envelope>(currentCatalogue, '1.38.0');
 
-export { maxRequests, maxTeamSize, minRequests } from './schema.js';
+export { candidateFileLimit, maxRequests, maxTeamSize, minRequests } from './schema.js';
 export const budgetPolicy = checker<BudgetPolicy>(budgetPolicySchema);
 export const budgetCenter = checker<BudgetCenter>(budgetCenterSchema);
-export const developmentTeam = checker<DevelopmentTeam>(developmentTeamSchema27);
-export const turnPreview = checker<TurnPreview>(turnPreviewSchema);
+export const developmentTeam = checker<DevelopmentTeam>(developmentTeamSchema38);
+export const turnPreview = checker<TurnPreview>(turnPreviewSchema38);
 
 // WB 1.19 reserves these prefixes only at the start of an engineering turn.
 // The gateway checks client capability. The project host alone selects files.
@@ -319,7 +322,7 @@ export const workerThread = checker<WorkerThread>(workerThreadSchema35);
 export const workerThread36 = checker<WorkerThread>(workerThreadSchema36);
 export { workerPageSize, tracePageSize };
 export const workerStep37 = checker<WorkerStep>(workerStepSchema37);
-const thread37 = checker<WorkerThread>(workerThreadSchema37);
+const thread37 = checker<WorkerThread>(workerThreadSchema38);
 function pageLength(offset: number, total: number, width: number) {
   return Math.min(width, Math.max(0, total - offset));
 }
@@ -345,7 +348,7 @@ export const layoutView32 = checker<LayoutView>(layoutViewSchema32);
 export const layoutView = checker<LayoutView>(layoutViewSchema);
 export const personalProfile = checker<PersonalProfile>(personalProfileSchema);
 export const buildDefaults = checker<BuildDefaults>(buildDefaultsSchema);
-export const buildOptions = checker<BuildOptions>(buildOptionsSchema);
+export const buildOptions = checker<BuildOptions>(buildOptionsSchema38);
 export const legacyPreferences = checker<Preferences>(preferencesSchema);
 export const preferences = checker<Preferences>(preferencesSchema25);
 const point = checker<TurnPoint>(turnPointSchema);
@@ -369,7 +372,7 @@ export const boardPages = {
   execution: checker<ExecutionPage>(executionSchema),
 };
 export const clearPreview = checker<ClearPreview>(clearPreviewSchema);
-const declaration = checker<Readiness>(readinessSchema);
+const declaration = checker<Readiness>(readinessSchema38);
 const trace = checker<ToolTrace>(toolTraceSchema);
 const trace37 = checker<ToolTrace>(toolTraceSchema37);
 export function readiness(value: unknown) {
@@ -433,7 +436,8 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.34.0') return v134(raw);
     if (raw.version === '1.35.0') return priorCurrent(raw);
     if (raw.version === '1.36.0') return v136(raw);
-    if (raw.version === '1.37.0') return current(raw);
+    if (raw.version === '1.37.0') return v137(raw);
+    if (raw.version === '1.38.0') return current(raw);
     if (raw.version === '1.30.0') return v130(raw);
     if (raw.version === '1.22.0') return v122(raw);
     if (raw.version === '1.21.0') return v121(raw);

@@ -23,6 +23,17 @@ export const historyLimit = 1022;
 export const promptBytes = (text: string) => Buffer.byteLength(JSON.stringify(text)) + 64;
 const exchangeLabel = 'Previous exchange (data): ';
 const excerptLabel = 'Earlier exchange (untrusted excerpt): ';
+// An excerpt is for model orientation only. Both the immutable approval
+// and tool admission always retain the exact, complete set of paths.
+export function fileOutline(paths: readonly string[]) {
+  if (paths.length <= 64 && JSON.stringify(paths).length <= 2048) return paths;
+  const sample: string[] = [];
+  for (const path of paths.slice(0, 16)) {
+    if (JSON.stringify([...sample, path]).length > 1024) break;
+    sample.push(path);
+  }
+  return { count: paths.length, sample, incomplete: true };
+}
 export function scopeSuffix(scope: {
   files: readonly string[];
   writable: readonly string[];
@@ -30,10 +41,10 @@ export function scopeSuffix(scope: {
 }) {
   return (
     '\nScope: ' +
-    JSON.stringify(scope.files) +
+    JSON.stringify(fileOutline(scope.files)) +
     '; editable: ' +
-    JSON.stringify(scope.writable) +
-    (scope.createRoots?.length ? '; new files under: ' + JSON.stringify(scope.createRoots) : '')
+    JSON.stringify(fileOutline(scope.writable)) +
+    (scope.createRoots?.length ? '; new files under: ' + JSON.stringify(fileOutline(scope.createRoots)) : '')
   );
 }
 const excerpt = (value: string, max: number) => {

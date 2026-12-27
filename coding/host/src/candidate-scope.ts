@@ -1,4 +1,4 @@
-import { bindScope, hash, must, pathOf, type Scope } from '@omnioperator/cp-core';
+import { bindScope, must, pathOf, type Scope } from '@omnioperator/cp-core';
 
 type CandidateScope = Scope & { create?: string[] };
 
@@ -20,7 +20,8 @@ export function candidateScope(scope: CandidateScope, now: () => number, current
     if (!extra.length) return guard.authorize(request);
     must(extra.every(dynamic) && current() === guard.binding, 'DENIED');
     const local = { ...scope, read: [...scope.read, ...extra], write: [...scope.write, ...extra] };
-    return bindScope(local, now, () => (current() === guard.binding ? hash(local) : '')).authorize(request);
+    const expanded = bindScope(local, now, () => (current() === guard.binding ? expanded.binding : ''));
+    return expanded.authorize(request);
   }
   return { binding: guard.binding, authorize, allowed, original, dynamic };
 }

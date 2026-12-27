@@ -266,6 +266,11 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
 async function browserTrial() {
   const dedicated = process.argv[2] === '--dedicated-guest';
   const installation = process.argv[3];
+  const large = dedicated && ['1', 'max'].includes(process.env.OMNI_MODULE_LARGE);
+  const largeTask = '修改 backend/server.js，把 count 从 12 改为 76。不要使用子代理。';
+  const seed = 'module.exports = { count: 12 };\n';
+  const count = process.env.OMNI_MODULE_LARGE === 'max' ? 1024 : 301;
+  const noise = '// ' + 'x'.repeat(count === 301 ? 18000 : 25000) + '\n';
   if (dedicated) assert(installation && !process.env.CI && !process.send && process.argv.length === 4);
   // Only capture the isolated fixture, never a user's browser or source tree.
   const screenshots =
@@ -342,6 +347,41 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
   const decision = async (body) => {
     const instruction = body.messages[0].content;
     const content = JSON.stringify(body.messages);
+    if (large) {
+      if (content.includes('Approved worker routing')) {
+        batch++;
+        return [
+          {
+            local: 'repair',
+            profile: 'developer',
+            objective: largeTask,
+            criteria: 'pass unit',
+            requires: [],
+          },
+        ];
+      }
+      if (instruction.includes('reporting a verified isolated candidate')) {
+        summaries++;
+        return '已将订单数量更新到 76。';
+      }
+      assert(++substep < 8);
+      switch (substep) {
+        case 1:
+          return motion('read', { file: back });
+        case 2:
+          return motion('edit', {
+            file: back,
+            expected: 'observed',
+            before: 'count: 12',
+            after: 'count: 76',
+          });
+        case 3:
+          return motion('test', { suite: 'unit' });
+        default:
+          assert(content.includes('passed'));
+          return { summary: '订单数量已更新。', risks: [], requests: [], remaining: [], artifacts: [] };
+      }
+    }
     if (dedicated && body.tools?.some((t) => t.function.name === 'list_worker_sessions')) {
       assert(content.includes(update));
       const replies = body.messages.filter((m) => m.role === 'tool');
@@ -864,6 +904,12 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     for (const dir of [path, guest]) mkdirSync(dir, { mode: 0o700 });
+    if (large) {
+      mkdirSync(join(path, 'backend'));
+      writeFileSync(join(path, back), seed);
+      for (let i = 0; i < count - 1; i++)
+        writeFileSync(join(path, 'backend', 'part' + i + '.js'), noise + 'exports.id = ' + i + ';');
+    }
     const fork = cp.fork;
     if (!dedicated) {
       mock.method(cp, 'fork', (entry, args, options) => {
@@ -1002,6 +1048,27 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       } finally {
         child.kill();
       }
+    }
+    if (large) {
+      const [job] = await send(largeTask);
+      assert.equal(summaries, 1);
+      assert.equal(disk(back), seed.replace('12', '76'));
+      const trace = await call({ action: 'workerThread', session: job.session, run: job.id });
+      assert.deepEqual(trace.files, [back]);
+      const team = await call({ action: 'developmentTeam', session: job.session, run: job.id });
+      assert.equal(team.members[0].files.length, count);
+      assert.equal(trace.operations.at(-1).test, 'passed');
+      for (let i = 0; i < count - 1; i++)
+        assert.equal(disk('backend/part' + i + '.js'), noise + 'exports.id = ' + i + ';');
+      await capture(page, 'large');
+      console.log(
+        'Super,',
+        count,
+        'files,',
+        ((Buffer.byteLength(noise) * (count - 1)) / 1048576).toFixed(2),
+        'MiB of padding, dedicated Linux guest and local model: checked, saved and verified all files.',
+      );
+      return;
     }
     // Hold the backlog while the original Worker finishes. A new snapshot
     // should expose Main's final answer without waiting for hundreds of

@@ -4089,3 +4089,10 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 
 - `pnpm run test:integration` 通过 47 项，4 项跳过。沙盒及工程命令、工具声明专项通过 65 项。`pnpm run check:engineering` 和 `pnpm run test:web-modules` 通过。
 - 专用 Ubuntu ARM64 客机、Chromium 和本地脚本模型，Super 从空目录开发订单项目。后端 Bash 等待 62 秒，完成 Node 语法检查并输出超过 2 MiB 日志。Worker 收到末行、截断标志及退出码 0，随后搜索和读取原文件。继续并行续改，复用三名 Worker，核对 HTTP、DOM、SVG 从 12 单更新到 76 单。
+
+## 大型工程候选
+
+2026-12-27，基于 `c95f9bd`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0，见 [ADR-302](../decisions/README.md#adr-302-大型工程候选)。
+
+- `pnpm run generate`、`check:protocols`、`test:contracts` 253 项、`check:web`、`check:engineering` 和 `check:owa` 通过。`test:integration` 47 项通过、4 项跳过。网页、快照及协作专项 510 项通过、1 项跳过。工程和网页契约复测 265 项通过、18 项跳过。另通过 `test:web-main`、`test:web-modules`、`web:smoke` 及 `test:web-arcs` 选定用例。
+- 专用 Ubuntu ARM64 客机、Chromium 和回环脚本模型。301 文件初测先暴露模型上下文超窗，再发现复验客机未同步更新，均修复。301 文件和 1,024 文件均通过。最后一次 1,024 文件，仅填充内容约 24.4 MiB。Super 修改 backend/server.js 中的计数，独立复验后保存，逐个核对其余 1,023 个文件不变。补测中文候选封装恰好 32 MiB 和多一个字节。

@@ -19,15 +19,15 @@ export function textDigest(input: string) {
   valid(input);
   // Chunk on Unicode boundaries. The P01 limit is in encoded bytes.
   const chunks: string[] = [];
-  let buf = '';
-  for (const char of input) {
-    buf += char;
-    if (buf.length >= 1024) {
-      chunks.push(hash(buf));
-      buf = '';
-    }
+  for (let start = 0; start < input.length; ) {
+    let end = Math.min(start + 1024, input.length);
+    // Preserve the historical chunking exactly when a surrogate pair
+    // straddles the boundary, without concatenating a string per scalar.
+    const last = input.charCodeAt(end - 1);
+    if (last >= 0xd800 && last <= 0xdbff) end++;
+    chunks.push(hash(input.slice(start, end)));
+    start = end;
   }
-  if (buf) chunks.push(hash(buf));
   while (chunks.length > 128) chunks.splice(0, 128, hash(chunks.slice(0, 128)));
   return hash(chunks);
 }
@@ -36,7 +36,7 @@ function mapOf(raw: readonly FileEntry[]) {
     names = new Map<string, string>(),
     directories = new Set<string>();
   let size = 0;
-  must(raw.length <= 256, 'LIMIT');
+  must(raw.length <= 1024, 'LIMIT');
   for (const [path, value] of raw) {
     const parts = pathOf(path).split('/');
     must(!files.has(path), 'ALIAS');
@@ -51,14 +51,18 @@ function mapOf(raw: readonly FileEntry[]) {
       } else must(!directories.has(part), 'ALIAS');
     }
     size += bytes.encode(valid(value)).length;
-    must(size <= 4194304, 'LIMIT');
+    must(size <= 32 * 1024 * 1024, 'LIMIT');
     files.set(path, value);
   }
   return files;
 }
 export function treeDigest(raw: readonly FileEntry[]) {
   const files = mapOf(raw);
-  return hash([...files.keys()].sort().map((p) => hash([p, textDigest(files.get(p) ?? '')])));
+  const leaves = [...files.keys()].sort().map((p) => hash([p, textDigest(files.get(p) ?? '')]));
+  if (leaves.length <= 256) return hash(leaves);
+  const pages: string[] = [];
+  for (let i = 0; i < leaves.length; i += 128) pages.push(hash(leaves.slice(i, i + 128)));
+  return hash(['candidate.tree.v2', leaves.length, pages]);
 }
 export function newline(text: string) {
   const lf = text.includes('\n'),
@@ -151,6 +155,8 @@ export function openTree(
   must(check('Id', workspace).ok && check('Id', actor).ok && check('Pos', initialRevision).ok);
   let revision = initialRevision,
     files = mapOf(entries);
+  let currentDigest: string | undefined;
+  const digestOfHead = () => (currentDigest ??= treeDigest([...files]));
   const seen = new Map<string, string>();
   const done = new Map<string, { digest: string; result: string }>();
   function guard(path: string, write = false) {
@@ -211,7 +217,7 @@ export function openTree(
         next.delete(p);
       }
     }
-    const prior = treeDigest([...files]),
+    const prior = digestOfHead(),
       candidate = treeDigest([...next]),
       paths = [...targets].sort();
     // Files in the private candidate must all be readable to its caller.
@@ -258,6 +264,7 @@ export function openTree(
     const plan = preview(key, changes, base);
     must(digest === plan.digest, 'CONFLICT');
     files = mapOf(plan.files);
+    currentDigest = plan.candidate;
     revision++;
     seen.clear();
     done.set(key, { digest: intent, result: plan.candidate });
@@ -317,7 +324,7 @@ export function openTree(
     commit,
     search,
     revision: () => revision,
-    digest: () => treeDigest([...files]),
+    digest: digestOfHead,
     list: () => [...files.keys()].filter((p) => allow(p, false)).sort(),
   };
 }

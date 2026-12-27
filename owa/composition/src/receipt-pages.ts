@@ -6,18 +6,23 @@ import type { WorkSnapshot } from './module-progress.js';
 // Keep the original digest for every snapshot that fits a P01 frame. Only a
 // size fault allows a larger representation. Individual actions still have to
 // pass canonical validation and every path remains bound to its own test.
+function pathProof(paths: string[]) {
+  const values = paths.map(fingerprint);
+  if (values.length <= 256) return values;
+  const pages = [];
+  for (let i = 0; i < values.length; i += 128) pages.push(fingerprint(values.slice(i, i + 128)));
+  return { length: values.length, pages };
+}
 export function snapshotFingerprint(snapshot: WorkSnapshot) {
   const single = digest('owa.v1', snapshot);
   if (single.ok) return single.value;
   ensure(single.error.code === 'LIMIT', 'EVIDENCE');
   const { actions, changed, ...head } = snapshot;
-  let chain = fingerprint(['work.snapshot.v2', head, changed.map(fingerprint), actions.length]);
+  let chain = fingerprint(['work.snapshot.v2', head, pathProof(changed), actions.length]);
   for (let i = 0; i < actions.length; i += 128) {
     const batch = actions
       .slice(i, i + 128)
-      .map((a) =>
-        fingerprint(a.kind === 'test' && a.covers ? { ...a, covers: a.covers.map(fingerprint) } : a),
-      );
+      .map((a) => fingerprint(a.kind === 'test' && a.covers ? { ...a, covers: pathProof(a.covers) } : a));
     chain = fingerprint([chain, i, batch]);
   }
   return chain;
@@ -30,7 +35,7 @@ export function snapshotFingerprint(snapshot: WorkSnapshot) {
 const width = 128 * 1024;
 const pages = 'work.receipt.pages';
 const format = 'owa.receipt.pages.v1';
-const paged = (area: string) => area === 'work.receipt' || area === 'receipts';
+const paged = (area: string) => area === 'work.plan' || area === 'work.receipt' || area === 'receipts';
 type Header = { format: typeof format; id: string; length: number; seal: string };
 const pageId = (area: string, id: string, offset: number) => storedDigest([format, area, id, offset]);
 

@@ -21,7 +21,7 @@ export function vault(directory?: string) {
     if (base) {
       const path = join(base, id),
         st = lstatSync(path);
-      requireFact(st.isFile() && st.nlink === 1 && st.size <= 4194304, 'DENIED');
+      requireFact(st.isFile() && st.nlink === 1 && st.size <= 32 * 1024 * 1024, 'DENIED');
       text = readFileSync(path, 'utf8');
     }
     requireFact(text !== undefined && sum(text) === id, 'CORRUPT');
@@ -31,7 +31,7 @@ export function vault(directory?: string) {
     read,
     write(text: string) {
       const size = Buffer.byteLength(text);
-      requireFact(size > 0 && size <= 4194304, 'LIMIT');
+      requireFact(size > 0 && size <= 32 * 1024 * 1024, 'LIMIT');
       const digest = sum(text);
       if (base) {
         const path = join(base, digest);

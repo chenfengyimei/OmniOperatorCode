@@ -10,6 +10,8 @@ import { RuntimeFault } from '@omnioperator/rt-contracts';
 import { localSession } from '@omnioperator/rt-providers/catalogue-v1';
 import {
   additionalChecks,
+  candidateBytes,
+  fitsCandidate,
   checkSuite,
   companionTests,
   creationRoots,
@@ -2686,6 +2688,17 @@ console.log(
 
 {
   const files = ['frontend/index.html', 'backend/server.py', 'visualization/chart.js'];
+  const boundary = Array.from({ length: 32 }, (_, i) => [i + '.js', '中'.repeat(349500)]);
+  const remaining =
+    candidateBytes -
+    Buffer.byteLength(JSON.stringify({ format: 1, project: 'x'.repeat(96), files: boundary }));
+  for (let i = 0; i < boundary.length; i++)
+    boundary[i][1] += 'a'.repeat(
+      Math.floor(remaining / boundary.length) + (i < remaining % boundary.length ? 1 : 0),
+    );
+  assert.equal(fitsCandidate(boundary), true);
+  boundary[0][1] += 'b';
+  assert.equal(fitsCandidate(boundary), false);
   const plan = moduleChecks(files);
   assert.deepEqual(plan.suite, checkSuite(files[0], true));
   const extra = additionalChecks([...files, 'backend/lib/data.json'], plan.primary);

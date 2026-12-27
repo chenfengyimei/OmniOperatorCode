@@ -39,7 +39,7 @@ export function readCandidateState(root: string, id: string) {
   );
   try {
     const f = fstatSync(fd);
-    must(f.isFile() && f.nlink === 1 && f.uid === dir.uid && f.size > 0 && f.size <= 4194304);
+    must(f.isFile() && f.nlink === 1 && f.uid === dir.uid && f.size > 0 && f.size <= 32 * 1024 * 1024);
     const buf = Buffer.alloc(f.size);
     must(readSync(fd, buf) === f.size);
     const raw = new TextDecoder('utf-8', { fatal: true }).decode(buf);

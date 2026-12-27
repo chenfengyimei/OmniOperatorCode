@@ -1,6 +1,7 @@
 import { ensure, fingerprint, ledger, type scheduler } from '@omnioperator/owa-core';
 import type { Allocation, Budget, Goal, Plan, Profile, Task, Acceptance } from '@omnioperator/ow-contracts';
-import type { Store } from '@omnioperator/project-store';
+import { digest as storedDigest, type Store } from '@omnioperator/project-store';
+import { digest } from '@omnioperator/protocols';
 import type { Handle, Observation } from '@omnioperator/owa-adapters';
 import { workerFacts, workerBudget, type WorkerFacts } from '@omnioperator/owa-adapters/facts-v1';
 import { assessWork, matchedProgress, type WorkScope, type WorkSnapshot } from './progress.js';
@@ -10,6 +11,13 @@ import { correctedReceipts, executionReceipts } from './work-receipts.js';
 import { snapshotFingerprint } from './receipt-pages.js';
 import type { Validator } from './evidence.js';
 
+// Only host-validated scope manifests can outgrow a single protocol frame.
+function scopeFingerprint(scope: WorkScope) {
+  const result = digest('owa.v1', scope);
+  if (result.ok) return result.value;
+  ensure(result.error.code === 'LIMIT', 'SCOPE');
+  return fingerprint(['work.scope.v2', storedDigest(scope)]);
+}
 export interface WorkAuthority {
   scope(goal: Goal): WorkScope;
   available(goal: Goal): { authorized: boolean; environment: string; requests: number };
@@ -81,7 +89,7 @@ export function workStore(
       'DENIED',
     );
     const expected = db.get<string>('work.approved', goal.requirement);
-    ensure(!expected || expected === fingerprint(scope), 'STALE');
+    ensure(!expected || expected === scopeFingerprint(scope), 'STALE');
     return scope;
   }
   function preflight(goal: Goal) {
@@ -90,9 +98,9 @@ export function workStore(
     db.command(
       owner,
       fingerprint(['preflight', goal.requirement]),
-      ['work', goal.id, goal.revision, scope],
+      ['work', goal.id, goal.revision, scopeFingerprint(scope)],
       (emit) => {
-        db.put('work.approved', goal.requirement, fingerprint(scope));
+        db.put('work.approved', goal.requirement, scopeFingerprint(scope));
         emit('WorkApproved', goal.id, goal.revision);
         return true;
       },
@@ -109,7 +117,7 @@ export function workStore(
     const tasks = plan.tasks.map((t) =>
       t.profile === scope.primary ? { ...t, objective: goal.objective, criteria: goal.criteria } : t,
     );
-    db.put('work.approved', goal.requirement, fingerprint(scope));
+    db.put('work.approved', goal.requirement, scopeFingerprint(scope));
     db.put('work.plan', plan.id, {
       goalId: goal.id,
       revision: goal.revision,
@@ -140,7 +148,7 @@ export function workStore(
         !access.authorized ||
         scope.environment !== access.environment ||
         scope.environment !== validator.environment ||
-        fingerprint(scope) !== fingerprint(read(goal))
+        scopeFingerprint(scope) !== scopeFingerprint(read(goal))
       )
         return false;
       if (budget && t.profile === scope.primary && !t.assignment) {
@@ -362,7 +370,7 @@ export function workStore(
       planRevision: plan.revision,
       proposed: b.proposed,
       committed: b.committed,
-      scope: fingerprint(b.scope),
+      scope: scopeFingerprint(b.scope),
       state,
       rows,
       ...(progress ? { progress } : {}),

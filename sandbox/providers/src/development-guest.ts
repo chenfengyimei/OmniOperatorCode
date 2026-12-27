@@ -331,7 +331,7 @@ async function execute() {
     if (createHash('sha256').update(source).digest('hex') !== plan.snapshot.digest) throw Error();
     files = candidateFiles(JSON.parse(source.toString('utf8')));
   }
-  if (!Array.isArray(files) || files.length > 256 || (files.length === 0 && plan.kind !== 'create'))
+  if (!Array.isArray(files) || files.length > 1024 || (files.length === 0 && plan.kind !== 'create'))
     throw Error();
   const names = new Set<string>();
   let total = 0;
@@ -349,7 +349,7 @@ async function execute() {
       throw Error();
     names.add(entry[0]);
     total += Buffer.byteLength(entry[1]);
-    if (total > 4194304) throw Error();
+    if (total > 32 * 1024 * 1024) throw Error();
   }
   const root = mkdtempSync('/tmp/job-');
   const file = (path: string) => {
