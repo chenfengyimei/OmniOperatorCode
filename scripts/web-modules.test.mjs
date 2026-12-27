@@ -367,6 +367,34 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           ['test', true, 0],
         ],
       );
+      if (replies.length === 2) {
+        queries++;
+        return motion('get_worker_checks', { workerId: owner.workerId, run: record.run });
+      }
+      const checks = JSON.parse(replies[2].content);
+      assert.equal(checks.available, true);
+      assert(!replies[2].content.includes('BASH_VERSION') && !replies[2].content.includes(front));
+      assert.deepEqual(
+        checks.records.map((c) => [c.scope, c.name, c.exit]),
+        [
+          ['worker', 'test', 0],
+          ['worker', 'bash', 0],
+          ['worker', 'test', 1],
+          ['worker', 'bash', 7],
+          ['worker', 'bash', 0],
+        ],
+      );
+      assert.equal(checks.records[2].resolvedBy, checks.records[0].ordinal);
+      assert.equal(checks.records[3].resolvedBy, checks.records[1].ordinal);
+      if (replies.length === 3) {
+        queries++;
+        return motion('list_worker_attention', {});
+      }
+      assert(
+        !JSON.parse(replies[3].content).records.some(
+          (r) => r.workerId === owner.workerId || r.needsUserDecision,
+        ),
+      );
       return progressAnswer;
     }
     if (content.includes('Approved worker routing')) {
@@ -807,11 +835,26 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(routed, 1);
       assert.equal(redirected, 1);
       assert.equal(progressJob.mode, 'ask');
-      assert.equal(queries, 2);
+      assert.equal(queries, 4);
       await page
         .locator('main .chat [data-turn="' + progressJob.id + '"]')
         .getByText(progressAnswer, { exact: false })
         .waitFor();
+      const queryTurn = page.locator('main .chat [data-turn="' + progressJob.id + '"]');
+      await queryTurn.locator('.tool-disclosure').click();
+      const steps = queryTurn.locator('.tool-step');
+      for (const title of [
+        '查询 Worker 会话',
+        '查看 Worker 派工记录',
+        '核对命令和测试结果',
+        '查看需要处理的事项',
+      ])
+        await steps.filter({ hasText: title }).waitFor();
+      await steps.filter({ hasText: '核对命令和测试结果' }).click();
+      await queryTurn.getByText(/单独标明共享检查/).waitFor();
+      assert(!(await queryTurn.textContent()).includes('BASH_VERSION'));
+      await capture(page, 'main-queries');
+      await queryTurn.locator('.tool-disclosure').click();
       assert.equal(failures, 1);
       assert.equal(repairs, 1);
       assert.equal(timeoutResults, 1);

@@ -107,8 +107,37 @@ function modelTool(kind: string): Tool | undefined {
   return Object.hasOwn(tools, name) ? (name as Tool) : undefined;
 }
 
+const queries = {
+  'main.sessions': [
+    '查询 Worker 会话',
+    'Listed Worker sessions',
+    '本次主会话中的 Worker 和最近派工。',
+    'Workers and latest assignments in this conversation.',
+  ],
+  'main.records': [
+    '查看 Worker 派工记录',
+    'Looked up Worker records',
+    '按 Worker 核对派工、近期工具回执和保存状态。',
+    'Assignments, recent tool receipts and delivery status for the selected Worker.',
+  ],
+  'main.attention': [
+    '查看需要处理的事项',
+    'Checked pending decisions and issues',
+    '区分 Main 可处理的问题和需要你决定的事项。',
+    'Separate issues Main can investigate from decisions that need you.',
+  ],
+  'main.checks': [
+    '核对命令和测试结果',
+    'Checked command and test results',
+    '按本次派工查找退出码及后续通过记录，单独标明共享检查。',
+    'Exit codes and later matching checks for this assignment. Shared checks are separate.',
+  ],
+} as const;
+export function mainQuery(kind: string): kind is keyof typeof queries {
+  return Object.hasOwn(queries, kind);
+}
 export function toolEvent(kind: string) {
-  return !!modelTool(kind) || kind === 'terminal.attached' || kind === 'tool.observed';
+  return mainQuery(kind) || !!modelTool(kind) || kind === 'terminal.attached' || kind === 'tool.observed';
 }
 
 // Only follow the current turn. Historical rows load once. Reading the
@@ -302,6 +331,17 @@ function mainRows(trace: Trace | undefined, events: Events, en: boolean, team?: 
     }
   }
   for (const event of events) {
+    if (mainQuery(event.kind)) {
+      const copy = queries[event.kind];
+      rows.push({
+        key: 'query-' + event.sequence,
+        icon: 'search',
+        at: event.at,
+        title: copy[en ? 1 : 0],
+        detail: copy[en ? 3 : 2],
+      });
+      continue;
+    }
     const repair = event.kind === 'main.repair';
     if (!repair && event.kind !== 'main.guided') continue;
     const member = team?.members.find((m) => m.workerId === event.subject);

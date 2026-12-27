@@ -941,10 +941,10 @@ export function coordinator(
           ...(records && {
             records,
             reserveQuery: remaining,
-            queried: () =>
+            queried: (kind: string) =>
               db.atomic(() =>
                 db.event({
-                  kind: 'model.step',
+                  kind,
                   subject: run.id,
                   session: run.session,
                   run: run.id,

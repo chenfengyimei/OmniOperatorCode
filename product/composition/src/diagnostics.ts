@@ -21,18 +21,15 @@ export function diagnosticOutput(input: string) {
 
 // An inconclusive command has no exit code. Never interpret a contradictory
 // receipt as a passing test or successful shell investigation.
-export function validExit(status: unknown, exit: unknown) {
-  if (exit === null) return status === 'inconclusive';
-  return (
-    typeof exit === 'number' &&
-    Number.isInteger(exit) &&
-    exit >= 0 &&
-    exit <= 255 &&
-    status === (exit === 0 ? 'passed' : 'failed')
-  );
+export function validCode(exit: unknown) {
+  return exit === null || (typeof exit === 'number' && Number.isInteger(exit) && exit >= 0 && exit <= 255);
 }
 
-const isDigest = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+export function validExit(status: unknown, exit: unknown) {
+  return validCode(exit) && status === (exit === null ? 'inconclusive' : exit === 0 ? 'passed' : 'failed');
+}
+
+export const isDigest = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 
 // The module driver, child investigator and journal must agree on which
 // observations can prove an outcome. Argument and owner binding stay local.

@@ -232,7 +232,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       assert.match(body.messages[0].content, /Main in Super mode, answering/);
       assert.deepEqual(
         body.tools.map((t) => t.function.name),
-        ['list_worker_sessions', 'get_worker_records'],
+        ['list_worker_sessions', 'get_worker_records', 'list_worker_attention', 'get_worker_checks'],
       );
       if (data.includes(progressQuestion) && !data.includes(secondQuestion)) {
         const steps = body.messages.filter((m) => m.role === 'tool');
@@ -1175,6 +1175,11 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     firstResponse.resolve();
     await now.turn.getByText(progressAnswer, { exact: true }).waitFor();
     await again.turn.getByText(secondAnswer, { exact: true }).waitFor();
+    await now.turn.locator('.tool-disclosure').click();
+    await now.turn.locator('.tool-step').filter({ hasText: '查询 Worker 会话' }).waitFor();
+    await now.turn.locator('.tool-step').filter({ hasText: '查看 Worker 派工记录' }).waitFor();
+    assert.equal(await now.turn.locator('.worker-links').count(), 0);
+    await now.turn.locator('.tool-disclosure').click();
     await button('查看 Worker 会话', opening.turn).waitFor();
     assert.equal(
       await button('Super', page.locator('main .composer .seg')).getAttribute('aria-pressed'),

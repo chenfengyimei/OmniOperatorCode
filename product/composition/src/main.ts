@@ -19,7 +19,7 @@ import {
 import { type BuildTarget, pageRequest, plainName, requestBody, targetFiles } from './build-target.js';
 import type { TurnTuning } from './connections.js';
 import { diagnostics } from './diagnostics.js';
-import { type MainRecords, queryRecords, queryTools } from './main-queries.js';
+import { type MainRecords, queryEvent, queryRecords, queryTools } from './main-queries.js';
 import { attachHistory, type PromptContext, promptBytes, promptParts } from './model-context.js';
 import { modelCheck } from './settings.js';
 import { delegationTool, parseDelegate } from './subagent.js';
@@ -873,7 +873,7 @@ type Consultation = {
   discussion?: true;
   records?: MainRecords;
   reserveQuery?: (room: number) => number;
-  queried?: () => void;
+  queried?: (kind: string) => void;
   inspect?: true;
 };
 function consultationSystem(current: Consultation) {
@@ -1030,8 +1030,10 @@ function createMain(projectId: string, reservation = 16384) {
                 const messages = [...request.messages, result.message];
                 for (const call of calls) {
                   let content: string;
+                  let kind = 'model.step';
                   try {
                     content = JSON.stringify(queryRecords(directory, call.name, call.arguments));
+                    kind = queryEvent(call.name);
                   } catch {
                     // A malformed read must not strand an otherwise valid chat in review.
                     available = false;
@@ -1044,7 +1046,7 @@ function createMain(projectId: string, reservation = 16384) {
                   const key = call.name + content;
                   if (seen.has(key)) available = false;
                   seen.add(key);
-                  current.queried?.();
+                  current.queried?.(kind);
                   messages.push({ role: 'tool', callId: call.id, content });
                 }
                 const next = { ...request, messages };

@@ -459,6 +459,122 @@ function setup(files, text, direct = false, policy, available, writable = Object
   );
   return { driver, job, roster, plan };
 }
+// A long series of unrelated reads must not hide an unresolved command.
+// Include a shared test, a different owner, a second call page and an
+// approval-time snapshot taken before the same command finally passes.
+{
+  const { job, roster } = setup({ 'auth.js': 'a', 'payment.js': 'b' }, '修改登录和支付');
+  const [auth, payment] = roster.members;
+  const calls = Array.from({ length: 280 }, () => ({ name: 'read', file: 'auth.js', at: db.now() }));
+  const blocks = new Map();
+  const command = 'echo private-command';
+  function check(ordinal, file, exit, name = 'bash') {
+    const call = calls[ordinal - 1];
+    call.name = name === 'bash' ? 'other' : 'test';
+    call.file = file;
+    const offset = Math.floor((ordinal - 1) / 16) * 16;
+    const payload = blocks.get(offset) ?? { project, run: job.id, offset, steps: {} };
+    payload.steps[ordinal] = {
+      binding: digest(call),
+      ...(name === 'bash'
+        ? { bash: { command, commandDigest: digest(command), exit } }
+        : { test: digest(['test', ordinal]), testExit: exit }),
+    };
+    blocks.set(offset, payload);
+  }
+  function save() {
+    db.atomic(() => {
+      saveMessages(db, job.id, { developer: { assignment: null, report: null }, reviewer: null, calls }, 0);
+      for (const [offset, payload] of blocks)
+        db.put(...detailKey(job.id, offset), { payload, seal: digest(payload) });
+    });
+  }
+  check(1, 'auth.js', 7);
+  check(2, 'payment.js', 0);
+  check(3, null, 0, 'test');
+  for (let i = 4; i <= 14; i++) check(i, 'auth.js', 0, 'test');
+  save();
+  const snapshot = () => mainRecords(db, session, 1, [job], () => undefined);
+  const before = snapshot();
+  const attention = (rows) => queryRecords(rows, 'list_worker_attention', '{}').records;
+  const checks = (rows, workerId, offset = 0, extra = {}) =>
+    queryRecords(rows, 'get_worker_checks', JSON.stringify({ workerId, run: job.id, offset, ...extra }));
+  assert.equal(before[0].lastFailedOrdinal, 1);
+  assert.equal(before[0].needsMainIntervention, true);
+  assert.equal(before[0].needsUserDecision, undefined);
+  assert.deepEqual(
+    attention(before).map((r) => r.workerId),
+    [auth.workerId],
+  );
+  assert(!JSON.stringify(before).includes(command));
+  assert(!JSON.stringify(before).includes(digest(command)));
+  assert(!JSON.stringify(before).includes('auth.js'));
+  const first = checks(before, auth.workerId);
+  assert.equal(first.total, 13);
+  assert.equal(first.records[0].ordinal, 14);
+  const history = [...first.records, ...checks(before, auth.workerId, first.next).records];
+  assert.equal(history.length, 13);
+  assert.equal(history.at(-1).ordinal, 1);
+  assert.equal(history.at(-1).exit, 7);
+  assert.equal(history.at(-1).resolvedBy, undefined);
+  assert.deepEqual(
+    checks(before, payment.workerId).records.map((r) => [r.ordinal, r.scope]),
+    [
+      [3, 'shared'],
+      [2, 'worker'],
+    ],
+  );
+  assert.equal(checks(before, randomUUID()).available, false);
+  assert.equal(checks(before, auth.workerId, 0, { run: randomUUID() }).available, false);
+  assert.throws(() => checks(before, auth.workerId, -1), /DENIED/);
+  assert.throws(() => checks(before, auth.workerId, 0, { session: other }), /DENIED/);
+  assert.throws(() => queryRecords(before, 'get_worker_checks', '{}'), /DENIED/);
+  assert.throws(() => queryRecords(before, 'list_worker_attention', '{"workerId":"forged"}'), /DENIED/);
+  check(256, 'auth.js', null);
+  check(257, 'auth.js', 0);
+  save();
+  const after = snapshot();
+  assert.equal(after[0].recovered, true);
+  assert.equal(after[0].lastUnknownOrdinal, undefined);
+  assert.equal(attention(after).length, 0);
+  assert.equal(checks(after, auth.workerId).records[1].resolvedBy, 257);
+  assert.equal(checks(after, auth.workerId, first.next).records.at(-1).resolvedBy, 257);
+  assert.equal(checks(before, auth.workerId, first.next).records.at(-1).resolvedBy, undefined);
+  check(258, null, 1, 'test');
+  save();
+  const joint = snapshot();
+  assert.deepEqual(attention(joint), [
+    {
+      scope: 'shared',
+      run: job.id,
+      state: 'running',
+      ordinal: 258,
+      tool: 'test',
+      exit: 1,
+      needsMainIntervention: true,
+    },
+  ]);
+  assert(joint.every((r) => !r.lastFailedTool && !r.needsUserDecision));
+  check(259, 'payment.js', 0, 'test');
+  save();
+  assert.equal(attention(snapshot())[0].ordinal, 258);
+  check(260, null, 0, 'test');
+  save();
+  assert.equal(attention(snapshot()).length, 0);
+  assert.equal(checks(snapshot(), payment.workerId).records.find((r) => r.ordinal === 258).resolvedBy, 260);
+  const historical = after.map(({ checkLog, sharedLog, ...row }) => row);
+  assert.equal(checks(historical, auth.workerId).available, false);
+  assert.equal(checks(after, auth.workerId, 1000).next, null);
+  assert.deepEqual(checks(after, auth.workerId, 1000).records, []);
+  for (const name of ['list_worker_sessions', 'list_worker_attention', 'get_worker_records']) {
+    const args = name === 'get_worker_records' ? { workerId: auth.workerId } : {};
+    assert(!JSON.stringify(queryRecords(before, name, JSON.stringify(args))).includes('checkLog'));
+  }
+  db.atomic(() => db.put(...detailKey(job.id, 0), { payload: blocks.get(0), seal: 'damaged' }));
+  assert.equal(checks(snapshot(), auth.workerId).available, false);
+  assert.equal(checks(after, auth.workerId).available, true);
+  db.close();
+}
 // Use a real temporary journal, including WB receipts and the same PD
 // predecessor links as sequential builds. No provider or guest is started.
 {

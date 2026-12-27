@@ -84,7 +84,7 @@ import { conversationName, discussion, requestText } from './request-text.js';
 import { type Restore, ResumeTurn } from './resume-turn.js';
 import { SessionMenu, type SessionMenuState } from './session-menu.js';
 import { type Member, SubagentActivity, WorkerLinks } from './team-activity.js';
-import { ToolActivity, toolEvent, useTurnTrace } from './tool-activity.js';
+import { mainQuery, ToolActivity, toolEvent, useTurnTrace } from './tool-activity.js';
 import { TurnApproval } from './turn-approval.js';
 import { Preview, useTurnPreview } from './turn-preview.js';
 import { interrupted, reasonText, recoverableTurn, referenceStart } from './turn-recovery.js';
@@ -453,14 +453,15 @@ function Turn({
       !!trace?.reviewer?.assignment ||
       !!trace?.hasTools);
   const activity =
-    engineering &&
-    !teamPending &&
-    !teamFailed &&
-    (!!trace?.hasTools ||
-      !!trace?.developer.assignment ||
-      !!trace?.reviewer?.assignment ||
-      (started && run.state === 'running') ||
-      relevant.some((e) => toolEvent(e.kind)));
+    (family === 'super' && run.mode === 'ask' && relevant.some((e) => mainQuery(e.kind))) ||
+    (engineering &&
+      !teamPending &&
+      !teamFailed &&
+      (!!trace?.hasTools ||
+        !!trace?.developer.assignment ||
+        !!trace?.reviewer?.assignment ||
+        (started && run.state === 'running') ||
+        relevant.some((e) => toolEvent(e.kind))));
   const timeline = relevant.filter(
     (e) =>
       !e.text && !toolEvent(e.kind) && !['model.step', 'model.assigned', 'model.reported'].includes(e.kind),

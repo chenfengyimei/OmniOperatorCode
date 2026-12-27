@@ -22,7 +22,7 @@ import {
   starterContent,
   withinRoots,
 } from './build-files.js';
-import { validCheck } from './diagnostics.js';
+import { isDigest, validCheck, validCode } from './diagnostics.js';
 import { checksum } from './link.js';
 import { hunk, recentReviews } from './review.js';
 import { proofSnapshot } from './verification.js';
@@ -340,18 +340,23 @@ function recordedStep(db: Journal, run: string, call: Call, ordinal: number, leg
   return item;
 }
 
-// Main gets only bounded activity metadata. Never return the private step,
-// file path, command, result body, patch or an unverified provider argument.
-export function recentActivity(db: Journal, thread: NonNullable<ReturnType<typeof storedMessages>>) {
+// Include every check, even after many unrelated reads. Outside the recent
+// window skip entire detail pages with no possible check. File anchors and
+// command identities are for host-side matching only.
+export function workerActivity(
+  db: Journal,
+  thread: NonNullable<ReturnType<typeof storedMessages>>,
+  recent: boolean,
+) {
   const total = thread.count ?? thread.calls.length;
-  const first = Math.max(0, total - 12);
+  const first = recent ? Math.max(0, total - 12) : total;
   const events = [];
   let block = -1;
   let details: ReturnType<typeof detailPage>;
-  for (let offset = pageStart(first + 1, workerPageSize); offset < total; offset += workerPageSize) {
+  for (let offset = 0; offset < total; offset += workerPageSize) {
     for (const [i, call] of callPage(db, thread, offset).entries()) {
       const ordinal = offset + i + 1;
-      if (ordinal <= first) continue;
+      if (ordinal <= first && call.name !== 'test' && call.name !== 'other') continue;
       const start = pageStart(ordinal, detailSize);
       if (block !== start) {
         details = detailPage(db, thread.run, start, false);
@@ -365,12 +370,17 @@ export function recentActivity(db: Journal, thread: NonNullable<ReturnType<typeo
       )
         continue;
       const exit = item?.bash ? item.bash.exit : item?.testExit;
+      if (item?.bash) requireThat(call.name === 'other' && !item.test, 'CONFLICT');
+      if (item?.test) requireThat(call.name === 'test' && isDigest(item.test), 'CONFLICT');
+      if (exit !== undefined) requireThat((item?.bash || item?.test) && validCode(exit), 'CONFLICT');
       // A clipped preview cannot identify a command. Keep digests on
       // the host, separate from the model-facing activity and WB response.
-      const key = item?.bash ? item.bash.commandDigest : name === 'test' && item?.test ? 'unit' : undefined;
+      const command = item?.bash?.commandDigest;
+      const key = isDigest(command) ? command : name === 'test' && item?.test ? 'unit' : undefined;
       events.push({
         file: call.file,
         key,
+        recent: ordinal > first,
         activity: { ordinal, name, returned: !!item, ...(exit !== undefined && { exit }) },
       });
     }
