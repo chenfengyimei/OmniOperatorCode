@@ -34,7 +34,7 @@ type Frame = {
   arguments?: string;
   index?: number;
 };
-export type ObserveWorker = (role: Worker, request: Request, frames?: Frame[]) => void;
+export type ObserveWorker = (role: Worker, request: Request, frames?: Frame[], ownerFile?: string) => void;
 const empty = (): WorkerThread['developer'] => ({ assignment: null, report: null });
 const fresh = (): Messages => ({ developer: empty(), reviewer: null, calls: [] });
 function tool(name: string): WorkerThread['calls'][number]['name'] {
@@ -84,7 +84,7 @@ export function observeMessages(
 ): ObserveWorker {
   const data = fresh();
   const recorder = stepRecorder(db, id, base);
-  return (role, request, frames) => {
+  return (role, request, frames, ownerFile) => {
     const at = db.now();
     const prior = data.calls.length;
     data[role] ??= empty();
@@ -131,7 +131,11 @@ export function observeMessages(
             (files.includes(path) || scope?.files?.includes(path) || withinRoots(path, scope?.createRoots))
               ? path
               : null;
-          const call = { name, at, file: visiblePath };
+          // A command has no writable file. Use only a host-selected module
+          // anchor for WB's existing owner filter, never a model-supplied path.
+          const anchor =
+            rawName === 'bash' ? (ownerFile ?? (files.length === 1 ? files[0] : undefined)) : undefined;
+          const call = { name, at, file: anchor && files.includes(anchor) ? anchor : visiblePath };
           data.calls.push(call);
           recorder.sent(data.calls.length, call, parts.map((c) => c.id ?? '').join(''), raw, rawName);
         }

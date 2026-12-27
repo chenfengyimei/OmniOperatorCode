@@ -71,6 +71,7 @@ import {
 } from './build-target.js';
 import { summarizeCases } from './cases.js';
 import { taskGroups, teamDriver } from './development-team.js';
+import { diagnosticOutput, diagnostics } from './diagnostics.js';
 import { parentRequests, sequential } from './dispatch-budget.js';
 import {
   boundEngine,
@@ -411,6 +412,14 @@ export function prepareBuild(
       : undefined;
   const spec = {
     ...(units && { units }),
+    ...(automatic &&
+      !recheck &&
+      !term &&
+      !namedText &&
+      !extras.length &&
+      !mandate &&
+      !cfg['independentReview'] &&
+      permitted.length && { diagnostic: 'bash-v1' as const }),
 
     ...(supporting.length && { supporting }),
     ...(host?.tuning && !recheck && { context: { ...host.tuning, historyUnits: 0 } }),
@@ -618,7 +627,7 @@ export function buildCapacity(
       edit: 'edit',
       ...(spec.createRoots?.length ? { create: 'create' } : {}),
       test: 'test',
-      auxiliary: spec.extras,
+      auxiliary: [...spec.extras, ...diagnostics(spec)],
     },
     createRoots: spec.createRoots,
     minimum: { tokens: 1, costMicros: 0, durationMs: 1000 },
@@ -631,7 +640,14 @@ export function buildCapacity(
     planning: !spec.direct,
     authorized: true,
     environment: scope.environment,
-    capabilities: ['read', 'edit', ...(spec.createRoots?.length ? ['create'] : []), 'test', ...spec.extras],
+    capabilities: [
+      'read',
+      'edit',
+      ...(spec.createRoots?.length ? ['create'] : []),
+      'test',
+      ...spec.extras,
+      ...diagnostics(spec),
+    ],
   });
   const groupCheck = groupSuite(spec.files);
   const covered = selected
@@ -830,7 +846,7 @@ export async function build(
     },
     workspace: { ...workspace, writable: ['out'] },
     program: { executable: 'node', executableDigest, cwd: '.', args: ['start.mjs'], environment: [] },
-    budget: { wallMs: 5000, outputBytes: 4096, concurrent: 1 },
+    budget: { wallMs: diagnostics(spec).length ? 10000 : 5000, outputBytes: 4096, concurrent: 1 },
     network: { mode: 'offline', routes: [] },
     credentials: [],
   };
@@ -849,7 +865,7 @@ export async function build(
   const baseTools = ['read', 'edit', 'test'];
   const tools = spec.verification
     ? ['test']
-    : [...baseTools, ...(spec.createRoots?.length ? ['create'] : []), ...spec.extras];
+    : [...baseTools, ...(spec.createRoots?.length ? ['create'] : []), ...spec.extras, ...diagnostics(spec)];
   const pack = activateCodingPack(
     { project: id, revision: 1, expires, packages: ['coding'], permissions: baseTools },
     Date.now,
@@ -1042,7 +1058,7 @@ export async function build(
         revision: 1,
         workspace: ws,
         generation: db.generation,
-        tools,
+        tools: diagnostics(spec).length ? [...tools, 'shell'] : tools,
         expires,
         policy: hash([spec, binding]),
         read: spec.files,
@@ -1063,10 +1079,11 @@ export async function build(
         outputs: output,
         entries: initialEntries,
         suites: { unit: spec.suite },
+        ...(diagnostics(spec).length && { diagnosticOutput }),
         additionalChecks: (files: string[]) => additionalChecks(files, spec.checkBase ?? spec.files),
       };
       const base =
-        spec.verification || spec.extras.length || spec.createRoots?.length
+        spec.verification || spec.extras.length || spec.createRoots?.length || diagnostics(spec).length
           ? createCodingHost(options)
           : pack.attach(options);
       primary = base;
@@ -1592,11 +1609,29 @@ export async function build(
             .list<{ id: string; assignment: string; key: string; operation: string }>('operation')
             .filter((op) => op.id === id);
           const evidence = take(journal.load()).map((e) => e.evidence);
+          const auxiliary = [];
+          for (const op of operations) {
+            if (!auxKeys.has(op.key)) continue;
+            const view = take(await client.byKey(op.key));
+            requireThat(
+              view.id === op.operation &&
+                view.phase === 'settled' &&
+                view.cleanup === 'clear' &&
+                view.receipt?.effect !== 'unknown' &&
+                view.receipt?.reason === 'succeeded' &&
+                typeof view.receipt.result === 'string',
+              'REVIEW',
+            );
+            auxiliary.push({ key: op.key, operationId: op.operation, digest: view.receipt.result });
+          }
+          const settled = [...facts, ...auxiliary];
           requireThat(
-            operations.length === facts.length && new Set(facts.map((f) => f.key)).size === facts.length,
+            auxiliary.length === auxKeys.size &&
+              operations.length === settled.length &&
+              new Set(settled.map((f) => f.key)).size === settled.length,
             'REVIEW',
           );
-          const proofs = facts.map((f) => {
+          const proofs = settled.map((f) => {
             const stop = evidence.find(
               (e) => e?.stopped && e.attempt.operationId === f.operationId && e.resultDigest === f.digest,
             );

@@ -14,6 +14,7 @@ import {
   moduleChecks,
 } from '../product/composition/dist/build-files.js';
 import { taskGroups } from '../product/composition/dist/development-team.js';
+import { diagnosticOutput, diagnostics } from '../product/composition/dist/diagnostics.js';
 import { mainRecords, queryRecords } from '../product/composition/dist/main-queries.js';
 import {
   dispatchView,
@@ -69,6 +70,18 @@ function round(text, files, from = session, trust = 1) {
   return { id: r.members[0].workerId, source: { session: from, run: job.id, role: 'developer' }, r };
 }
 try {
+  assert.deepEqual(diagnostics({}), []);
+  assert.deepEqual(diagnostics({ diagnostic: 'bash-v1', verification: 'recheck' }), []);
+  assert.deepEqual(diagnostics({ diagnostic: 'bash-v1' }), ['bash']);
+  assert.equal(diagnosticOutput('\u001b[31m/tmp/job-abc123/test.js:5\u001b[0m'), './test.js:5');
+  for (const text of [
+    'authorization: hidden',
+    'token="hidden"',
+    'secret=example',
+    'pass\u001b[0mword=hidden',
+    'sk-123456789',
+  ])
+    assert.equal(diagnosticOutput(text), '[sensitive output withheld]');
   // Exercise the fixed JS syntax checker on throwaway data. Executing
   // either file instead of checking it would throw.
   const syntax = groupSuite(['auth.js', 'payment.js']);

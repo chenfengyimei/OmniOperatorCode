@@ -25,6 +25,7 @@ type Scope = Parameters<typeof creationTarget>[0] & {
   writable: string[];
   createRoots?: string[];
   suite: unknown;
+  diagnostic?: string;
 };
 type Call = WorkerThread['calls'][number];
 type Request = Parameters<ModelSource['stream']>[0];
@@ -35,6 +36,7 @@ type Recorded = {
   created?: true;
   test?: string;
   auxiliary?: true;
+  bash?: { command: string; exit: number | null };
 };
 type History = { project: string; run: string; offset?: number; steps: Record<number, Recorded> };
 
@@ -63,7 +65,7 @@ function codeExcerpt(text: string, limit: number) {
 }
 
 // Join the NEXT tool response to the exact call made by this developer.
-// Keep only bounded file views. Arguments, IDs, raw output and system messages
+// Keep bounded file views and screened Bash commands. IDs, raw output and system messages
 // are never part of the saved detail. A display failure cannot block work.
 export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry[]) {
   let history: History = { project: db.project, run, offset: 0, steps: {} };
@@ -82,7 +84,7 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
         hash: string;
         ordinal: number;
         call: Call;
-        name: Call['name'] | 'create';
+        name: Call['name'] | 'create' | 'bash';
         edit?: string;
       }
     | undefined;
@@ -93,7 +95,7 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
       // following exchange can answer this ordinal, even when the ID repeats.
       if (!id) return;
       try {
-        const name = rawName === 'create' ? 'create' : call.name;
+        const name = rawName === 'create' || rawName === 'bash' ? rawName : call.name;
         pending = {
           id,
           ordinal,
@@ -146,7 +148,23 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
         const spec = db.get<{ spec: Scope }>('disclosure', run)?.spec;
         const inCreateRoots = (path: string) =>
           !spec?.files.includes(path) && withinRoots(path, spec?.createRoots);
-        if (name === 'test') {
+        if (name === 'bash') {
+          if (
+            spec?.diagnostic !== 'bash-v1' ||
+            result.kind !== 'bash' ||
+            !/^[a-f0-9]{64}$/.test(result.candidate) ||
+            typeof args.command !== 'string' ||
+            !(result.exit === null
+              ? result.status === 'inconclusive'
+              : Number.isInteger(result.exit) &&
+                result.exit >= 0 &&
+                result.exit <= 255 &&
+                result.status === (result.exit === 0 ? 'passed' : 'failed'))
+          )
+            return false;
+          // Only the screened command and its exit are retained. Never save stdout, stderr or environment variables.
+          detail.bash = { command: codeExcerpt(args.command, 3072), exit: result.exit };
+        } else if (name === 'test') {
           if (args.suite !== 'unit' || !result.candidate || !result.outputDigest) return false;
           detail.test = digest([result.candidate, result.status, result.exit, result.outputDigest]);
         } else if (file && publicPath(file) && args.file === file && result.file === file) {
@@ -314,6 +332,11 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
   const inCreateRoots = (path: string) => !spec.files.includes(path) && withinRoots(path, spec.createRoots);
   if (file) requireThat(publicPath(file) && (spec.files.includes(file) || inCreateRoots(file)), 'DENIED');
   if (item?.auxiliary && ['symbols', 'skill', 'mcp_query'].includes(call.name)) result.status = 'returned';
+  if (call.name === 'other' && item?.bash && spec.diagnostic === 'bash-v1') {
+    result.command = cleanText(item.bash.command);
+    result.exit = item.bash.exit;
+    result.status = 'returned';
+  }
   if (call.name === 'test') result.command = commandFor(spec);
   if (file && call.name === 'read' && item?.source !== undefined) {
     result.source = codeExcerpt(item.source, 65536);

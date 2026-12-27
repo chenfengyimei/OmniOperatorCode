@@ -22,8 +22,10 @@ import { bindDevelopment } from '@omnioperator/rt-adapters/coding-v2';
 export { openEngineeringLedger, type EngineeringLedger } from './ledger.js';
 export type { Options } from './options.js';
 import type { Options } from './options.js';
+import { diagnosticBinding } from './diagnostics.js';
 type Proof = { key: string; operationId: string; digest: string };
 type CandidateOptions = Options & {
+  diagnosticOutput?: (value: string) => string;
   additionalChecks?: (files: string[]) => { covers: string[]; commands: Options['suites'][string][] };
 };
 type Pending = {
@@ -135,7 +137,7 @@ export function createCodingHost(input: Options) {
   const { host, client, grantId, targetId, current, now, outputs } = input;
   const snapshot = snapshots.get(input.entries);
   if (snapshot) must(treeDigest(input.entries) === snapshot.tree, 'CONFLICT');
-  const { additionalChecks }: CandidateOptions = input;
+  const { additionalChecks, diagnosticOutput }: CandidateOptions = input;
   const [scope, subject, suites] = structuredClone([input.scope, input.subject, input.suites] as const);
   must(scope.actor === subject.principalId && scope.project === subject.spaceId);
   const ledger = input.ledger;
@@ -476,6 +478,28 @@ export function createCodingHost(input: Options) {
         },
       }),
     );
+  if (diagnosticOutput) {
+    must(snapshot && stateFile && process.platform === 'linux' && scope.tools.includes('edit'), 'DENIED');
+    bindings.push(
+      diagnosticBinding(
+        input,
+        guard,
+        id,
+        () => {
+          must(live() && !pending.size, 'STALE');
+          if (stateDigest) verifyState(fileEntries());
+          return {
+            candidate: tree.digest(),
+            paths: tree.list(),
+            source: stateDigest
+              ? { state: { file: stateFile, digest: stateDigest } }
+              : { snapshot: { file: 'candidate.json', digest: snapshot.digest } },
+          };
+        },
+        diagnosticOutput,
+      ),
+    );
+  }
   const job = {
     bindings,
     facts(): {

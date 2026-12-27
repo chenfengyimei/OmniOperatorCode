@@ -1,10 +1,11 @@
 /** Immutable SB06 entry file. Staged as /work/start.mjs, never imported into the host. */
-import { existsSync, readFileSync, mkdirSync, writeFileSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
+
 import { spawn, spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 function localCandidate(root: string, files: [string, string][]) {
   // A disposable branch inside the guest only. No host object database, config, hooks or remotes.
@@ -365,24 +366,44 @@ async function execute() {
     );
   else if (plan.kind === 'stdio') result = await stdio(root, file(plan.rpc.server), plan.rpc);
   else if (plan.kind === 'test' || plan.kind === 'command') {
+    const diagnostic = plan.kind === 'command' && plan.diagnostic === 'bash-v1';
+    if (
+      diagnostic &&
+      (!plan.command.shell ||
+        plan.command.program !== 'bash' ||
+        plan.command.cwd !== '.' ||
+        !isDeepStrictEqual(plan.command.args.slice(0, -1), [
+          '--noprofile',
+          '--norc',
+          '-o',
+          'pipefail',
+          '-c',
+        ]) ||
+        plan.command.timeoutMs !== 7500 ||
+        plan.command.environmentRefs.length ||
+        !(plan.state || plan.snapshot))
+    )
+      throw Error();
     const checks = plan.kind === 'test' ? (plan.checks ?? []) : [];
     const until = Date.now() + plan.command.timeoutMs;
     const output = createHash('sha256');
     for (const { program, args, timeoutMs, cwd } of [...checks, plan.command]) {
-      const executable = new Map([
-        ['node', '/usr/bin/node'],
-        ['sh', '/usr/bin/dash'],
-        ['python', '/usr/bin/python3'],
-        ['go', '/usr/bin/go'],
-        ['rustc', '/usr/bin/rustc'],
-        ['gcc', '/usr/bin/gcc'],
-      ]).get(program);
+      const executable = diagnostic
+        ? '/usr/bin/bash'
+        : new Map([
+            ['node', '/usr/bin/node'],
+            ['sh', '/usr/bin/dash'],
+            ['python', '/usr/bin/python3'],
+            ['go', '/usr/bin/go'],
+            ['rustc', '/usr/bin/rustc'],
+            ['gcc', '/usr/bin/gcc'],
+          ]).get(program);
       if (!executable) throw Error();
       const r = spawnSync(executable, args, {
         cwd: cwd === '.' ? root : file(cwd),
         timeout: Math.max(1, Math.min(timeoutMs, until - Date.now())),
         killSignal: 'SIGKILL',
-        maxBuffer: 32768,
+        maxBuffer: diagnostic ? 1024 * 1024 : 32768,
         env: {
           GOROOT: '/usr/lib/go-1.22',
           GOCACHE: '/tmp/cache',
@@ -402,6 +423,34 @@ async function execute() {
         exit: r.status,
         outputDigest: output.copy().digest('hex'),
       };
+      if (diagnostic) {
+        // All subprocess bytes are untrusted. Keep a bounded tail at a
+        // whole line boundary and never copy command-side writes back.
+        const reason = (r.error as NodeJS.ErrnoException | undefined)?.code;
+        const bytes = Buffer.concat([r.stdout ?? Buffer.alloc(0), r.stderr ?? Buffer.alloc(0)]);
+        const message =
+          reason === 'ENOENT'
+            ? 'Bash unavailable in this image.'
+            : reason === 'ETIMEDOUT'
+              ? 'Command timed out.'
+              : reason === 'ENOBUFS'
+                ? 'Command output limit exceeded.'
+                : bytes.toString('utf8');
+        const lines = message.split('\n');
+        let excerpt = '';
+        for (let i = lines.length - 1; i >= 0; i--) {
+          const next = lines[i] + (i === lines.length - 1 ? '' : '\n' + excerpt);
+          if (Buffer.byteLength(JSON.stringify(next)) > 3200) break;
+          excerpt = next;
+        }
+        result = {
+          status: r.error || r.signal ? 'inconclusive' : r.status === 0 ? 'passed' : 'failed',
+          exit: r.error || r.signal ? null : r.status,
+          outputDigest: output.copy().digest('hex'),
+          output: excerpt,
+          truncated: !!r.error || excerpt !== message,
+        };
+      }
       if (r.error || r.signal || r.status !== 0) break;
     }
   } else if (plan.kind === 'read') {
@@ -429,7 +478,7 @@ async function execute() {
   // Carry the current candidate between isolated invocations.  The state is
   // written atomically and is checked by the host against its own tree before
   // any receipt is accepted.
-  if (plan.snapshot || plan.state) {
+  if ((plan.snapshot || plan.state) && plan.kind !== 'command') {
     const state = JSON.stringify({ files });
     const temp = '/work/out/candidate-state.' + plan.key;
     rmSync(temp, { force: true });

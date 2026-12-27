@@ -107,6 +107,32 @@ function DetailBody({
   const [wrap, setWrap] = useState(true);
   const file = call.file && visible(call.file, false);
   if (step?.patch) return <FilePatch step={step} en={en} />;
+  if (call.name === 'other' && step?.command)
+    return (
+      <>
+        <div className="tool-detail-bar">
+          <span>{en ? 'Isolated Bash command' : '隔离环境中的 Bash 命令'}</span>
+          <Copy value={step.command} en={en} />
+        </div>
+        <pre dir="ltr" className="tool-command">
+          ${' '}
+          {step.command
+            .split('\n')
+            .map((line) => visible(line, false))
+            .join('\n')}
+        </pre>
+        <div
+          className="tool-detail-result"
+          data-result={step.exit === null ? 'returned' : step.exit === 0 ? 'passed' : 'failed'}
+        >
+          {step.exit === null
+            ? en
+              ? 'No exit code'
+              : '未取得退出码'
+            : (en ? 'Exit code ' : '退出码 ') + step.exit}
+        </div>
+      </>
+    );
   if (call.name === 'test') {
     const command = step?.command;
     const passed = step?.status === 'passed';

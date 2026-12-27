@@ -54,7 +54,7 @@ function parse(text: string): Record<string, unknown> {
 // V1 takes a closed, scalar object schema. No executable formats, references or host selectors.
 function schema(spec: ToolSpec, structured: boolean) {
   const d = parse(spec.parameters);
-  parameters(d, structured);
+  parameters(d, structured, spec.name);
   try {
     return new Ajv2020({ strict: true, ownProperties: true }).compile(d);
   } catch {

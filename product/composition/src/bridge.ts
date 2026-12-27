@@ -10,6 +10,7 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { creationTargets } from './build-files.js';
 import { type CaseView, readCases } from './cases.js';
+import { diagnostics } from './diagnostics.js';
 import {
   BuildStopped,
   checkReference,
@@ -566,6 +567,7 @@ export async function remoteBuild(
                 ...(spec.createRoots?.length ? ['create'] : []),
                 'test',
                 ...spec.extras,
+                ...diagnostics(spec),
               ].includes(t.name),
             ),
           'DENIED',

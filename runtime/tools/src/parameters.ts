@@ -8,7 +8,7 @@ function object(value: unknown): asserts value is Record<string, unknown> {
 function allowed(node: Record<string, unknown>, keys: string[]) {
   ensure(Object.keys(node).every((k) => keys.includes(k)));
 }
-export function parameters(declaration: Record<string, unknown>, structured: boolean) {
+export function parameters(declaration: Record<string, unknown>, structured: boolean, name: string) {
   let nodes = 0;
   function visit(node: unknown, depth: number) {
     object(node);
@@ -21,6 +21,25 @@ export function parameters(declaration: Record<string, unknown>, structured: boo
       const props = node['properties'];
       object(props);
       for (const [key, value] of Object.entries(props)) {
+        // Only the closed top-level CP diagnostic schema is eligible.
+        // Catalog admission does not grant shell access. CP still checks
+        // both capabilities, the pinned candidate and the current lease.
+        if (structured && name === 'bash' && !depth && key === 'command') {
+          object(value);
+          allowed(value, ['type', 'minLength', 'maxLength']);
+          ensure(
+            Object.keys(props).length === 1 &&
+              value['type'] === 'string' &&
+              value['minLength'] === 1 &&
+              value['maxLength'] === 4096 &&
+              Array.isArray(node['required']) &&
+              node['required'].length === 1 &&
+              node['required'][0] === key,
+            'DENIED',
+          );
+          visit(value, depth + 1);
+          continue;
+        }
         ensure(
           /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/.test(key) &&
             !/(grant|approval|token|secret|credential|backend|path|program|command|target|workspace|auth)/i.test(

@@ -1,5 +1,6 @@
 // Real browser, gateway, project journal, Main/Worker scheduling and file
-// delivery. The local model is scripted. Only the guest receipts are synthetic.
+// delivery. The local model is scripted. Default to synthetic guest receipts.
+// A dedicated test installation is used only with the explicit manual flag.
 import assert from 'node:assert/strict';
 import cp from 'node:child_process';
 import { once } from 'node:events';
@@ -245,7 +246,12 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
       assert.fail('Developer did not finish');
     },
   });
-} else {
+} else await browserTrial();
+
+async function browserTrial() {
+  const dedicated = process.argv[2] === '--dedicated-guest';
+  const installation = process.argv[3];
+  if (dedicated) assert(installation && !process.env.CI && !process.send && process.argv.length === 4);
   const { startDaemon } = await import('@omnioperator/product-daemon');
   const { connect } = await import('@omnioperator/product-sdk');
   const { workbench } = await import('@omnioperator/product-sdk/workbench-v1');
@@ -257,6 +263,9 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
     path = join(base, 'project'),
     guest = join(base, 'guest');
   const disk = (file) => readFileSync(join(path, file), 'utf8');
+  const exits = [];
+  const shell =
+    'printf "%s\\n" "$BASH_VERSION"; test ! -e stray && echo scratch > stray && grep -q 本周订单 frontend/index.html || exit 7';
   let batch = 0,
     summaries = 0,
     substep = 0,
@@ -283,6 +292,16 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
         assert(!existsSync(join(path, chart)));
         assert.equal(existsSync(join(path, back)), batch === 3);
       }
+      if (dedicated)
+        return [
+          {
+            local: 'repair',
+            profile: 'developer',
+            objective: batch <= 3 ? initial : followUp,
+            criteria: 'pass unit',
+            requires: [],
+          },
+        ];
       return { profile: 'developer', objective: batch <= 3 ? initial : followUp };
     }
     if (instruction.includes('reporting a verified isolated candidate')) {
@@ -310,6 +329,18 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
     if (instruction.includes('module developer')) {
       const task = JSON.parse(JSON.parse(body.messages[1].content).objective);
       const file = task.progress ? task.files[0] : task.files[0][0];
+      if (dedicated && file === front && batch === 1) {
+        assert(body.tools.some((t) => t.function.name === 'bash'));
+        if (!task.progress) return motion('bash', { command: shell });
+        if (task.progress.last === 'bash') {
+          const result = task.progress.diagnostic;
+          assert.match(result.output, /^5\./);
+          assert.equal(result.exit, exits.length ? 0 : 7);
+          exits.push(result.exit);
+          return exits.length === 1 ? motion('read', { file }) : motion('test', { suite: 'unit' });
+        }
+        if (task.progress.last === 'create') return motion('bash', { command: shell });
+      }
       if (batch <= 2) {
         if (file === chart) {
           if (batch === 1 && !task.progress)
@@ -386,6 +417,7 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
       assert.equal(req.url, '/v1/chat/completions');
       assert(!req.headers.authorization);
       const output = decision(JSON.parse(data));
+      if (dedicated) console.log('Batch', batch, output.tool_calls?.[0].function.name ?? 'reply');
       const delta = output.tool_calls
         ? output
         : { content: typeof output === 'string' ? output : JSON.stringify(output) };
@@ -409,22 +441,31 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
     await once(server, 'listening');
     for (const dir of [path, guest]) mkdirSync(dir, { mode: 0o700 });
     const fork = cp.fork;
-    mock.method(cp, 'fork', (entry, args, options) => {
-      assert.equal(options.cwd, root);
-      assert.equal(JSON.parse(args[1]).path, path);
-      return fork(entry, args, {
-        ...options,
-        execArgv: ['--experimental-test-module-mocks', '--import', import.meta.url],
-        env: { ...options.env, OMNI_MODULE_TEST: 'temporary' },
+    if (!dedicated) {
+      mock.method(cp, 'fork', (entry, args, options) => {
+        assert.equal(options.cwd, root);
+        assert.equal(JSON.parse(args[1]).path, path);
+        return fork(entry, args, {
+          ...options,
+          execArgv: ['--experimental-test-module-mocks', '--import', import.meta.url],
+          env: { ...options.env, OMNI_MODULE_TEST: 'temporary' },
+        });
       });
-    });
-    syncBuiltinESMExports();
+      syncBuiltinESMExports();
+    }
     daemon = await startDaemon(root);
-    fixtureEngine(root, guest);
+    if (dedicated) {
+      const { engineRegistration } = await import('../services/web/dist/directory.js');
+      writeFileSync(
+        join(root, 'build-engine.json'),
+        JSON.stringify(engineRegistration(realpathSync(installation))),
+        { mode: 0o600, flag: 'wx' },
+      );
+    } else fixtureEngine(root, guest);
     client = await connect({ root, start: false });
     web = await startWeb({ root, assets: resolve('interfaces/cli/dist/web') });
     const { id: project, trust } = await web.register(path, true);
-    await client.projects.open({ path });
+    const opened = await client.projects.open({ path });
     const { generation } = await workbench({ project, trust, generation: 0, body: { action: 'open' } }, root);
     const call = (body) => workbench({ project, trust, generation, body }, root);
     await call({
@@ -458,10 +499,10 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
       await current.getByRole('button', { name: '允许并保存', exact: true }).click();
       const thread = () => call({ action: 'thread', session: job.session, after: 0, watermark: 0 });
       let view;
-      for (let i = 0; i < 160; i++) {
+      for (let i = 0; i < (dedicated ? 1200 : 160); i++) {
         view = await thread();
         if (!view.activeWork) break;
-        await delay(50);
+        await delay(dedicated ? 150 : 50);
       }
       assert(
         view.items.every((item) => item.delivery === 'saved'),
@@ -495,6 +536,66 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
     const backlog = Promise.withResolvers();
     let pausedAt;
     let headCursor;
+    if (dedicated) {
+      const owners = async (row) =>
+        (await call({ action: 'developmentTeam', session: row.session, run: row.id })).members;
+      const rows = await send(initial);
+      assert.equal(rows.length, 3);
+      assert.equal(summaries, 1);
+      assert.equal(routed, 1);
+      assert.deepEqual(exits, [7, 0]);
+      assert(!existsSync(join(path, 'stray')));
+      const assigned = await owners(rows.at(-1));
+      assert.equal(assigned.length, 3);
+      await launch(first, 12);
+      await page
+        .locator('main .chat [data-turn="' + rows[0].id + '"]')
+        .getByText(summary, { exact: false })
+        .waitFor();
+      const origin = rows.at(-1);
+      const trace = await call({ action: 'workerThread', session: origin.session, run: origin.id });
+      const commands = trace.calls.flatMap((item, index) =>
+        item.name === 'other' && item.file === front ? [index + 1] : [],
+      );
+      assert.equal(commands.length, 2, JSON.stringify(trace.calls));
+      for (const [i, ordinal] of commands.entries()) {
+        const detail = await call({ action: 'workerStep', session: origin.session, run: origin.id, ordinal });
+        assert.equal(detail.command, shell);
+        assert.equal(detail.status, 'returned');
+        assert.equal(detail.exit, exits[i]);
+        assert.equal(detail.source, null);
+      }
+      const originTurn = page.locator('main .chat [data-turn="' + origin.id + '"]');
+      await originTurn.locator('.worker-links button').filter({ hasText: 'frontend' }).click();
+      const worker = page.locator('#inspector .pane-worker:visible .chat');
+      await worker.locator('.tool-disclosure').click();
+      const bash = worker.locator('.tool-step').filter({ hasText: '运行 Bash 命令' });
+      await bash.nth(1).waitFor();
+      assert.equal(await bash.count(), 2);
+      for (const [i, exit] of exits.entries()) {
+        await bash.nth(i).click();
+        await worker.getByText('退出码 ' + exit, { exact: true }).waitFor();
+        await worker.locator('.tool-command').filter({ hasText: 'BASH_VERSION' }).first().waitFor();
+      }
+      const updated = await send(change);
+      assert.equal(summaries, 2);
+      const current = await owners(updated[0]);
+      assert.equal(current.length, 3);
+      for (const member of current)
+        assert.equal(member.workerId, assigned.find((m) => m.module === member.module).workerId);
+      await launch(second, 76);
+      await page
+        .locator('main .chat [data-turn="' + updated[0].id + '"]')
+        .getByText(summary, { exact: false })
+        .waitFor();
+      const info = await opened.inspect();
+      assert.equal(info.bridges.length, 8);
+      assert(info.bridges.every((b) => b.verified));
+      console.log(
+        'Chromium Super, dedicated Linux guest, loopback model: Bash 7 → 0, 3 saves, same 3 Worker IDs, HTTP/DOM/SVG 12 → 76, all 8 build and recheck bridges verified.',
+      );
+      return;
+    }
     let approvals = 0;
     let stale = false;
     const race = async (route) => {

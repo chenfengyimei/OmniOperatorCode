@@ -402,10 +402,11 @@ function executionRows(
   const operations = scoped ? (paired ? included.flatMap(({ i }) => ops[i] ?? []) : []) : ops;
   for (const { i, call } of included) {
     const name = call.name;
+    const bash = name === 'other' && !!call.file;
     rows.push({
       key: 'call-' + i,
-      icon: tools[name][0],
-      title: tools[name][en ? 2 : 1],
+      icon: bash ? 'code' : tools[name][0],
+      title: bash ? (en ? 'Run Bash command' : '运行 Bash 命令') : tools[name][en ? 2 : 1],
       call,
       ordinal: i + 1,
       at: call.at,
@@ -471,7 +472,7 @@ function ActivityItem({
         <Icon name={icon} size={15} />
         <span className="tool-action">
           {title}
-          {call?.file && <bdi>{call.file}</bdi>}
+          {call?.file && name !== 'other' && <bdi>{call.file}</bdi>}
         </span>
         {assignment && <span className="tool-objective">{row.detail?.split('\n', 1)[0]}</span>}
         {name && name !== 'other' && <code>{name}</code>}

@@ -87,3 +87,31 @@ test('N80 a corrupt restored intent stops the whole engineering batch before eff
   ).toBe('settled');
   expect(seen).toEqual([JSON.parse(payload)]);
 });
+
+test('managed Bash accepts only a registered closed command declaration', () => {
+  const command = { type: 'string', minLength: 1, maxLength: 4096 };
+  const registered = { ...port };
+  attach(registered, () => undefined);
+  const catalog = (name: string, properties: object, backend: Binding['port'] = registered) =>
+    new Catalog([
+      {
+        spec: { name, description: 'isolated diagnostic', parameters: JSON.stringify(object(properties)) },
+        mode: 'exclusive',
+        identity: 'trusted',
+        workspace: 'ws',
+        port: backend,
+      },
+    ]);
+  expect(() => catalog('bash', { command }, port)).toThrow();
+  expect(() => catalog('run', { command })).toThrow();
+  expect(() => catalog('bash', { command, other: command })).toThrow();
+  expect(() => catalog('bash', { nested: object({ command }) })).toThrow();
+  expect(() => catalog('bash', { command: { ...command, maxLength: 4097 } })).toThrow();
+  const c = catalog('bash', { command });
+  const plan = (args: object) =>
+    c.plan([{ id: 'check', name: 'bash', arguments: JSON.stringify(args) }], ['bash'], 'run', 1);
+  expect(plan({ command: 'node --test' })).toHaveLength(1);
+  expect(() => plan({ command: 'node --test', cwd: '/' })).toThrow();
+  expect(() => plan({ command: '' })).toThrow();
+  expect(() => plan({ command: 'x'.repeat(4097) })).toThrow();
+});

@@ -157,7 +157,7 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
       !tools.length ||
         (task.role === 'developer' &&
           task.acceptCall &&
-          tools.every((t) => ['read', 'edit', 'create', 'test', 'coordinate'].includes(t.name))),
+          tools.every((t) => ['read', 'edit', 'create', 'test', 'bash', 'coordinate'].includes(t.name))),
       'DENIED',
     );
     const needed =
