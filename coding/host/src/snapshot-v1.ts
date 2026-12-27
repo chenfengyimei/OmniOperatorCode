@@ -7,8 +7,21 @@ import { snapshots } from './staging.js';
 export function snapshotInput(entries: FileEntry[], pageBytes = 16 * 1024) {
   must(Number.isSafeInteger(pageBytes) && pageBytes >= 512 && pageBytes <= 16384, 'LIMIT');
   const tree = treeDigest(entries);
-  const bytes = Buffer.from(JSON.stringify({ files: entries }));
-  must(bytes.length <= developmentLimits.bytes, 'LIMIT');
+  // Account for escaping before allocating the wire buffer. Serializing the
+  // entire set as one JS string would hit V8's length limit before our check.
+  const start = '{"files":[';
+  let size = start.length + 2 + Math.max(0, entries.length - 1);
+  for (const entry of entries) {
+    size += Buffer.byteLength(JSON.stringify(entry));
+    must(size <= developmentLimits.bytes, 'LIMIT');
+  }
+  const bytes = Buffer.alloc(size);
+  let offset = bytes.write(start);
+  for (const [index, entry] of entries.entries()) {
+    if (index) bytes[offset++] = 44;
+    offset += bytes.write(JSON.stringify(entry), offset);
+  }
+  must(offset + 2 === size && bytes.write(']}', offset) === 2, 'CONFLICT');
   snapshots.set(entries, { tree, digest: createHash('sha256').update(bytes).digest('hex'), pageBytes });
   return bytes;
 }

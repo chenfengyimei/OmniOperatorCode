@@ -181,10 +181,11 @@ export function createCodingHost(input: Options) {
     }
     return expected.every(([name, text]) => map.get(name) === text) && map.size === expected.length;
   }
-  function verifyState(expected: readonly FileEntry[]) {
-    if (!stateFile) return;
-    const state = readCandidateState(outputs, id);
-    must(sameEntries(state.files, expected), 'CONFLICT');
+  function verifyState(changed?: readonly FileEntry[]) {
+    if (!snapshot) return;
+    // Only an admitted edit or creation may establish a new state digest.
+    const state = readCandidateState(outputs, id, changed ? undefined : (stateDigest ?? snapshot.digest));
+    if (changed) must(sameEntries(state.files, changed), 'CONFLICT');
     stateDigest = state.digest;
   }
   function build(kind: Name, key: string, raw: Readonly<Record<string, unknown>>): P.Result<P.Request> {
@@ -464,7 +465,7 @@ export function createCodingHost(input: Options) {
       // Tests also run against the candidate snapshot. Verify the state file
       // before accepting their receipt so a tampered or stale state cannot be
       // carried into the next read/edit invocation.
-      verifyState(fileEntries());
+      verifyState();
       view = JSON.stringify({ ...fact, candidate });
     } else {
       const file = p.file;
@@ -482,7 +483,7 @@ export function createCodingHost(input: Options) {
       // The guest must have persisted exactly the candidate that this host
       // operation authorizes.  This check prevents a stale initial snapshot
       // or an unrelated output file from being accepted as current state.
-      verifyState(p.files);
+      verifyState(p.change ? p.files : undefined);
       if (p.change && p.patch) tree.commit(key, [p.change], p.revision, p.patch);
       const observation = tree.observe(file);
       const next = p.read ? Math.min(p.read.total, p.read.offset + Buffer.byteLength(text)) : undefined;
@@ -550,7 +551,7 @@ export function createCodingHost(input: Options) {
         id,
         () => {
           must(live() && !pending.size, 'STALE');
-          if (stateDigest) verifyState(fileEntries());
+          if (stateDigest) verifyState();
           return {
             candidate: tree.digest(),
             paths: tree.list(),

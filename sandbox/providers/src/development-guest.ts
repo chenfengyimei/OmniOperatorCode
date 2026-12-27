@@ -2,7 +2,18 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
@@ -102,6 +113,39 @@ function readWindow(bytes: Buffer, offset: number, limit: number) {
     while (end < bytes.length && continuation(bytes[end] ?? 0)) end++;
   }
   return { start, end, bytes: bytes.subarray(start, end) };
+}
+
+// Preserve the exact canonical snapshot bytes without building a single
+// potentially half-gigabyte JS string. Publish only a fully flushed state.
+function writeState(key: string, files: [string, string][]) {
+  if (files.length > inputLimits.count) throw Error();
+  const temp = '/work/out/candidate-state.' + key;
+  rmSync(temp, { force: true });
+  const fd = openSync(temp, 'wx');
+  let size = 0;
+  let page = '';
+  const append = (text: string) => {
+    size += Buffer.byteLength(text);
+    if (size > inputLimits.total) throw Error();
+    page += text;
+    if (page.length >= 256 * 1024) {
+      writeFileSync(fd, page);
+      page = '';
+    }
+  };
+  try {
+    append('{"files":[');
+    for (const [i, entry] of files.entries()) {
+      if (i) append(',');
+      append(JSON.stringify(entry));
+    }
+    append(']}');
+    if (page) writeFileSync(fd, page);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  renameSync(temp, '/work/out/candidate-state.json');
 }
 
 function candidateFiles(value: unknown): [string, string][] {
@@ -400,9 +444,14 @@ async function execute() {
       throw Error();
     return join(root, path);
   };
+  // A pinned read/edit never executes project code. Validate all paths
+  // but only stage the requested file. Creation still checks collisions
+  // against the entire tree. Commands and checks get a complete fresh copy.
+  const isolatedFile = (plan.snapshot || plan.state) && (plan.kind === 'read' || plan.kind === 'edit');
   const materialize = () => {
     for (const [path, value] of files) {
       const p = file(path);
+      if (isolatedFile && path !== plan.file) continue;
       mkdirSync(dirname(p), { recursive: true });
       writeFileSync(p, value, { flag: 'wx', mode: 0o600 });
     }
@@ -570,14 +619,10 @@ async function execute() {
   // Carry the current candidate between isolated invocations.  The state is
   // written atomically and is checked by the host against its own tree before
   // any receipt is accepted.
-  if ((plan.snapshot || plan.state) && plan.kind !== 'command') {
-    const state = JSON.stringify({ files });
-    if (files.length > inputLimits.count || Buffer.byteLength(state) > inputLimits.total) throw Error();
-    const temp = '/work/out/candidate-state.' + plan.key;
-    rmSync(temp, { force: true });
-    writeFileSync(temp, state, { flag: 'wx', flush: true });
-    renameSync(temp, '/work/out/candidate-state.json');
-  }
+  // A repeated read uses the existing pinned bytes. The host checks their
+  // digest again after the container stops, including for the first read.
+  if ((plan.snapshot || plan.state) && plan.kind !== 'command' && !(plan.state && plan.kind === 'read'))
+    writeState(plan.key, files);
   const text = JSON.stringify({ key: plan.key, result });
   if (Buffer.byteLength(text) > 4000) throw Error();
   // The host compares the bounded file against the exact receipt digest after proof of stop.

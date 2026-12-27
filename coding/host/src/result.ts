@@ -30,7 +30,7 @@ export function readResult(root: string, id: string, key: string, digest: string
  * value.  Callers must compare its entries with their authenticated tree
  * before using it.
  */
-export function readCandidateState(root: string, id: string) {
+export function readCandidateState(root: string, id: string, unchanged?: string) {
   const dir = lstatSync(root);
   must(dir.isDirectory() && root === realpathSync(root) && id === dir.dev + '/' + dir.ino);
   const fd = openSync(
@@ -40,6 +40,22 @@ export function readCandidateState(root: string, id: string) {
   try {
     const f = fstatSync(fd);
     must(f.isFile() && f.nlink === 1 && f.uid === dir.uid && f.size > 0 && f.size <= developmentLimits.bytes);
+    // Read-only operations have an exact, already authenticated input. Hash
+    // all file bytes again in bounded chunks without trusting the guest's
+    // description, retaining a second tree or accepting a reordered manifest.
+    if (unchanged !== undefined) {
+      const hash = createHash('sha256');
+      const chunk = Buffer.alloc(Math.min(f.size, 512 * 1024));
+      let left = f.size;
+      while (left > 0) {
+        const count = readSync(fd, chunk, 0, Math.min(left, chunk.length), null);
+        must(count > 0, 'CONFLICT');
+        hash.update(chunk.subarray(0, count));
+        left -= count;
+      }
+      must(fstatSync(fd).size === f.size && hash.digest('hex') === unchanged, 'CONFLICT');
+      return { digest: unchanged, files: undefined };
+    }
     const buf = Buffer.alloc(f.size);
     must(readSync(fd, buf) === f.size);
     const raw = new TextDecoder('utf-8', { fatal: true }).decode(buf);
