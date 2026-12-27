@@ -14,6 +14,7 @@ import {
   moduleChecks,
 } from '../product/composition/dist/build-files.js';
 import { taskGroups } from '../product/composition/dist/development-team.js';
+import { mainRecords, queryRecords } from '../product/composition/dist/main-queries.js';
 import {
   dispatchView,
   liveGuidance,
@@ -177,6 +178,31 @@ try {
   db.atomic(() => db.put('applied', restored.source.run, { state: 'restored' }));
   assert.notEqual(round('调整文件', [['orphan.ts']], other).id, restored.id);
   assert.throws(() => linkedWorker(db, 1, { ...a.source, workerId: randomUUID() }));
+  for (let i = 0; i < 6; i++) round('新任务', [[`item-${i}.ts`]]);
+  const snapshot = mainRecords(db, session, 1, db.list('run'), () => undefined);
+  const list = queryRecords(snapshot, 'list_worker_sessions', '{}');
+  assert.equal(list.next, 5);
+  const next = queryRecords(snapshot, 'list_worker_sessions', '{"offset":5}');
+  assert.equal(next.records.length, Math.min(list.total - 5, 5));
+  assert.equal(
+    new Set([...list.records, ...next.records].map((row) => row.workerId)).size,
+    Math.min(list.total, 10),
+  );
+  const records = queryRecords(snapshot, 'get_worker_records', JSON.stringify({ workerId: a.id }));
+  assert.equal(records.total, workerHistory(db, 1, session).filter((x) => x.member.workerId === a.id).length);
+  assert(!JSON.stringify(snapshot).includes('private-text'));
+  assert(!snapshot.some((row) => row.run === c.source.run));
+  assert.deepEqual(
+    mainRecords(db, session, 2, db.list('run'), () => undefined),
+    [],
+  );
+  assert.throws(() => queryRecords(snapshot, 'get_worker_records', '{"session":"foreign"}'));
+  assert.throws(() => queryRecords(snapshot, 'cancel', '{}'));
+  assert.throws(() => queryRecords(snapshot, 'list_worker_sessions', '{"offset":-1}'));
+  assert.equal(
+    queryRecords(snapshot, 'get_worker_records', JSON.stringify({ workerId: a.id.slice(0, 8) })).total,
+    0,
+  );
   console.log('Persistent worker identity, 3 restarts, session reuse, trust and history isolation passed.');
 } finally {
   db.close();

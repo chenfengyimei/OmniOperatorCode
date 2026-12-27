@@ -23,6 +23,7 @@ import { environmentLimit, environmentView } from './environment.js';
 import { conversationHistory, localHistory } from './history.js';
 import { type Inspection, investigation, isInvestigation } from './investigation.js';
 import { checksum, restricted } from './link.js';
+import { type MainRecords, mainRecords } from './main-queries.js';
 import { explanation, reportInput, storeReport } from './main-report.js';
 import {
   historyLimit,
@@ -251,7 +252,9 @@ export function coordinator(
     s: ModelSettings,
     work?: ReturnType<typeof prepareBuild>,
     inspection?: Inspection,
+    records?: MainRecords,
   ) {
+    if (records) text += '\nApproved read-only Worker records (snapshot): ' + JSON.stringify(records);
     const hash = approvalDigest(run, text, s, project().revision, work?.spec ?? inspection ?? null);
     const existing = db.get<ProductApproval>('approval', run.id);
     const source = db.get<{ run: string }>('recheck', run.id)?.run;
@@ -286,6 +289,7 @@ export function coordinator(
       db.put('approval', run.id, a);
       db.put('disclosure', run.id, {
         prompt: text,
+        ...(records && { records }),
         model: s.model,
         endpoint: s.endpoint,
         ...(work ? { spec: work.spec } : {}),
@@ -496,6 +500,14 @@ export function coordinator(
           ...(binding.discussion && { discussion: true as const }),
           ...(readOnly && { inspect: true as const }),
         };
+    const directoryRead = conversation?.discussion && !conversation.role && !readOnly;
+    const priorDisclosure = directoryRead && db.get<{ records?: MainRecords }>('disclosure', run.id);
+    const snapshot = directoryRead
+      ? priorDisclosure
+        ? priorDisclosure.records
+        : mainRecords(db, run.session, p.revision, all(), (r) => saveResult(db, r))
+      : undefined;
+    const records = snapshot?.length ? snapshot : undefined;
     // A named target is a new assignment. Do not invite an old project
     // objective to supersede it, or include unrelated history in its approval.
     if (!readOnly && !check) {
@@ -596,7 +608,7 @@ export function coordinator(
     if ((work || readOnly) && !disclosure(run, text, s, work, readOnly?.inspection)) return;
     let credential: string | undefined;
     if (!check && s.provider !== 'local') {
-      if (!work && !readOnly && !disclosure(run, text, s)) return;
+      if (!work && !readOnly && !disclosure(run, text, s, undefined, undefined, records)) return;
       credential = models.key(run.id);
       requireThat(credential, 'UNAVAILABLE');
     }
@@ -721,17 +733,22 @@ export function coordinator(
     // Reserve in increments so a long development session can continue
     // across many model windows. Re-read project spend before each increase.
     const protectedTokens = Math.min(81920, tuning.window + 8192);
-    const remaining = (room = tuning.window) => {
+    const remaining = (room = records ? Math.min(reserved, tuning.window) : tuning.window) => {
       const used = tokens + outstanding;
       if (
-        work &&
+        (work || (records && started > 0)) &&
         !check &&
         charge.tokens - used < room &&
         !closed &&
         !abort.signal.aborted &&
         get(run.id).state === 'running'
       ) {
-        const extra = extendHold(s, usage(), charge, Math.max(changeTokens, room));
+        const extra = extendHold(
+          s,
+          usage(),
+          charge,
+          work ? Math.max(changeTokens, room) : room - (charge.tokens - used),
+        );
         if (extra) {
           db.atomic(() => db.put('charge', run.id, { ...charge, ...extra }));
           Object.assign(charge, extra);
@@ -796,7 +813,7 @@ export function coordinator(
           modelFailure ??= reason;
           // Only a pre-stream HTTP 429 is a rejected attempt in RT. A
           // partial stream, other HTTP errors or a build keep their holds.
-          if (!work && rejected && started === 1 && known === 0 && !draft) known = 1;
+          if (!work && rejected && started === known + 1 && !draft) known++;
         },
         valid: () =>
           !closed &&
@@ -806,7 +823,17 @@ export function coordinator(
           get(run.id).state === 'running',
         started: () => {
           requireThat(started === known, 'BUDGET');
-          requireThat((work ? !check : started === 0) && remaining() > 0, 'BUDGET');
+          if (records) {
+            requireThat(
+              meter.valid() && db.need<Conversation>('conversation', run.session).state === 'open',
+              'DENIED',
+            );
+            if (s.provider !== 'local') {
+              const approval = db.need<ProductApproval>('approval', run.id);
+              requireThat(approval.state === 'approved' && approval.expires > db.now(), 'DENIED');
+            }
+          }
+          requireThat((work ? !check : !!records || started === 0) && remaining() > 0, 'BUDGET');
           charge.requests = ++started + auxiliary.size;
           db.atomic(() => db.put('charge', run.id, charge));
         },
@@ -911,6 +938,20 @@ export function coordinator(
           reservation: reserved,
           session: run.session,
           ...conversation,
+          ...(records && {
+            records,
+            reserveQuery: remaining,
+            queried: () =>
+              db.atomic(() =>
+                db.event({
+                  kind: 'model.step',
+                  subject: run.id,
+                  session: run.session,
+                  run: run.id,
+                  revision: get(run.id).revision,
+                }),
+              ),
+          }),
           signal: abort.signal,
           ...meter,
           delta: (chunk) => {

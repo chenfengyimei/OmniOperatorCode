@@ -217,6 +217,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
   let calls = 0,
     guided = 0;
   const reviewedFiles = [];
+  let workerLookups = 0;
   let moduleCalls = 0,
     peakModules = 0,
     developing = 0;
@@ -226,7 +227,40 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     const body = JSON.parse(data);
     assert.equal(req.url, '/v1/chat/completions');
     assert(!req.headers.authorization);
-    if (body.tools?.length && !body.messages[0].content.includes('module developer')) {
+    const lookups = body.tools?.some((t) => t.function.name === 'list_worker_sessions');
+    if (lookups) {
+      assert.match(body.messages[0].content, /Main in Super mode, answering/);
+      assert.deepEqual(
+        body.tools.map((t) => t.function.name),
+        ['list_worker_sessions', 'get_worker_records'],
+      );
+      if (data.includes(progressQuestion) && !data.includes(secondQuestion)) {
+        const steps = body.messages.filter((m) => m.role === 'tool');
+        const previous = steps.length ? JSON.parse(steps.at(-1).content).records[0] : null;
+        if (previous) assert.equal(previous.state, 'running');
+        if (steps.length < 2) {
+          const name = steps.length ? 'get_worker_records' : 'list_worker_sessions';
+          const args = previous ? { workerId: previous.workerId } : {};
+          const call = {
+            index: 0,
+            id: 'query-' + ++workerLookups,
+            type: 'function',
+            function: { name, arguments: JSON.stringify(args) },
+          };
+          res.writeHead(200, { 'content-type': 'text/event-stream' });
+          for (const frame of [
+            { choices: [{ index: 0, delta: { tool_calls: [call] }, finish_reason: null }] },
+            { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] },
+            { choices: [], usage: { prompt_tokens: 64, completion_tokens: 32, total_tokens: 96 } },
+          ])
+            res.write('data: ' + JSON.stringify(frame) + '\n\n');
+          res.end('data: [DONE]\n\n');
+          return;
+        }
+        assert.equal(steps[1].tool_call_id, 'query-2');
+        assert.equal(previous.workerId, JSON.parse(steps[0].content).records[0].workerId);
+      }
+    } else if (body.tools?.length && !body.messages[0].content.includes('module developer')) {
       assert.deepEqual(
         body.tools.map((t) => t.function.name),
         ['edit'],
@@ -1129,6 +1163,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       firstAsked.promise,
       once(AbortSignal.timeout(8000), 'abort').then(() => assert.fail('Dispatch did not wake Main')),
     ]);
+    assert.equal(workerLookups, 2);
     const concurrent = await call({ action: 'thread', session: submitted.session, after: 0, watermark: 0 });
     assert.equal(concurrent.family, 'super');
     assert.equal(concurrent.activeWork, opening.job.id);
