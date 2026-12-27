@@ -9,6 +9,20 @@ import { storedMessages } from './worker-pages.js';
 import { workerActivity } from './worker-steps.js';
 
 type Activity = ReturnType<typeof workerActivity>;
+type Action = [
+  ordinal: number,
+  tool: Activity[number]['activity']['name'],
+  returned: boolean,
+  exit?: number | null,
+];
+
+function actionLog(events: Activity) {
+  return events.map(
+    ({ activity: { ordinal, name, returned, exit } }): Action =>
+      exit === undefined ? [ordinal, name, returned] : [ordinal, name, returned, exit],
+  );
+}
+
 // The approval stores compact facts only. Never put a command, digest,
 // path, private report, code fragment or tool output into a Main query.
 type Check = [
@@ -143,7 +157,7 @@ export function mainRecords(
       const interruptedSubagents = live
         ? subagentRows.filter((row) => row.state === 'interrupted').length
         : 0;
-      const last = activity.at(-1);
+      const last = activityEvents.at(-1)?.activity;
       const { log, failed, unknown, missing, resolved } = checkHistory(activityEvents);
       const unconfirmed = live
         ? undefined
@@ -204,7 +218,7 @@ export function mainRecords(
         // or a project's entire test result to an individual module.
         ...(thread && { runCalls: thread.count ?? thread.calls.length }),
         ...(unavailable && { activityUnavailable: true }),
-        ...(thread && !unavailable && { checkLog: log }),
+        ...(thread && !unavailable && { checkLog: log, activityLog: actionLog(activityEvents) }),
         ...(shared?.log.length && m === members[0] && { sharedLog: shared.log }),
         ...(sharedIssue && m === members[0] && { sharedIssue }),
         ...(activity.length && { activity }),
@@ -219,7 +233,9 @@ const queries = {
   list_worker_sessions:
     'List Workers in this Main chat, latest assignment per workerId. Use next as offset. Only delivery saved proves writeback.',
   get_worker_records:
-    'Get assignments by full workerId, newest first. Activity is a recent sample. runCalls covers the entire run. For earlier failures use get_worker_checks with workerId and run.',
+    'Get assignments by full workerId, newest first. Activity is a sample. runCalls is run-wide. Use get_worker_activity for all personal calls or get_worker_checks for failures and shared checks.',
+  get_worker_activity:
+    'Read one Worker assignment’s own tools in execution order by full workerId and run. Pass next as offset. Ordinals are run-wide. Gaps may be shared or other Workers. A receipt alone does not prove success.',
   list_worker_attention:
     'List issues. scope shared is a run-level check, never a Worker failure. Investigate needsMainIntervention internally without replaying tools. Only needsUserDecision marks an approval or concurrency choice.',
   get_worker_checks:
@@ -229,6 +245,7 @@ const queries = {
 const events: Record<keyof typeof queries, string> = {
   list_worker_sessions: 'main.sessions',
   get_worker_records: 'main.records',
+  get_worker_activity: 'main.activity',
   list_worker_attention: 'main.attention',
   get_worker_checks: 'main.checks',
 };
@@ -237,8 +254,8 @@ export function queryEvent(name: string) {
   return events[name as keyof typeof events];
 }
 export const queryTools = Object.entries(queries).map(([name, description]) => {
-  const checks = name === 'get_worker_checks';
-  const detail = checks || name === 'get_worker_records';
+  const assignment = name === 'get_worker_checks' || name === 'get_worker_activity';
+  const detail = assignment || name === 'get_worker_records';
   const id = { type: 'string', minLength: 1, maxLength: 128 };
   return {
     name,
@@ -248,13 +265,28 @@ export const queryTools = Object.entries(queries).map(([name, description]) => {
       additionalProperties: false,
       properties: {
         ...(detail && { workerId: id }),
-        ...(checks && { run: id }),
+        ...(assignment && { run: id }),
         offset: { type: 'integer', minimum: 0 },
       },
-      required: checks ? ['workerId', 'run'] : detail ? ['workerId'] : [],
+      required: assignment ? ['workerId', 'run'] : detail ? ['workerId'] : [],
     }),
   };
 });
+
+// Read from the same snapshot as the approval, even if the Worker has
+// advanced since then. Missing history must never trigger a live lookup.
+function activityPage(rows: MainRecords, workerId: string, run: string, offset: number) {
+  const log = rows.find((r) => r.run === run && r.workerId === workerId)?.activityLog;
+  if (!log) return { available: false, records: [], total: null, next: null };
+  const records = log.slice(offset, offset + 12).map(([ordinal, name, returned, exit]) => ({
+    ordinal,
+    name,
+    returned,
+    ...(exit !== undefined && { exit }),
+  }));
+  const end = offset + records.length;
+  return { available: true, records, total: log.length, next: end < log.length ? end : null };
+}
 
 function checkPage(rows: MainRecords, workerId: string, run: string, offset: number) {
   const own = rows.find((r) => r.run === run && r.workerId === workerId)?.checkLog;
@@ -285,7 +317,8 @@ function checkPage(rows: MainRecords, workerId: string, run: string, offset: num
 
 export function queryRecords(records: MainRecords, name: string, raw: string) {
   const args = JSON.parse(raw);
-  const checks = name === 'get_worker_checks';
+  const activity = name === 'get_worker_activity';
+  const assignment = activity || name === 'get_worker_checks';
   const detail = name === 'get_worker_records';
   const attention = name === 'list_worker_attention';
   const id = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 128;
@@ -295,15 +328,15 @@ export function queryRecords(records: MainRecords, name: string, raw: string) {
       typeof args === 'object' &&
       !Array.isArray(args) &&
       Object.keys(args).every(
-        (k) => k === 'offset' || ((detail || checks) && k === 'workerId') || (checks && k === 'run'),
+        (k) => k === 'offset' || ((detail || assignment) && k === 'workerId') || (assignment && k === 'run'),
       ) &&
-      (!(detail || checks) || id(args.workerId)) &&
-      (!checks || id(args.run)),
+      (!(detail || assignment) || id(args.workerId)) &&
+      (!assignment || id(args.run)),
     'DENIED',
   );
   const offset = Object.hasOwn(args, 'offset') ? args.offset : 0;
   requireThat(Number.isSafeInteger(offset) && offset >= 0, 'DENIED');
-  if (checks) return checkPage(records, args.workerId, args.run, offset);
+  if (assignment) return (activity ? activityPage : checkPage)(records, args.workerId, args.run, offset);
   const seen = new Set<string>();
   const rows = records.filter((row) => {
     if (attention) return row.needsIntervention || row.sharedIssue;
@@ -313,7 +346,13 @@ export function queryRecords(records: MainRecords, name: string, raw: string) {
     return true;
   });
   const results = [];
-  for (const { checkLog: _log, sharedLog: _shared, sharedIssue, ...summary } of rows) {
+  for (const {
+    activityLog: _activity,
+    checkLog: _log,
+    sharedLog: _shared,
+    sharedIssue,
+    ...summary
+  } of rows) {
     if (attention && sharedIssue) {
       const [ordinal, tool, result] = sharedIssue;
       results.push({

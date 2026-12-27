@@ -340,9 +340,9 @@ function recordedStep(db: Journal, run: string, call: Call, ordinal: number, leg
   return item;
 }
 
-// Include every check, even after many unrelated reads. Outside the recent
-// window skip entire detail pages with no possible check. File anchors and
-// command identities are for host-side matching only.
+// Inspect each sealed detail page once per snapshot. Recency limits only
+// the sample, never the assignment history. File anchors and command
+// identities are for host-side matching only.
 export function workerActivity(
   db: Journal,
   thread: NonNullable<ReturnType<typeof storedMessages>>,
@@ -356,7 +356,6 @@ export function workerActivity(
   for (let offset = 0; offset < total; offset += workerPageSize) {
     for (const [i, call] of callPage(db, thread, offset).entries()) {
       const ordinal = offset + i + 1;
-      if (ordinal <= first && call.name !== 'test' && call.name !== 'other') continue;
       const start = pageStart(ordinal, detailSize);
       if (block !== start) {
         details = detailPage(db, thread.run, start, false);
@@ -365,10 +364,11 @@ export function workerActivity(
       const item = details?.[ordinal];
       if (item) requireThat(item.binding === digest(call), 'CONFLICT');
       const name = item?.bash ? 'bash' : item?.created ? 'create' : call.name;
-      if (
-        !['read', 'edit', 'create', 'bash', 'test', 'skill', 'symbols', 'mcp_query', 'other'].includes(name)
-      )
-        continue;
+      requireThat(
+        ['read', 'edit', 'create', 'bash', 'test', 'skill', 'symbols', 'mcp_query', 'other'].includes(name) &&
+          (!item?.created || (call.name === 'edit' && !item.bash)),
+        'CONFLICT',
+      );
       const exit = item?.bash ? item.bash.exit : item?.testExit;
       if (item?.bash) requireThat(call.name === 'other' && !item.test, 'CONFLICT');
       if (item?.test) requireThat(call.name === 'test' && isDigest(item.test), 'CONFLICT');

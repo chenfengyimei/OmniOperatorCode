@@ -120,6 +120,12 @@ const queries = {
     '按 Worker 核对派工、近期工具回执和保存状态。',
     'Assignments, recent tool receipts and delivery status for the selected Worker.',
   ],
+  'main.activity': [
+    '查看 Worker 工具调用记录',
+    'Looked up Worker tool calls',
+    '按执行顺序查看这次派工的工具和回执。共享检查单独列出。',
+    'Tools and receipts in execution order for this assignment. Shared checks are listed separately.',
+  ],
   'main.attention': [
     '查看需要处理的事项',
     'Checked pending decisions and issues',

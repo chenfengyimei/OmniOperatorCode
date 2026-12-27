@@ -19,7 +19,12 @@ import {
 } from '../product/composition/dist/build-files.js';
 import { taskGroups } from '../product/composition/dist/development-team.js';
 import { diagnosticOutput, diagnostics } from '../product/composition/dist/diagnostics.js';
-import { mainRecords, queryRecords } from '../product/composition/dist/main-queries.js';
+import {
+  mainRecords,
+  queryRecords,
+  queryTools,
+  queryEvent,
+} from '../product/composition/dist/main-queries.js';
 import {
   dispatchView,
   liveGuidance,
@@ -522,6 +527,55 @@ function setup(files, text, direct = false, policy, available, writable = Object
   assert.equal(history.at(-1).ordinal, 1);
   assert.equal(history.at(-1).exit, 7);
   assert.equal(history.at(-1).resolvedBy, undefined);
+  const activityTool = 'get_worker_activity';
+  const schema = JSON.parse(queryTools.find((t) => t.name === activityTool).parameters);
+  assert.deepEqual(schema.required, ['workerId', 'run']);
+  assert.deepEqual(Object.keys(schema.properties), ['workerId', 'run', 'offset']);
+  assert.equal(schema.additionalProperties, false);
+  assert.equal(queryEvent(activityTool), 'main.activity');
+  const activity = (rows, offset = 0, extra = {}) =>
+    queryRecords(
+      rows,
+      activityTool,
+      JSON.stringify({ workerId: auth.workerId, run: job.id, offset, ...extra }),
+    );
+  const persisted = JSON.parse(JSON.stringify(before));
+  const allActivity = [];
+  for (let offset = 0; offset !== null; ) {
+    const page = activity(persisted, offset);
+    assert.equal(page.available, true);
+    assert.equal(page.total, 278);
+    assert.equal(page.records.length, Math.min(12, 278 - offset));
+    allActivity.push(...page.records);
+    assert.equal(page.next, allActivity.length < 278 ? allActivity.length : null);
+    offset = page.next;
+  }
+  assert.deepEqual(
+    allActivity.map((r) => r.ordinal),
+    calls.flatMap((call, i) => (call.file === 'auth.js' ? [i + 1] : [])),
+  );
+  assert.deepEqual(allActivity[0], { ordinal: 1, name: 'bash', returned: true, exit: 7 });
+  assert.deepEqual(allActivity[12], { ordinal: 15, name: 'read', returned: false });
+  assert(!JSON.stringify(allActivity).includes(command));
+  assert(!JSON.stringify(allActivity).includes('auth.js'));
+  assert.deepEqual(activity(before, 0, { workerId: payment.workerId }).records, [
+    { ordinal: 2, name: 'bash', returned: true, exit: 0 },
+  ]);
+  for (const extra of [
+    { workerId: randomUUID() },
+    { run: randomUUID() },
+    { workerId: auth.workerId.slice(0, 8) },
+  ])
+    assert.equal(activity(before, 0, extra).available, false);
+  for (const extra of [
+    { run: undefined },
+    { workerId: undefined },
+    { offset: -1 },
+    { offset: 1.5 },
+    { session: other },
+  ])
+    assert.throws(() => activity(before, 0, extra), /DENIED/);
+  assert.deepEqual(activity(before, 278), { available: true, records: [], total: 278, next: null });
   assert.deepEqual(
     checks(before, payment.workerId).records.map((r) => [r.ordinal, r.scope]),
     [
@@ -540,6 +594,11 @@ function setup(files, text, direct = false, policy, available, writable = Object
   save();
   const after = snapshot();
   assert.equal(after[0].recovered, true);
+  assert.deepEqual(activity(before, 253).records[0], { ordinal: 256, name: 'read', returned: false });
+  assert.deepEqual(activity(after, 253).records.slice(0, 2), [
+    { ordinal: 256, name: 'bash', returned: true, exit: null },
+    { ordinal: 257, name: 'bash', returned: true, exit: 0 },
+  ]);
   assert.equal(after[0].lastUnknownOrdinal, undefined);
   assert.equal(attention(after).length, 0);
   assert.equal(checks(after, auth.workerId).records[1].resolvedBy, 257);
@@ -567,16 +626,23 @@ function setup(files, text, direct = false, policy, available, writable = Object
   save();
   assert.equal(attention(snapshot()).length, 0);
   assert.equal(checks(snapshot(), payment.workerId).records.find((r) => r.ordinal === 258).resolvedBy, 260);
-  const historical = after.map(({ checkLog, sharedLog, ...row }) => row);
+  const historical = after.map(({ activityLog, checkLog, sharedLog, ...row }) => row);
   assert.equal(checks(historical, auth.workerId).available, false);
+  assert.equal(activity(historical).available, false);
   assert.equal(checks(after, auth.workerId, 1000).next, null);
   assert.deepEqual(checks(after, auth.workerId, 1000).records, []);
   for (const name of ['list_worker_sessions', 'list_worker_attention', 'get_worker_records']) {
     const args = name === 'get_worker_records' ? { workerId: auth.workerId } : {};
-    assert(!JSON.stringify(queryRecords(before, name, JSON.stringify(args))).includes('checkLog'));
+    const result = JSON.stringify(queryRecords(before, name, JSON.stringify(args)));
+    assert(!result.includes('checkLog') && !result.includes('activityLog'));
   }
   db.atomic(() => db.put(...detailKey(job.id, 0), { payload: blocks.get(0), seal: 'damaged' }));
   assert.equal(checks(snapshot(), auth.workerId).available, false);
+  assert.equal(activity(snapshot()).available, false);
+  assert.deepEqual(activity(before), activity(persisted));
+  console.log(
+    'Main queried 278 personal tool calls in 24 pages with stable approval, owner and receipt boundaries.',
+  );
   assert.equal(checks(after, auth.workerId).available, true);
   db.close();
 }

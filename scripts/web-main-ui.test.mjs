@@ -232,7 +232,13 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       assert.match(body.messages[0].content, /Main in Super mode, answering/);
       assert.deepEqual(
         body.tools.map((t) => t.function.name),
-        ['list_worker_sessions', 'get_worker_records', 'list_worker_attention', 'get_worker_checks'],
+        [
+          'list_worker_sessions',
+          'get_worker_records',
+          'get_worker_activity',
+          'list_worker_attention',
+          'get_worker_checks',
+        ],
       );
       if (data.includes(progressQuestion) && !data.includes(secondQuestion)) {
         const steps = body.messages.filter((m) => m.role === 'tool');

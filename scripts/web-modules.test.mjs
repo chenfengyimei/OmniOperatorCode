@@ -399,6 +399,49 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           (r) => r.workerId === owner.workerId || r.needsUserDecision,
         ),
       );
+      const history = replies.slice(4).map((r) => JSON.parse(r.content));
+      const last = history.at(-1);
+      if (!last || last.next !== null) {
+        assert(queries < 6);
+        queries++;
+        return motion('get_worker_activity', {
+          workerId: owner.workerId,
+          run: record.run,
+          offset: last?.next ?? 0,
+        });
+      }
+      assert(last.available);
+      const calls = history.flatMap((r) => r.records);
+      assert.equal(calls.length, last.total);
+      assert.equal(history.length, 2);
+      assert.deepEqual(calls.slice(-6), record.activity);
+      // The first edit of an empty project's starter creates the page.
+      // The Worker then creates the regression test and the stylesheet.
+      assert.deepEqual(
+        calls.map((c) => c.name),
+        [
+          'bash',
+          'bash',
+          'read',
+          'create',
+          'create',
+          'test',
+          'read',
+          'edit',
+          'create',
+          'read',
+          'edit',
+          'bash',
+          'test',
+        ],
+      );
+      assert.deepEqual(
+        calls.filter((c) => c.name === 'bash').map((c) => c.exit),
+        [0, 7, 0],
+      );
+      assert(calls.every((c) => c.returned));
+      for (const value of [front, theme, regression, 'BASH_VERSION', correction, probeReport])
+        assert(!JSON.stringify(history).includes(value));
       return progressAnswer;
     }
     if (content.includes('Approved worker routing')) {
@@ -900,7 +943,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(routed, 1);
       assert.equal(redirected, 1);
       assert.equal(progressJob.mode, 'ask');
-      assert.equal(queries, 4);
+      assert.equal(queries, 6);
       await page
         .locator('main .chat [data-turn="' + progressJob.id + '"]')
         .getByText(progressAnswer, { exact: false })
@@ -915,6 +958,11 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         '查看需要处理的事项',
       ])
         await steps.filter({ hasText: title }).waitFor();
+      const lookups = steps.filter({ hasText: '查看 Worker 工具调用记录' });
+      await lookups.nth(1).waitFor();
+      assert.equal(await lookups.count(), 2);
+      await lookups.first().click();
+      await queryTurn.getByText(/按执行顺序查看这次派工/).waitFor();
       await steps.filter({ hasText: '核对命令和测试结果' }).click();
       await queryTurn.getByText(/单独标明共享检查/).waitFor();
       assert(!(await queryTurn.textContent()).includes('BASH_VERSION'));
@@ -1085,10 +1133,13 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         assert.equal(member.workerId, assigned.find((m) => m.module === member.module).workerId);
       await launch(second, 76);
       assert.equal(disk(regression), regressionText);
-      await page
+      const finalReply = page
         .locator('main .chat [data-turn="' + updated[0].id + '"]')
-        .getByText(summary, { exact: false })
-        .waitFor();
+        .getByText(summary, { exact: false });
+      await finalReply.waitFor();
+      const latest = page.locator('main button.latest');
+      if (await latest.isVisible()) await latest.click();
+      await finalReply.scrollIntoViewIfNeeded();
       await capture(page, 'follow-up');
       const info = await opened.inspect();
       assert.equal(info.bridges.length, parallel ? 10 : 8);
