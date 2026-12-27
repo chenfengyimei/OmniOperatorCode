@@ -264,6 +264,10 @@ async function browserTrial() {
     guest = join(base, 'guest');
   const disk = (file) => readFileSync(join(path, file), 'utf8');
   const exits = [];
+  const correction = '纠正一下，修改 ' + theme + '，将标题颜色改成 teal。';
+  const draft = 'h1 {color: coral;}';
+  let submitCorrection, correctionJob;
+  let redirected = 0;
   const shell =
     'printf "%s\\n" "$BASH_VERSION"; test ! -e stray && echo scratch > stray && grep -q 本周订单 frontend/index.html || exit 7';
   let batch = 0,
@@ -282,7 +286,7 @@ async function browserTrial() {
       },
     ],
   });
-  const decision = (body) => {
+  const decision = async (body) => {
     const instruction = body.messages[0].content;
     const content = JSON.stringify(body.messages);
     if (content.includes('Approved worker routing')) {
@@ -329,6 +333,7 @@ async function browserTrial() {
     if (instruction.includes('module developer')) {
       const task = JSON.parse(JSON.parse(body.messages[1].content).objective);
       const file = task.progress ? task.files[0] : task.files[0][0];
+      if (file !== front) assert(!content.includes(correction));
       if (dedicated && file === front && batch === 1) {
         assert(body.tools.some((t) => t.function.name === 'bash'));
         if (!task.progress) return motion('bash', { command: shell });
@@ -339,7 +344,24 @@ async function browserTrial() {
           exits.push(result.exit);
           return exits.length === 1 ? motion('read', { file }) : motion('test', { suite: 'unit' });
         }
-        if (task.progress.last === 'create') return motion('bash', { command: shell });
+        if (task.progress.last === 'create') {
+          // Send a real Super correction while the old tool proposal is in flight.
+          correctionJob = await submitCorrection();
+          return motion('test', { suite: 'unit' });
+        }
+        if (task.progress.last === 'updated instructions') {
+          assert.deepEqual(JSON.parse(body.messages.at(-1).content).userCorrections, [
+            { files: [front, theme], text: correction },
+          ]);
+          redirected++;
+          return motion('read', { file: theme });
+        }
+        if (task.progress.observed?.file === theme) {
+          assert(content.includes(correction));
+          return motion('edit', { file: theme, expected: 'observed', before: draft, after: first[theme] });
+        }
+        if (task.progress.last === 'edit' && task.progress.changed.includes(theme))
+          return motion('bash', { command: shell });
       }
       if (batch <= 2) {
         if (file === chart) {
@@ -357,7 +379,7 @@ async function browserTrial() {
           return motion('edit', { file, expected: 'observed', before: original[file], after: first[file] });
         }
         if (file === front && !task.progress.changed.includes(theme))
-          return motion('create', { file: theme, text: first[theme] });
+          return motion('create', { file: theme, text: dedicated ? draft : first[theme] });
         if (task.progress.checked === 'passed')
           return { summary: file === front ? '页面样式已更新' : '订单服务已更新' };
         return motion('test', { suite: 'unit' });
@@ -416,7 +438,7 @@ async function browserTrial() {
       for await (const chunk of req) data += chunk;
       assert.equal(req.url, '/v1/chat/completions');
       assert(!req.headers.authorization);
-      const output = decision(JSON.parse(data));
+      const output = await decision(JSON.parse(data));
       if (dedicated) console.log('Batch', batch, output.tool_calls?.[0].function.name ?? 'reply');
       const delta = output.tool_calls
         ? output
@@ -485,7 +507,7 @@ async function browserTrial() {
     page.setDefaultTimeout(9000);
     const editor = page.locator('main .composer textarea');
     await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
-    const send = async (text, beforeSubmit) => {
+    const submit = async (text, beforeSubmit) => {
       await editor.fill(text);
       const [response] = await Promise.all([
         page.waitForResponse(
@@ -495,6 +517,12 @@ async function browserTrial() {
       ]);
       assert.equal(response.request().postDataJSON().body.family, 'super');
       const { result: job } = await response.json();
+      assert(job);
+      return job;
+    };
+    submitCorrection = () => submit(correction);
+    const send = async (text, beforeSubmit) => {
+      const job = await submit(text, beforeSubmit);
       const current = page.locator('main .thread .chat [data-turn="' + job.id + '"]');
       await current.getByRole('button', { name: '允许并保存', exact: true }).click();
       const thread = () => call({ action: 'thread', session: job.session, after: 0, watermark: 0 });
@@ -504,11 +532,16 @@ async function browserTrial() {
         if (!view.activeWork) break;
         await delay(dedicated ? 150 : 50);
       }
+      const rows = view.items.filter((item) => item.id !== correctionJob?.id);
+      if (correctionJob) {
+        const dispatch = view.items.find((item) => item.id === correctionJob.id)?.dispatch;
+        assert.equal(dispatch?.state, 'included', JSON.stringify(dispatch));
+      }
       assert(
-        view.items.every((item) => item.delivery === 'saved'),
+        rows.every((item) => item.delivery === 'saved'),
         JSON.stringify(view),
       );
-      return view.items;
+      return rows;
     };
     async function launch(expected, count) {
       // Execute only this test's exact, fixed example, never model-supplied code.
@@ -543,6 +576,7 @@ async function browserTrial() {
       assert.equal(rows.length, 3);
       assert.equal(summaries, 1);
       assert.equal(routed, 1);
+      assert.equal(redirected, 1);
       assert.deepEqual(exits, [7, 0]);
       assert(!existsSync(join(path, 'stray')));
       const assigned = await owners(rows.at(-1));
@@ -592,7 +626,7 @@ async function browserTrial() {
       assert.equal(info.bridges.length, 8);
       assert(info.bridges.every((b) => b.verified));
       console.log(
-        'Chromium Super, dedicated Linux guest, loopback model: Bash 7 → 0, 3 saves, same 3 Worker IDs, HTTP/DOM/SVG 12 → 76, all 8 build and recheck bridges verified.',
+        'Chromium Super, dedicated Linux guest, loopback model: live CSS correction, Bash 7 → 0, 3 saves, same 3 Worker IDs, HTTP/DOM/SVG 12 → 76, all 8 build and recheck bridges verified.',
       );
       return;
     }

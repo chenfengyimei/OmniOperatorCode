@@ -1,11 +1,35 @@
 import type { Conversation, ProductRun } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
+import { creationRoots, testEntry, withinRoots } from './build-files.js';
 import { requestBody } from './build-target.js';
 
 export type Member = { workerId: string; module: string; files: string[] };
 export type Roster = { project: string; trust: number; session: string; run: string; members: Member[] };
 type Stored = { roster: Roster; seal: string };
+
+// Creation belongs to the most specific module directory. A root-level
+// worker cannot create under a peer's directory or claim another file.
+export function ownsNewPath(
+  path: string,
+  member: Member,
+  team: Member[],
+  scope: { files: string[]; createRoots?: string[] },
+) {
+  if (!withinRoots(path, scope.createRoots) || testEntry.test(path) || scope.files.includes(path))
+    return false;
+  const depth = (m: Member) =>
+    Math.max(
+      -1,
+      ...creationRoots(m.files)
+        .filter((root) => withinRoots(path, [root]))
+        .map((root) => (root === '.' ? 0 : root.length)),
+    );
+  const rank = depth(member);
+  if (rank < 0) return false;
+  const peers = team.filter((item) => item.workerId !== member.workerId);
+  return !peers.some((peer) => depth(peer) > rank || peer.files.includes(path));
+}
 
 export function roster(db: Journal, trust: number, run: string) {
   const entry = db.get<Stored>('worker-roster', run);

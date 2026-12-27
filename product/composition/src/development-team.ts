@@ -6,14 +6,7 @@ import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { type ModelBinding, maxTeamSize } from '@omnioperator/wb-contracts';
-import {
-  creationRoots,
-  fitsCandidate,
-  fitsEditArguments,
-  maxBuildFileBytes,
-  testEntry,
-  withinRoots,
-} from './build-files.js';
+import { creationRoots, fitsCandidate, fitsEditArguments, maxBuildFileBytes } from './build-files.js';
 import { requestBody } from './build-target.js';
 import { dispatchLimits, sequential } from './dispatch-budget.js';
 import { batchProgress, type ModuleUnit, precedingBatches } from './module-progress.js';
@@ -29,7 +22,7 @@ import {
   type TeamRuntime,
 } from './team-tasks.js';
 import { engineeringTimeouts } from './turn-budget.js';
-import { type Member, moduleName, roster } from './worker-directory.js';
+import { type Member, moduleName, ownsNewPath, roster } from './worker-directory.js';
 
 type Join = (
   snapshots: { base: FileEntry[]; current: FileEntry[]; incoming: FileEntry[] },
@@ -252,23 +245,6 @@ function moduleTools(
   return tools;
 }
 
-// Creation belongs to the most specific module directory. A root-level
-// worker cannot create under a peer's directory or claim another file.
-function ownsNewPath(path: string, member: Member, team: Member[], scope: Scope) {
-  if (!withinRoots(path, scope.createRoots) || testEntry.test(path) || scope.files.includes(path))
-    return false;
-  const depth = (m: Member) =>
-    Math.max(
-      -1,
-      ...creationRoots(m.files)
-        .filter((root) => withinRoots(path, [root]))
-        .map((root) => (root === '.' ? 0 : root.length)),
-    );
-  const rank = depth(member);
-  if (rank < 0) return false;
-  const peers = team.filter((item) => item.workerId !== member.workerId);
-  return !peers.some((peer) => depth(peer) > rank || peer.files.includes(path));
-}
 function moduleAction(
   name: string,
   args: Record<string, unknown>,

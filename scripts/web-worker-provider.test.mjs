@@ -14,7 +14,7 @@ import { inspectReceipt } from '../product/composition/dist/bridge.js';
 import { engineeringLimits, expandPlan } from '../product/composition/dist/engineering.js';
 import { engineeringSource } from '../product/composition/dist/main.js';
 import { attachHistory, packHistory, promptParts } from '../product/composition/dist/model-context.js';
-import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
+import { createdByDeveloper, readWorkerStep } from '../product/composition/dist/worker-steps.js';
 import { observeMessages } from '../product/composition/dist/worker-thread.js';
 import { fixture, offline, scenario, workerAnswer } from './owa-lab.mjs';
 
@@ -636,6 +636,28 @@ try {
   await step(['read'], undefined, queued);
   assert(admitted);
   assert.equal(JSON.parse(body.messages.at(-1).content).userCorrections[0].text, huge.text);
+  const largeUpdates = ['a', 'b', 'c'].map((letter) => ({
+    workerId: 'test',
+    files: [file],
+    text: letter.repeat(24000),
+  }));
+  const multiple = worker('deepseek', 'https://api.deepseek.com/v1', true, undefined, file, {
+    started() {},
+    usage() {},
+    context: { tuning: { window: 150000 }, history: [], remaining: () => 150000, measure() {} },
+    guidance: {
+      pending: () => true,
+      take(_id, fits) {
+        assert(fits(largeUpdates));
+        return largeUpdates;
+      },
+    },
+  });
+  await step(['read'], undefined, multiple);
+  assert.deepEqual(
+    body.messages.slice(-2).flatMap((m) => JSON.parse(m.content).userCorrections),
+    largeUpdates.map(({ files, text }) => ({ files, text })),
+  );
   let pending = true,
     takes = 0;
   const update = { files: [file], text: '纠正一下，标题应该是产品页。' };
@@ -726,6 +748,7 @@ try {
           project: db.project,
           files: [file, largeFile],
           writable: [file, largeFile],
+          createRoots: ['assets'],
           suite: { program: 'custom' },
         },
       }),
@@ -841,6 +864,13 @@ try {
     assert.equal(stepView(19).source, secondEdit.slice(0, 48));
     readPage(largeBase);
     assert.equal(stepView(20).source, null);
+    const nested = 'assets/theme.css';
+    const css = { file: nested, text: 'h1 {color: teal;}' };
+    exchange('create', css, { file: nested, digest: textDigest('unrelated') });
+    assert.deepEqual(createdByDeveloper(db, run, [nested]), []);
+    exchange('create', css, { file: nested, digest: textDigest(css.text) });
+    assert.deepEqual(createdByDeveloper(db, run, [nested, file, 'assets/other.css']), [nested]);
+    assert.deepEqual(createdByDeveloper(db, 'unrelated', [nested]), []);
     assert(!JSON.stringify(db.need('worker-steps', run)).includes('argumentsDigest'));
     assert(!JSON.stringify(db.need('worker-steps', run)).includes('// unchanged\\n'.repeat(5)));
     const stored = db.need('worker-steps', run);

@@ -3,7 +3,12 @@ import { cleanText, publicPath, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { matchesObservation } from '@omnioperator/rt-gateway/observation-v1';
-import { type WorkerStep, type WorkerThread, workerStep37 as workerStep } from '@omnioperator/wb-contracts';
+import {
+  type WorkerStep,
+  type WorkerThread,
+  workerPageSize,
+  workerStep37 as workerStep,
+} from '@omnioperator/wb-contracts';
 import {
   checkSuite,
   type creationTarget,
@@ -16,7 +21,7 @@ import {
 import { checksum } from './link.js';
 import { hunk, recentReviews } from './review.js';
 import { proofSnapshot } from './verification.js';
-import { detailKey, detailSize, pageStart } from './worker-pages.js';
+import { callPage, detailKey, detailSize, pageStart, storedMessages } from './worker-pages.js';
 import { sourceText } from './workspace.js';
 
 type Scope = Parameters<typeof creationTarget>[0] & {
@@ -289,6 +294,42 @@ function matches(op: { key: string; digest: string }, file: string, text: string
   return op.digest === checksum(full) || op.digest === checksum(compact);
 }
 
+function recordedStep(db: Journal, run: string, call: Call, ordinal: number, legacy: boolean) {
+  const offset = pageStart(ordinal, detailSize);
+  type Entry = { payload: History; seal: string };
+  const block = db.get<Entry>(...detailKey(run, offset));
+  // Older single-record histories had no offset. Never take a record from
+  // another step page to fill a gap in a new history.
+  const stored = block ?? (offset && legacy ? db.get<Entry>('worker-steps', run) : undefined);
+  if (stored)
+    requireThat(
+      (block ? (stored.payload.offset ?? 0) === offset : !stored.payload.offset) &&
+        stored.payload.run === run &&
+        stored.payload.project === db.project &&
+        digest(stored.payload) === stored.seal,
+      'REVIEW',
+    );
+  const item = block || stored?.payload.offset === undefined ? stored?.payload.steps[ordinal] : undefined;
+  if (item) requireThat(item.binding === digest(call), 'CONFLICT');
+  return item;
+}
+
+// A single developer has no module step. Only look up explicitly requested
+// names, joining a successful create to its original call across page breaks.
+export function createdByDeveloper(db: Journal, run: string, paths: string[]) {
+  const index = storedMessages(db, run);
+  if (!index) return [];
+  const missing = new Set(paths);
+  const total = index.count ?? index.calls.length;
+  for (let start = pageStart(total, workerPageSize); start >= 0 && missing.size; start -= workerPageSize) {
+    for (const [i, call] of callPage(db, index, start).entries()) {
+      if (call.name !== 'edit' || !call.file || !missing.has(call.file)) continue;
+      if (recordedStep(db, run, call, start + i + 1, false)?.created) missing.delete(call.file);
+    }
+  }
+  return paths.filter((path) => !missing.has(path));
+}
+
 export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: number) {
   const { project, trust, generation, session, run, cursor, calls, operations } = thread;
   const call = calls[ordinal - 1 - (thread.page?.offset ?? 0)];
@@ -310,22 +351,7 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
     aggregate: false,
     created: false,
   };
-  const offset = pageStart(ordinal, detailSize);
-  type Entry = { payload: History; seal: string };
-  const block = db.get<Entry>(...detailKey(run, offset));
-  // Older single-record histories had no offset. Never take a record from
-  // another step page to fill a gap in a new history.
-  const stored = block ?? (offset && !thread.page ? db.get<Entry>('worker-steps', run) : undefined);
-  if (stored)
-    requireThat(
-      (block ? (stored.payload.offset ?? 0) === offset : !stored.payload.offset) &&
-        stored.payload.run === run &&
-        stored.payload.project === project &&
-        digest(stored.payload) === stored.seal,
-      'REVIEW',
-    );
-  const item = block || stored?.payload.offset === undefined ? stored?.payload.steps[ordinal] : undefined;
-  if (item) requireThat(item.binding === digest(call), 'CONFLICT');
+  const item = recordedStep(db, run, call, ordinal, !thread.page);
   const spec = db.get<{ spec: Scope }>('disclosure', run)?.spec;
   if (!spec || spec.project !== project || spec.verification) return workerStep(result);
   const file = call.file;

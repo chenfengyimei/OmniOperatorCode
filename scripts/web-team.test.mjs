@@ -263,7 +263,7 @@ console.log('Two simultaneous OWA workers followed by one dependent worker passe
 
 import { hash, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { prepareTeam } from '../product/composition/dist/engineering.js';
-import { readSteps } from '../product/composition/dist/team-records.js';
+import { readSteps, writeStep } from '../product/composition/dist/team-records.js';
 
 function setup(files, text, direct = false, policy, available) {
   db = openJournal(':memory:', project);
@@ -311,7 +311,7 @@ function setup(files, text, direct = false, policy, available) {
 // Use a real temporary journal, including WB receipts and the same PD
 // predecessor links as sequential builds. No provider or guest is started.
 {
-  const { job, roster } = setup({ 'auth.js': 'a', 'payment.js': 'b' }, '修改登录和支付');
+  const { job, roster, plan } = setup({ 'auth.js': 'a', 'payment.js': 'b' }, '修改登录和支付');
   const [auth, payment] = roster.members;
   const destination = { model: 'offline', revision: 1 };
   const save = (r) => ({ key: r.key, trust: 1, generation: db.generation, permission: 0, full: 0 });
@@ -438,7 +438,58 @@ function setup(files, text, direct = false, policy, available) {
   assert.equal(mailbox.take(auth.workerId, (items) => items.length === 1)[0].text, long);
   assert.equal(dispatch(correction).state, 'included');
   after = d.id;
+  // The per-message limit must not become a shared lifetime cap across Workers.
+  const updates = ['a', 'b'].map((label) => '纠正一下，修改 auth.js，' + label.repeat(22000));
+  for (const text of updates) enqueue(text);
+  assert.deepEqual(
+    mailbox.take(auth.workerId, (next) => next.length === 1).map((m) => m.text),
+    [updates[0]],
+  );
+  assert(mailbox.pending('auth.js'));
+  assert.deepEqual(
+    mailbox.take(auth.workerId).map((m) => m.text),
+    [updates[1]],
+  );
+  after = d.id;
+  const path = 'assets/theme.css';
+  const focus = '纠正一下，修改 ' + path + '，标题颜色改成 teal。';
+  db.atomic(() => db.put('disclosure', job.id, { spec: { ...plan.spec, project, createRoots: ['assets'] } }));
+  const row = {
+    id: randomUUID(),
+    workerId: auth.workerId,
+    role: 'worker',
+    state: 'running',
+    revision: 0,
+    files: ['auth.js', path, 'outside.js', 'assets/demo.test.js'],
+  };
+  const unsupported = enqueue(focus, 'steer', session, true);
+  assert(!current(unsupported).canSteer);
+  routeMessage(db, 1, message(unsupported, 'remove'), cancel);
+  after = d.id;
+  writeStep(db, job, row);
+  const directed = enqueue(focus);
+  assert.equal(dispatch(directed).workerId, auth.workerId);
+  assert(mailbox.pending(path));
+  assert.deepEqual(mailbox.take(payment.workerId), []);
+  assert.deepEqual(mailbox.take(auth.workerId), [
+    { workerId: auth.workerId, text: focus, files: ['auth.js', path] },
+  ]);
+  assert.equal(dispatch(directed).state, 'included');
+  assert.deepEqual(db.need('worker-roster', job.id).roster, roster);
+  assert.equal(db.get('workspace', 'index'), undefined);
+  after = d.id;
+  writeStep(db, job, {
+    ...row,
+    id: randomUUID(),
+    revision: 0,
+    workerId: payment.workerId,
+    files: ['payment.js', path],
+  });
   for (const text of [
+    focus,
+    '纠正一下，修改 outside.js。',
+    '修改 assets/demo.test.js。',
+    '修改 auth.js 和新建 another.js。',
     '纠正一下，修改 other.js。',
     '纠正一下，登录和支付都改成新样式。',
     '@worker:' + auth.workerId + ' @worker:' + payment.workerId + ' 补充一下。',

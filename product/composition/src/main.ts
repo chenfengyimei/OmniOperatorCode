@@ -73,6 +73,29 @@ export function engineeringOutputLimit(provider: ModelSettings['provider']) {
   return provider === 'go' ? 2048 : 8192;
 }
 
+// RT04 applies its limit to each serialized message. Keep each correction
+// intact and in order. The final context check can still leave a later one queued.
+function correctionMessages(updates: import('./team-tasks.js').Update[]) {
+  const messages: { role: 'user'; content: string }[] = [];
+  let rows: { files: string[]; text: string }[] = [];
+  const header = JSON.stringify({ userCorrections: [] }).length;
+  let size = header;
+  const flush = () => {
+    messages.push({ role: 'user', content: JSON.stringify({ userCorrections: rows }) });
+    rows = [];
+    size = header;
+  };
+  for (const { files, text } of updates) {
+    const row = { files, text };
+    const units = Array.from(JSON.stringify(row)).length;
+    if (rows.length && size + units + 1 > 65536) flush();
+    size += units + (rows.length ? 1 : 0);
+    rows.push(row);
+  }
+  if (rows.length) flush();
+  return messages;
+}
+
 // The guest never receives the Go credential. A job owns one planner and one developer.
 export function engineeringSource(
   s: ModelSettings,
@@ -155,12 +178,7 @@ export function engineeringSource(
               if (system)
                 system.content +=
                   ' Follow the later user corrections below in order. Revise the work within the assigned files and the original authorized scope. Previous proposals may be stale. Verify the final edit before reporting.';
-              messages.push({
-                role: 'user',
-                content: JSON.stringify({
-                  userCorrections: guidance.map(({ files, text }) => ({ files, text })),
-                }),
-              });
+              messages.push(...correctionMessages(guidance));
               const redirect =
                 developerTurn &&
                 incoming.length &&

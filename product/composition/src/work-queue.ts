@@ -7,9 +7,11 @@ import { runModel } from './connections.js';
 import { objectiveLimit as limit } from './model-context.js';
 import { saveInstruction } from './project-save.js';
 import { conversationMode } from './session-mode.js';
+import { readSteps, reportedMembers } from './team-records.js';
 import type { Guidance, Update } from './team-tasks.js';
 import { acceptedIntent } from './web-intent.js';
-import { type Member, mentionedModules, roster } from './worker-directory.js';
+import { mentionedModules, ownsNewPath, type Roster, roster } from './worker-directory.js';
+import { createdByDeveloper } from './worker-steps.js';
 import { linkedId } from './worker-thread.js';
 
 export type FollowUp = Extract<WebCommand, { action: 'submit' }>['followUp'];
@@ -101,7 +103,7 @@ const correction =
 
 // Main routes within the approved roster only. An ambiguous module, an
 // unrelated target or an explicit request to wait stays a separate job.
-function destination(db: Journal, text: string, members: Member[], linked?: string) {
+function destination(db: Journal, text: string, team: Roster, linked?: string) {
   const ids = Array.from(
     text.matchAll(/(?:@worker[:：]|worker\s+)([a-f0-9]{8}(?:-[a-f0-9-]{27})?)(?![a-z0-9-])/gi),
     (m) => m[1]?.toLowerCase(),
@@ -109,10 +111,38 @@ function destination(db: Journal, text: string, members: Member[], linked?: stri
   const explicit = ids[0];
   if (ids.length > 1 || (!explicit && /@worker[:：]/i.test(text))) return;
   let files: string[] = [];
+  let members = team.members;
   try {
-    const target = requestedTarget(text, () => db.get('workspace', 'index') ?? []);
-    if (target?.create) return;
+    const spec = db.get<{
+      spec?: { project: string; expires: number; files: string[]; createRoots?: string[] };
+    }>('disclosure', team.run)?.spec;
+    if (spec && (spec.project !== db.project || spec.expires <= db.now())) return;
+    // These files exist only in the current candidate. Keep the sealed
+    // assignment and workspace index unchanged, including on a failed save.
+    if (spec?.createRoots?.length && members.length > 1) {
+      const reported = reportedMembers(team, readSteps(db, team.run));
+      members = members.map((m, i) => ({
+        ...m,
+        files: (reported[i]?.files ?? m.files).filter(
+          (path) =>
+            m.files.includes(path) ||
+            (ownsNewPath(path, m, team.members, spec) &&
+              !reported.some((peer) => peer.workerId !== m.workerId && peer.files.includes(path))),
+        ),
+      }));
+    }
+    const target = requestedTarget(text, () => [
+      ...(db.get<{ file: string }[]>('workspace', 'index') ?? []),
+      ...members.flatMap((m) => m.files.map((file) => ({ file }))),
+    ]);
+    if (target?.create || target?.newFiles?.length) return;
     if (target) files = targetFiles(target);
+    const solo = members.length === 1 && members[0];
+    if (solo && spec?.createRoots?.length) {
+      const additions = files.filter((file) => ownsNewPath(file, solo, members, spec));
+      if (additions.length)
+        members = [{ ...solo, files: [...solo.files, ...createdByDeveloper(db, team.run, additions)] }];
+    }
   } catch {
     return;
   }
@@ -199,7 +229,7 @@ function matching(db: Journal, trust: number, queued: ProductRun, target: Produc
     Array.from(input.text).length > limit
   )
     return;
-  return destination(db, input.text, team.members, linked);
+  return destination(db, input.text, team, linked);
 }
 
 export function registerFollowUp(db: Journal, job: ProductRun, trust: number, follow: NonNullable<FollowUp>) {
@@ -396,12 +426,10 @@ export function liveGuidance(
   cancel: Cancel,
   valid: () => boolean,
 ): Guidance {
-  let used = 0;
-  // Only accepted web writes can contribute text. Pending and take share
-  // these checks so an expired or oversized instruction cannot change the
-  // developer's tool choices while it remains queued.
+  // Apply the input limit per accepted message. The exact model request,
+  // including earlier directions, determines which ordered prefix fits.
   function* candidates(workerId?: string) {
-    if (!valid() || used >= limit) return;
+    if (!valid()) return;
     const target = db.need<ProductRun>('run', run.id);
     for (const item of waiting(db)) {
       if (
@@ -417,7 +445,6 @@ export function liveGuidance(
       const accepted = (key: string, action: string) => acceptedIntent(db, key, trust, job.id, [action]);
       if (!accepted(job.key, 'submit') || (item.choice && !accepted(item.choice, 'routeMessage'))) continue;
       const text = cleanText(db.need<ProductInput>('input', item.id).text);
-      if (used + Array.from(text).length > limit) break;
       yield { item, job, member, text };
     }
   }
@@ -432,14 +459,11 @@ export function liveGuidance(
       // Check the same ordered messages again under the write transaction.
       const updates: Update[] = [];
       const ids: string[] = [];
-      let size = 0;
       for (const { job, member, text } of candidates(workerId)) {
         const update = { workerId: member.workerId, files: member.files, text };
-        const n = Array.from(text).length;
-        if (used + size + n > limit || (fits && !fits([...updates, update]))) break;
+        if (fits && !fits([...updates, update])) break;
         ids.push(job.id);
         updates.push(update);
-        size += n;
       }
       if (!ids.length) return [];
       db.atomic(() => {
@@ -473,7 +497,6 @@ export function liveGuidance(
           });
         }
       });
-      used += size;
       return updates;
     },
   };
