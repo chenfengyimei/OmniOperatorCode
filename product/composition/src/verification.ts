@@ -22,6 +22,7 @@ type VerificationSpec = {
   executableDigest: string;
   suite: unknown;
   testSelection?: unknown;
+  regression?: import('./build-files.js').Regression;
   bridge?: unknown;
   workspaceRevision: number;
   manifest: string;
@@ -63,6 +64,7 @@ export function policy(spec: VerificationSpec) {
     spec.workspaceRevision,
     ...(spec.direct ? ['work'] : []),
     ...(spec.target ? [spec.target] : []),
+    ...(spec.regression ? [spec.regression] : []),
   ]);
 }
 const sha = (s: unknown) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);

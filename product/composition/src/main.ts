@@ -11,6 +11,8 @@ import {
   creationTarget,
   creationTargets,
   fitsEditArguments,
+  type Regression,
+  regressionHint,
   wholeEditRoom,
   withinRoots,
 } from './build-files.js';
@@ -109,6 +111,7 @@ export function engineeringSource(
     createFiles?: string[];
     createRoots?: string[];
     diagnostic?: 'bash-v1';
+    regression?: Regression;
     direct?: true;
     target?: BuildTarget;
   },
@@ -421,6 +424,7 @@ export function engineeringSource(
             '\nUse create for new supporting files only. Directory roots: ' +
             JSON.stringify(scope.createRoots) +
             '. Paths are project-relative. Use read and edit for existing files, including temporary starters.';
+        if (scope.regression) system.content += '\n' + regressionHint;
         const read = view.tools.find((t) => t.name === 'read');
         const test = view.tools.find((t) => t.name === 'test');
         if (view.tools.some((t) => t.name === 'bash'))

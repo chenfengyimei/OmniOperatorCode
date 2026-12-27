@@ -45,6 +45,42 @@ export function fixedSuite(input: unknown) {
 // Only a host-defined check can be derived from an observed file name.
 // Explicit test entries are read-only and cannot be replaced by the Worker.
 export const testEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
+export type Regression = 'node-test-v1';
+// A named companion test is distinct from an existing project check entry.
+// Always pass a literal relative path, never a pattern to Node's test runner.
+export function nodeTest(file: string) {
+  return publicPath(file) && /[^/.]\.(?:test|spec)\.[cm]?js$/i.test(file) && !/[*?{}[\]]/.test(file);
+}
+export const regressionHint =
+  'Add meaningful colocated <name>.test.cjs files using node:test for behavior. Unit runs them after fixed checks. Existing tests are read-only. Use bash to inspect failures and fix the source.';
+export function companionTests(files: string[], inventory: string[]) {
+  const stems = new Set(files.filter((f) => !testEntry.test(f)).map((f) => f.replace(/\.[^.]+$/, '')));
+  return inventory.filter(
+    (f) => nodeTest(f) && !files.includes(f) && stems.has(f.replace(/\.(test|spec)\.[cm]?js$/i, '')),
+  );
+}
+export function nodeTestSyntax(file: string) {
+  requireThat(nodeTest(file), 'DENIED');
+  return fixedSuite({
+    program: 'node',
+    args: ['--check', './' + file],
+    cwd: '.',
+    shell: false,
+    environmentRefs: [],
+    timeoutMs: 3500,
+  });
+}
+export function nodeTestSuite(files: string[]) {
+  requireThat(files.length && files.every(nodeTest), 'DENIED');
+  return fixedSuite({
+    program: 'node',
+    args: ['--test', '--test-concurrency=1', ...files.toSorted().map((f) => './' + f)],
+    cwd: '.',
+    shell: false,
+    environmentRefs: [],
+    timeoutMs: 3500,
+  });
+}
 export { checkable } from './build-target.js';
 
 // These parsers compile scripts without importing or running project code.
@@ -246,7 +282,7 @@ export function creationTargets(spec: {
 }
 export function starterContent(file: string) {
   if (plainName(file)) return '[New text file]';
-  requireThat(publicPath(file) && !testEntry.test(file), 'DENIED');
+  requireThat(publicPath(file) && (!testEntry.test(file) || nodeTest(file)), 'DENIED');
   if (Object.hasOwn(templates, file)) return templates[file as keyof typeof templates];
   if (/\.html$/i.test(file)) return '<html><body><!-- New file --></body></html>';
   if (/\.css$/i.test(file)) return templates['style.css'];
@@ -287,14 +323,16 @@ export function creationRoots(files: readonly string[]) {
 export function withinRoots(file: string, roots: readonly string[] | undefined) {
   return publicPath(file) && !!roots?.some((root) => root === '.' || file.startsWith(root + '/'));
 }
-export function additionalChecks(files: string[], initial: string[]) {
+export function additionalChecks(files: string[], initial: string[], regression?: Regression) {
   const covers = files.filter((f) => !initial.includes(f));
+  const tests = regression === 'node-test-v1' ? covers.filter(nodeTest) : [];
   requireThat(
-    covers.every((f) => publicPath(f) && !testEntry.test(f)),
+    covers.every((f) => publicPath(f) && (!testEntry.test(f) || tests.includes(f))),
     'DENIED',
   );
-  const programs = covers.filter((f) => checkable.test(f) && !/\.txt$/i.test(f));
-  const assets = covers.filter((f) => !programs.includes(f));
+  const sources = covers.filter((f) => !tests.includes(f));
+  const programs = sources.filter((f) => checkable.test(f) && !/\.txt$/i.test(f));
+  const assets = sources.filter((f) => !programs.includes(f));
   const combined = groupSuite(programs);
   const commands = combined ? [combined] : programs.map((f) => checkSuite(f, true));
   if (assets.length)
@@ -312,22 +350,37 @@ export function additionalChecks(files: string[], initial: string[]) {
         ],
       }),
     );
+  if (tests.length) commands.push(nodeTestSuite(tests));
   return { covers, commands };
 }
 // Keep a single unit action. The guest runs the fixed checks for other
 // languages before its primary command and returns one final receipt.
-export function moduleChecks(files: string[]) {
+export function moduleChecks(files: string[], newTests: string[] = []) {
   if (
     !files.length ||
     files.length > 128 ||
-    files.some((f) => !publicPath(f) || testEntry.test(f) || !checkable.test(f) || /\.txt$/i.test(f))
+    files.some(
+      (f) =>
+        !publicPath(f) ||
+        (testEntry.test(f) && !(nodeTest(f) && newTests.includes(f))) ||
+        !checkable.test(f) ||
+        /\.txt$/i.test(f),
+    )
   )
     return;
-  const first = files[0];
-  if (!first) return;
-  const combined = groupSuite(files);
+  const sources = files.filter((f) => !testEntry.test(f));
+  const first = sources[0];
+  if (!first) {
+    const file = files[0];
+    if (!file) return;
+    return {
+      suite: nodeTestSyntax(file),
+      primary: [],
+    };
+  }
+  const combined = groupSuite(sources);
   return combined
-    ? { suite: combined, primary: files }
+    ? { suite: combined, primary: sources }
     : { suite: checkSuite(first, true), primary: [first] };
 }
 export function starterModules(text: string, fallback: string) {

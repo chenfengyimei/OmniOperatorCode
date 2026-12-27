@@ -266,6 +266,11 @@ async function browserTrial() {
   const exits = [];
   const correction = '纠正一下，修改 ' + theme + '，将标题颜色改成 teal。';
   const draft = 'h1 {color: coral;}';
+  const regression = 'frontend/index.test.cjs';
+  const regressionText = String.raw`const {test}=require('node:test');
+const assert=require('node:assert/strict');
+test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/index.html','utf8'),/<h1>本[周月]订单<\/h1>/));`;
+  let failures = 0;
   let submitCorrection, correctionJob;
   let redirected = 0;
   const shell =
@@ -337,6 +342,22 @@ async function browserTrial() {
       if (dedicated && file === front && batch === 1) {
         assert(body.tools.some((t) => t.function.name === 'bash'));
         if (!task.progress) return motion('bash', { command: shell });
+        if (task.progress.checked === 'failed') {
+          assert.equal(++failures, 1);
+          assert(task.progress.changed.includes(regression));
+          return motion('read', { file: front });
+        }
+        if (task.progress.observed?.file === front)
+          return failures
+            ? motion('edit', { file: front, expected: 'observed', before: '定单', after: '订单' })
+            : motion('edit', {
+                file: front,
+                expected: 'observed',
+                before: original[front],
+                after: first[front].replace('本周订单', '本周定单'),
+              });
+        if (task.progress.last === 'edit' && !task.progress.changed.includes(regression))
+          return motion('create', { file: regression, text: regressionText });
         if (task.progress.last === 'bash') {
           const result = task.progress.diagnostic;
           assert.match(result.output, /^5\./);
@@ -345,13 +366,14 @@ async function browserTrial() {
           return exits.length === 1 ? motion('read', { file }) : motion('test', { suite: 'unit' });
         }
         if (task.progress.last === 'create') {
+          if (!task.progress.changed.includes(theme)) return motion('test', { suite: 'unit' });
           // Send a real Super correction while the old tool proposal is in flight.
           correctionJob = await submitCorrection();
           return motion('test', { suite: 'unit' });
         }
         if (task.progress.last === 'updated instructions') {
           assert.deepEqual(JSON.parse(body.messages.at(-1).content).userCorrections, [
-            { files: [front, theme], text: correction },
+            { files: [front, regression, theme], text: correction },
           ]);
           redirected++;
           return motion('read', { file: theme });
@@ -385,6 +407,10 @@ async function browserTrial() {
         return motion('test', { suite: 'unit' });
       }
       const files = task.files.map(([file]) => file);
+      if (dedicated && files.includes(front)) {
+        assert.deepEqual(task.readOnlyTests, [regression]);
+        assert(!files.includes(regression));
+      }
       assert(!task.requestTruncated && task.request === change, 'Worker lost the interface requirement');
       continued.add(file);
       if (files.includes(theme)) assert(files.includes(front));
@@ -577,6 +603,8 @@ async function browserTrial() {
       assert.equal(summaries, 1);
       assert.equal(routed, 1);
       assert.equal(redirected, 1);
+      assert.equal(failures, 1);
+      assert.equal(disk(regression), regressionText);
       assert.deepEqual(exits, [7, 0]);
       assert(!existsSync(join(path, 'stray')));
       const assigned = await owners(rows.at(-1));
@@ -588,6 +616,16 @@ async function browserTrial() {
         .waitFor();
       const origin = rows.at(-1);
       const trace = await call({ action: 'workerThread', session: origin.session, run: origin.id });
+      // The first two checks belong to the frontend Worker. A separate
+      // checkpoint check after another module read has no individual owner.
+      assert.deepEqual(
+        trace.operations.filter((o) => o.name === 'test').map((o) => o.test),
+        ['failed', 'passed', 'passed'],
+      );
+      assert.deepEqual(
+        trace.calls.filter((c) => c.name === 'test').map((c) => c.file),
+        [front, front, null],
+      );
       const commands = trace.calls.flatMap((item, index) =>
         item.name === 'other' && item.file === front ? [index + 1] : [],
       );
@@ -605,6 +643,21 @@ async function browserTrial() {
       await worker.locator('.tool-disclosure').click();
       const bash = worker.locator('.tool-step').filter({ hasText: '运行 Bash 命令' });
       await bash.nth(1).waitFor();
+      const tests = worker.locator('.tool-step').filter({ hasText: '运行测试' });
+      assert.equal(await tests.count(), 2);
+      for (const [i, exit] of [1, 0].entries()) {
+        await tests.nth(i).click();
+        await worker
+          .locator('.tool-command')
+          .filter({ hasText: 'node --test --test-concurrency=1 ./' + regression })
+          .first()
+          .waitFor();
+        await worker
+          .getByText('退出码 ' + exit, { exact: true })
+          .first()
+          .waitFor();
+        await tests.nth(i).click();
+      }
       assert.equal(await bash.count(), 2);
       for (const [i, exit] of exits.entries()) {
         await bash.nth(i).click();
@@ -618,6 +671,7 @@ async function browserTrial() {
       for (const member of current)
         assert.equal(member.workerId, assigned.find((m) => m.module === member.module).workerId);
       await launch(second, 76);
+      assert.equal(disk(regression), regressionText);
       await page
         .locator('main .chat [data-turn="' + updated[0].id + '"]')
         .getByText(summary, { exact: false })
@@ -626,7 +680,7 @@ async function browserTrial() {
       assert.equal(info.bridges.length, 8);
       assert(info.bridges.every((b) => b.verified));
       console.log(
-        'Chromium Super, dedicated Linux guest, loopback model: live CSS correction, Bash 7 → 0, 3 saves, same 3 Worker IDs, HTTP/DOM/SVG 12 → 76, all 8 build and recheck bridges verified.',
+        'Chromium Super, dedicated Linux guest, loopback model: Node test 1 → 0, live CSS correction, Bash 7 → 0, 3 saves, same 3 Worker IDs, HTTP/DOM/SVG 12 → 76, all 8 build and recheck bridges verified.',
       );
       return;
     }

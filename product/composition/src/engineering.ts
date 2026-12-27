@@ -45,6 +45,7 @@ import {
   additionalChecks,
   checkable,
   checkSuite,
+  companionTests,
   creationRoots,
   creationTargets,
   fitsCandidate,
@@ -52,6 +53,7 @@ import {
   groupSuite,
   maxBuildFileBytes,
   moduleChecks,
+  type Regression,
   starterBase,
   starterFile,
   starterModules,
@@ -190,6 +192,15 @@ export function prepareBuild(
   // declaration, include the default page, or copy it into the candidate.
   const fresh = namedText?.create === true;
   const automatic = !!journal && managedDeclaration(cfg) && ownsDefault(journal, directory, raw);
+  const development =
+    automatic &&
+    !recheck &&
+    !term &&
+    !namedText &&
+    !extensions.length &&
+    cfg['language'] !== 'clangd' &&
+    !mandate &&
+    !cfg['independentReview'];
   const creationFiles = recheck
     ? []
     : link
@@ -245,7 +256,7 @@ export function prepareBuild(
                   !config.writable.includes(requestedFiles[0] ?? ''))))
           ? requestedFiles
           : undefined;
-  const checks = group ? moduleChecks(group) : undefined;
+  const checks = group ? moduleChecks(group, development ? creationFiles : []) : undefined;
   const groupCheck = checks?.suite;
 
   if (
@@ -276,6 +287,7 @@ export function prepareBuild(
           createFiles?: string[];
           createRoots?: string[];
           checkBase?: string[];
+          regression?: Regression;
           verification?: string;
         };
       }>('disclosure', recheck.check.run).spec
@@ -300,6 +312,9 @@ export function prepareBuild(
     );
   const files = original?.files ?? group ?? (scopedText ? [namedText.file] : config.files);
   const writable = original?.writable ?? group ?? (scopedText ? [namedText.file] : config.writable);
+  const permitted = group ?? (requested ? targetFiles(requested) : writable);
+  const regression =
+    original?.regression ?? (development && permitted.length ? ('node-test-v1' as const) : undefined);
   if (!recheck && !requested && writable.every(plainName) && pageRequest(message))
     throw new TargetError('TARGET_SCOPE');
   if (!recheck && requested && !targetFiles(requested).every((file) => writable.includes(file)))
@@ -325,6 +340,23 @@ export function prepareBuild(
     requireThat(old && old.size <= maxBuildFileBytes, 'CONFLICT');
     return [f, readItem(p.path, old, identities[at]).text];
   });
+  // Discover only co-located Node tests for this approved source set.
+  // Never run an unrelated Jest/Vitest suite, add an existing test to
+  // writable, or rediscover project files during independent verification.
+  if (regression && !original) {
+    for (const file of companionTests(
+      permitted,
+      index.map((item) => item.file),
+    )) {
+      const at = index.findIndex((item) => item.file === file);
+      const item = index[at];
+      if (!item || files.includes(file) || item.size > maxBuildFileBytes) continue;
+      const text = readItem(p.path, item, identities[at]).text;
+      if (/\b(?:from\s*|import\s*|(?:require|import)\s*\(\s*)['"]node:test['"]/.test(text))
+        entries.push([file, text]);
+    }
+  }
+  requireThat(entries.length <= 128, 'BUDGET');
   if (recheck) {
     const { check, files: candidate } = recheck;
     // CP exports its tree in sorted path order. The approval also binds
@@ -395,8 +427,7 @@ export function prepareBuild(
   requireThat(!mandate?.kinds.length || cfg['independentReview'] === true, 'DENIED');
   // Work never bypasses a project-mandated second reviewer or a delegation.
   if (direct && (mandate || cfg['independentReview'] === true)) throw Error('SUPER_REQUIRED');
-  const checkBase = original?.checkBase ?? original?.files ?? checks?.primary;
-  const permitted = group ?? (requested ? targetFiles(requested) : writable);
+  const checkBase = original?.checkBase ?? original?.files ?? checks?.primary ?? files;
   const units =
     !recheck &&
     !direct &&
@@ -412,14 +443,8 @@ export function prepareBuild(
       : undefined;
   const spec = {
     ...(units && { units }),
-    ...(automatic &&
-      !recheck &&
-      !term &&
-      !namedText &&
-      !extras.length &&
-      !mandate &&
-      !cfg['independentReview'] &&
-      permitted.length && { diagnostic: 'bash-v1' as const }),
+    ...(development && permitted.length && { diagnostic: 'bash-v1' as const }),
+    ...(regression && { regression }),
 
     ...(supporting.length && { supporting }),
     ...(host?.tuning && !recheck && { context: { ...host.tuning, historyUnits: 0 } }),
@@ -1080,7 +1105,8 @@ export async function build(
         entries: initialEntries,
         suites: { unit: spec.suite },
         ...(diagnostics(spec).length && { diagnosticOutput }),
-        additionalChecks: (files: string[]) => additionalChecks(files, spec.checkBase ?? spec.files),
+        additionalChecks: (files: string[]) =>
+          additionalChecks(files, spec.checkBase ?? spec.files, spec.regression),
       };
       const base =
         spec.verification || spec.extras.length || spec.createRoots?.length || diagnostics(spec).length

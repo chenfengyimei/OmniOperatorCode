@@ -1,7 +1,7 @@
 import type { Conversation, ProductRun } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { creationRoots, testEntry, withinRoots } from './build-files.js';
+import { creationRoots, nodeTest, type Regression, testEntry, withinRoots } from './build-files.js';
 import { requestBody } from './build-target.js';
 
 export type Member = { workerId: string; module: string; files: string[] };
@@ -14,9 +14,13 @@ export function ownsNewPath(
   path: string,
   member: Member,
   team: Member[],
-  scope: { files: string[]; createRoots?: string[] },
+  scope: { files: string[]; createRoots?: string[]; regression?: Regression },
 ) {
-  if (!withinRoots(path, scope.createRoots) || testEntry.test(path) || scope.files.includes(path))
+  if (
+    !withinRoots(path, scope.createRoots) ||
+    (testEntry.test(path) && !(scope.regression === 'node-test-v1' && nodeTest(path))) ||
+    scope.files.includes(path)
+  )
     return false;
   const depth = (m: Member) =>
     Math.max(

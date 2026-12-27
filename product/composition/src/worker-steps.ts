@@ -1,4 +1,4 @@
-import { type FileEntry, replaceExact, textDigest } from '@omnioperator/cp-core';
+import { type FileEntry, replaceExact, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { cleanText, publicPath, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
@@ -15,6 +15,10 @@ import {
   creationTargets,
   fitsEditArguments,
   groupSuite,
+  nodeTest,
+  nodeTestSuite,
+  nodeTestSyntax,
+  type Regression,
   starterContent,
   withinRoots,
 } from './build-files.js';
@@ -31,6 +35,8 @@ type Scope = Parameters<typeof creationTarget>[0] & {
   createRoots?: string[];
   suite: unknown;
   diagnostic?: string;
+  regression?: Regression;
+  checkBase?: string[];
 };
 type Call = WorkerThread['calls'][number];
 type Request = Parameters<ModelSource['stream']>[0];
@@ -40,6 +46,7 @@ type Recorded = {
   patch?: string;
   created?: true;
   test?: string;
+  regressions?: string[];
   auxiliary?: true;
   bash?: { command: string; exit: number | null };
 };
@@ -172,6 +179,14 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
         } else if (name === 'test') {
           if (args.suite !== 'unit' || !result.candidate || !result.outputDigest) return false;
           detail.test = digest([result.candidate, result.status, result.exit, result.outputDigest]);
+          if (
+            spec?.regression === 'node-test-v1' &&
+            current.size &&
+            treeDigest([...current]) === result.candidate
+          ) {
+            const tests = [...current.keys()].filter(nodeTest);
+            if (tests.length) detail.regressions = tests;
+          }
         } else if (file && publicPath(file) && args.file === file && result.file === file) {
           if (name === 'create') {
             if (!spec || !inCreateRoots(file) || spec.files.includes(file) || current.has(file)) return false;
@@ -262,20 +277,26 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
 
 // Only render a pinned check when it exactly matches a known product template.
 // Custom suites can contain sensitive arguments and are never echoed.
-function commandFor(spec: Scope) {
-  const group = spec.files.every(publicPath) ? groupSuite(spec.files) : undefined;
+function commandFor(spec: Scope, tests?: string[]) {
+  const primary = spec.checkBase ?? spec.files;
+  const group = primary.every(publicPath) ? groupSuite(primary) : undefined;
   for (const file of spec.files) {
     if (!publicPath(file)) continue;
     try {
       const cmd =
         group && digest(group) === digest(spec.suite)
           ? group
-          : checkSuite(file, spec.writable.includes(file), spec.target?.lines);
+          : spec.regression && nodeTest(file) && !primary.length
+            ? nodeTestSyntax(file)
+            : checkSuite(file, spec.writable.includes(file), spec.target?.lines);
       if (digest(cmd) !== digest(spec.suite)) continue;
-      const quoted = cmd.args.map((arg) =>
+      // Report the reproducible regression command for a matching candidate.
+      // Its exit status is always that of the complete unit suite.
+      const shown = tests?.length && spec.regression === 'node-test-v1' ? nodeTestSuite(tests) : cmd;
+      const quoted = shown.args.map((arg) =>
         /^[a-z0-9_./=-]+$/i.test(arg) ? arg : "'" + arg.replaceAll("'", "'\\''") + "'",
       );
-      return safe([cmd.program, ...quoted].join(' '), 3072);
+      return safe([shown.program, ...quoted].join(' '), 3072);
     } catch {
       // A different entry may be the selected test.
     }
@@ -363,7 +384,7 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
     result.exit = item.bash.exit;
     result.status = 'returned';
   }
-  if (call.name === 'test') result.command = commandFor(spec);
+  if (call.name === 'test') result.command = commandFor(spec, item?.regressions);
   if (file && call.name === 'read' && item?.source !== undefined) {
     result.source = codeExcerpt(item.source, 65536);
     result.status = 'returned';

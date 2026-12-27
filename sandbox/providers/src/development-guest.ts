@@ -387,7 +387,13 @@ async function execute() {
     const checks = plan.kind === 'test' ? (plan.checks ?? []) : [];
     const until = Date.now() + plan.command.timeoutMs;
     const output = createHash('sha256');
-    for (const { program, args, timeoutMs, cwd } of [...checks, plan.command]) {
+    // A regression can run arbitrary project code in this disposable copy.
+    // Never let such a test rewrite the input to a fixed compiler or checker.
+    const commands = [...checks, plan.command];
+    const regression = (cmd: { program: string; args: string[] }) =>
+      cmd.program === 'node' && cmd.args[0] === '--test';
+    commands.sort((a, b) => Number(regression(a)) - Number(regression(b)));
+    for (const { program, args, timeoutMs, cwd } of commands) {
       const executable = diagnostic
         ? '/usr/bin/bash'
         : new Map([

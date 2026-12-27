@@ -112,7 +112,7 @@ function DetailBody({
       <>
         <div className="tool-detail-bar">
           <span>{en ? 'Isolated Bash command' : '隔离环境中的 Bash 命令'}</span>
-          <Copy value={step.command} en={en} />
+          {!step.command.endsWith('\n[truncated]') && <Copy value={step.command} en={en} />}
         </div>
         <pre dir="ltr" className="tool-command">
           ${' '}
@@ -139,7 +139,15 @@ function DetailBody({
     return (
       <>
         <div className="tool-detail-bar">
-          <span>{en ? 'Test command' : '测试命令'} · unit</span>
+          <span>
+            {command?.startsWith('node --test ')
+              ? en
+                ? 'Regression command · unit suite result'
+                : '行为测试复跑命令 · unit 整组结果'
+              : en
+                ? 'Test command · unit'
+                : '测试命令 · unit'}
+          </span>
           {command && <Copy value={command} en={en} />}
         </div>
         {command ? (

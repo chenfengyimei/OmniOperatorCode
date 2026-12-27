@@ -131,10 +131,14 @@ export function observeMessages(
             (files.includes(path) || scope?.files?.includes(path) || withinRoots(path, scope?.createRoots))
               ? path
               : null;
-          // A command has no writable file. Use only a host-selected module
-          // anchor for WB's existing owner filter, never a model-supplied path.
+          // Attribute a module's own test or Bash call to the initiating
+          // Worker. Leave shared checkpoint checks without a file anchor.
           const anchor =
-            rawName === 'bash' ? (ownerFile ?? (files.length === 1 ? files[0] : undefined)) : undefined;
+            rawName === 'test'
+              ? ownerFile
+              : rawName === 'bash'
+                ? (ownerFile ?? (files.length === 1 ? files[0] : undefined))
+                : undefined;
           const call = { name, at, file: anchor && files.includes(anchor) ? anchor : visiblePath };
           data.calls.push(call);
           recorder.sent(data.calls.length, call, parts.map((c) => c.id ?? '').join(''), raw, rawName);

@@ -9,9 +9,11 @@ import { digest, openJournal } from '@omnioperator/product-store';
 import {
   additionalChecks,
   checkSuite,
+  companionTests,
   creationRoots,
   groupSuite,
   moduleChecks,
+  nodeTest,
 } from '../product/composition/dist/build-files.js';
 import { taskGroups } from '../product/composition/dist/development-team.js';
 import { diagnosticOutput, diagnostics } from '../product/composition/dist/diagnostics.js';
@@ -1435,4 +1437,31 @@ console.log(
   );
   for (const invalid of ['../x.js', 'backend/.env', 'backend/a.test.js'])
     assert.throws(() => additionalChecks([invalid], []));
+  const tests = ['backend/server.test.js', 'backend/server.spec.cjs', 'backend/server.test.mjs'];
+  assert.deepEqual(
+    companionTests(['backend/server.js'], [...tests, 'backend/other.test.js', 'check.mjs']),
+    tests,
+  );
+  const regression = additionalChecks([...files, ...tests], files, 'node-test-v1');
+  assert.deepEqual(regression.covers, tests);
+  assert.equal(regression.commands.length, 1);
+  assert.deepEqual(regression.commands[0].args, [
+    '--test',
+    '--test-concurrency=1',
+    ...tests.toSorted().map((f) => './' + f),
+  ]);
+  assert.equal(regression.commands[0].shell, false);
+  assert.equal(moduleChecks(tests), undefined);
+  assert.deepEqual(moduleChecks(tests, tests).primary, []);
+  assert.deepEqual(moduleChecks([...files, ...tests], tests).primary, [files[0]]);
+  for (const invalid of [
+    '../secret.test.js',
+    'backend/test.js',
+    'backend/check.mjs',
+    'backend/index.test.ts',
+    'backend/*.test.js',
+  ]) {
+    assert(!nodeTest(invalid));
+    assert.throws(() => additionalChecks([invalid], [], 'node-test-v1'));
+  }
 }

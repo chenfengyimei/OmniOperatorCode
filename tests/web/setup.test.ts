@@ -648,11 +648,28 @@ test('automatic build setup scans once, binds a source check and renews only its
     }
     expect(read().files).toEqual(['src/index.js']);
     expect(await p.approvals()).toEqual([]);
+    write(join(path, 'src', 'index.spec.cjs'), "const { test } = require('node:test');");
+    write(join(path, 'src', 'other.test.mjs'), "import test from 'node:test';");
     await call({ action: 'scan', key: randomUUID() });
     const refreshed = await status();
     expect(refreshed.state).toBe('prepare');
     await call({ ...change, stamp: refreshed.stamp, key: randomUUID() });
     expect(read()).toMatchObject({ index: 2, files: ['src/index.js'], writable: ['src/index.js'] });
+    for (const mode of ['build', 'work'] as const) {
+      expect(await call({ ...group, mode, text: '修改 src/index.js' })).toMatchObject({
+        issue: 'none',
+        files: ['src/index.js', 'src/index.spec.cjs'],
+        writable: ['src/index.js'],
+        covered: ['src/index.js', 'src/index.spec.cjs'],
+      });
+      expect(await call({ ...group, mode, text: '修改 src/index.spec.cjs' })).toMatchObject({
+        issue: 'scope',
+      });
+      expect(await call({ ...group, mode, text: '新建 src/index.test.cjs' })).toMatchObject({
+        issue: 'none',
+        required: ['src/index.test.cjs'],
+      });
+    }
     const automatic = readFileSync(file, 'utf8');
     write(file, JSON.stringify({ ...read(), expires: 123 }));
     const manual = await status();
