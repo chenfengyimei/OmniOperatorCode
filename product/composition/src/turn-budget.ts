@@ -6,7 +6,10 @@ export const engineeringLeaseMs = 3600000;
 // Cleanup windows never extend either the execution ticket or the project grant.
 export const bridgeTimeoutMs = engineeringLeaseMs + 5000;
 export const guestTimeoutMs = bridgeTimeoutMs + 10000;
-export const engineeringTimeouts = { stepMs: 240000, requestMs: 180000 } as const;
+// Only the development kernel opts into the longer P17 bound. A model
+// request and the command it selects can both consume time in one RT step.
+export const diagnosticWallMs = 15 * 60_000 + 10_000;
+export const engineeringTimeouts = { stepMs: diagnosticWallMs + 210_000, requestMs: 180000 } as const;
 export const auxiliaryTokens = 20480;
 export const changeTokens = 262144;
 

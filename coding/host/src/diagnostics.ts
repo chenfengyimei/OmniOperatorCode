@@ -11,10 +11,9 @@ type View = {
   source: { snapshot: { file: string; digest: string } } | { state: { file: string; digest: string } };
 };
 
-// A diagnostic is still bounded and offline, but 7.5 seconds was too short
-// for ordinary project tests. The host and guest use this single documented
-// budget for one disposable command. It never extends the engineering lease.
-export const diagnosticTimeoutMs = 30000;
+// CP12 and the pinned, standalone guest both enforce this ceiling. The
+// registered intent and the project ticket can still end execution earlier.
+export const diagnosticTimeoutMs = 15 * 60_000;
 
 // Auxiliary operations have their own ledger and stop evidence. They are
 // never mapped to a read, a candidate edit, or a passing unit check.
@@ -40,7 +39,7 @@ export function diagnosticBinding(
     spec: {
       name: 'bash',
       description:
-        'Run a Bash command in a fresh offline copy of the approved candidate. Use for inspection and project tests. Files do not persist. Read exit and untrusted output. Always run test unit separately.',
+        'Run a Bash command in a fresh offline copy of the approved candidate. Use for inspection and project tests (up to 15 minutes). Files do not persist. Read exit and untrusted output. Always run test unit separately.',
       parameters: JSON.stringify({
         type: 'object',
         additionalProperties: false,
@@ -95,7 +94,7 @@ export function diagnosticBinding(
           generation: scope.generation,
           assignment: scope.assignment,
           scope: guard.binding,
-          timeoutMs: diagnosticTimeoutMs + 7000,
+          timeoutMs: diagnosticTimeoutMs + 20000,
           expires: scope.expires,
           args: chunks,
         });

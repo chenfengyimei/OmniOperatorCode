@@ -299,8 +299,10 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
   let investigations = 0,
     childResults = 0,
     reportedTo,
-    timeoutResults = 0;
-  const waitCommand = 'exec sleep 32';
+    longBuildResults = 0;
+  // Cross both the previous diagnostic and the one-minute kernel defaults.
+  const waitCommand =
+    'sleep 62 && node --check backend/server.js && node -e "console.log(1, String(1).repeat(2097152))" && echo build-ok';
   const probe =
     'test -f frontend/index.html && echo probe > module-scratch && printf "Bash %s" "$BASH_VERSION"';
   const probeReport = '发现前端初始页面，已检查 Bash。';
@@ -637,10 +639,11 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         if (!task.progress) return motion('bash', { command: waitCommand });
         if (task.progress.last === 'bash') {
           const result = task.progress.diagnostic;
-          assert.equal(result.status, 'inconclusive');
-          assert.equal(result.exit, null);
-          assert.match(result.output, /Command timed out/);
-          assert.equal(++timeoutResults, 1);
+          assert.equal(result.status, 'passed');
+          assert.equal(result.exit, 0);
+          assert.match(result.output, /build-ok/);
+          assert.equal(result.truncated, true);
+          assert.equal(++longBuildResults, 1);
           assert(body.tools.some((t) => t.function.name === 'search'));
           return motion('search', { kind: 'glob', query: 'backend/*.js' });
         }
@@ -1043,10 +1046,10 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(failures, 1);
       assert.equal(moduleCorrections, 4);
       assert.equal(repairs, 1);
-      assert.equal(timeoutResults, 1);
+      assert.equal(longBuildResults, 1);
       const timed = rows[1];
-      const timeoutTrace = await call({ action: 'workerThread', session: timed.session, run: timed.id });
-      const timedIndex = timeoutTrace.calls.findIndex((c) => c.name === 'other' && c.file === back);
+      const longBuildTrace = await call({ action: 'workerThread', session: timed.session, run: timed.id });
+      const timedIndex = longBuildTrace.calls.findIndex((c) => c.name === 'other' && c.file === back);
       assert(timedIndex >= 0);
       const detail = await call({
         action: 'workerStep',
@@ -1056,7 +1059,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       });
       assert.equal(detail.command, waitCommand);
       assert.equal(detail.status, 'returned');
-      assert.equal(detail.exit, null);
+      assert.equal(detail.exit, 0);
       const located = await call({
         action: 'workerStep',
         session: timed.session,
@@ -1250,7 +1253,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(info.bridges.length, parallel ? 10 : 8);
       assert(info.bridges.every((b) => b.verified));
       console.log(
-        'Chromium Super, dedicated Linux guest, loopback model: Node test 1 → 0, live CSS correction, Bash 7 → 0, 30s timeout, module delegate and automatic subagent Bash exit 0, Main redirected repeats and queried recovery, same 3 Worker IDs, read-only companion, HTTP/DOM/SVG 12 → 76.',
+        'Chromium Super, dedicated Linux guest, loopback model: Node test 1 → 0, live CSS correction, Bash 7 → 0, 62s Bash build, module delegate and automatic subagent Bash exit 0, Main redirected repeats and queried recovery, same 3 Worker IDs, read-only companion, HTTP/DOM/SVG 12 → 76.',
         parallel
           ? 'Parallel continuation: no repeated child, solo recovery, 3 edit corrections, 10 bridges verified.'
           : 'Merged candidate rechecked, 8 bridges verified.',

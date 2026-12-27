@@ -71,3 +71,11 @@ test('locked toolchain, script consent, no interpreter alias or environment expa
   expect(() => prepareCommand({ ...command, program: 'sh' }, ['sh'], [], true)).toThrow();
   expect(() => prepareCommand({ ...command, environmentRefs: ['PATH'] }, ['node'], [], false)).toThrow();
 });
+
+test('only authorized Bash can exceed the generic command window, within 15 minutes', () => {
+  const build = { ...command, program: 'bash', shell: true, timeoutMs: 900000 };
+  expect(prepareCommand(build, ['bash'], [], true).command).toEqual(build);
+  expect(() => prepareCommand({ ...build, timeoutMs: 900001 }, ['bash'], [], true)).toThrow('LIMIT');
+  expect(() => prepareCommand(build, ['bash'], [], false)).toThrow();
+  expect(() => prepareCommand({ ...command, timeoutMs: 60001 }, ['node'], [], false)).toThrow('LIMIT');
+});

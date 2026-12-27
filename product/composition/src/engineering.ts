@@ -99,7 +99,7 @@ import {
 import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview } from './review.js';
 import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
-import { changeTokens, engineeringLeaseMs, engineeringTimeouts } from './turn-budget.js';
+import { changeTokens, diagnosticWallMs, engineeringLeaseMs, engineeringTimeouts } from './turn-budget.js';
 import {
   type FailedTest,
   type Recheck,
@@ -872,12 +872,8 @@ export async function build(
     },
     workspace: { ...workspace, writable: ['out'] },
     program: { executable: 'node', executableDigest, cwd: '.', args: ['start.mjs'], environment: [] },
-    // Fixed checks remain short. A Worker Bash diagnostic gets a bounded
-    // disposable window long enough for normal project tests and compilers.
-    // Keep five seconds after the guest command's 30-second diagnostic
-    // window for the container stop, receipt and cleanup proof. Fixed checks
-    // remain short and do not inherit the diagnostic allowance.
-    budget: { wallMs: diagnostics(spec).length ? 35000 : 5000, outputBytes: 4096, concurrent: 1 },
+    // Short read and edit intents keep their own 8-second deadline.
+    budget: { wallMs: diagnostics(spec).length ? diagnosticWallMs : 5000, outputBytes: 4096, concurrent: 1 },
     network: { mode: 'offline', routes: [] },
     credentials: [],
   };
@@ -909,7 +905,11 @@ export async function build(
   });
   const kernel = take(
     createDevelopmentKernel(
-      { principals, storage: { kind: 'sqlite', directory: storage } },
+      {
+        principals,
+        storage: { kind: 'sqlite', directory: storage },
+        host: { maxTimeoutMs: Math.max(60000, policy.budget.wallMs + 10000) },
+      },
       {
         version: '2.0.0',
         source: { kind: 'linux-container', options },

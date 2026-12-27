@@ -4082,3 +4082,10 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 - `pnpm run check:web`、`pnpm run test:web-main`、`pnpm run test:web-modules`、`pnpm run web:smoke` 和 `pnpm run test:web-arcs` 通过。协作专项选中 1 项、4 项未选。一次离线 Chromium 用例在页面已显示审批时未捕获首个请求。记录到启动文件转向 HTTP 页面期间开始安装网络监听，未确认偶发缺失的唯一原因。改到目标页面载入并出现输入框后再安装。三次连续运行均核对到一次提交和原键恢复。
 - 专用 Ubuntu ARM64 VZ 客机、Chromium 149.0.7827.55 和回环脚本模型，用 `node scripts/web-modules.test.mjs --dedicated-guest <专用配对目录>` 运行顺序续改，再加 `OMNI_MODULE_PARALLEL=1` 运行并行续改。两次均在后端命令超时后按路径模式定位，工具详情核对真实读取的 server.js。顺序续改按文字定位已有用例第 3 行并核对读取片段。并行续改先保存其他模块，原前端 Worker 单独接续，重新完整读取原测试。原测试未改，八组和十组执行证明分别通过，HTTP、DOM、样式和 SVG 均从 12 单更新到 76 单。
 - 最终 `pnpm run verify` 通过，140 个文件通过、8 个跳过，1,426 项通过、40 项跳过。未联测外部模型、原生 Linux 桌面或 Windows。
+
+## 长构建与命令输出
+
+2026-12-27，基于 `a381946`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0，见 [ADR-301](../decisions/README.md#adr-301-长构建与命令输出)。
+
+- `pnpm run test:integration` 通过 47 项，4 项跳过。沙盒及工程命令、工具声明专项通过 65 项。`pnpm run check:engineering` 和 `pnpm run test:web-modules` 通过。
+- 专用 Ubuntu ARM64 客机、Chromium 和本地脚本模型，Super 从空目录开发订单项目。后端 Bash 等待 62 秒，完成 Node 语法检查并输出超过 2 MiB 日志。Worker 收到末行、截断标志及退出码 0，随后搜索和读取原文件。继续并行续改，复用三名 Worker，核对 HTTP、DOM、SVG 从 12 单更新到 76 单。

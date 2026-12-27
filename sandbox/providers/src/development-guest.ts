@@ -269,6 +269,43 @@ async function language(
     child.kill('SIGKILL');
   }
 }
+// Drain noisy builds without retaining the full log or letting a pipe
+// buffer limit change the exit code. The container remains the outer
+// process-tree boundary, including when a descendant holds a pipe open.
+async function runCheck(
+  program: string,
+  args: string[],
+  cwd: string,
+  timeoutMs: number,
+  env: NodeJS.ProcessEnv,
+  output: ReturnType<typeof createHash>,
+) {
+  const child = spawn(program, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let tail: Buffer = Buffer.alloc(0),
+    truncated = false,
+    reason: string | undefined;
+  const abort = (code: string) => {
+    reason ??= code;
+    child.kill('SIGKILL');
+    child.stdout.destroy();
+    child.stderr.destroy();
+  };
+  const timer = setTimeout(() => abort('ETIMEDOUT'), timeoutMs);
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.on('error', () => abort('EIO'));
+    stream.on('data', (chunk: Buffer) => {
+      output.update(chunk);
+      if (tail.length + chunk.length > 8192) truncated = true;
+      tail = chunk.length >= 8192 ? chunk.subarray(-8192) : Buffer.concat([tail, chunk]).subarray(-8192);
+    });
+  }
+  child.once('error', (err: NodeJS.ErrnoException) => {
+    reason ??= err.code ?? 'EIO';
+  });
+  const code = await new Promise<number | null>((resolve) => child.once('close', resolve));
+  clearTimeout(timer);
+  return { status: reason ? null : code, reason, tail, truncated };
+}
 async function execute() {
   if (
     process.platform !== 'linux' ||
@@ -379,7 +416,7 @@ async function execute() {
           'pipefail',
           '-c',
         ]) ||
-        plan.command.timeoutMs !== 30000 ||
+        plan.command.timeoutMs !== 15 * 60_000 ||
         plan.command.environmentRefs.length ||
         !(plan.state || plan.snapshot))
     )
@@ -405,12 +442,12 @@ async function execute() {
             ['gcc', '/usr/bin/gcc'],
           ]).get(program);
       if (!executable) throw Error();
-      const r = spawnSync(executable, args, {
-        cwd: cwd === '.' ? root : file(cwd),
-        timeout: Math.max(1, Math.min(timeoutMs, until - Date.now())),
-        killSignal: 'SIGKILL',
-        maxBuffer: diagnostic ? 1024 * 1024 : 32768,
-        env: {
+      const r = await runCheck(
+        executable,
+        args,
+        cwd === '.' ? root : file(cwd),
+        Math.max(1, Math.min(timeoutMs, until - Date.now())),
+        {
           GOROOT: '/usr/lib/go-1.22',
           GOCACHE: '/tmp/cache',
           GOPROXY: 'off',
@@ -421,27 +458,22 @@ async function execute() {
           HOME: '/tmp',
           PATH: '/usr/local/bin:/usr/bin:/bin',
         },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-      output.update(r.stdout ?? '').update(r.stderr ?? '');
+        output,
+      );
       result = {
-        status: r.error || r.signal ? 'inconclusive' : r.status === 0 ? 'passed' : 'failed',
+        status: r.status === null ? 'inconclusive' : r.status === 0 ? 'passed' : 'failed',
         exit: r.status,
         outputDigest: output.copy().digest('hex'),
       };
       if (diagnostic) {
-        // All subprocess bytes are untrusted. Keep a bounded tail at a
-        // whole line boundary and never copy command-side writes back.
-        const reason = (r.error as NodeJS.ErrnoException | undefined)?.code;
-        const bytes = Buffer.concat([r.stdout ?? Buffer.alloc(0), r.stderr ?? Buffer.alloc(0)]);
         const message =
-          reason === 'ENOENT'
+          r.reason === 'ENOENT'
             ? 'Bash unavailable in this image.'
-            : reason === 'ETIMEDOUT'
+            : r.reason === 'ETIMEDOUT'
               ? 'Command timed out.'
-              : reason === 'ENOBUFS'
-                ? 'Command output limit exceeded.'
-                : bytes.toString('utf8');
+              : r.reason
+                ? 'Command output unavailable.'
+                : r.tail.toString('utf8');
         const lines = message.split('\n');
         let excerpt = '';
         for (let i = lines.length - 1; i >= 0; i--) {
@@ -450,14 +482,12 @@ async function execute() {
           excerpt = next;
         }
         result = {
-          status: r.error || r.signal ? 'inconclusive' : r.status === 0 ? 'passed' : 'failed',
-          exit: r.error || r.signal ? null : r.status,
-          outputDigest: output.copy().digest('hex'),
+          ...(result as object),
           output: excerpt,
-          truncated: !!r.error || excerpt !== message,
+          truncated: r.truncated || !!r.reason || excerpt !== message,
         };
       }
-      if (r.error || r.signal || r.status !== 0) break;
+      if (r.status !== 0) break;
     }
   } else if (plan.kind === 'read') {
     result = content(file(plan.file));

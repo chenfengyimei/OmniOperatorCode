@@ -28,7 +28,10 @@ export function prepareCommand(
   const c = validate('cp12', input);
   must(programs.includes(c.program) && c.environmentRefs.every((k) => env.includes(k)));
   if (c.cwd !== '.') pathOf(c.cwd);
-  must(c.args.every((v) => !v.includes('\0')) && c.timeoutMs <= 60000, 'LIMIT');
+  must(
+    c.args.every((v) => !v.includes('\0')) && c.timeoutMs <= (c.program === 'bash' ? 900000 : 60000),
+    'LIMIT',
+  );
   const interpreter = ['sh', 'bash', 'cmd', 'powershell', 'pwsh'].includes(c.program);
   must(c.shell === interpreter && (!c.shell || allowShell));
   return { command: c, digest: hash(c) };

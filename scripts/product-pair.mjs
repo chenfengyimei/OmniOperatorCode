@@ -143,6 +143,8 @@ function stale(m) {
     ['runtime/tools', 'rt-tools', 'projection-v2'],
     ['runtime/tools', 'rt-tools', 'parameters'],
     ['runtime/tools', 'rt-tools', 'index'],
+    ['coding/core', 'cp-core', 'operations'],
+    ['sandbox/providers', 'sb-providers', 'engine'],
     ['coding/host', 'engineering-host', 'diagnostics'],
     ['coding/host', 'engineering-host', 'index'],
     ['sandbox/providers', 'sb-providers', 'development-guest'],
