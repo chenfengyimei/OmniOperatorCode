@@ -6,9 +6,10 @@ import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest } from '@omnioperator/product-store';
 import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
+import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
 import { providerFailure } from '@omnioperator/rt-providers/catalogue-v1';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
-import { auxiliaryTokens } from './turn-budget.js';
+import { auxiliaryTokens, engineeringTimeouts } from './turn-budget.js';
 
 export interface Assignment {
   id: string;
@@ -29,9 +30,14 @@ export type Guidance = {
   pending: (file?: string) => boolean;
   take: (workerId?: string, fits?: (updates: Update[]) => boolean) => Update[];
 };
-export type Reserve = (key: string, protect?: number) => { settle: (tokens: number) => void } | undefined;
+export type Reserve = (
+  key: string,
+  protect?: number,
+  amount?: number,
+) => { settle: (tokens: number) => void } | undefined;
 export type TeamRuntime = {
   window?: number;
+  allowance?: number;
   live: () => boolean;
   until: number;
   rate: number;
@@ -39,45 +45,66 @@ export type TeamRuntime = {
   reserve: Reserve;
   available?: () => number;
   concurrency: number;
-  source: (role: string) => ModelSource;
+  source: (role: string, allowance?: number) => ModelSource;
 };
 
 const teamOutput = (window: number) => Math.min(8192, Math.floor(window / 2));
+
+// Share capacity across concurrent developers. Main coordinates alone.
+// Short research calls have their own smaller share.
+export function developerContext(ctx: TeamRuntime, owners: number) {
+  const slots = ctx.available?.();
+  const window = ctx.window ?? defaults.window;
+  if (slots === undefined) return { ...ctx, allowance: window };
+  const share = Math.floor((slots * auxiliaryTokens) / Math.min(owners, ctx.concurrency));
+  return { ...ctx, allowance: Math.min(window, Math.max(auxiliaryTokens, share)) };
+}
 
 export function prefix(text: string, units: number) {
   const left = text.slice(0, units);
   return left.isWellFormed() ? left : left.slice(0, -1);
 }
 
-// RT14 embeds the objective in the user's assignment and RT06 serializes
-// that message again. Keep the frozen RT14 8192-code-point objective limit while
-// accounting for the JSON envelope and the configured model window.
+const criteria = 'Return only the requested report';
+function userMessage(objective: string) {
+  return JSON.stringify({ objective, inputs: [], criteria, format: 'json' });
+}
+function overhead(system: string, tools: Assignment['tools'], window: number) {
+  return (
+    teamOutput(window) +
+    Buffer.byteLength(JSON.stringify(system)) +
+    1024 +
+    (tools ? Buffer.byteLength(JSON.stringify(tools)) + 48 * tools.length : 0)
+  );
+}
+
+// The short reference crosses OW and RT14. The bound gateway receives
+// the actual assignment, so size that exact message including JSON escapes.
 export function fitTeamObjective(
   ctx: TeamRuntime,
   system: string,
   render: (units?: number) => string,
   tools?: Assignment['tools'],
+  minimum = 0,
 ) {
   const window = ctx.window ?? defaults.window;
-  const room =
-    Math.min(window, auxiliaryTokens) -
-    teamOutput(window) -
-    Buffer.byteLength(JSON.stringify(system)) -
-    1024 -
-    (tools ? Buffer.byteLength(JSON.stringify(tools)) : 0);
-  const fits = (value: string) =>
-    Array.from(value).length <= 8192 && Buffer.byteLength(JSON.stringify(JSON.stringify(value))) <= room;
+  const room = Math.min(window, ctx.allowance ?? auxiliaryTokens) - overhead(system, tools, window);
+  const fits = (value: string) => {
+    if (value.length > 2 * 65536) return false;
+    const content = userMessage(value);
+    return Array.from(content).length <= 65536 && Buffer.byteLength(JSON.stringify(content)) <= room;
+  };
   const full = render();
-  if (fits(full)) return full;
-  let best = render(0);
-  if (!fits(best)) return;
-  let low = 1;
-  let high = 8192;
+  if (fits(full)) return { text: full, units: undefined };
+  let best = { text: render(minimum), units: minimum };
+  if (!fits(best.text)) return;
+  let low = minimum + 1;
+  let high = Math.min(2 * 65536, room);
   while (low <= high) {
     const mid = Math.floor((low + high) / 2);
     const candidate = render(mid);
     if (fits(candidate)) {
-      best = candidate;
+      best = { text: candidate, units: mid };
       low = mid + 1;
     } else high = mid - 1;
   }
@@ -99,11 +126,13 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
   );
   const projectId = randomUUID();
   const window = ctx.window ?? defaults.window;
+  const bound = tasks.map((task) => ({ task, goal: bindObjective(task.objective) }));
+  const allowance = ctx.allowance ?? auxiliaryTokens;
   const cap = {
-    tokens: auxiliaryTokens,
+    tokens: allowance,
     tools: 0,
     steps: 1,
-    costMicros: Math.ceil((auxiliaryTokens * ctx.rate) / 1e6) + 1,
+    costMicros: Math.ceil((allowance * ctx.rate) / 1e6) + 1,
   };
   const budget = {
     ...cap,
@@ -120,8 +149,9 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
   const rejected = new Set<string>();
   const interrupted = new Set<string>();
   const runtime = runtimeAdapter({ memory: true, maxWorkers: concurrency }, (id, profile) => {
-    const task = tasks.find((t) => t.id === profile);
-    requireThat(task && valid(), 'DENIED');
+    const assignment = bound.find(({ task }) => task.id === profile);
+    requireThat(assignment && valid(), 'DENIED');
+    const { task, goal } = assignment;
     const tools = task.tools ?? [];
     requireThat(
       !tools.length ||
@@ -130,7 +160,10 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
           tools.every((t) => ['read', 'edit', 'create', 'test', 'coordinate'].includes(t.name))),
       'DENIED',
     );
-    const gate = gateway(ctx.source(profile), {
+    const needed =
+      overhead(task.system, tools, window) + Buffer.byteLength(JSON.stringify(userMessage(task.objective)));
+    const held = Math.min(allowance, Math.max(auxiliaryTokens, needed));
+    const gate = gateway(ctx.source(profile, held), {
       binding: id,
       allow: (req) => valid() && digest(req.tools) === digest(tools) && req.model === ctx.model,
     });
@@ -144,28 +177,29 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
         limits: {
           ...defaults,
           ...cap,
+          ...engineeringTimeouts,
           window,
           retries: 0,
           output: teamOutput(window),
         },
       },
-      gateway: {
+      gateway: goal.bind({
         ...gate,
-        async decide(req, inner) {
+        async decide(req: Parameters<typeof gate.decide>[0], inner: AbortSignal) {
           requireThat(valid() && !admitted.has(profile), 'DENIED');
           const combined = AbortSignal.any([
             signal,
             inner,
             AbortSignal.timeout(Math.max(0, ctx.until - Date.now())),
           ]);
-          const hold = ctx.reserve(id);
+          const view = { ...req, tools };
+          const room = Math.min(window, held) - Buffer.byteLength(JSON.stringify(view));
+          requireThat(room > 0, 'BUDGET');
+          const hold = ctx.reserve(id, 0, held);
           requireThat(hold, 'BUDGET');
           task.start(id);
           let response: Awaited<ReturnType<typeof gate.decide>>;
           try {
-            const view = { ...req, tools };
-            const room = Math.min(window, auxiliaryTokens) - Buffer.byteLength(JSON.stringify(view));
-            requireThat(room > 0, 'BUDGET');
             response = await gate.decide({ ...view, maxTokens: Math.min(view.maxTokens, room) }, combined);
           } catch (e) {
             const fault = providerFailure(e);
@@ -200,7 +234,7 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
             },
           };
         },
-      },
+      }),
     };
   });
   const host = openProject({
@@ -252,11 +286,11 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
       goal.id,
       goal.revision,
       0,
-      tasks.map((t) => ({
+      bound.map(({ task: t, goal }) => ({
         local: t.id,
         profile: t.id,
-        objective: t.objective,
-        criteria: 'Return only the requested report',
+        objective: goal.reference,
+        criteria,
         requires: t.requires,
       })),
     );

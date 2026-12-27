@@ -381,6 +381,7 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
             'runtime/composition/src/managed-v1.ts',
             'product/composition/src/main.ts',
             'product/composition/src/engineering.ts',
+            'product/composition/src/team-tasks.ts',
           ].includes(local(file)))) ||
       (spec === '@omnioperator/rt-gateway/observation-v1' &&
         local(target) === 'runtime/gateway/src/observation-v1.ts' &&

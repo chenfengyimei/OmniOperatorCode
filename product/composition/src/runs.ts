@@ -607,7 +607,10 @@ export function coordinator(
     let modelFailure: string | undefined;
     let summary: string | undefined;
     let sentLength = 0;
-    const auxiliary = new Map<string, number | null>();
+    // Remember settled keys too. An unknown call holds its own quoted
+    // capacity until reconciliation, even after another Worker finishes.
+    const auxiliary = new Map<string, number>();
+    let outstanding = 0;
     const charge: Charge = { id: run.id, requests: 0, tokens: reserved, cost, state: 'reserved' };
     db.atomic(() => {
       db.put('charge', run.id, charge);
@@ -633,7 +636,7 @@ export function coordinator(
           !db.get('execution-evidence', run.id) &&
           !db.get('candidate', run.id);
         if (!started && !auxiliary.size) db.remove('charge', run.id);
-        else if (known === started && ![...auxiliary.values()].includes(null))
+        else if (known === started && !outstanding)
           db.put('charge', run.id, {
             ...charge,
             state: 'settled',
@@ -717,9 +720,9 @@ export function coordinator(
     }
     // Reserve in increments so a long development session can continue
     // across many model windows. Re-read project spend before each increase.
-    const outstanding = () => [...auxiliary.values()].filter((x) => x === null).length * auxiliaryTokens;
+    const protectedTokens = Math.min(81920, tuning.window + 8192);
     const remaining = (room = tuning.window) => {
-      const used = tokens + outstanding();
+      const used = tokens + outstanding;
       if (
         work &&
         !check &&
@@ -759,23 +762,32 @@ export function coordinator(
       };
       const meter = {
         context,
-        // Retain room for the final development decision and Main report.
+        // Quoting parallel requests must not grow a durable hold. Actual
+        // admission rechecks free capacity and extends it synchronously.
         available: () => {
           if (!work || check) return 0;
-          const protect = Math.min(81920, tuning.window + 8192);
-          return Math.max(0, Math.floor((remaining(protect + auxiliaryTokens) - protect) / auxiliaryTokens));
+          const free = charge.tokens - tokens - outstanding + availableInput(s, usage(), s.tokens);
+          return Math.max(0, Math.floor((free - protectedTokens) / auxiliaryTokens));
         },
-        reserve: (key: string, protect = 0) => {
-          if (!meter.valid() || auxiliary.has(key) || meter.available() <= protect) return;
-          auxiliary.set(key, null);
+        reserve: (key: string, protect = 0, amount = auxiliaryTokens) => {
+          if (!work || check || !meter.valid() || auxiliary.has(key)) return;
+          requireThat(
+            Number.isSafeInteger(amount) && amount > 0 && Number.isSafeInteger(protect) && protect >= 0,
+            'INVALID',
+          );
+          const need = protectedTokens + protect * auxiliaryTokens + amount;
+          if (remaining(need) < need) return;
+          auxiliary.set(key, amount);
+          outstanding += amount;
           charge.requests = started + auxiliary.size;
           db.atomic(() => db.put('charge', run.id, charge));
           return {
             settle: (n: number) => {
-              requireThat(auxiliary.get(key) === null && Number.isSafeInteger(n) && n >= 0, 'DENIED');
-              auxiliary.set(key, n);
+              requireThat(auxiliary.get(key) === amount && Number.isSafeInteger(n) && n >= 0, 'DENIED');
+              auxiliary.set(key, 0);
+              outstanding -= amount;
               tokens += n;
-              requireThat(tokens + outstanding() <= charge.tokens, 'BUDGET');
+              requireThat(tokens + outstanding <= charge.tokens, 'BUDGET');
             },
           };
         },
@@ -801,7 +813,7 @@ export function coordinator(
         usage: (n: number) => {
           known++;
           tokens += n;
-          requireThat(known === started && tokens + outstanding() <= charge.tokens, 'BUDGET');
+          requireThat(known === started && tokens + outstanding <= charge.tokens, 'BUDGET');
         },
       };
       const guidance =

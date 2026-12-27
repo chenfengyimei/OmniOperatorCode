@@ -110,7 +110,7 @@ export function engineeringSource(
   // a later context drops the original call. This only guides tool selection.
   // Never carry a read, an edit authorization or a test result across pages.
   const editedFiles = new Set<string>();
-  const agent = (role: string): ModelSource => {
+  const agent = (role: string, allowance = auxiliaryTokens): ModelSource => {
     // Work already buffers a whole turn before binding an edit. DeepSeek can
     // spend the 2 MiB response budget on SSE envelopes alone. Ask for one
     // complete response up front, never resend a partially received call.
@@ -175,7 +175,7 @@ export function engineeringSource(
             const result = context
               ? attachHistory(request, context, role === 'developer' || role === 'reviewer' ? role : 'main')
               : module && guidance.length && meter?.context
-                ? attachHistory(request, { ...meter.context, remaining: () => auxiliaryTokens, history: [] })
+                ? attachHistory(request, { ...meter.context, remaining: () => allowance, history: [] })
                 : { request, removed: 0 };
             checkTurnMessages(result.request);
             return result;

@@ -29,7 +29,11 @@ import { observeMessages, readWorkerThread } from '../product/composition/dist/w
 import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
 
 const initial = '从空目录开发前后端和可视化项目，展示本周订单，不使用子代理。';
-const change = '继续更新前后端和可视化，展示本月订单，不使用子代理。';
+const followUp = '继续更新前后端和可视化，展示本月订单，不使用子代理。';
+// Keep the interface requirement in the middle of the original request,
+// outside both excerpts used for a genuinely undersized model window.
+const examples = Array.from({ length: 750 }, (_, i) => 'ORD-' + (1000 + i)).join(',');
+const change = [followUp, examples, '本月返回 count 为 76，柱宽为订单数量的四倍。', examples].join('\n');
 const front = 'frontend/index.html',
   back = 'backend/server.js',
   chart = 'visualization/chart.js';
@@ -82,6 +86,25 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
     async develop({ db, id, settings, plan, meter, expected }) {
       const { spec } = plan;
       const text = db.need('input', id).text;
+      let holds = 0;
+      if (text === change) {
+        const reserve = meter.reserve;
+        meter.reserve = (key, protect, amount) => {
+          assert(amount > 20480);
+          const free = meter.available();
+          const held = reserve(key, protect, amount);
+          assert(held && meter.available() <= free - Math.floor(amount / 20480));
+          assert.equal(reserve(key, protect, amount), undefined);
+          holds++;
+          return {
+            settle(tokens) {
+              held.settle(tokens);
+              assert.throws(() => held.settle(tokens), /DENIED/);
+              assert.equal(reserve(key, protect, amount), undefined);
+            },
+          };
+        };
+      }
       const observe = observeMessages(db, id, spec.files, true, meter.assigned, expected.base);
       const driver = prepareTeam(db, id, plan, meter, settings, meter.valid);
       const source = engineeringSource(
@@ -164,6 +187,7 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
         if (!call) {
           assert.equal(checked.at(-1).kind, 'test');
           assert.deepEqual([...working], expected.final);
+          if (text === change) assert.equal(holds, 3);
           return checked;
         }
         const args = JSON.parse(call.arguments);
@@ -238,6 +262,7 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
     substep = 0,
     routed = 0,
     decisions = 0;
+  const continued = new Set();
   const motion = (name, args) => ({
     tool_calls: [
       {
@@ -258,7 +283,7 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
         assert(!existsSync(join(path, chart)));
         assert.equal(existsSync(join(path, back)), batch === 3);
       }
-      return { profile: 'developer', objective: batch <= 3 ? initial : change };
+      return { profile: 'developer', objective: batch <= 3 ? initial : followUp };
     }
     if (instruction.includes('reporting a verified isolated candidate')) {
       summaries++;
@@ -307,6 +332,8 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
         return motion('test', { suite: 'unit' });
       }
       const files = task.files.map(([file]) => file);
+      assert(!task.requestTruncated && task.request === change, 'Worker lost the interface requirement');
+      continued.add(file);
       if (files.includes(theme)) assert(files.includes(front));
       assert(!content.includes(contract));
       return {
@@ -611,6 +638,7 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
     );
     assert.equal(summaries, 2);
     assert.equal(batch, 4);
+    assert.deepEqual(continued, new Set([back, chart, theme]));
     const current = await members(updated[0]);
     assert.equal(current.length, 3);
     for (const member of current)
@@ -672,6 +700,10 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
     daemon = undefined;
     const db = openJournal(join(root, 'projects', project, 'product.sqlite'), project);
     try {
+      const usage = db.need('charge', updated[0].id);
+      assert.equal(usage.state, 'settled');
+      assert.equal(usage.tokens, usage.requests * 40);
+      assert(usage.requests >= 5);
       const job = db.need('run', run);
       const read = (journal) => readWorkerThread(journal, job, trust, session, 256);
       const restored = read(db);

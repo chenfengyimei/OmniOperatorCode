@@ -148,7 +148,7 @@ export function subagents(
         id: row.id,
         role: 'research',
         requires: [],
-        objective,
+        objective: objective.text,
         system,
         start() {
           row.state = 'running';

@@ -799,11 +799,17 @@ test('only trusted project and managed runtime assemblies can bind a full turn',
     'runtime/composition/src/managed-v1.ts': use,
     'product/composition/src/engineering.ts': use,
     'product/composition/src/main.ts': use,
+    'product/composition/src/team-tasks.ts': use,
   };
   const good = await check(tree);
   expect(good.status, good.stderr).toBe(0);
-  const bad = await check({ ...tree, 'runtime/providers/src/index.ts': use });
+  const bad = await check({
+    ...tree,
+    'runtime/providers/src/index.ts': use,
+    'product/composition/src/subagent.ts': use,
+  });
   expect(bad.stderr).toContain('[private] runtime/providers');
+  expect(bad.stderr).toContain('[private] product/composition/src/subagent');
 });
 
 test('only product turn admission, execution and storage can use the long scalar decoder', async () => {

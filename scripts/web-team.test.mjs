@@ -7,11 +7,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { digest, openJournal } from '@omnioperator/product-store';
 import {
+  additionalChecks,
   checkSuite,
+  creationRoots,
   groupSuite,
   moduleChecks,
-  additionalChecks,
-  creationRoots,
 } from '../product/composition/dist/build-files.js';
 import { taskGroups } from '../product/composition/dist/development-team.js';
 import {
@@ -624,6 +624,85 @@ const decision = {
   touched: new Set(),
   request: { messages: [], tools: [{ name: 'test' }] },
 };
+// A long user instruction must reach both module owners, including the
+// contract in the middle. Each owner only receives its own sources.
+{
+  const text =
+    '开发前后端，不使用子代理。' +
+    '模块需求'.repeat(1200) +
+    '共同约定 GET /orders/v2。' +
+    '验收条件'.repeat(1200);
+  const files = { 'backend/server.js': 'let count=1;', 'frontend/page.js': 'let value=1;' };
+  const { driver, job, plan, roster } = setup(files, text);
+  plan.spec.context = { window: 131072 };
+  const seen = [];
+  const source = respond((id, req) => {
+    const task = JSON.parse(JSON.parse(req.messages[1].content).objective);
+    const [file] = roster.members.find((m) => m.workerId === id).files;
+    seen.push({ task, file, size: Buffer.byteLength(JSON.stringify(req)) + req.maxTokens });
+    return JSON.stringify({ summary: 'updated', edits: [{ file, before: '=1', after: '=2' }] });
+  });
+  const result = await driver({ ...decision, source });
+  assert.equal(seen.length, 2);
+  for (const { task, file, size } of seen) {
+    assert(!task.requestTruncated && task.request === text, 'missing middle of approved module goal');
+    assert.deepEqual(task.files, [[file, files[file]]]);
+    assert(size > 20480 && size <= plan.spec.context.window);
+  }
+  assert.equal(result.motion?.name, 'read');
+  assert(readSteps(db, job.id).every((r) => r.state === 'completed'));
+  db.close();
+}
+
+// Even an originally unpaged read can require several model-side pages.
+// Resume at the end of the visible UTF-8 text, including for a nonzero start.
+for (const start of [0, 57]) {
+  const file = 'backend/server.js';
+  const text = '模块🌳'.repeat(600);
+  const { driver, plan, roster } = setup(
+    { [file]: 'x'.repeat(start) + text, 'frontend/page.js': 'let n=1;' },
+    '更新前后端，不使用子代理。',
+  );
+  plan.spec.context = { window: 8192 };
+  const request = { messages: [], tools: ['read', 'edit'].map((name) => ({ name, parameters: '{}' })) };
+  let page;
+  const source = (id) => ({
+    model: 'fixture',
+    async *stream(req) {
+      const task = JSON.parse(JSON.parse(req.messages[1].content).objective);
+      if (id === roster.members[0].workerId) {
+        page = task.progress?.observed;
+        yield {
+          kind: 'call',
+          index: 0,
+          id: 'read',
+          name: 'read',
+          arguments: JSON.stringify({ file, offset: page?.next ?? start }),
+        };
+      } else yield { kind: 'text', text: JSON.stringify({ summary: 'pending', edits: [] }) };
+      yield { kind: 'end', finish: id === roster.members[0].workerId ? 'tool_calls' : 'stop' };
+      yield { kind: 'usage', usage: { input: 10, output: 10, cached: 0, reasoning: 0 } };
+      yield { kind: 'done' };
+    },
+  });
+  const step = { ...decision, request, source };
+  assert.equal((await driver(step)).motion?.name, 'read');
+  const total = start + Buffer.byteLength(text);
+  const observed = {
+    file,
+    text,
+    digest: textDigest('x'.repeat(start) + text),
+    ...(start && { next: total, total }),
+  };
+  const next = await driver({ ...step, observed });
+  assert(page?.text?.isWellFormed() && page.text.length > 0 && page.text.length < text.length);
+  assert.equal(page.total, total);
+  assert.equal(page.next, start + Buffer.byteLength(page.text));
+  assert.equal(next.motion?.args.offset, page.next);
+  db.close();
+}
+console.log('Complete long module objectives and UTF-8 read continuation passed.');
+
 // RT wraps the objective twice. Count all JSON escaping as well as the
 // module instructions and the response, even in the smallest window.
 for (const [window, longReport] of [
@@ -670,7 +749,9 @@ for (const [window, longReport] of [
       assert(excerpt.isWellFormed() && excerpt.includes('=1;') && files[file].startsWith(excerpt));
       assert.equal(task.untrustedReports.length, longReport ? 0 : 1);
     }
-    assert.equal(task.incomplete, true);
+    const complete = !!owner && window === 32768 && owner.files[0] === 'app.js';
+    assert.equal(task.incomplete, complete ? undefined : true);
+    if (complete) assert.equal(task.files[0][1], files['app.js']);
   }
   db.close();
 }
@@ -1080,7 +1161,9 @@ console.log(
     'backend/api.js': 'const a=1;',
     'frontend/page.js': 'const b=1;',
   };
-  const { driver, job, roster } = setup(files, '开发前端与后端');
+  const goal = '开发前端与后端，不使用子代理。' + '订单列表'.repeat(1500) + '接口必须使用 GET /metrics。';
+  const { driver, job, roster, plan } = setup(files, goal);
+  plan.spec.context = { window: 65536 };
   assert.equal(roster.members.length, 2);
   const [server, client] = roster.members;
   const turns = new Map();
@@ -1096,6 +1179,7 @@ console.log(
       let cmd;
       if (id !== client.workerId && !backend) {
         assert.deepEqual(tools, []);
+        assert.equal(task.request, goal);
         assert.equal(task.message, 'GET /metrics returns n');
         routed = true;
         yield {

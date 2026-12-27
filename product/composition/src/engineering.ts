@@ -82,21 +82,21 @@ import {
   validForModel,
   validity,
 } from './environment.js';
-import {
-  type Continuation,
-  existingModules,
-  independentUnits,
-  moduleTarget,
-  inventoryStamp,
-} from './module-progress.js';
 import { checksum } from './link.js';
 import { engineeringOutputLimit, engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
 import { promptBytes, scopeSuffix } from './model-context.js';
+import {
+  type Continuation,
+  existingModules,
+  independentUnits,
+  inventoryStamp,
+  moduleTarget,
+} from './module-progress.js';
 import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview } from './review.js';
 import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
-import { changeTokens, engineeringLeaseMs } from './turn-budget.js';
+import { changeTokens, engineeringLeaseMs, engineeringTimeouts } from './turn-budget.js';
 import {
   type FailedTest,
   type Recheck,
@@ -536,8 +536,7 @@ export function engineeringLimits(
     ...defaults,
     ...perRun,
     runMs: engineeringLeaseMs,
-    stepMs: 240000,
-    requestMs: 180000,
+    ...engineeringTimeouts,
     window,
     output: Math.min(engineeringOutputLimit(s.provider), Math.floor(window / 2)),
     parallel: 1,
