@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
+import { sessionAction } from './web-session-actions.mjs';
 
 for (const name of [
   'OPENCODE_GO_API_KEY',
@@ -339,6 +340,9 @@ async function journey(scenario) {
     web.allow(code, 'chat', [project.id]);
     const initial = await response('draft', () => button(title).click());
     assert.equal(initial.revision, 0);
+    // The source workbench defaults to Super. This fixture grants Chat
+    // only and intentionally has no project execution environment.
+    if (!kit) await page.locator('.composer .seg').getByRole('button', { name: 'Chat', exact: true }).click();
     stage = 'save';
     await input.fill(sent);
     if (late) {
@@ -518,9 +522,12 @@ async function journey(scenario) {
         await page.locator('.rail').getByRole('button', { name: '归档', exact: true }).click();
         await button(title).click();
         await page.getByText('恢复会话后可核查原请求，不会重发。').waitFor();
-        pending = await response('draft', () => button('恢复').click());
+        const restore = await sessionAction(page, '恢复');
+        pending = await response('draft', () => restore.click());
         assert.equal(lookups.length, 0);
-        await button('最近').click();
+        const recent = page.locator('.rail').getByRole('button', { name: '最近', exact: true });
+        if (await recent.isVisible()) await recent.click();
+        await page.locator('.rail .sessions').getByText(title, { exact: true }).waitFor();
       } else pending = await remount();
       assert.equal(pending.revision, newer ? 2 : 1);
       assert.equal(pending.text, newer ? expected : sent);

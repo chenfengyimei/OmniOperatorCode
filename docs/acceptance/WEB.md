@@ -3905,3 +3905,10 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 - `pnpm run verify` 通过，Vitest 1,417 项通过、40 项跳过，随后各离线冒烟与协议检查通过。通过 Runtime 和 OWA 对照同一模块的正常创建、漏检新文件、检查后修改、验收前替换回执。只有完整且仍有效的回执可以通过。
 - `test:web-main`、`check:web`、`test:web-arcs` 和 `web:smoke` 通过。ARCS 选中 1 项，另 4 项未选。`test:web-modules` 首轮在刷新后立即发送第二条消息时未收到提交响应，单独重跑通过，样例显示 12 单再更新至 76 单。继续跟踪会话加载期间的回车处理。
 - 工作台使用本地回环模型与合成工程回执。未使用外部模型、专用 Linux 工程容器或三平台环境。
+
+## 刷新后立即发送
+
+2026-12-27，基于 `f3654bc`，macOS ARM64，Node 24.16.0，pnpm 11.25.0，Chromium 149.0.7827.55，网页构建 `46ba24d4a36c`。在模块测试中暂缓原会话的草稿和模型目录响应。修复前回车被忽略，修复后继续使用原编辑器的发送意图，不增加网关命令。
+
+- `pnpm run test:web-modules` 通过。输入变动取消旧意图。相同配置恢复后连续两次回车只提交一条，三个原 Worker 改完同一订单项目。恢复期间改为完全权限则提示核对。点击发送时另一端保存了新草稿会保留两份文本，以上两种情况都未提交。
+- `web:model`、`web:permissions`、`test:web-main`、`check:web`、`web:smoke`、网页类型检查与 lint 通过。草稿专项首次运行停在默认 Super 和旧版归档按钮。按当前界面显式选择 Chat、从会话菜单恢复，`node scripts/web-draft-receipts.mjs` 的默认场景、`--submission` 和 `--overlap` 共 20 项通过。未调用实网模型，未验其他浏览器。

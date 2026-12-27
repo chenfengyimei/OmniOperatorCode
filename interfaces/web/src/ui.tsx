@@ -18,6 +18,10 @@ const reasons: Record<string, string[]> = {
     '等待时间太长，这条消息还没发出。内容已保留，稍后可再发。',
     'Timed out before sending. Your message is still here.',
   ],
+  SEND_SETTINGS_CHANGED: [
+    '会话设置已更新。消息还在输入框里，请确认设置后再发送。',
+    'Session settings changed. Check them before sending your saved message.',
+  ],
   PREVIOUS_STOPPED: [
     '上一条修改没有完成，这条消息还没发出，内容已保留。',
     'The previous change did not finish. Your message is still here.',

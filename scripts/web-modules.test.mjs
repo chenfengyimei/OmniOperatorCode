@@ -383,13 +383,14 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
     page.setDefaultTimeout(9000);
     const editor = page.locator('main .composer textarea');
     await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
-    const send = async (text) => {
+    const send = async (text, beforeSubmit) => {
       await editor.fill(text);
-      const sent = page.waitForResponse(
-        (r) => r.url().endsWith('/workbench/v1') && r.request().postDataJSON().body.action === 'submit',
-      );
-      await editor.press('Enter');
-      const response = await sent;
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (r) => r.url().endsWith('/workbench/v1') && r.request().postDataJSON().body.action === 'submit',
+        ),
+        editor.press('Enter').then(beforeSubmit),
+      ]);
       assert.equal(response.request().postDataJSON().body.family, 'super');
       const { result: job } = await response.json();
       const current = page.locator('main .thread .chat [data-turn="' + job.id + '"]');
@@ -455,8 +456,43 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
     await worker.locator('.tool-patch .plus').filter({ hasText: 'teal' }).waitFor();
     await worker.getByRole('button', { name: '返回主会话' }).click();
     await launch(first, 12);
+    // Make the race deterministic. The editor can accept text before the
+    // current session's draft and model directory finish loading.
+    let draft = Promise.withResolvers();
+    let directory = Promise.withResolvers();
+    const submissions = [];
+    const session = views[0].session;
+    await page.route('**/workbench/v1', async (route) => {
+      const { body } = route.request().postDataJSON();
+      if (body.action === 'submit') submissions.push(body);
+      if (body.session === session) {
+        if (body.action === 'draft') await draft.promise;
+        if (body.action === 'modelConnections') await directory.promise;
+      }
+      return route.continue();
+    });
     await page.reload();
-    const updated = await send(change);
+    const button = page.locator('main .composer .send');
+    await editor.fill('修改之前的内容');
+    await editor.press('Enter');
+    assert.equal(await button.getAttribute('aria-busy'), 'true', 'Enter lost during session reload');
+    await editor.fill('换一条需求');
+    await page.locator('main .composer .send[aria-busy=false]').waitFor();
+    assert.equal(await editor.inputValue(), '换一条需求');
+    assert.equal(submissions.length, 0);
+    const updated = await send(change, async () => {
+      directory.resolve();
+      await page.locator('main .composer .model-picker-trigger:enabled').waitFor();
+      assert.equal(await button.getAttribute('aria-busy'), 'true', 'Matching model discarded the send');
+      await editor.press('Enter');
+      assert.equal(await button.getAttribute('aria-busy'), 'true', 'Enter lost before draft arrived');
+      assert.equal(submissions.length, 0);
+      draft.resolve();
+    });
+    assert.deepEqual(
+      submissions.map((body) => [body.session, body.text]),
+      [[session, change]],
+    );
     assert.equal(summaries, 2);
     assert.equal(batch, 4);
     const current = await members(updated[0]);
@@ -465,6 +501,47 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
       assert.equal(member.workerId, owners.find((m) => m.module === member.module).workerId);
     await launch(second, 76);
     assert.equal(await page.locator('main .question').count(), 2);
+
+    // Restoring a different permission must never silently upgrade a send.
+    directory = Promise.withResolvers();
+    await page.reload();
+    await page.locator('main .composer[data-draft-ready=true]').waitFor();
+    await editor.fill('等确认权限后再发');
+    await editor.press('Enter');
+    assert.equal(await button.getAttribute('aria-busy'), 'true');
+    const model = await call({ action: 'modelConnections', session, includePermission: true });
+    await call({
+      action: 'setSessionPermission',
+      key: crypto.randomUUID(),
+      session,
+      mode: 'full',
+      revision: model.permission.revision,
+      binding: { revision: model.revision },
+    });
+    directory.resolve();
+    await page.getByText('会话设置已更新', { exact: false }).waitFor();
+    assert.equal(await editor.inputValue(), '等确认权限后再发');
+    await editor.fill('');
+    // Keep both drafts if another client saved while the read was pending.
+    draft = Promise.withResolvers();
+    await page.reload();
+    await page.locator('main .composer .model-picker-trigger:enabled').waitFor();
+    await editor.fill('本地草稿');
+    await button.click();
+    assert.equal(await button.getAttribute('aria-busy'), 'true');
+    const saved = await call({ action: 'draft', session });
+    await call({
+      action: 'save',
+      key: crypto.randomUUID(),
+      session,
+      revision: saved.revision,
+      text: '远端草稿',
+    });
+    draft.resolve();
+    await page.locator('main .draft-conflict pre').filter({ hasText: '远端草稿' }).waitFor();
+    assert.equal(await editor.inputValue(), '本地草稿');
+    assert.equal(await button.getAttribute('aria-busy'), 'false');
+    assert.equal(submissions.length, 1);
     console.log(
       'Super browser: one request, 3 independent saves, same Worker IDs, one Main report, runnable HTTP/DOM/SVG 12 → 76 on cross-module update. Local model and synthetic guest.',
     );

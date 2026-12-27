@@ -1489,7 +1489,10 @@ function ChatBody(props: Props) {
         if (read !== draftRead.current) return;
         const local = drafts.get(session);
         if (local?.pending?.action === 'save') return;
-        if (local && (local.base ?? 0) !== d.revision && local.text !== d.text) {
+        // Typing during the first read can overtake a previously cleared
+        // draft. An empty slot is safe to adopt only before we have a base.
+        const firstEmpty = local?.base === undefined && !d.text;
+        if (local && !firstEmpty && (local.base ?? 0) !== d.revision && local.text !== d.text) {
           compare(d);
           return;
         }
@@ -1877,18 +1880,20 @@ function ChatBody(props: Props) {
   const extraBytes = props.longTurns ? 0 : new TextEncoder().encode(previewText).byteLength - 16384;
   const tooLong = length > turnLimit || extraBytes > 0;
   const waitingForDraft = !!session && (!current || rev === undefined || failedRead === session);
+  const openSession = !!session && current?.id === session && current.state === 'open' && !loadingModes;
+  const loadingDraft = openSession && rev === undefined && failedRead !== session && !pending;
   const source = anchor && !('run' in anchor) ? anchor : undefined;
   const expired = source && (props.expired || source.index !== snapshot.index);
   const { models, tuning } = props;
   const { activeModel, selectedModel } = tuning;
-  // On first paint the snapshot already names a default model. Hold a send
-  // for its matching directory only. Never use a display-only connection or
-  // wait through a failed read, a model change, or an existing chat's load.
+  // A send may wait for the visible default's matching directory. An open
+  // session must still resolve its own binding, tuning and permission before
+  // the command can leave this editor. A display-only directory grants nothing.
   const loadingDefault = !!(
-    !session &&
+    (!session || openSession) &&
     models.enabled &&
     !models.data &&
-    !models.display &&
+    (!models.display || openSession) &&
     !models.error &&
     !models.busy &&
     !models.pending &&
@@ -2275,6 +2280,7 @@ function ChatBody(props: Props) {
   const [notSent, showNotSent] = useState<string>();
   const [queuedSend, queueSend] = useState<{
     scope: string;
+    restoring?: { session: string; text: string };
     request: Tools['request'];
     deadline: number;
     after: string | undefined;
@@ -2313,7 +2319,7 @@ function ChatBody(props: Props) {
     loadingDefault ? snapshot.model?.revision : models.data?.revision,
     grant?.mode ?? (!session ? newPermission : undefined),
     grant?.permissionRevision,
-    saved?.revision,
+    saved?.revision ?? (loadingDefault && openSession && models.remember ? 0 : undefined),
     anchor ? snapshot.index : undefined,
   ]);
   // A previous save can finish between two defaults polls. Retain this
@@ -2342,6 +2348,7 @@ function ChatBody(props: Props) {
   const rescan = useEffectEvent(() => void props.build.rescan());
   const preparingSend =
     loadingDefault ||
+    loadingDraft ||
     !!(
       engineeringMode(sendMode) &&
       preview !== null &&
@@ -2370,11 +2377,20 @@ function ChatBody(props: Props) {
     !!conflict ||
     (!ready && !loadingDefault) ||
     savingPermission ||
-    waitingForDraft ||
+    (waitingForDraft && !loadingDraft) ||
     composing;
   useEffect(() => {
     if (!queuedSend) return;
     const same = queuedSend.scope === sendScope && queuedSend.request === request;
+    if (
+      !same &&
+      queuedSend.restoring?.session === session &&
+      queuedSend.restoring.text === value &&
+      queuedSend.request === request &&
+      !invalidSend &&
+      !document.hidden
+    )
+      return stopWaiting('SEND_SETTINGS_CHANGED');
     if (!same || invalidSend || document.hidden) return queueSend(undefined);
     const remaining = queuedSend.deadline - Date.now();
     if (remaining <= 0) return stopWaiting('SEND_TIMEOUT');
@@ -2411,6 +2427,8 @@ function ChatBody(props: Props) {
     };
   }, [
     queuedSend,
+    session,
+    value,
     sendScope,
     invalidSend,
     preparingSend,
@@ -2439,7 +2457,13 @@ function ChatBody(props: Props) {
     ) {
       queueSend(
         (queued) =>
-          queued ?? { scope: sendScope, request, deadline: Date.now() + 120000, after: waitForChange },
+          queued ?? {
+            scope: sendScope,
+            request,
+            deadline: Date.now() + 120000,
+            after: waitForChange,
+            ...((loadingDraft || (openSession && loadingDefault)) && { restoring: { session, text: value } }),
+          },
       );
       return;
     }
@@ -3601,7 +3625,7 @@ function ChatBody(props: Props) {
                     savingPermission ||
                     !!queuedSend ||
                     (buildBlocked && !preparingSend) ||
-                    waitingForDraft
+                    (waitingForDraft && !loadingDraft)
                   }
                 >
                   {queuedSend ? (
