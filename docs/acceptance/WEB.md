@@ -4046,3 +4046,12 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 - 临时日志的 280 条操作包含其他 Worker 的命令和共享测试。请求方按顺序取回自己 278 条记录，共 24 页。覆盖第 256 条跨页、缺回执、未知退出码、记录损坏、错误会话与派工号、审批前后结果变动、旧快照、空页和越权字段。摘要和查询均未泄露命令、源码和路径。
 - `OMNI_MODULE_PARALLEL=1 OMNI_MODULE_SCREENSHOTS=1 node scripts/web-modules.test.mjs --dedicated-guest <专用配对目录>`，真实 Chromium、隔离 Ubuntu ARM64 VZ 客机与本地脚本模型。在 Super 输入进度问题，Main 先查会话、派工、检查和待办，再翻两页核对前端 13 条工具记录。首次用例少算了空目录首页的新建。按实际读取、首次建页、创建用例和样式、修正及测试的完整顺序逐项断言后通过。展开查询说明，确认最终答复可见。续改复用三个 Worker，十组桥接证据与 12 单到 76 单的 HTTP、页面和图表检查通过。
 - `pnpm run check:web`、网页类型检查、`pnpm run test:web-main`、`pnpm run test:web-modules`、`pnpm run web:smoke` 和 `pnpm run test:web-arcs` 通过。协作专项 1 项通过、4 项未选。未验证实网模型和原生三平台。
+
+## 长任务参数纠正
+
+2026-12-27，基于 `6c2272b`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。见 [ADR-298](../decisions/README.md#adr-298-长程任务按已确认进展计算纠正机会)。
+
+- 运行时的重现用例在第 8 步失败。四轮独立读取、无效编辑和正确编辑，含一次跨分片的 17,000 码点参数。修复后在两步、两工具的滚动窗口内走完 14 步，四次无效编辑均未提交，14 次用量均已记录。普通模式、拒绝、只读、基线测试和批内部分失败五项对照仍按连续无进展停止。
+- `pnpm run check:runtime`、`pnpm run test:runtime`、`node scripts/runtime-smoke.mjs`、`pnpm exec vitest run tests/owa/work.test.ts`、`node scripts/owa-smoke.mjs` 通过。运行时 17 文件 199 项，OWA 40 项，含跨 256 项的回执。
+- `product-pair.mjs --sync-runtime` 识别到执行包变更并在同一专用客机中核对新包。使用 Chromium、回环脚本模型、Ubuntu ARM64 VZ 专用客机和真实容器，运行 `OMNI_MODULE_PARALLEL=1 node scripts/web-modules.test.mjs --dedicated-guest <专用配对目录>`。续改最后一个 Worker 的三次编辑各缺一次必填字段。每次都收到提交前纠正提示，沿用刚才的读取。测试先退出 1，Main 协调回读后退出 0。原三个 Worker、十组桥接结果、12 单至 76 单的接口和页面均核对通过。未调用外部模型。
+- 在同一客机第二次执行，逐条读取 Worker 详情。六次编辑提案按文件显示三组 requested、returned，执行证明中只有三次编辑。`pnpm run verify` 通过，140 个测试文件通过、8 个跳过，1,426 项通过、40 项跳过。

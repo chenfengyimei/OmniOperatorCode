@@ -313,7 +313,9 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
   let companionReads = 0,
     failures = 0,
     repairs = 0;
-  let resume = 0;
+  let resume = 0,
+    corrections = 0,
+    awaitingCorrection = false;
   let submitCorrection, correctionJob;
   let submitProgress, progressJob;
   const update = '前端 Worker 刚才用了哪些工具，测试通过了吗？';
@@ -701,11 +703,29 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     // The remaining developer is now the only Worker in a fresh CP run.
     if (parallel && batch === 5) {
       assert(!content.includes(childReport));
-      const assignment = JSON.parse(body.messages.findLast((m) => m.role === 'user').content);
+      const assignment = JSON.parse(
+        body.messages.findLast((m) => m.role === 'user' && m.content.includes('"objective"')).content,
+      );
       assert.equal(assignment.objective, change);
       assert.equal(assignment.currentRequest, undefined);
-      const last = body.messages.at(-1);
-      const result = last.role === 'tool' ? JSON.parse(JSON.parse(last.content).untrustedData) : undefined;
+      const last = body.messages.findLast((m) => m.role === 'tool');
+      const result = last && JSON.parse(JSON.parse(last.content).untrustedData);
+      // Each distinct edit needs one correction. None of the invalid calls
+      // may consume the read or submit an edit to the guest.
+      if (awaitingCorrection) {
+        const reminder = body.messages.at(-1);
+        assert.equal(reminder.role, 'user');
+        assert.match(
+          reminder.content,
+          /^The last call to "edit" failed argument validation before submission/,
+        );
+        assert(body.tools.some((t) => t.function.name === 'edit'));
+        awaitingCorrection = false;
+        corrections++;
+      } else if ([3, 6, 8].includes(resume + 1)) {
+        awaitingCorrection = true;
+        return motion('edit', { file: result.file, expected: 'observed', before: result.text });
+      }
       switch (++resume) {
         case 1:
           return motion('read', { file: regression });
@@ -1095,6 +1115,21 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(checks.length, 2);
       if (parallel) {
         assert.equal(resume, 10);
+        assert.equal(corrections, 3);
+        assert.equal(childTrace.operations.filter((o) => o.name === 'edit').length, 3);
+        const attempts = [];
+        for (const [i, c] of childTrace.calls.entries()) {
+          if (c.name !== 'edit') continue;
+          const detail = await call({ action: 'workerStep', ...next, ordinal: i + 1 });
+          attempts.push([c.file, detail.status]);
+        }
+        assert.deepEqual(
+          attempts,
+          [front, front, theme].flatMap((file) => [
+            [file, 'requested'],
+            [file, 'returned'],
+          ]),
+        );
         assert.equal(repairs, 2);
         const finalTeam = await call({ action: 'developmentTeam', ...next });
         assert.deepEqual(
@@ -1147,7 +1182,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       console.log(
         'Chromium Super, dedicated Linux guest, loopback model: Node test 1 → 0, live CSS correction, Bash 7 → 0, 30s timeout, module delegate and automatic subagent Bash exit 0, Main redirected repeats and queried recovery, same 3 Worker IDs, read-only companion, HTTP/DOM/SVG 12 → 76.',
         parallel
-          ? 'Parallel continuation: no repeated child, solo recovery, 10 bridges verified.'
+          ? 'Parallel continuation: no repeated child, solo recovery, 3 edit corrections, 10 bridges verified.'
           : 'Merged candidate rechecked, 8 bridges verified.',
       );
       return;

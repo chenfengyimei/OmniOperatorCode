@@ -566,7 +566,27 @@ export class Runner {
       } else if (expired()) {
         move(r, 'failed', 'TIMEOUT');
         discard(d, r);
-      } else move(r, 'running');
+      } else {
+        // In rolling jobs the first mandatory step marks a new cycle of
+        // work (edit before test for a developer). Renew reminders only
+        // with its confirmed batch, never on a read, a proposed call, a
+        // new budget window or an earlier successful check.
+        const { config } = this.#o;
+        if (r.repeats && config.continueOnLimit && !totals(r.charges).unknown) {
+          const [primary] = requiredSteps(config, config.definition.tools);
+          const settled = r.intents.slice(-n);
+          if (
+            primary &&
+            settled.some((item) => item.call.name === primary) &&
+            settled.every(
+              (item) =>
+                item.state === 'settled' && item.result?.status === 'ok' && item.result.effect !== 'unknown',
+            )
+          )
+            r.repeats = 0;
+        }
+        move(r, 'running');
+      }
       emit(id, 'message');
       this.#o.checkpoint(d, r, emit);
     });

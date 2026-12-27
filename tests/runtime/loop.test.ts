@@ -217,6 +217,84 @@ test('an oversized required edit is corrected before admission and only the vali
   }
 });
 
+test.each(['progress', 'legacy', 'denied', 'read', 'baseline', 'mixed'] as const)(
+  'corrections on a rolling Worker follow confirmed primary progress (%s)',
+  async (scenario) => {
+    const invalid = () => replacement('x'.repeat(2049));
+    const frames = replacement('x'.repeat(17000));
+    const raw = JSON.stringify({ after: 'x'.repeat(17000) });
+    frames.splice(
+      0,
+      1,
+      { kind: 'call', name: 'edit', id: 'large', index: 0, arguments: raw.slice(0, 11000) },
+      { kind: 'call', index: 0, arguments: raw.slice(11000) },
+    );
+    const edits = ['first', 'second', 'third', 'fourth'];
+    const progress = scenario === 'progress';
+    const plan =
+      progress || scenario === 'legacy'
+        ? [
+            ...edits.flatMap((value, i) => [calls('read'), i === 2 ? frames : invalid(), replacement(value)]),
+            calls('test'),
+            answer('verified'),
+          ]
+        : [
+            invalid(),
+            invalid(),
+            scenario === 'mixed'
+              ? calls('edit', 'read')
+              : calls(scenario === 'read' ? 'read' : scenario === 'baseline' ? 'test' : 'edit'),
+            invalid(),
+            replacement('never'),
+          ];
+    const submitted: unknown[] = [];
+    const f = fixture(
+      mock(() => plan.shift() ?? answer()),
+      {
+        ...port,
+        async submit(_, id, args) {
+          submitted.push(args);
+          return scenario === 'denied' || (scenario === 'mixed' && id === 'c1')
+            ? { state: 'settled', result: { callId: id, status: 'denied', effect: 'none', code: 'DENIED' } }
+            : settled(id);
+        },
+      },
+      scenario === 'legacy' ? {} : { steps: 2, tools: 2 },
+      true,
+      ['read', 'edit', 'test'],
+      ['edit', 'test'],
+      progress || scenario === 'legacy'
+        ? editParameters
+        : { edit: JSON.stringify({ type: 'object', properties: {}, additionalProperties: false }) },
+      scenario !== 'legacy',
+    );
+    try {
+      const id = f.runner.submit('complete all four changes');
+      await f.runner.idle();
+      const run = f.run(id);
+      if (progress) {
+        expect(run.view).toMatchObject({ state: 'completed', answer: 'verified', step: 14 });
+        expect(submitted).toEqual([...edits.flatMap((after) => [{}, { after }]), {}]);
+        expect(run.repeats).toBe(0);
+        expect(callFacts(run)?.flatMap((f) => (f.rejected ? [f.rejected] : []))).toEqual([
+          'INVALID',
+          'INVALID',
+          'LIMIT',
+          'INVALID',
+        ]);
+        expect(run.charges.map((c) => c.status)).toEqual(Array(14).fill('known'));
+      } else {
+        expect(run.view).toMatchObject({ state: 'failed', reason: 'NO_PROGRESS' });
+        expect(run.repeats).toBe(2);
+        expect(submitted).toHaveLength(scenario === 'legacy' ? 5 : scenario === 'mixed' ? 2 : 1);
+      }
+      expect(JSON.stringify(f.book.read())).not.toContain('x'.repeat(100));
+    } finally {
+      await f.close();
+    }
+  },
+);
+
 test('an unmetered earlier read prevents an edit correction even when the edit usage is known', async () => {
   const read = calls('read').filter((frame) => frame.kind !== 'usage');
   const plan = [read, replacement('x'.repeat(2049)), replacement('short')];
