@@ -45,6 +45,7 @@ import {
   discussion,
   requestText,
 } from '../interfaces/web/src/request-text.ts';
+import { pairOperations } from '../interfaces/web/src/tool-pairing.ts';
 import {
   continuation,
   interrupted,
@@ -848,6 +849,37 @@ test('large patches fold only equal lines and retain both source sequences', () 
     full.map((x) => x.right?.text),
     after,
   );
+});
+
+test('Worker receipts keep the original detail ordinal across auxiliary calls', () => {
+  const calls = ['other', 'read', 'other', 'edit', 'symbols', 'skill', 'mcp_query', 'test'].map((name) => ({
+    name,
+    file: 'frontend/app.js',
+  }));
+  const ops = ['read', 'edit', 'test'].map((name) => ({ name }));
+  assert.deepEqual(
+    pairOperations(calls, ops),
+    new Map([
+      [1, 0],
+      [3, 1],
+      [7, 2],
+    ]),
+  );
+  assert.equal(pairOperations(calls, ops.toReversed()), undefined);
+  assert.equal(pairOperations(calls, ops.slice(0, -1)), undefined);
+  assert.equal(pairOperations(calls.slice(1, -1), ops), undefined);
+  assert.equal(pairOperations(calls, ops.slice(1)), undefined);
+  assert.equal(pairOperations([...calls, { name: 'test' }], ops), undefined);
+});
+
+test('long Worker histories pair without constructing a call by receipt matrix', () => {
+  const ops = Array.from({ length: 10000 }, () => ({ name: 'read' }));
+  const pairs = pairOperations(
+    ops.flatMap((op) => [{ name: 'other' }, op]),
+    ops,
+  );
+  assert.equal(pairs?.size, 10000);
+  assert.equal(pairs?.get(19999), 9999);
 });
 
 test('Super keeps short questions and mixed edit requests in separate lanes', () => {
