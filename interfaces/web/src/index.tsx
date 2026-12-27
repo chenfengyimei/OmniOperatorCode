@@ -700,6 +700,63 @@ function ProjectView({
       window.removeEventListener('online', visible);
     };
   }, [refresh, menuOpen, page, panel, hideInspector, covered, composing, shortcuts.desk.zoom, unzoom]);
+  const readSnapshot = useCallback(
+    () =>
+      request<Snapshot>({
+        action: 'snapshot',
+        after: 0,
+        watermark: 0,
+        ...(pinFirst && { pinFirst }),
+      }),
+    [request, pinFirst],
+  );
+  const publishSnapshot = useCallback(
+    (next: Snapshot) => {
+      // A slower read must never roll a newer view back.
+      if (next.cursor < known.current) return;
+      known.current = next.cursor;
+      refreshed.current = tick;
+      set((s) =>
+        s && s.cursor === next.cursor && s.items.length > next.items.length
+          ? { ...next, items: s.items, next: s.next }
+          : next,
+      );
+      bump((i) => i + 1);
+    },
+    [tick],
+  );
+  // A tool may advance the project between the snapshot and the overview.
+  // Read the head separately if the event stream falls behind, including
+  // between batches when no Worker is running. Keep draining it for clears.
+  const [retried, retryAt] = useState<number>();
+  const cursor = snapshot?.cursor;
+  const resyncing = overview.error === 'CONFLICT' && cursor !== undefined && retried !== cursor;
+  const behind = cursor !== undefined && cursor > synced;
+  useEffect(() => {
+    if (covered || !online || (!resyncing && !behind)) return;
+    let live = true;
+    let timer: number;
+    const probe = async () => {
+      if (!live || document.hidden) return;
+      try {
+        const next = await readSnapshot();
+        if (!live || document.hidden) return;
+        // Retry an overview only once at any given cursor. A persistent
+        // conflict is an actual failure and retains the manual refresh.
+        if (resyncing) retryAt(cursor);
+        if (resyncing || next.cursor > known.current) publishSnapshot(next);
+        else timer = window.setTimeout(probe, 650);
+      } catch {
+        if (live && resyncing) retryAt(cursor);
+        // The authenticated feed owns disconnection and recovery.
+      }
+    };
+    timer = window.setTimeout(probe, resyncing ? 120 : 650);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [resyncing, behind, cursor, covered, online, readSnapshot, publishSnapshot]);
   useEffect(() => {
     let live = true,
       timer: number,
@@ -711,22 +768,8 @@ function ProjectView({
     };
     document.addEventListener('visibilitychange', stopWaiting);
     async function read() {
-      const snapshot = await request<Snapshot>({
-        action: 'snapshot',
-        after: 0,
-        watermark: 0,
-        ...(pinFirst && { pinFirst }),
-      });
-      if (live) {
-        known.current = snapshot.cursor;
-        refreshed.current = tick;
-        set((s) =>
-          s && s.cursor === snapshot.cursor && s.items.length > snapshot.items.length
-            ? { ...snapshot, items: s.items, next: s.next }
-            : snapshot,
-        );
-        bump((i) => i + 1);
-      }
+      const snapshot = await readSnapshot();
+      if (live) publishSnapshot(snapshot);
       return snapshot.cursor;
     }
     async function loop(first = false) {
@@ -815,7 +858,8 @@ function ProjectView({
     sessionModels,
     permissions,
     forget,
-    pinFirst,
+    readSnapshot,
+    publishSnapshot,
   ]);
   const more = async () => {
     if (!snapshot || snapshot.next === null || loading) return;
@@ -1326,7 +1370,7 @@ function ProjectView({
               </button>
             )}
           </header>
-          {overview.error && (
+          {overview.error && !resyncing && (
             <div className="wrap warning" role="alert">
               {en ? 'Overview not synced.' : '工作台未同步。'}
               <button type="button" onClick={refresh}>

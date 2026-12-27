@@ -462,7 +462,53 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
         child.kill();
       }
     }
-    const views = await send(initial);
+    // Hold the backlog while the original Worker finishes. A new snapshot
+    // should expose Main's final answer without waiting for hundreds of
+    // older read events, before the user reloads or opens a Worker.
+    const backlog = Promise.withResolvers();
+    let pausedAt;
+    let headCursor;
+    let approvals = 0;
+    let stale = false;
+    const race = async (route) => {
+      const { request, body } = route.request().postDataJSON();
+      if (body.action === 'decide') approvals++;
+      if (approvals && body.action === 'overview' && !body.session && !stale) {
+        stale = true;
+        return route.fulfill({
+          status: 409,
+          json: { ok: false, request, error: 'CONFLICT', accepted: 'no' },
+        });
+      }
+      if (approvals && body.action === 'events' && !body.session && body.after >= 16) {
+        pausedAt ??= body.after;
+        await backlog.promise;
+      }
+      return route.continue();
+    };
+    await page.route('**/workbench/v1', race);
+    let views;
+    try {
+      views = await send(initial);
+      assert.equal(approvals, 1);
+      assert(stale);
+      await page
+        .locator('main .chat [data-turn="' + views[0].id + '"]')
+        .getByText(summary, { exact: false })
+        .waitFor({ timeout: 3500 });
+      assert.equal(await page.getByText(/工作台未同步/).count(), 0);
+      headCursor = (await call({ action: 'snapshot', after: 0, watermark: 0 })).cursor;
+      assert(pausedAt > 0 && pausedAt < headCursor);
+      assert.equal(Number(await page.locator('main').getAttribute('data-events-through')), pausedAt);
+      assert.equal(approvals, 1);
+    } finally {
+      backlog.resolve();
+      await page.unrouteAll({ behavior: 'wait' });
+    }
+    await page.waitForFunction(
+      (at) => Number(document.querySelector('main')?.dataset.eventsThrough) >= at,
+      headCursor,
+    );
     assert.equal(views.length, 3, JSON.stringify(views));
     assert.equal(routed, 1);
     assert.equal(summaries, 1);
@@ -570,6 +616,10 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
     for (const member of current)
       assert.equal(member.workerId, owners.find((m) => m.module === member.module).workerId);
     await launch(second, 76);
+    await page
+      .locator('main .chat [data-turn="' + updated[0].id + '"]')
+      .getByText(summary, { exact: false })
+      .waitFor();
     assert.equal(await page.locator('main .question').count(), 2);
 
     // Restoring a different permission must never silently upgrade a send.

@@ -184,6 +184,25 @@ try {
     await page.locator('.wb-hero').waitFor();
     assert.equal(page.url(), original);
     checks.push('overview-retry-in-place');
+    const conflicts = [];
+    const staleOverview = (route) => {
+      const { request, body } = route.request().postDataJSON();
+      if (body.action !== 'overview' || body.scope || body.session) return route.fallback();
+      conflicts.push(body.watermark);
+      return route.fulfill({
+        status: 409,
+        json: { ok: false, request, error: 'CONFLICT', accepted: 'no' },
+      });
+    };
+    await page.route(endpoint, staleOverview);
+    await click('Refresh');
+    await page.getByText(/工作台未同步/).waitFor();
+    assert.deepEqual(conflicts, [conflicts[0], conflicts[0]]);
+    await page.unroute(endpoint, staleOverview);
+    await click('刷新数据');
+    await page.locator('.wb-hero').waitFor();
+    assert.equal(page.url(), original);
+    checks.push('overview-persistent-conflict-ends-after-one-retry');
     const unsupported = await ctx.newPage();
     try {
       unsupported.setDefaultTimeout(5000);
