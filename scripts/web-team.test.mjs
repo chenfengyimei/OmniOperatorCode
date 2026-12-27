@@ -1514,8 +1514,9 @@ assert.equal(usableTool({ name: 'test', parameters: '{}' }, 'test'), false);
   assert.equal(readSteps(db, job.id)[0].state, 'completed');
   db.close();
 }
-{
-  const { driver, job } = setup({ 'file.js': '//ok' }, '让子代理运行 Bash 调查', true);
+for (const overWindow of [false, true]) {
+  const { driver, job, plan } = setup({ 'file.js': '//ok' }, '让子代理运行 Bash 调查', true);
+  plan.spec.context = { window: 8192 };
   const bash = {
     name: 'bash',
     description: 'Run a bounded disposable Bash investigation.',
@@ -1585,7 +1586,7 @@ assert.equal(usableTool({ name: 'test', parameters: '{}' }, 'test'), false);
               status: 'passed',
               exit: 0,
               candidate,
-              output: 'subagent output',
+              output: overWindow ? 'x'.repeat(3100) : 'subagent output',
               truncated: false,
             }),
           }),
@@ -1593,8 +1594,18 @@ assert.equal(usableTool({ name: 'test', parameters: '{}' }, 'test'), false);
       ],
     },
   });
-  assert.match(second.note, /Bash found the expected output/);
-  assert.equal(readSteps(db, job.id)[0].state, 'completed');
+  if (overWindow) {
+    assert.equal(calls, 1);
+    assert.equal(second.motion, undefined);
+    assert.equal(second.note, '');
+    const child = readSteps(db, job.id)[0];
+    assert.equal(child.state, 'failed');
+    assert.match(child.summary, /上下文/);
+    assert.equal((await driver({ ...decision, source: toolSource })).motion, undefined);
+  } else {
+    assert.match(second.note, /Bash found the expected output/);
+    assert.equal(readSteps(db, job.id)[0].state, 'completed');
+  }
   db.close();
 }
 console.log('Parallel one-shot agents, search, command and receipt handoff passed.');
@@ -1709,6 +1720,95 @@ for (const response of [
 }
 console.log(
   'Rejected recursive delegation, edits, command injection, mismatched evidence and opt-out violations.',
+);
+
+// The decision to investigate belongs to each module Worker. Neither the
+// user prompt nor Main preselects a child, and an owner cannot nominate a peer.
+for (const scenario of ['independent', 'failed-child', 'opt-out', 'zero', 'malformed', 'peer', 'no-room']) {
+  const files = { 'backend/service.js': '// server-only', 'frontend/client.js': '// client-only' };
+  const { driver, job, roster } = setup(
+    files,
+    '修改前端和后端' + (scenario === 'opt-out' ? '，不要使用子代理。' : '。'),
+    false,
+    { workers: 2, subagents: scenario === 'zero' ? 0 : 1, requests: 12, revision: 1, ask: true },
+    scenario === 'no-room' ? () => 2 : undefined,
+  );
+  const failedChild = (file) => scenario === 'failed-child' && file === 'backend/service.js';
+  const offered = [],
+    reports = [],
+    investigated = [];
+  const source = (id) => ({
+    model: 'fixture',
+    async *stream(req) {
+      const task = JSON.parse(JSON.parse(req.messages[1].content).objective);
+      const owner = roster.members.find((m) => m.workerId === id);
+      const tool = req.tools.find((t) => t.name === 'delegate');
+      let call, result;
+      if (!owner) {
+        assert.deepEqual(req.tools, []);
+        assert.equal(task.evidence.length, 1);
+        const file = task.evidence[0].split(':')[0];
+        assert(task.question.includes(file));
+        investigated.push(file);
+        result = { action: failedChild(file) ? 'delegate' : 'finish', summary: 'Observed ' + file };
+      } else if (!task.progress) {
+        if (tool) {
+          offered.push(id);
+          assert.deepEqual(JSON.parse(tool.parameters).properties.kind.enum, ['explore', 'test']);
+          call = {
+            name: 'delegate',
+            arguments: JSON.stringify({
+              kind: scenario === 'malformed' ? 'command' : 'explore',
+              objective: 'Check ' + owner.files[0],
+              ...(scenario === 'peer' && { workerId: roster.members[1].workerId }),
+            }),
+          };
+        } else result = { summary: 'no delegation', edits: [] };
+      } else {
+        assert(!tool);
+        assert.equal(task.progress.last, 'delegate');
+        if (failedChild(owner.files[0])) assert.deepEqual(task.untrustedReports, []);
+        else {
+          assert.equal(task.untrustedReports.length, 1);
+          const report = task.untrustedReports[0];
+          assert.equal(report.owner, id);
+          assert.equal(report.report, 'Observed ' + owner.files[0]);
+        }
+        reports.push(id);
+        call = { name: 'read', arguments: JSON.stringify({ file: owner.files[0] }) };
+      }
+      if (call) yield { kind: 'call', index: 0, id: 'investigate', ...call };
+      else yield { kind: 'text', text: JSON.stringify(result) };
+      yield { kind: 'end', finish: call ? 'tool_calls' : 'stop' };
+      yield { kind: 'usage', usage: { input: 10, output: 10, cached: 0, reasoning: 0 } };
+      yield { kind: 'done' };
+    },
+  });
+  const request = {
+    messages: [],
+    tools: [{ name: 'read', description: 'read', parameters: '{}' }, testTool],
+  };
+  const step = await driver({ ...decision, source, request });
+  assert.equal(offered.length, ['opt-out', 'zero', 'no-room'].includes(scenario) ? 0 : 2, scenario);
+  const children = readSteps(db, job.id).filter((s) => s.role === 'subagent');
+  if (scenario === 'independent' || scenario === 'failed-child') {
+    assert.equal(step.motion?.name, 'read');
+    assert.deepEqual(investigated.sort(), Object.keys(files).sort());
+    assert.deepEqual(reports.sort(), offered.sort());
+    assert.equal(children.length, 2);
+    for (const child of children) {
+      assert.equal(child.state, failedChild(child.files[0]) ? 'failed' : 'completed');
+      assert.deepEqual(child.files, roster.members.find((m) => m.workerId === child.workerId).files);
+    }
+  } else {
+    assert.equal(children.length, 0);
+    assert.equal(investigated.length, 0);
+    assert.equal(step.motion, undefined);
+  }
+  db.close();
+}
+console.log(
+  'Independent module delegations, private evidence, opt-out, budget and denied peer selection passed.',
 );
 
 // Every returned motion is executed by the ordinary CP actor. This harness

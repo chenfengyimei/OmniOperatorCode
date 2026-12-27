@@ -53,28 +53,37 @@ export function usableTool(tool: Tool, name: 'bash' | 'test') {
   }
 }
 export type Delegation = { kind: 'explore' | 'test' | 'command'; objective: string };
-export const delegationTool = {
-  name: 'delegate',
-  description:
-    'Ask a disposable subagent to explore approved files, run the approved unit suite, or run a bounded Bash investigation in a discarded copy. Use for complex tasks only. It cannot edit the parent candidate, send messages, or delegate.',
-  parameters: JSON.stringify({
-    type: 'object',
-    properties: {
-      kind: { type: 'string', enum: ['explore', 'test', 'command'] },
-      objective: { type: 'string', minLength: 1, maxLength: 240 },
-    },
-    required: ['kind', 'objective'],
-    additionalProperties: false,
-  }),
-};
-export function parseDelegate(raw: string): Delegation {
+function delegationKinds(tools: Tool[]) {
+  const kinds: Delegation['kind'][] = ['explore'];
+  if (tools.some((tool) => usableTool(tool, 'test'))) kinds.push('test');
+  if (tools.some((tool) => usableTool(tool, 'bash'))) kinds.push('command');
+  return kinds;
+}
+
+export function delegationTool(tools: Tool[]) {
+  return {
+    name: 'delegate',
+    description:
+      'Ask a disposable investigator for help before editing. Choose an offered kind: explore for approved sources, test for the unit suite, command for disposable Bash. Results are advice, never proof of final verification.',
+    parameters: JSON.stringify({
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: delegationKinds(tools) },
+        objective: { type: 'string', minLength: 1, maxLength: 240 },
+      },
+      required: ['kind', 'objective'],
+      additionalProperties: false,
+    }),
+  };
+}
+export function parseDelegate(raw: string, tools: Tool[] = []): Delegation {
   const args = JSON.parse(raw);
   requireThat(
     args &&
       Object.keys(args).length === 2 &&
-      ['explore', 'test', 'command'].includes(args.kind) &&
+      delegationKinds(tools).includes(args.kind) &&
       typeof args.objective === 'string' &&
-      args.objective.length <= 240,
+      Array.from(args.objective).length <= 240,
     'DENIED',
   );
   return { kind: args.kind, objective: cleanText(args.objective) };
@@ -136,7 +145,7 @@ export function subagents(
   limit: number,
 ) {
   let awaiting: { leaf: Leaf; call: string } | undefined;
-  let leaves: Leaf[] = [];
+  const leaves: Leaf[] = [];
   const save = (leaf: Leaf) => writeStep(db, job, leaf.record);
   const reports = () =>
     leaves
@@ -164,7 +173,7 @@ export function subagents(
     return { lines, incomplete };
   }
   async function execute(batch: Leaf[], ctx: TeamRuntime, signal: AbortSignal, canWait = true) {
-    const tasks = batch.map((leaf): Assignment => {
+    const assignments = batch.map((leaf): Assignment | undefined => {
       const row = leaf.record;
       const finish =
         'Return JSON {"summary":"concise findings citing the evidence in the user language","action":"finish"}.';
@@ -205,7 +214,15 @@ export function subagents(
         },
         leaf.checkpoint ? undefined : leaf.tools,
       );
-      requireThat(objective, 'BUDGET');
+      // The optional investigation must not terminate the whole module if
+      // its checkpoint cannot fit. Preserve the receipt and never reissue it.
+      if (!objective) {
+        row.state = 'failed';
+        row.retryUntil = 0;
+        row.summary = '子代理的调查内容超出可用上下文，已交回 Worker 继续处理。';
+        save(leaf);
+        return undefined;
+      }
       return {
         id: row.id,
         role: 'research',
@@ -273,18 +290,21 @@ export function subagents(
         },
       };
     });
+    const tasks = assignments.filter((task) => task !== undefined);
+    if (!tasks.length) return;
     // Investigations may not consume the calls reserved for module proposals.
     const protectedCalls = members.length > 1 ? members.length : 0;
     const { answers, rejected, interrupted } = await runTeam(
       tasks,
       {
         ...ctx,
-        concurrency: batch.length,
+        concurrency: tasks.length,
         reserve: (key, _protect, amount) => ctx.reserve(key, protectedCalls, amount),
       },
       signal,
     );
     for (const leaf of batch) {
+      if (leaf.record.state === 'failed') continue;
       const row = leaf.record,
         answer = answers.get(row.id);
       if (answer) {
@@ -364,8 +384,20 @@ export function subagents(
       ctx: TeamRuntime,
       signal: AbortSignal,
       availableTools: Request['tools'] = [],
+      ownerId?: string,
     ) {
-      requireThat(!leaves.length && ctx.live() && !signal.aborted, 'DENIED');
+      // A module request has an authenticated owner, never a model-selected
+      // recipient. Automatic investigations still use the whole roster.
+      const owner = members.find((member) => member.workerId === ownerId);
+      requireThat(
+        ctx.live() &&
+          !signal.aborted &&
+          !awaiting &&
+          (ownerId === undefined
+            ? !leaves.length
+            : owner && !leaves.some((l) => l.record.workerId === ownerId)),
+        'DENIED',
+      );
       requireThat(limit > 0, 'DENIED');
       const available = availableTools.filter(
         (tool): tool is Tool => usableTool(tool, 'bash') || usableTool(tool, 'test'),
@@ -396,8 +428,8 @@ export function subagents(
       if (slots <= 0) return;
       const count = Math.min(
         slots,
-        maxTeamSize,
-        explicit > 0 ? explicit : split ? Math.max(2, members.length) : 1,
+        maxTeamSize - leaves.length,
+        owner ? 1 : explicit > 0 ? explicit : split ? Math.max(2, members.length) : 1,
       );
       const topics = [
         '探索代码与调用关系',
@@ -409,8 +441,8 @@ export function subagents(
         '排查性能风险',
         '核对状态一致性',
       ];
-      leaves = Array.from({ length: count }, (_, i) => {
-        const member = members[i % members.length];
+      const wave = Array.from({ length: count }, (_, i): Leaf => {
+        const member = owner ?? members[i % members.length];
         requireThat(member, 'DENIED');
         const files =
           members.length > 1
@@ -439,7 +471,8 @@ export function subagents(
       });
       // A wave includes at most the admitted number of owners and at most
       // limit leaves for each owner. The same guards apply to retries.
-      const remaining = new Set(leaves);
+      leaves.push(...wave);
+      const remaining = new Set(wave);
       while (remaining.size) {
         const owners = new Map<string, number>();
         const batch: Leaf[] = [];

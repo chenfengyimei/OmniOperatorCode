@@ -3997,3 +3997,10 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 - `check:engineering`、`check:web`、`test:web-main`（含离线供应商适配器）、`test:web-modules`、`web:smoke`、`test:web-arcs`（1 通过、4 未选）、`test:integration`（47 通过、4 跳过）通过。真实隔离与合成故障分列。未测实网供应商、原生三平台、公网依赖安装、长驻服务和超大仓库。
 
 本轮另跑 `pnpm run test:web`（19 个文件、381 项通过）和 `pnpm run verify`（140 个文件通过，1420 项通过、40 项跳过）。
+
+## 模块自主调查与续改
+
+2026-12-27，基于 `230c52a`。沿用 N182、N187–189 现有派工和原操作回执。macOS ARM64，Node.js 24.16.0，pnpm 11.25.0，工作台 `80f53269a90c`。见 [ADR-293](../decisions/README.md#adr-293-模块-worker-自主发起临时调查)。
+
+- `node scripts/web-team.test.mjs` 先复现两个模块均缺少派遣入口。改后前后端各自请子代理探索，搜索材料和报告按 Worker 分开。一个子代理尝试再次派工时仅该调查失败，父 Worker 正常返回读取动作。另测禁用、余量不足、伪造收件人及未授权的命令。8,192 上下文窗口和 3,100 字符回执曾使整个开发抛出 BUDGET，改后只有调查标为失败，原命令未重发。
+- `node scripts/web-modules.test.mjs --dedicated-guest <专用配对目录>` 在独立 Chromium、Ubuntu ARM64 VZ 客机及离线容器复验。浏览器输入未提子代理，前端模块通过模型工具调用 `delegate`，子代理实际运行 Bash 并返回版本，前端收到报告，其他模块未收到。展开前端会话核对三条命令退出码 0、7、0 和两条行为测试退出码 1、0。后端超时后继续开发，原三个 Worker 续改、自动调查、三批保存、订单页 12 → 76 及八组桥接复验通过。工具与文件是真实执行，决策使用本地脚本模型。本组不评价实网模型的调度质量。

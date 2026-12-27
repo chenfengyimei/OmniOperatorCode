@@ -29,7 +29,10 @@ import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
 import { observeMessages, readWorkerThread } from '../product/composition/dist/worker-thread.js';
 import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
 
-const initial = '从空目录开发前后端和可视化项目，展示本周订单，不使用子代理。';
+const initial =
+  process.argv[2] === '--dedicated-guest'
+    ? '从空目录开发前后端和可视化项目，展示本周订单。'
+    : '从空目录开发前后端和可视化项目，展示本周订单，不使用子代理。';
 const followUp =
   process.argv[2] === '--dedicated-guest'
     ? '继续更新前后端和可视化，展示本月订单，让一个子代理运行命令检查原页面。'
@@ -265,6 +268,15 @@ async function browserTrial() {
   const dedicated = process.argv[2] === '--dedicated-guest';
   const installation = process.argv[3];
   if (dedicated) assert(installation && !process.env.CI && !process.send && process.argv.length === 4);
+  // Only capture the isolated fixture, never a user's browser or source tree.
+  const screenshots =
+    dedicated && process.env.OMNI_MODULE_SCREENSHOTS === '1'
+      ? mkdtempSync(join(resolve('dist'), 'super-test-'))
+      : undefined;
+  if (screenshots) console.log('Screenshots', screenshots);
+  const capture = async (tab, name) => {
+    if (screenshots) await tab.screenshot({ path: join(screenshots, name + '.png'), animations: 'disabled' });
+  };
   const { startDaemon } = await import('@omnioperator/product-daemon');
   const { connect } = await import('@omnioperator/product-sdk');
   const { workbench } = await import('@omnioperator/product-sdk/workbench-v1');
@@ -290,6 +302,11 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     reportedTo,
     timeoutResults = 0;
   const waitCommand = 'exec sleep 32';
+  const probe =
+    'test -f frontend/index.html && echo probe > module-scratch && printf "Bash %s" "$BASH_VERSION"';
+  const probeReport = '发现前端初始页面，已检查 Bash。';
+  let probing = 0,
+    probeOwner;
   let failures = 0;
   let submitCorrection, correctionJob;
   let submitProgress, progressJob;
@@ -298,7 +315,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
   let queries = 0;
   let redirected = 0;
   const shell =
-    'printf "%s\\n" "$BASH_VERSION"; test ! -e stray && echo scratch > stray && grep -q 本周订单 frontend/index.html || exit 7';
+    'printf "%s\\n" "$BASH_VERSION"; test ! -e module-scratch && test ! -e stray && echo scratch > stray && grep -q 本周订单 frontend/index.html || exit 7';
   let batch = 0,
     summaries = 0,
     substep = 0,
@@ -392,6 +409,23 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       return { decision: 'forward', message: contract };
     }
     if (dedicated && instruction.includes('disposable investigation subagent')) {
+      if (batch === 1) {
+        const task = JSON.parse(JSON.parse(body.messages[1].content).objective);
+        assert(task.question.includes('Check the initial frontend'));
+        if (body.tools?.length) {
+          assert.equal(++probing, 1);
+          assert.deepEqual(
+            body.tools.map((t) => t.function.name),
+            ['bash'],
+          );
+          assert(task.evidence.every((line) => line.startsWith(front + ':')));
+          return motion('bash', { command: probe });
+        }
+        const result = JSON.parse(task.evidence);
+        assert.equal(result.exit, 0);
+        assert.match(result.output, /^Bash 5[.]/);
+        return { summary: probeReport, action: 'finish' };
+      }
       assert.equal(batch, 4);
       if (body.tools?.length) {
         assert.equal(++investigations, 1);
@@ -412,10 +446,24 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     if (instruction.includes('module developer')) {
       const task = JSON.parse(JSON.parse(body.messages[1].content).objective);
       const file = task.progress ? task.files[0] : task.files[0][0];
-      if (file !== front) assert(!content.includes(correction));
+      if (file !== front) assert(!content.includes(correction) && !content.includes(probeReport));
       if (dedicated && file === front && batch === 1) {
         assert(body.tools.some((t) => t.function.name === 'bash'));
-        if (!task.progress) return motion('bash', { command: shell });
+        if (!task.progress) {
+          const tool = body.tools.find((t) => t.function.name === 'delegate');
+          assert.deepEqual(tool.function.parameters.properties.kind.enum, ['explore', 'test', 'command']);
+          return motion('delegate', {
+            kind: 'command',
+            objective: 'Check the initial frontend and confirm Bash is available.',
+          });
+        }
+        if (task.progress.last === 'delegate') {
+          assert(!body.tools.some((t) => t.function.name === 'delegate'));
+          assert.equal(task.untrustedReports.length, 1);
+          assert.equal(task.untrustedReports[0].report, probeReport);
+          probeOwner = task.untrustedReports[0].owner;
+          return motion('bash', { command: shell });
+        }
         if (task.progress.checked === 'passed') progressJob = await submitProgress();
         if (task.progress.checked === 'failed') {
           assert.equal(++failures, 1);
@@ -688,6 +736,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           count === 12 ? 'rgb(0, 128, 128)' : 'rgb(0, 0, 128)',
         );
         assert.equal(await preview.locator('rect').getAttribute('width'), String(count * 4));
+        await capture(preview, 'orders-' + count);
         await preview.close();
       } finally {
         child.kill();
@@ -739,6 +788,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         .getByText(summary, { exact: false })
         .waitFor();
       const origin = rows.at(-1);
+      await capture(page, 'main');
       const trace = await call({ action: 'workerThread', session: origin.session, run: origin.id });
       // The first two checks belong to the frontend Worker. A separate
       // checkpoint check after another module read has no individual owner.
@@ -753,12 +803,20 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       const commands = trace.calls.flatMap((item, index) =>
         item.name === 'other' && item.file === front ? [index + 1] : [],
       );
-      assert.equal(commands.length, 2, JSON.stringify(trace.calls));
+      assert.equal(probing, 1);
+      assert.equal(probeOwner, assigned.find((m) => m.module === 'frontend').workerId);
+      const ownersLog = await call({ action: 'developmentTeam', session: origin.session, run: origin.id });
+      assert.deepEqual(
+        ownersLog.steps.filter((s) => s.role === 'subagent').map((s) => [s.workerId, s.state, s.summary]),
+        [[probeOwner, 'completed', probeReport]],
+      );
+      assert(!existsSync(join(path, 'module-scratch')));
+      assert.equal(commands.length, 3, JSON.stringify(trace.calls));
       for (const [i, ordinal] of commands.entries()) {
         const detail = await call({ action: 'workerStep', session: origin.session, run: origin.id, ordinal });
-        assert.equal(detail.command, shell);
+        assert.equal(detail.command, i === 0 ? probe : shell);
         assert.equal(detail.status, 'returned');
-        assert.equal(detail.exit, exits[i]);
+        assert.equal(detail.exit, [0, ...exits][i]);
         assert.equal(detail.source, null);
       }
       const originTurn = page.locator('main .chat [data-turn="' + origin.id + '"]');
@@ -766,6 +824,8 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       await originTurn.locator('.worker-links button').filter({ hasText: 'frontend' }).click();
       const worker = page.locator('#inspector .pane-worker:visible .chat');
       await worker.locator('.tool-disclosure').click();
+      assert.notEqual(await worker.locator('.tool-outcome').count(), 0);
+      assert.doesNotMatch(await worker.locator('.tool-outcome').textContent(), /未收到可确认的执行结果/);
       const bash = worker.locator('.tool-step').filter({ hasText: '运行 Bash 命令' });
       await bash.nth(1).waitFor();
       const tests = worker.locator('.tool-step').filter({ hasText: '运行测试' });
@@ -781,13 +841,16 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           .getByText('退出码 ' + exit, { exact: true })
           .first()
           .waitFor();
+        await capture(page, 'test-' + exit);
         await tests.nth(i).click();
       }
-      assert.equal(await bash.count(), 2);
-      for (const [i, exit] of exits.entries()) {
+      assert.equal(await bash.count(), 3);
+      for (const [i, exit] of [0, ...exits].entries()) {
         await bash.nth(i).click();
         await worker.getByText('退出码 ' + exit, { exact: true }).waitFor();
         await worker.locator('.tool-command').filter({ hasText: 'BASH_VERSION' }).first().waitFor();
+        await capture(page, i === 0 ? 'subagent' : 'bash-' + exit);
+        await bash.nth(i).click();
       }
       if (await page.locator('main .latest').isVisible()) await page.locator('main .latest').click();
       const updated = await send(change);
@@ -820,11 +883,12 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         .locator('main .chat [data-turn="' + updated[0].id + '"]')
         .getByText(summary, { exact: false })
         .waitFor();
+      await capture(page, 'follow-up');
       const info = await opened.inspect();
       assert.equal(info.bridges.length, 8);
       assert(info.bridges.every((b) => b.verified));
       console.log(
-        'Chromium Super, dedicated Linux guest, loopback model: Node test 1 → 0, live CSS correction, Bash 7 → 0, 30s timeout, subagent Bash exit 0, Main queried recovery, 3 saves, same 3 Worker IDs, HTTP/DOM/SVG 12 → 76, all 8 build and recheck bridges verified.',
+        'Chromium Super, dedicated Linux guest, loopback model: Node test 1 → 0, live CSS correction, Bash 7 → 0, 30s timeout, module delegate and automatic subagent Bash exit 0, Main queried recovery, 3 saves, same 3 Worker IDs, HTTP/DOM/SVG 12 → 76, all 8 build and recheck bridges verified.',
       );
       return;
     }

@@ -215,6 +215,70 @@ type Row = {
   recorded?: Tool;
 };
 
+type Operation = WorkerThread['operations'][number];
+
+/**
+ * Pair the saved model calls with the execution receipts they produced.
+ *
+ * A Worker transcript also contains coordination requests such as `delegate`
+ * and `coordinate`. Those are model calls with the public `other` kind, but
+ * they never create an execution receipt. A simple index comparison therefore
+ * shifts every later Bash or test receipt and makes a completed Worker look
+ * unconfirmed. Use a bounded sequence alignment instead. Matching calls with
+ * a file anchor gets a small preference so an unscoped coordination request
+ * cannot consume the receipt for a later module-owned Bash call.
+ */
+function pairOperations(calls: Step[], operations: Operation[]) {
+  const width = operations.length + 1;
+  const score = new Int32Array((calls.length + 1) * width);
+  const choice = new Uint8Array(score.length);
+  const at = (row: number, column: number) => row * width + column;
+  const value = (index: number) => score[index] ?? 0;
+
+  for (let row = 1; row <= calls.length; row++) {
+    for (let column = 1; column <= operations.length; column++) {
+      const index = at(row, column);
+      let best = value(at(row - 1, column));
+      let selected = 1; // skip a model call with no execution receipt
+      const skipOperation = value(at(row, column - 1));
+      if (skipOperation > best) {
+        best = skipOperation;
+        selected = 2; // tolerate a receipt with no retained model call
+      }
+      const call = calls[row - 1];
+      const operation = operations[column - 1];
+      if (!call || !operation) continue;
+      if (call.name === operation.name) {
+        // The large base keeps the number of matched receipts primary. The
+        // small preference only breaks ties between an unscoped `other`
+        // request and a file-owned Bash call.
+        const preference = call.file ? 2 : call.name === 'other' ? 0 : 1;
+        const matched = value(at(row - 1, column - 1)) + 100 + preference;
+        if (matched >= best) {
+          best = matched;
+          selected = 3;
+        }
+      }
+      score[index] = best;
+      choice[index] = selected;
+    }
+  }
+
+  const pairs = new Map<number, number>();
+  let row = calls.length;
+  let column = operations.length;
+  while (row > 0 && column > 0) {
+    const selected = choice[at(row, column)];
+    if (selected === 3) {
+      pairs.set(row - 1, column - 1);
+      row--;
+      column--;
+    } else if (selected === 2) column--;
+    else row--;
+  }
+  return pairs;
+}
+
 function mainRows(trace: Trace | undefined, events: Events, en: boolean, team?: DevelopmentTeam) {
   const rows: Row[] = [];
   const plan = events.find((e) => e.kind === 'model.plan');
@@ -396,10 +460,30 @@ function executionRows(
   });
   const calls = included.map(({ call }) => call);
   // Receipts have no file field. Only attribute a receipt when the whole
-  // sequence agrees with the saved calls. Keep the original detail ordinal.
+  // sequence agrees with the saved calls. Coordination requests are retained
+  // in the transcript but do not produce receipts, so align the two bounded
+  // sequences instead of comparing their lengths.
   const ops = trace?.operations ?? [];
-  const paired = ops.length === saved.length && ops.every((op, i) => op.name === saved[i]?.name);
-  const operations = scoped ? (paired ? included.flatMap(({ i }) => ops[i] ?? []) : []) : ops;
+  const pairs = pairOperations(saved, ops);
+  const executable = saved.every(
+    (call, i) =>
+      !(
+        call.name === 'read' ||
+        call.name === 'edit' ||
+        call.name === 'test' ||
+        (call.name === 'other' && !!call.file)
+      ) || pairs.has(i),
+  );
+  const paired = pairs.size === ops.length && executable;
+  const operations: Operation[] = scoped
+    ? paired
+      ? included.flatMap(({ i }) => {
+          const ordinal = pairs.get(i);
+          const operation = ordinal === undefined ? undefined : ops[ordinal];
+          return operation ? [operation] : [];
+        })
+      : []
+    : ops;
   for (const { i, call } of included) {
     const name = call.name;
     const bash = name === 'other' && !!call.file;
