@@ -31,3 +31,19 @@ export function validExit(status: unknown, exit: unknown) {
     status === (exit === 0 ? 'passed' : 'failed')
   );
 }
+
+const isDigest = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+
+// The module driver, child investigator and journal must agree on which
+// observations can prove an outcome. Argument and owner binding stay local.
+export function validCheck(tool: 'test' | 'bash', data: Record<string, unknown>) {
+  const { candidate, status, exit, output, truncated } = data;
+  if (!isDigest(candidate) || !validExit(status, exit)) return false;
+  return tool === 'test'
+    ? data['kind'] !== 'bash' && isDigest(data['outputDigest'])
+    : data['kind'] === 'bash' &&
+        typeof output === 'string' &&
+        output.isWellFormed() &&
+        Array.from(output).length <= 3200 &&
+        typeof truncated === 'boolean';
+}

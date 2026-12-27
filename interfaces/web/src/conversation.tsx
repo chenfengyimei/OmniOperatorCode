@@ -263,6 +263,8 @@ export function CopyMessage({
 function coordination(kind: string, en: boolean, mode?: Run['mode']) {
   if (kind === 'model.plan') return en ? 'Main returned a task plan' : '主会话返回分工方案';
   if (kind === 'model.dispatch') return en ? 'Work session started' : '工作会话开始执行';
+  if (kind === 'main.repair')
+    return en ? 'Main asked the Worker to investigate a failed check' : 'Main 已安排原 Worker 排查失败原因';
   if (kind === 'main.reporting')
     return en ? 'Main started summarizing the verified changes' : '主会话开始汇总已核对的变更';
   if (kind === 'model.reviewer') return en ? 'Independent review received' : '已收到独立评审意见';

@@ -46,8 +46,8 @@ export function writeStep(db: Journal, job: ProductRun, item: RecordStep) {
 }
 
 // The sealed roster is the original assignment. The host adds paths to a
-// Worker step only after a successful create receipt. Include these paths
-// for inspecting tools and assigning feedback, never for granting access.
+// Worker step after a successful create or companion test read. These
+// paths are for displaying activity, never for granting access.
 export function reportedMembers(team: Roster, steps: RecordStep[]) {
   return team.members.map((member) => {
     const row = steps.find((s) => s.role === 'worker' && s.workerId === member.workerId);

@@ -11,6 +11,11 @@ import { providerFailure } from '@omnioperator/rt-providers/catalogue-v1';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
 import { auxiliaryTokens, engineeringTimeouts } from './turn-budget.js';
 
+export type Motion = {
+  name: 'read' | 'edit' | 'create' | 'test' | 'bash';
+  args: Record<string, string | number>;
+};
+
 export interface Assignment {
   id: string;
   role: 'developer' | 'research';

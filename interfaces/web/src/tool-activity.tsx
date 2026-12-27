@@ -302,7 +302,8 @@ function mainRows(trace: Trace | undefined, events: Events, en: boolean, team?: 
     }
   }
   for (const event of events) {
-    if (event.kind !== 'main.guided') continue;
+    const repair = event.kind === 'main.repair';
+    if (!repair && event.kind !== 'main.guided') continue;
     const member = team?.members.find((m) => m.workerId === event.subject);
     rows.push({
       key: 'steer-' + event.sequence,
@@ -311,11 +312,20 @@ function mainRows(trace: Trace | undefined, events: Events, en: boolean, team?: 
       reviewer: false,
       ...(member && { workerId: member.workerId }),
       title:
-        (en ? 'Main updated the Worker’s instructions' : 'Main 已向 Worker 补充要求') +
-        (member ? ' · ' + member.workerId.slice(0, 8) : ''),
-      detail:
-        member?.files.join(' · ') ??
-        (en ? 'Sent at the next development step.' : '已在下一次开发请求中加入补充要求。'),
+        (repair
+          ? en
+            ? 'Main asked the Worker to investigate a failed check'
+            : 'Main 已安排原 Worker 排查失败原因'
+          : en
+            ? 'Main updated the Worker’s instructions'
+            : 'Main 已向 Worker 补充要求') +
+        (member ? ' · ' + member.module + ' · ' + member.workerId.slice(0, 8) : ''),
+      detail: repair
+        ? en
+          ? 'The Worker was directed to inspect its module before checking again.'
+          : '原 Worker 将先检查负责的模块，修正后再验证。'
+        : (member?.files.join(' · ') ??
+          (en ? 'Sent at the next development step.' : '已在下一次开发请求中加入补充要求。')),
     });
   }
   if (!sent && trace?.hasTools && !trace.developer.report)

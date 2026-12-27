@@ -486,7 +486,7 @@ export function engineeringSource(
                       : 'If more changes are needed, read the changed file again. Otherwise run test on the final candidate now.');
       }
       if (team) {
-        const { motion, note, offer, checkpoint, ownerFile } = await team({
+        const { motion, note, offer, checkpoint, ownerFile, callId } = await team({
           request: req,
           source: agent,
           signal,
@@ -534,7 +534,7 @@ export function engineeringSource(
             {
               kind: 'call' as const,
               index: 0,
-              id: 'team' + req.messages.length,
+              id: callId ?? 'team' + req.messages.length,
               name: motion.name,
               arguments: JSON.stringify(motion.args),
             },

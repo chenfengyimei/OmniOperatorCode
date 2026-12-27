@@ -35,7 +35,7 @@ const initial =
     : '从空目录开发前后端和可视化项目，展示本周订单，不使用子代理。';
 const followUp =
   process.argv[2] === '--dedicated-guest'
-    ? '继续更新前后端和可视化，展示本月订单，让一个子代理运行命令检查原页面。'
+    ? '继续按顺序更新前后端和可视化，展示本月订单，让一个子代理运行命令检查原页面。'
     : '继续更新前后端和可视化，展示本月订单，不使用子代理。';
 // Keep the interface requirement in the middle of the original request,
 // outside both excerpts used for a genuinely undersized model window.
@@ -307,7 +307,9 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
   const probeReport = '发现前端初始页面，已检查 Bash。';
   let probing = 0,
     probeOwner;
-  let failures = 0;
+  let companionReads = 0,
+    failures = 0,
+    repairs = 0;
   let submitCorrection, correctionJob;
   let submitProgress, progressJob;
   const update = '前端 Worker 刚才用了哪些工具，测试通过了吗？';
@@ -399,6 +401,16 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       }
       return summary;
     }
+    if (instruction.includes('Main resolving a stalled module check')) {
+      assert(dedicated && batch === 1);
+      assert.equal(++repairs, 1);
+      assert(!body.tools?.length);
+      const task = JSON.parse(JSON.parse(body.messages[1].content).objective);
+      assert.deepEqual(task.failure, { tool: 'test', exit: 1 });
+      assert.deepEqual(task.files, [front, regression]);
+      assert(!content.includes('BASH_VERSION') && !content.includes('定单'));
+      return { index: task.files.indexOf(front) };
+    }
     if (instruction.includes('Resolve a module interface request')) {
       assert.equal(batch, 1);
       assert(!body.tools?.length);
@@ -464,13 +476,20 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           probeOwner = task.untrustedReports[0].owner;
           return motion('bash', { command: shell });
         }
-        if (task.progress.checked === 'passed') progressJob = await submitProgress();
+        if (task.progress.checked === 'passed') {
+          assert.equal(task.progress.repair, undefined);
+          progressJob = await submitProgress();
+        }
         if (task.progress.checked === 'failed') {
           assert.equal(++failures, 1);
           assert(task.progress.changed.includes(regression));
-          return motion('read', { file: front });
+          assert.equal(task.progress.repair.unit.exit, 1);
+          // Both proposals must be redirected before another CP intent.
+          return motion('test', { suite: 'unit' });
         }
-        if (task.progress.observed?.file === front)
+        if (task.progress.observed?.file === front) {
+          assert.equal(task.progress.repair.count, failures ? 2 : 1);
+          assert.equal(task.progress.repair.latest.exit, failures ? 1 : 7);
           return failures
             ? motion('edit', { file: front, expected: 'observed', before: '定单', after: '订单' })
             : motion('edit', {
@@ -479,6 +498,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
                 before: original[front],
                 after: first[front].replace('本周订单', '本周定单'),
               });
+        }
         if (task.progress.last === 'edit' && !task.progress.changed.includes(regression))
           return motion('create', { file: regression, text: regressionText });
         if (task.progress.last === 'bash') {
@@ -486,7 +506,9 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           assert.match(result.output, /^5\./);
           assert.equal(result.exit, exits.length ? 0 : 7);
           exits.push(result.exit);
-          return exits.length === 1 ? motion('read', { file }) : motion('test', { suite: 'unit' });
+          if (exits.length === 1) return motion('bash', { command: shell });
+          assert.equal(task.progress.repair.count, 1);
+          return motion('test', { suite: 'unit' });
         }
         if (task.progress.last === 'create') {
           if (!task.progress.changed.includes(theme)) return motion('test', { suite: 'unit' });
@@ -540,8 +562,8 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           return { summary: file === front ? '页面样式已更新' : '订单服务已更新' };
         return motion('test', { suite: 'unit' });
       }
-      const files = task.files.map(([file]) => file);
-      if (dedicated && task.untrustedReports.length) {
+      const files = task.progress ? task.files : task.files.map(([file]) => file);
+      if (dedicated && !task.progress && task.untrustedReports.length) {
         assert(!reportedTo);
         assert.equal(task.untrustedReports.length, 1);
         assert.equal(task.untrustedReports[0].report, childReport);
@@ -556,6 +578,34 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       continued.add(file);
       if (files.includes(theme)) assert(files.includes(front));
       assert(!content.includes(contract));
+      if (dedicated && files.includes(front)) {
+        const tools = body.tools.map((t) => t.function);
+        const progress = task.progress;
+        if (!progress) {
+          assert(tools.find((t) => t.name === 'read').parameters.properties.file.enum.includes(regression));
+          return motion('read', { file: regression });
+        }
+        const current = progress.observed;
+        if (current?.file === regression) {
+          assert.equal(++companionReads, 1);
+          assert.equal(current.text, regressionText);
+          assert(!tools.some((t) => t.name === 'edit'));
+          return motion('read', { file: front });
+        }
+        if (current) {
+          assert([front, theme].includes(current.file));
+          assert.equal(current.text, first[current.file]);
+          return motion('edit', {
+            file: current.file,
+            expected: 'observed',
+            before: current.text,
+            after: second[current.file],
+          });
+        }
+        if (!progress.changed.includes(theme)) return motion('read', { file: theme });
+        if (progress.checked === 'passed') return { summary: '核对原有断言后已更新标题和样式。' };
+        return motion('test', { suite: 'unit' });
+      }
       return {
         summary: files[0] + ' 已更新。',
         edits: files.map((f) => ({ file: f, before: first[f], after: second[f] })),
@@ -763,6 +813,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         .getByText(progressAnswer, { exact: false })
         .waitFor();
       assert.equal(failures, 1);
+      assert.equal(repairs, 1);
       assert.equal(timeoutResults, 1);
       const timed = rows[1];
       const timeoutTrace = await call({ action: 'workerThread', session: timed.session, run: timed.id });
@@ -821,6 +872,17 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       }
       const originTurn = page.locator('main .chat [data-turn="' + origin.id + '"]');
       if (!(await originTurn.isVisible())) await page.getByRole('button', { name: /加载更早记录/ }).click();
+      await originTurn.locator('.tool-disclosure').click();
+      const interventions = originTurn
+        .locator('.tool-step')
+        .filter({ hasText: 'Main 已安排原 Worker 排查失败原因' });
+      await interventions.nth(1).waitFor();
+      assert.equal(await interventions.count(), 2);
+      for (const title of await interventions.allTextContents())
+        assert(title.includes(probeOwner.slice(0, 8)));
+      assert(!(await originTurn.locator('.tool-activity').textContent()).includes('BASH_VERSION'));
+      await capture(page, 'main-repair');
+      await originTurn.locator('.tool-disclosure').click();
       await originTurn.locator('.worker-links button').filter({ hasText: 'frontend' }).click();
       const worker = page.locator('#inspector .pane-worker:visible .chat');
       await worker.locator('.tool-disclosure').click();
@@ -867,6 +929,24 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(children[0].state, 'completed');
       assert.equal(children[0].summary, childReport);
       const childTrace = await call({ action: 'workerThread', ...next });
+      assert.equal(companionReads, 1);
+      assert.equal(childTrace.calls.filter((c) => c.name === 'read' && c.file === regression).length, 1);
+      assert(!childTrace.calls.some((c) => c.name === 'edit' && c.file === regression));
+      // A valid module result cannot prove patches integrated afterwards.
+      // Require both tests in order, with no later mutation or extra retry.
+      const checks = childTrace.calls.filter((c) => c.name === 'test');
+      assert.equal(checks.length, 2);
+      assert([front, theme].includes(checks[0].file));
+      assert(childTrace.calls.findLastIndex((c) => c.name === 'edit') > childTrace.calls.indexOf(checks[0]));
+      assert(!checks[1].file);
+      assert.equal(childTrace.calls.at(-1), checks[1]);
+      const finalCheck = await call({ action: 'workerStep', ...next, ordinal: childTrace.calls.length });
+      assert.equal(finalCheck.exit, 0);
+      assert.equal(finalCheck.status, 'passed');
+      assert.deepEqual(
+        current.filter((m) => m.files.includes(regression)).map((m) => m.module),
+        ['frontend'],
+      );
       const childOrdinal =
         childTrace.calls.findIndex((c) => c.name === 'other' && c.file === children[0].files[0]) + 1;
       assert(childOrdinal > 0);
@@ -888,7 +968,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(info.bridges.length, 8);
       assert(info.bridges.every((b) => b.verified));
       console.log(
-        'Chromium Super, dedicated Linux guest, loopback model: Node test 1 → 0, live CSS correction, Bash 7 → 0, 30s timeout, module delegate and automatic subagent Bash exit 0, Main queried recovery, 3 saves, same 3 Worker IDs, HTTP/DOM/SVG 12 → 76, all 8 build and recheck bridges verified.',
+        'Chromium Super, dedicated Linux guest, loopback model: Node test 1 → 0, live CSS correction, Bash 7 → 0, 30s timeout, module delegate and automatic subagent Bash exit 0, Main redirected 2 repeats and queried recovery, 3 saves, same 3 Worker IDs, read-only companion and post-merge unit check, HTTP/DOM/SVG 12 → 76, all 8 build and recheck bridges verified.',
       );
       return;
     }

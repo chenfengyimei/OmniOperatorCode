@@ -6,7 +6,7 @@ import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
-import { validExit } from './diagnostics.js';
+import { validCheck } from './diagnostics.js';
 import { type RecordStep, readSteps, writeStep } from './team-records.js';
 import { type Assignment, fitTeamObjective, prefix, runTeam, type TeamRuntime } from './team-tasks.js';
 import type { Member } from './worker-directory.js';
@@ -519,18 +519,7 @@ export function subagents(
             'REVIEW',
           );
           const data = JSON.parse(receipt.untrustedData);
-          requireThat(
-            data.candidate === treeDigest(base) &&
-              validExit(data.status, data.exit) &&
-              (expected !== 'bash'
-                ? /^[a-f0-9]{64}$/.test(data.outputDigest)
-                : data.kind === 'bash' &&
-                  typeof data.output === 'string' &&
-                  data.output.isWellFormed() &&
-                  data.output.length <= 3200 &&
-                  typeof data.truncated === 'boolean'),
-            'REVIEW',
-          );
+          requireThat(data.candidate === treeDigest(base) && validCheck(expected, data), 'REVIEW');
           observation = JSON.stringify({
             suite: expected === 'bash' ? 'bash' : 'unit',
             status: data.status,

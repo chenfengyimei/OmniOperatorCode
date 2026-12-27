@@ -4011,3 +4011,12 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 
 - `pnpm run check:web` 覆盖 20,000 条混合调用与 10,000 条主操作，首尾缺失、多出和错序均拒绝归属。`pnpm run test:web` 381 项通过，`pnpm run web:board` 保留两处真实缺证提示。`pnpm run test:web-modules` 使用合成客机，跨页详情和重启恢复通过。
 - `node scripts/web-modules.test.mjs --dedicated-guest <专用配对目录>` 使用 Chromium、Ubuntu ARM64 VZ 专用客机、离线容器和脚本模型。前端 Worker 未再显示缺证，展开三个 Bash 详情和两个 Node 测试分别得到 0、7、0 和 1、0。后端命令超时，后续测试与保存正常。原三个 Worker 续改，八组桥接证明及 HTTP、DOM、SVG 从 12 到 76 均通过。未调用外部模型。
+
+## 检查失败和跨模块续改
+
+2026-12-27，基于 `f431bab`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0，工作台 `46ff5e0208b5`。见 [ADR-294](../decisions/README.md#adr-294-模块失败时由-main-引导排查整合后检查最终版本)。复用 N182、N187、N189 的动作和独立回执，不在浏览器判定命令成功。
+
+- `node scripts/web-team.test.mjs` 先复现数组摘要被正则转为字符串后误通过。修复后核对跨 Worker、跨命令、错调用、退出码矛盾、摘要类型错误、未知效果、缺回执、过早总结、越界选择、低余量和取消。拒绝无关模块读取或修改既有断言。架构检查发现跨文件类型循环，已将共用的工具动作定义移到团队任务模块。
+- `node scripts/web-modules.test.mjs --dedicated-guest <专用配对目录>` 在独立 Chromium、Ubuntu ARM64 VZ 客机和离线容器运行，本地脚本模型。Super 从空目录派工，原样重提 Bash 和测试各一次，实际提交前均转为原模块读取。主会话展开看到两条调度记录，前端会话查到三个 Bash 回执 0、7、0 和两次测试 1、0。运行中更正样式和询问 Main 进度，后端 30 秒超时后继续。三个模块分批保存，八组开发及独立复验桥接通过。
+- 续改首测错误假设 HTML 一定排在样式前。改为按完整模块文件清单判断。并行试验中两个草案先保存，后续脚本未接受第五批调查，故该次未通过。保留首轮并行分批验证，续改指定按顺序开发，以复现同一候选上先测试前端、后合入两份草案。旧逻辑连续总结报 NO_PROGRESS。修复后复用原三个 ID，实际读取原有断言，测试文件字节不变。HTTP、DOM 和 SVG 从 12 单更新至 76 单。未调用外部模型或在其他原生平台验证。
+- 最后复测断言前端检查和共享检查各一次，二者之间有编辑，最后一项为共享检查且退出 0。`pnpm run test:web` 19 个文件 381 项通过，`check:web`、`test:web-main`、`test:web-modules`、`web:smoke`、`test:web-arcs`（1 项通过、4 项未选）、`check:engineering`、格式和 lint 均通过。

@@ -32,6 +32,7 @@ import {
 } from '../product/composition/dist/work-queue.js';
 import { chooseWorkers, saveRoster, workerHistory } from '../product/composition/dist/worker-directory.js';
 import { detailKey, saveMessages } from '../product/composition/dist/worker-pages.js';
+import { checkReceipt, moduleFailures, repairRead } from '../product/composition/dist/worker-repair.js';
 import { linkedWorker, linkWorker, workerContext } from '../product/composition/dist/worker-thread.js';
 
 const root = mkdtempSync(join(tmpdir(), 'worker-test-'));
@@ -415,7 +416,7 @@ import { hash, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { prepareTeam } from '../product/composition/dist/engineering.js';
 import { readSteps, writeStep } from '../product/composition/dist/team-records.js';
 
-function setup(files, text, direct = false, policy, available) {
+function setup(files, text, direct = false, policy, available, writable = Object.keys(files)) {
   db = openJournal(':memory:', project);
   const job = {
     project,
@@ -432,15 +433,15 @@ function setup(files, text, direct = false, policy, available) {
   const plan = {
     spec: {
       files: names,
-      writable: names,
-      createRoots: creationRoots(names),
+      writable,
+      createRoots: creationRoots(writable),
       base: treeDigest(rows),
       direct,
       expires: Date.now() + 60000,
     },
     chunks: new Map(rows.map(([file, value]) => [hash(['content', file]), new TextEncoder().encode(value)])),
   };
-  const roster = chooseWorkers(db, 1, job, text, taskGroups({ writable: names, direct }, text));
+  const roster = chooseWorkers(db, 1, job, text, taskGroups({ writable, direct }, text));
   db.atomic(() => {
     db.put('run', job.id, job);
     db.put('binding', job.id, { trust: 1, ...(policy && { policy }) });
@@ -1001,6 +1002,157 @@ const decision = {
   touched: new Set(),
   request: { messages: [], tools: [testTool] },
 };
+function returnedCheck({ motion: { name, args }, callId }, exit, changes = {}) {
+  const data = {
+    candidate: digest('candidate'),
+    status: exit === null ? 'inconclusive' : exit === 0 ? 'passed' : 'failed',
+    exit,
+    ...(name === 'bash'
+      ? { kind: 'bash', output: 'diagnosis', truncated: false }
+      : { outputDigest: digest('result') }),
+    ...changes,
+  };
+  return [
+    { role: 'assistant', calls: [{ id: callId, name, arguments: JSON.stringify(args) }] },
+    {
+      role: 'tool',
+      callId,
+      content: JSON.stringify({ status: 'ok', effect: 'none', callId, untrustedData: JSON.stringify(data) }),
+    },
+  ];
+}
+{
+  const unit = { name: 'test', args: { suite: 'unit' } };
+  const bash = { name: 'bash', args: { command: 'npm test' } };
+  const other = { name: 'bash', args: { command: 'npm run build' } };
+  const failures = moduleFailures();
+  for (const motion of [unit, bash]) {
+    const callId = randomUUID();
+    const request = (exit, changes) => ({ messages: returnedCheck({ motion, callId }, exit, changes) });
+    const read = (req) => checkReceipt(req, motion, callId);
+    const failed = read(request(7));
+    assert.equal(failed.exit, 7);
+    assert(!checkReceipt(request(7), motion, randomUUID()));
+    assert(!checkReceipt(request(7), other, callId));
+    assert(!read(request(7, { status: 'passed' })));
+    assert(!read(request(7, { candidate: 'invalid' })));
+    assert(!read(request(7, { candidate: [digest('candidate')] })));
+    assert(!read(request(0, { outputDigest: '', truncated: 'false' })));
+    for (const content of [
+      '{',
+      JSON.stringify({ ...JSON.parse(request(7).messages[1].content), effect: 'unknown' }),
+    ]) {
+      const broken = request(7);
+      broken.messages[1].content = content;
+      assert(!read(broken));
+    }
+    failures.observe('front', motion, failed);
+    failures.observe('front', motion, read(request(null)));
+    failures.observe('front', motion, undefined);
+    failures.observe('back', motion, read(request(0)));
+    assert.equal(failures.progress('front').latest.exit, 7);
+    assert.equal(failures.progress('back'), undefined);
+  }
+  assert.equal(failures.progress('front').count, 2);
+  assert(!JSON.stringify(failures.progress('front')).includes('diagnosis'));
+  failures.observe('front', other, { tool: 'bash', exit: 0 });
+  assert.equal(failures.progress('front').count, 2);
+  failures.observe('front', bash, { tool: 'bash', exit: 0 });
+  const failure = failures.progress('front').unit;
+  failures.observe('front', unit, { tool: 'test', exit: 0 });
+  assert.equal(failures.progress('front'), undefined);
+  const ctx = { ...team, until: Date.now() + 10000, source: respond(() => '{"index":-1}') };
+  const choose = (extra, signal = decision.signal) =>
+    repairRead({ ...ctx, ...extra }, signal, '修复订单', ['orders.js', 'list.js'], failure);
+  assert.equal(await choose({}), 'orders.js');
+  assert.equal(await choose({ source: respond(() => '{"index":1}') }), 'list.js');
+  assert.equal(await choose({ available: () => 1, source: respond(() => '{"index":1}') }), 'orders.js');
+  await assert.rejects(choose({}, AbortSignal.abort()), /DENIED/);
+}
+for (const scenario of ['premature', 'missing', 'forged', 'protected']) {
+  const front = 'frontend/main.js',
+    back = 'backend/lib.js',
+    test = 'frontend/main.test.cjs';
+  const files = { [front]: 'let n=1;', [back]: 'let total=1;', [test]: 'assert.equal(n, 2);' };
+  const { driver, roster, plan, job } = setup(
+    files,
+    '修改前后端，不使用子代理',
+    false,
+    undefined,
+    undefined,
+    [front, back],
+  );
+  plan.spec.regression = 'node-test-v1';
+  const owner = roster.members[0].workerId;
+  const touched = new Set([front]);
+  let seen = 0;
+  const source = (id) => ({
+    model: 'fixture',
+    async *stream(request) {
+      const task = JSON.parse(JSON.parse(request.messages[1].content).objective);
+      const other = id !== owner;
+      let motion;
+      if (other) {
+        assert(!task.readOnlyTests);
+        motion = ['read', { file: test }];
+      } else if (scenario === 'protected') {
+        assert.deepEqual(task.readOnlyTests, [test]);
+        if (!seen++) motion = ['read', { file: test }];
+        else {
+          assert.equal(task.progress.observed.text, files[test]);
+          assert(!request.tools.some((tool) => tool.name === 'edit'));
+          motion = ['edit', { file: test, expected: 'observed', before: '2', after: '1' }];
+        }
+      } else if (!seen++) motion = ['test', { suite: 'unit' }];
+      else {
+        assert.equal(task.progress.repair.unit.exit, 1);
+        yield { kind: 'text', text: '{"summary":"done"}' };
+      }
+      if (motion)
+        yield {
+          kind: 'call',
+          index: 0,
+          name: motion[0],
+          id: 'decision',
+          arguments: JSON.stringify(motion[1]),
+        };
+      yield { kind: 'end', finish: motion ? 'tool_calls' : 'stop' };
+      yield { kind: 'usage', usage: { input: 10, output: 10, cached: 0, reasoning: 0 } };
+      yield { kind: 'done' };
+    },
+  });
+  const request = {
+    messages: [],
+    tools: [{ name: 'read' }, { name: 'edit', parameters: '{"properties":{}}' }, testTool],
+  };
+  const step = { ...decision, source, touched, request };
+  const first = await driver(step);
+  if (scenario === 'protected') {
+    assert.equal(first.motion.args.file, test);
+    const next = await driver({
+      ...step,
+      observed: { file: test, text: files[test], digest: textDigest(files[test]) },
+    });
+    assert.equal(next.motion, undefined);
+    assert(!roster.members[0].files.includes(test));
+    assert(readSteps(db, job.id).every((row) => row.state === 'failed'));
+  } else {
+    assert.equal(first.motion.name, 'test');
+    request.messages = returnedCheck(first, 1);
+    if (scenario === 'premature') {
+      const next = await driver({ ...step, checked: 'failed' });
+      assert.deepEqual(next.motion, { name: 'read', args: { file: front } });
+      assert.notEqual(first.callId, next.callId);
+      assert.equal(readSteps(db, job.id).find((row) => row.workerId === owner).state, 'running');
+    } else {
+      if (scenario === 'missing') request.messages = [];
+      await assert.rejects(driver({ ...step, checked: 'passed' }), /REVIEW/);
+      assert.equal(seen, 1);
+    }
+  }
+  db.close();
+}
+console.log('Main repair, missing and contradictory receipts, owner isolation and read-only tests passed.');
 // A long user instruction must reach both module owners, including the
 // contract in the middle. Each owner only receives its own sources.
 {
@@ -1922,7 +2074,10 @@ console.log(
       files[file] = files[file].replace(args.before, args.after);
       touched.add(file);
       observed = undefined;
-    } else checked = 'passed';
+    } else {
+      request.messages = returnedCheck(step, 0);
+      checked = 'passed';
+    }
   }
   assert.deepEqual(actual, [
     'read',

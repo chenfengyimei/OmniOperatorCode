@@ -22,7 +22,7 @@ import {
   starterContent,
   withinRoots,
 } from './build-files.js';
-import { validExit } from './diagnostics.js';
+import { validCheck } from './diagnostics.js';
 import { checksum } from './link.js';
 import { hunk, recentReviews } from './review.js';
 import { proofSnapshot } from './verification.js';
@@ -165,10 +165,8 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
         if (name === 'bash') {
           if (
             spec?.diagnostic !== 'bash-v1' ||
-            result.kind !== 'bash' ||
-            !/^[a-f0-9]{64}$/.test(result.candidate) ||
             typeof args.command !== 'string' ||
-            !validExit(result.status, result.exit)
+            !validCheck('bash', result)
           )
             return false;
           // Only the screened command and its exit are retained. Never save stdout, stderr or environment variables.
@@ -180,9 +178,8 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
             exit: result.exit,
           };
         } else if (name === 'test') {
-          if (args.suite !== 'unit' || !result.candidate || !result.outputDigest) return false;
+          if (args.suite !== 'unit' || !validCheck('test', result)) return false;
           detail.test = digest([result.candidate, result.status, result.exit, result.outputDigest]);
-          if (!validExit(result.status, result.exit)) return false;
           detail.testExit = result.exit;
           if (
             spec?.regression === 'node-test-v1' &&
