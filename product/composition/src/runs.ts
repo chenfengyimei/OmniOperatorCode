@@ -49,7 +49,7 @@ import {
 import { candidateFacts } from './review.js';
 import { bindFamily, type Family } from './session-mode.js';
 import { issueLease } from './terminal.js';
-import { approvalDigest } from './turn-approval.js';
+import { approvalDigest, decisionDeadline } from './turn-approval.js';
 import {
   auxiliaryTokens,
   availableInput,
@@ -93,7 +93,10 @@ export function coordinator(
   models: Connections,
 ) {
   const all = () => db.list<ProductRun>('run');
-  const approvals = () => db.list<ProductApproval>('approval');
+  const approvals = () =>
+    db
+      .list<ProductApproval>('approval')
+      .map((a) => (a.state === 'pending' ? { ...a, expires: approvalDeadline(a) } : a));
   const settings = () => db.get<ModelSettings>('settings', 'model');
   const get = (id: string) => db.need<ProductRun>('run', id);
   const context = (session: string) => {
@@ -307,15 +310,20 @@ export function coordinator(
         (source || instruction.full || (instruction.decision && continuation(db, run, project().revision)))
       ) {
         decide(run.id, a.revision, true);
-        if (!source) db.put('save-request', run.id, { ...instruction, approved: a.digest });
+        if (!source && db.need<ProductApproval>('approval', run.id).state === 'approved')
+          db.put('save-request', run.id, { ...instruction, approved: a.digest });
       }
     });
     return false;
   }
+  function approvalDeadline(a: ProductApproval) {
+    const scope = db.get<{ spec?: { startBefore?: number } }>('disclosure', a.run)?.spec;
+    return decisionDeadline(a.expires, scope);
+  }
   function decide(id: string, revision: number, ok: boolean, decision?: string) {
     const a = db.need<ProductApproval>('approval', id);
     requireThat(a.state === 'pending' && a.revision === revision, 'CONFLICT');
-    const state = a.expires <= db.now() ? 'expired' : ok ? 'approved' : 'rejected';
+    const state = approvalDeadline(a) <= db.now() ? 'expired' : ok ? 'approved' : 'rejected';
     if (state === 'approved' && a.action === 'execute') pendingRecheck(db, a.run, project().revision);
     if (decision) {
       const request = saveInstruction(db, id);
@@ -478,6 +486,7 @@ export function coordinator(
             binding.direct,
             {
               journal: db,
+              run: run.id,
               mainReport: binding.mainReport === true,
               tuning,
               allowBatch: !!saveInstruction(db, run.id),
@@ -897,7 +906,10 @@ export function coordinator(
           ) {
             try {
               const ticket = db.need<ProductApproval>('approval', run.id);
-              const budget = Math.min(20000, Math.min(ticket.expires, work.spec.expires) - Date.now());
+              const budget = Math.min(
+                main.consultationTimeoutMs,
+                Math.min(ticket.expires, work.spec.expires) - Date.now(),
+              );
               const available = Math.min(tuning.window, context.remaining());
               const prompt = reportInput(db, run, input, facts, available);
               if (prompt && budget > 0 && meter.valid()) {

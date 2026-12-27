@@ -3,6 +3,7 @@
 // A dedicated test installation is used only with the explicit manual flag.
 import assert from 'node:assert/strict';
 import cp from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import {
   existsSync,
@@ -17,6 +18,7 @@ import { createServer } from 'node:http';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { mock } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -278,8 +280,17 @@ async function browserTrial() {
   const companion = 'services/api/count.test.cjs';
   const suiteBody =
     "const {test}=require('node:test');test('count',()=>require('node:assert/strict').equal(require('./count').count,76));";
-  const large = dedicated && ['1', 'max'].includes(process.env.OMNI_MODULE_LARGE);
+  const large = dedicated && ['1', 'max', 'multi', 'wide', 'many'].includes(process.env.OMNI_MODULE_LARGE);
+  // Two independent assertions catch a hardcoded answer or a change
+  // to the helper instead of the requested source.
+  const goHelper = 'package count\nvar offset=0\n';
   const cases = {
+    node: [
+      'count.js',
+      'count.test.cjs',
+      'exports.total = function () { return 12; };\n',
+      "const {test}=require('node:test'); test('total',()=>require('node:assert/strict').equal(require('./count').total(),76));\n",
+    ],
     python: [
       'count.py',
       'test_count.py',
@@ -290,7 +301,7 @@ async function browserTrial() {
       'count.go',
       'count_test.go',
       'package count\nfunc Total() int { return 12 + offset }\n',
-      'package count\nimport "testing"\nfunc TestTotal(t *testing.T){if Total()!=76 {t.Fatal("wrong total")}}\n',
+      'package count\nimport "testing"\nfunc TestTotal(t *testing.T){if Total()!=76 {t.Fatal("wrong total")}; offset=1; if Total()!=77 {t.Fatal("lost offset")}}\n',
     ],
     rust: [
       'count.rs',
@@ -324,8 +335,7 @@ async function browserTrial() {
   if (localPort !== undefined)
     assert(
       dedicated &&
-        language &&
-        !routing &&
+        (routing ? !language : !!language) &&
         !large &&
         /^[1-9]\d{0,4}$/.test(localPort) &&
         Number(localPort) <= 65535 &&
@@ -335,15 +345,51 @@ async function browserTrial() {
   const [baseName, testName, source, testSource] = cases[language ?? 'python'];
   const code = 'backend/' + baseName;
   const testFile = 'backend/' + testName;
-  const behaviorTask = localPort
-    ? '修改 ' +
-      code +
-      '。严格依次执行：先将返回值 12 改为 13，立即运行 unit 测试并确认失败。失败后再读取同目录的测试文件，找出正确的订单数量，修复并重新运行 unit。不要使用子代理或修改测试。'
-    : '修改 ' + code + '，把订单数量从 12 改为 76。不要使用子代理。';
+  const autonomous = process.env.OMNI_MODULE_AUTONOMOUS === '1';
+  const idle = process.env.OMNI_MODULE_IDLE === '1';
+  const premature = process.env.OMNI_MODULE_EARLY_REPORT;
+  if (premature)
+    assert(
+      dedicated &&
+        language === 'python' &&
+        !localPort &&
+        !process.env.CI &&
+        ['stop', 'recover'].includes(premature),
+    );
+  if (idle) assert(dedicated && language && !localPort && !process.env.CI);
+  if (autonomous) assert(localPort && language);
+  const behaviorTask = autonomous
+    ? '请修复 ' + code + ' 返回的订单数量与现有测试要求不符的问题，保留原测试并验证修改。'
+    : localPort
+      ? '修改 ' +
+        code +
+        '。严格依次执行：先将返回值 12 改为 13，立即运行 unit 测试并确认失败。失败后再读取同目录的测试文件，找出正确的订单数量，修复并重新运行 unit。不要使用子代理或修改测试。'
+      : '修改 ' + code + '，把订单数量从 12 改为 76。不要使用子代理。';
   const largeTask = '修改 backend/server.js，把 count 从 12 改为 76。不要使用子代理。';
   const seed = 'module.exports = { count: 12 };\n';
-  const count = process.env.OMNI_MODULE_LARGE === 'max' ? 1024 : 301;
-  const noise = '// ' + 'x'.repeat(count === 301 ? 18000 : 25000) + '\n';
+  // Exercise rejected planning before any developer effect. This fixture
+  // must never re-send a write if a later stage fails.
+  const malformedPlan = dedicated && !localPort && process.env.OMNI_MODULE_REJECT_PLAN === '1';
+  const deniedPlan = dedicated && !localPort && large && process.env.OMNI_MODULE_REJECT_PLAN === 'role';
+  const big = large && process.env.OMNI_MODULE_LARGE !== '1';
+  // Enough high-entropy paths to exercise indexed check plans and the
+  // scheduler's old 4096-target boundary on the real guest.
+  const many = large && process.env.OMNI_MODULE_LARGE === 'many';
+  const partName = (i) => 'part' + (many ? createHash('sha256').update(String(i)).digest('hex') : i) + '.js';
+  const count = many
+    ? 4608
+    : !big
+      ? 301
+      : process.env.OMNI_MODULE_LARGE === 'multi'
+        ? 12
+        : process.env.OMNI_MODULE_LARGE === 'wide'
+          ? 1600
+          : 4096;
+  // The read starts beyond the first two blocks. Keep the boundary in
+  // the middle of a UTF-8 character and reuse an identical content block.
+  const padding = big ? '// ' + '中'.repeat(1048576) + '\n' : '';
+  const noise =
+    '// ' + 'x'.repeat(many ? 1024 : count === 301 ? 18000 : count === 4096 ? 9300 : 24000) + '\n';
   if (dedicated) assert(installation && !process.env.CI && !process.send && process.argv.length === 4);
   // Only capture the isolated fixture, never a user's browser or source tree.
   const screenshots =
@@ -476,6 +522,17 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     if (large || language) {
       if (content.includes('Approved worker routing')) {
         batch++;
+        if (deniedPlan)
+          return [
+            {
+              local: 'plan',
+              profile: 'outside',
+              objective: 'unapproved role',
+              criteria: 'pass unit',
+              requires: [],
+            },
+          ];
+        if (malformedPlan) return '[{"local":"invalid"}]}';
         return [
           {
             local: 'repair',
@@ -491,24 +548,57 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         return '已将订单数量更新到 76。';
       }
       if (language) {
-        assert(++substep <= 7);
-        if (substep === 4) assert(content.includes('failed'));
-        if (substep === 1 || substep === 4) return motion('read', { file: code });
-        if (substep === 2 || substep === 5)
+        assert(++substep <= (premature ? 8 : 7));
+        if (premature && substep >= 5) {
+          if (substep === 6) assert(body.messages.at(-1).content.includes('as the final step'));
+          if (premature === 'stop' || substep === 5)
+            return {
+              summary: '提前结束，不再继续检查。',
+              risks: [],
+              requests: [],
+              remaining: [],
+              artifacts: [],
+            };
+        }
+        const step = premature && substep > 5 ? substep - 1 : substep;
+        if (idle && step === 2) {
+          // Simulate slow inference across a complete container qualification
+          // cycle after the first successful read. No tool has been sent yet
+          // for this decision and no user approval is renewed.
+          await delay(62000);
+          console.log('Waited 62s between read and edit');
+        }
+        if (step === 4) {
+          assert(content.includes('failed'));
+          if (language === 'go') {
+            const result = body.messages.findLast(
+              (m) =>
+                m.role === 'tool' &&
+                JSON.parse(m.content).untrustedData &&
+                JSON.parse(JSON.parse(m.content).untrustedData).status === 'failed',
+            );
+            const failure = JSON.parse(JSON.parse(result.content).untrustedData);
+            assert.match(failure.output, /wrong total/);
+            assert.equal(typeof failure.truncated, 'boolean');
+            console.log('Worker received the failing Go assertion');
+          }
+        }
+        if (step === 1 || step === 4) return motion('read', { file: code });
+        if (step === 2 || step === 5)
           return motion('edit', {
             file: code,
             expected: 'observed',
-            before: substep === 2 ? 'return 12' : 'return 13',
-            after: substep === 2 ? 'return 13' : 'return 76',
+            before: step === 2 ? 'return 12' : 'return 13',
+            after: step === 2 ? 'return 13' : 'return 76',
           });
-        if (substep === 3 || substep === 6) return motion('test', { suite: 'unit' });
+        if (step === 3 || step === 6) return motion('test', { suite: 'unit' });
         assert(content.includes('passed'));
         return { summary: '修复订单计数并通过测试。', risks: [], requests: [], remaining: [], artifacts: [] };
       }
       assert(++substep < 8);
       switch (substep) {
         case 1:
-          return motion('read', { file: back });
+          return motion('read', { file: back, ...(padding && { offset: Buffer.byteLength(padding) }) });
         case 2:
           return motion('edit', {
             file: back,
@@ -1025,6 +1115,24 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         const body = JSON.parse(data);
         const instruction = body.messages[0].content;
         if (body.tools?.length) assert.equal(body.parallel_tool_calls, false);
+        // Only the disposable test fixture reaches this loopback proxy. Log
+        // tool names and check status, never model text or tool arguments.
+        const prior = body.messages.findLast((m) => m.role === 'assistant')?.tool_calls;
+        if (prior?.length)
+          console.log(
+            'Previous calls',
+            prior.map((c) => c.function.name),
+            body.messages.at(-1)?.content?.includes('passed') ? 'passed' : '',
+          );
+        if (routing && instruction.includes('module developer')) {
+          const task = JSON.parse(JSON.parse(body.messages.find((m) => m.role === 'user').content).objective);
+          if (!task.progress) {
+            assert(task.request.includes(routeTask));
+            const file = task.files[0][0];
+            assert(areas.includes(file));
+            initialOwners.add(file);
+          }
+        }
         if (instruction.includes('reporting a verified isolated candidate')) summaries++;
         const response = await fetch('http://127.0.0.1:' + localPort + req.url, {
           method: 'POST',
@@ -1061,6 +1169,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       res.end('data: [DONE]\n\n');
     } catch (e) {
       console.error(e);
+      if (res.headersSent) return res.destroy();
       res.writeHead(500);
       res.end();
     }
@@ -1080,15 +1189,14 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     if (language) {
       mkdirSync(join(path, 'backend'));
       writeFileSync(join(path, code), source);
-      if (language === 'go')
-        writeFileSync(join(path, 'backend/offset.go'), 'package count\nconst offset=0\n');
+      if (language === 'go') writeFileSync(join(path, 'backend/offset.go'), goHelper);
       writeFileSync(join(path, testFile), testSource);
     }
     if (large) {
       mkdirSync(join(path, 'backend'));
-      writeFileSync(join(path, back), seed);
+      writeFileSync(join(path, back), padding + seed);
       for (let i = 0; i < count - 1; i++)
-        writeFileSync(join(path, 'backend', 'part' + i + '.js'), noise + 'exports.id = ' + i + ';');
+        writeFileSync(join(path, 'backend', partName(i)), noise + 'exports.id = ' + i + ';');
     }
     const fork = cp.fork;
     if (!dedicated) {
@@ -1132,7 +1240,22 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     writeFileSync(start, launchDocument(web.origin, grant.token), { flag: 'wx', mode: 0o600 });
     browser = await chromium.launch();
     page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 970 } });
-    page.setDefaultTimeout(9000);
+    page.setDefaultTimeout(large || localPort ? 75000 : 9000);
+    if (large)
+      page.on('response', async (response) => {
+        if (!response.url().endsWith('/workbench/v1')) return;
+        try {
+          const action = response.request().postDataJSON().body.action;
+          const reply = await response.json();
+          if (!reply.ok || ['turnPreview', 'submit', 'buildDefaults', 'prepareBuild'].includes(action))
+            console.log(
+              'Gateway',
+              action,
+              reply.error ?? reply.result?.state ?? 'ok',
+              reply.result?.reason ?? '',
+            );
+        } catch {}
+      });
     const editor = page.locator('main .composer textarea');
     await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
     // The one-time launch file transfers to the HTTP workbench. Attach
@@ -1202,14 +1325,63 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         const dispatch = items.find((item) => item.id === correctionJob.id)?.dispatch;
         assert.equal(dispatch?.state, 'included', JSON.stringify(dispatch));
       }
+      if (deniedPlan) {
+        assert.equal(batch, 1);
+        assert.equal(substep, 0);
+        assert.equal(summaries, 0);
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].state, 'failed');
+        assert.equal(rows[0].reason, 'PLAN_REJECTED');
+        await current
+          .getByText(/尚未派工/)
+          .first()
+          .waitFor({ timeout: 15000 });
+        return rows;
+      }
+      if (premature === 'stop') {
+        assert.equal(substep, 7);
+        assert.equal(summaries, 0);
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].state, 'failed');
+        assert.equal(rows[0].reason, 'NO_PROGRESS');
+        return rows;
+      }
+      if (dedicated && rows.some((item) => item.delivery !== 'saved')) {
+        const audit = new DatabaseSync(join(root, 'projects', project, 'product.sqlite'), { readOnly: true });
+        try {
+          console.error(
+            'Delivery evidence',
+            audit
+              .prepare(`SELECT kind, id,
+            json_extract(body,'$.state') AS status, json_extract(body,'$.reason') AS reason,
+            length(cast(body as blob)) AS bytes
+            FROM records WHERE kind IN ('run','candidate','review','bridge-lost','execution-ref',
+              'execution-evidence','ticket','undo','delivery-intent','applied','recheck')
+            ORDER BY rowid`)
+              .all(),
+            'disk changed',
+            large && disk(back) !== padding + seed,
+          );
+        } finally {
+          audit.close();
+        }
+      }
       assert(
         rows.every((item) => item.delivery === 'saved'),
         JSON.stringify(view),
       );
       if (routing || language || large) {
         // The journal may settle before the last browser refresh. Assert both.
-        await current.getByText('修改已完成', { exact: true }).waitFor({ timeout: 15000 });
-        await current.getByText(/项目检查已通过/).waitFor({ timeout: 15000 });
+        // Main may supply its own Markdown heading. Check the host-written
+        // delivery and verification facts independently of the model's title.
+        const lastTurn = page.locator('main .thread .chat [data-turn="' + rows[0].id + '"]');
+        if (localPort)
+          await lastTurn
+            .getByText(/已在当前项目修改/)
+            .first()
+            .waitFor({ timeout: 15000 });
+        else await lastTurn.getByText('修改已完成', { exact: true }).waitFor({ timeout: 15000 });
+        await lastTurn.getByText(/项目检查已通过/).waitFor({ timeout: 15000 });
       }
       return rows;
     };
@@ -1235,20 +1407,52 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       }
     }
     if (routing) {
-      const [job] = await send(routeTask);
+      const batches = await send(routeTask);
+      const job = batches.at(-1);
       assert.equal(summaries, 1);
-      assert.equal(repairs, 1);
+      if (!localPort) assert.equal(repairs, 1);
       assert.equal(initialOwners.size, 3);
       for (const file of areas) assert.equal(disk(file), seed.replace('12', '76'));
       assert.equal(disk(companion), suiteBody);
       const team = await call({ action: 'developmentTeam', session: job.session, run: job.id });
       assert.equal(team.members.length, 3);
-      assert.equal(team.steps.filter((s) => s.state === 'completed').length, 3);
-      const trace = await call({ action: 'workerThread', session: job.session, run: job.id });
-      assert.deepEqual(
-        trace.operations.filter((o) => o.name === 'test').map((o) => o.test),
-        ['failed', 'passed'],
-      );
+      const original = new Map(team.members.map((m) => [m.files[0], m.workerId]));
+      assert.equal(new Set(original.values()).size, 3);
+      const files = [];
+      const checks = [];
+      for (const row of batches.toReversed()) {
+        const target = { session: row.session, run: row.id };
+        const members = await call({ action: 'developmentTeam', ...target });
+        const trace = await call({ action: 'workerThread', ...target });
+        const unit = trace.operations.filter((op) => op.name === 'test').map((op) => op.test);
+        assert.equal(unit.at(-1), 'passed');
+        checks.push(...unit);
+        for (const file of trace.files) {
+          const owner = members.members.find((m) => m.files.includes(file));
+          assert(owner && owner.workerId === original.get(file));
+          if (members.members.length > 1)
+            assert(
+              members.steps.some(
+                (s) => s.role === 'worker' && s.state === 'completed' && s.workerId === owner.workerId,
+              ),
+              file,
+            );
+          else assert(trace.developer?.report?.summary);
+          files.push(file);
+        }
+      }
+      assert.deepEqual(files.sort(), [...areas].sort());
+      if (localPort) {
+        await capture(page, 'routing');
+        console.log(
+          'Chromium Super, dedicated Linux guest, real local inference: three module Workers, rechecked and saved.',
+          batches.length,
+          'batches',
+          checks,
+        );
+        return;
+      }
+      assert.deepEqual(checks, ['failed', 'passed']);
       await capture(page, 'routing');
       console.log(
         'Chromium Super, dedicated Linux guest, loopback model: three natural-language module goals, failed shared test, original API owner repaired, rechecked and saved.',
@@ -1257,21 +1461,30 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     }
     if (language) {
       const [job] = await send(behaviorTask);
+      if (premature === 'stop') {
+        assert.equal(disk(code), source);
+        assert.equal(disk(testFile), testSource);
+        console.log(
+          'Premature reports after failed test and reads stopped with NO_PROGRESS and unchanged disk.',
+        );
+        return;
+      }
       assert.equal(summaries, 1);
       if (localPort) assert.match(disk(code), /\b76\b/);
       else assert.equal(disk(code), source.replace('12', '76'));
       assert.equal(disk(testFile), testSource);
-      if (language === 'go') assert.equal(disk('backend/offset.go'), 'package count\nconst offset=0\n');
+      if (language === 'go') assert.equal(disk('backend/offset.go'), goHelper);
       const trace = await call({ action: 'workerThread', session: job.session, run: job.id });
       assert.deepEqual(trace.files, [code]);
       const checks = trace.operations.filter((o) => o.name === 'test').map((o) => o.test);
       if (localPort) {
         assert.equal(checks.at(-1), 'passed');
-        assert(checks.includes('failed'));
+        if (!autonomous) assert(checks.includes('failed'));
         for (const name of ['read', 'edit', 'test']) assert(trace.operations.some((op) => op.name === name));
         await capture(page, language);
         console.log(
           'Chromium Super, dedicated Linux guest, real local inference, saved',
+          autonomous ? 'autonomous' : 'guided',
           language,
           trace.operations.map((op) => op.name),
           checks,
@@ -1289,21 +1502,27 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     }
     if (large) {
       const [job] = await send(largeTask);
+      if (deniedPlan) {
+        assert.equal(disk(back), padding + seed);
+        console.log('Unapproved role rejected before dispatch, signed stop and unchanged disk.');
+        return;
+      }
       assert.equal(summaries, 1);
-      assert.equal(disk(back), seed.replace('12', '76'));
+      if (malformedPlan) assert.equal(batch, 3);
+      assert.equal(disk(back), padding + seed.replace('12', '76'));
       const trace = await call({ action: 'workerThread', session: job.session, run: job.id });
       assert.deepEqual(trace.files, [back]);
       const team = await call({ action: 'developmentTeam', session: job.session, run: job.id });
       assert.equal(team.members[0].files.length, count);
       assert.equal(trace.operations.at(-1).test, 'passed');
       for (let i = 0; i < count - 1; i++)
-        assert.equal(disk('backend/part' + i + '.js'), noise + 'exports.id = ' + i + ';');
+        assert.equal(disk('backend/' + partName(i)), noise + 'exports.id = ' + i + ';');
       await capture(page, 'large');
       console.log(
         'Super,',
         count,
         'files,',
-        ((Buffer.byteLength(noise) * (count - 1)) / 1048576).toFixed(2),
+        ((Buffer.byteLength(padding) + Buffer.byteLength(noise) * (count - 1)) / 1048576).toFixed(2),
         'MiB of padding, dedicated Linux guest and local model: checked, saved and verified all files.',
       );
       return;

@@ -5,7 +5,13 @@ import { batchProgress, continuation, type ModuleUnit } from './module-progress.
 import { readSteps } from './team-records.js';
 import { roster } from './worker-directory.js';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { creationRoots, maxBuildFileBytes, starterContent, withinRoots } from './build-files.js';
+import {
+  candidateBytes,
+  creationRoots,
+  maxBuildFileBytes,
+  starterContent,
+  insideDirectories,
+} from './build-files.js';
 import {
   type BuildTarget,
   newTargets,
@@ -27,7 +33,94 @@ type Review = {
   priorEvidence?: string[][];
   tests: Suite[];
   changes: { file: string; from: string; to: string; patch: string }[];
+  patchPages?: { change: number; digest: string }[];
 };
+
+// Patches are display data. Keep the review seal small even when a single
+// changed line spans an entire file. A page may span several small changes.
+type Pieces = [number, string][];
+const pageUnits = 128 * 1024;
+function pagePatches(db: Journal, run: string, changes: Review['changes']) {
+  const pages: NonNullable<Review['patchPages']> = [];
+  let pieces: Pieces = [];
+  let room = pageUnits;
+  function flush() {
+    const first = pieces[0];
+    if (!first) return;
+    const page = pages.length;
+    const hash = digest([run, page, pieces]);
+    db.put('review-pages:' + run, String(page), pieces);
+    pages.push({ change: first[0], digest: hash });
+    pieces = [];
+    room = pageUnits;
+  }
+  if (changes.reduce((n, c) => n + c.patch.length, 0) <= pageUnits) return;
+  for (const [index, change] of changes.entries()) {
+    const patch = change.patch;
+    for (let at = 0; at < patch.length; ) {
+      if (room < 2) flush();
+      let end = Math.min(patch.length, at + room);
+      if (end < patch.length && /[\uDC00-\uDFFF]/.test(patch[end] ?? '')) end--;
+      pieces.push([index, patch.slice(at, end)]);
+      room -= end - at;
+      at = end;
+    }
+    change.patch = '';
+  }
+  flush();
+  return pages;
+}
+
+export function reviewPart(
+  db: Journal,
+  review: Review,
+  part: { change: number; page: number; digest: string },
+) {
+  const run = review.decision.id;
+  const expected = review.patchPages?.[part.page];
+  requireThat(expected && expected.change === part.change && expected.digest === part.digest, 'CONFLICT');
+  const pieces = db.need<Pieces>('review-pages:' + run, String(part.page));
+  requireThat(digest([run, part.page, pieces]) === expected.digest, 'REVIEW');
+  return { run, ...part, pieces };
+}
+
+// A Worker detail only needs one file. The preceding page may contain
+// the beginning of this change, and the last may also start the next one.
+export function reviewChange(db: Journal, review: Review, file: string) {
+  const i = review.changes.findIndex((c) => c.file === file);
+  const change = review.changes[i];
+  if (!change || !review.patchPages) return change;
+  let patch = '';
+  for (const [page, part] of review.patchPages.entries()) {
+    if (part.change > i) break;
+    const next = review.patchPages[page + 1];
+    if (next && next.change < i) continue;
+    for (const [index, text] of reviewPart(db, review, { ...part, page }).pieces)
+      if (index === i) patch += text;
+  }
+  requireThat(patch, 'REVIEW');
+  return { ...change, patch };
+}
+
+// Legacy WB reads still request an inline display. Resolve it only after
+// the seal and each part have been verified, outside status queries.
+export function completeReview(db: Journal, review: Review) {
+  const { patchPages, ...full } = review;
+  if (!patchPages) return full;
+  const changes = full.changes.map((c) => ({ ...c }));
+  for (const [page, part] of patchPages.entries()) {
+    for (const [i, text] of reviewPart(db, review, { ...part, page }).pieces) {
+      const change = changes[i];
+      requireThat(change, 'REVIEW');
+      change.patch += text;
+    }
+  }
+  requireThat(
+    changes.every((c) => c.patch.length),
+    'REVIEW',
+  );
+  return { ...full, changes };
+}
 
 // One minimal changed line range per edited file. This is a display projection only.
 export function changedRange(left: string, right: string) {
@@ -84,21 +177,24 @@ export function recordReview(
     'REVIEW',
   );
   const files = new Map(result);
-  const sourcePaths = new Set(source.map(([file]) => file));
+  const sourcePaths = new Map(source);
+  const writablePaths = new Set(writable);
   const explicit = Array.isArray(create) ? [...create] : create ? [create] : [];
   const discovered = result.filter(([file]) => !sourcePaths.has(file)).map(([file]) => file);
   const creates = [...explicit, ...discovered];
-  const roots = createRoots ?? [];
-  requireThat(new Set(creates).size === creates.length, 'DENIED');
+  const allowed = insideDirectories(createRoots);
+  const created = new Set(creates);
+  const starters = new Set(explicit);
+  requireThat(
+    created.size === creates.length && sourcePaths.size === source.length && files.size === result.length,
+    'DENIED',
+  );
   for (const file of creates) {
     pathOf(file);
     if (sourcePaths.has(file)) {
-      requireThat(
-        explicit.includes(file) && source.find(([name]) => name === file)?.[1] === starterContent(file),
-        'REVIEW',
-      );
+      requireThat(starters.has(file) && sourcePaths.get(file) === starterContent(file), 'REVIEW');
     } else {
-      requireThat(withinRoots(file, roots), 'DENIED');
+      requireThat(allowed(file), 'DENIED');
       const text = files.get(file);
       requireThat(
         typeof text === 'string' && text.trim() && Buffer.byteLength(text) <= maxBuildFileBytes,
@@ -113,16 +209,16 @@ export function recordReview(
   const changes = source.flatMap(([file, old]) => {
     const updated = files.get(file);
     requireThat(updated !== undefined, 'REVIEW');
-    if (creates.includes(file)) {
+    if (created.has(file)) {
       requireThat(old === starterContent(file), 'REVIEW');
       // A successful check of a placeholder is not a deliverable. Record
       // the evidence with no changes instead of requiring recovery.
       if (!updated.trim() || updated.trim() === old.trim()) return [];
     }
     if (updated === old) return [];
-    requireThat(writable.includes(file) || creates.includes(file), 'DENIED');
+    requireThat(writablePaths.has(file) || created.has(file), 'DENIED');
     if (updated.length) cleanText(updated);
-    const original = creates.includes(file) ? '' : old;
+    const original = created.has(file) ? '' : old;
     return [{ file, from: textDigest(original), to: textDigest(updated), patch: hunk(original, updated) }];
   });
   for (const file of creates.filter((name) => !sourcePaths.has(name))) {
@@ -133,12 +229,13 @@ export function recordReview(
   }
   const priorEvidence: string[][] = [];
   requireThat(new Set(evidence).size === evidence.length, 'REVIEW');
+  const base = treeDigest(source);
   let at = 0;
   while (evidence.length - at > evidencePageSize) {
     const page = validate('pd19', {
       id,
       project: db.project,
-      base: treeDigest(source),
+      base,
       candidate,
       evidence: evidence.slice(at, at + evidencePageSize),
       state: 'requested',
@@ -149,30 +246,29 @@ export function recordReview(
   const decision = validate('pd19', {
     id,
     project: db.project,
-    base: treeDigest(source),
+    base,
     candidate,
     evidence: evidence.slice(at),
     state: 'requested',
   });
   const units = db.get<{ spec?: { units?: ModuleUnit[] } }>('disclosure', id)?.spec?.units;
-  const published = units
-    ? creates.filter((file) => changes.some((change) => change.file === file))
-    : creates;
+  const changed = new Set(changes.map((change) => change.file));
+  const published = units ? creates.filter((file) => changed.has(file)) : creates;
   if (units)
     requireThat(
-      creates.every((file) => published.includes(file) || files.get(file) === starterContent(file)),
+      creates.every((file) => changed.has(file) || files.get(file) === starterContent(file)),
       'REVIEW',
     );
+  const patchPages = pagePatches(db, id, changes);
   const payload: Review = {
+    ...(patchPages && { patchPages }),
     decision,
     ...(priorEvidence.length && { priorEvidence }),
     tests,
     changes,
     ...(published.length && { create: published[0], ...(published.length > 1 && { creates: published }) }),
   };
-  // A display hunk can include both complete trees and a prefix per line.
-  // Each encoded tree is bounded independently by the 4 MiB candidate vault.
-  requireThat(Buffer.byteLength(JSON.stringify(payload)) <= 16 * 1024 * 1024, 'BUDGET');
+  requireThat(Buffer.byteLength(JSON.stringify(payload)) <= candidateBytes, 'BUDGET');
   db.put('review', id, { payload, seal: digest(payload) });
   if (evidence.length) db.event({ kind: 'tool.observed', subject: id, run: id, revision: db.generation });
   return changes.length;
@@ -219,6 +315,8 @@ export function candidateFacts(db: Journal, id: string) {
   const content = target && new Map(files).get(target.file);
   const createdFiles = payload.creates ?? (payload.create ? [payload.create] : []);
   const expectedCreates = target ? newTargets(target) : [];
+  const createdPaths = new Set(createdFiles);
+  const changedPaths = new Set(changed);
   const batch = batchProgress(spec.units, changed);
   // Only a whole, reported owner may be saved ahead of its peers. If the
   // tree also contains an incomplete module we cannot remove those bytes
@@ -229,8 +327,8 @@ export function candidateFacts(db: Journal, id: string) {
       ? undefined
       : ('TARGET_MISMATCH' as const)
     : (targetMismatch(target, changed, content, [...createdFiles, ...(spec.supporting ?? [])]) ??
-      (expectedCreates.some((file) => !createdFiles.includes(file)) ||
-      createdFiles.some((file) => !changed.includes(file))
+      (expectedCreates.some((file) => !createdPaths.has(file)) ||
+      createdFiles.some((file) => !changedPaths.has(file))
         ? ('TARGET_MISMATCH' as const)
         : undefined));
   const lines = target && plainName(target.file) && content !== undefined ? textRows(content) : undefined;
@@ -253,12 +351,10 @@ function completedReports(db: Journal, id: string, units: ModuleUnit[], changed:
   return units.every((unit) => {
     const member = team?.members.find((m) => digest(m.files) === digest(unit.files));
     const step = member && steps.find((s) => s.role === 'worker' && s.workerId === member.workerId);
-    return (
-      step?.state === 'completed' &&
-      changed
-        .filter((file) => withinRoots(file, creationRoots(unit.files)))
-        .every((file) => step.files.includes(file))
-    );
+    if (step?.state !== 'completed') return false;
+    const reported = new Set(step.files);
+    const belongs = insideDirectories(creationRoots(unit.files));
+    return changed.every((file) => !belongs(file) || reported.has(file));
   });
 }
 

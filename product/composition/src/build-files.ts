@@ -1,13 +1,14 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { validate as command } from '@omnioperator/cp-contracts';
-import type { FileEntry } from '@omnioperator/cp-core';
-import { candidateFileLimit } from '@omnioperator/wb-contracts';
+import { developmentLimits, type FileEntry, pathMatcher } from '@omnioperator/cp-core';
+import { candidateFileLimit, candidateLimits } from '@omnioperator/wb-contracts';
 import type { WorkspaceItem } from '@omnioperator/pd-contracts';
-import { caps, publicPath, requireThat } from '@omnioperator/product-core';
+import { publicPath, requireThat } from '@omnioperator/product-core';
 import { type BuildTarget, checkable, newTargets, plainName } from './build-target.js';
 
-export const maxBuildFileBytes = caps.chunk;
+export const maxBuildFileBytes = candidateLimits.fileBytes;
+const extendedSuiteTimeoutMs = developmentLimits.checkMs;
 // RT04/RT07 count Unicode code points in the argument string. ASCII edits fit
 // directly, while astral characters may occupy two UTF-16 code units each.
 // Keep the 16,384 code point bound without rejecting a valid 9,000-emoji edit.
@@ -27,10 +28,20 @@ export function wholeEditRoom(file: string, expected: string, before: string) {
   );
 }
 // Count the actual UTF-8 envelope. Keep room for the longest project id.
-export const candidateBytes = 32 * 1024 * 1024;
-export const fitsCandidate = (files: readonly (readonly string[])[]) =>
-  files.length <= candidateFileLimit &&
-  Buffer.byteLength(JSON.stringify({ format: 1, project: 'x'.repeat(96), files })) <= candidateBytes;
+export const candidateBytes = candidateLimits.bytes;
+// Count entries separately so a set of individually valid files cannot
+// exhaust the JS string limit before the aggregate limit is checked.
+export function fitsCandidate(files: readonly (readonly string[])[]) {
+  if (files.length > candidateFileLimit) return false;
+  let used = Buffer.byteLength(JSON.stringify({ format: 1, project: 'x'.repeat(96), files: [] }));
+  for (const [i, entry] of files.entries()) {
+    const text = entry[1];
+    if (typeof text !== 'string' || Buffer.byteLength(text) > maxBuildFileBytes) return false;
+    used += Number(i > 0) + Buffer.byteLength(JSON.stringify(entry));
+    if (used > candidateBytes) return false;
+  }
+  return true;
+}
 
 export function fixedSuite(input: unknown, regression?: Regression) {
   const suite = command('cp12', input);
@@ -39,7 +50,7 @@ export function fixedSuite(input: unknown, regression?: Regression) {
       suite.cwd === '.' &&
       !suite.shell &&
       !suite.environmentRefs.length &&
-      suite.timeoutMs <= (extendedRegression(regression) ? 60000 : 3500),
+      suite.timeoutMs <= (extendedRegression(regression) ? extendedSuiteTimeoutMs : 3500),
     'DENIED',
   );
   return suite;
@@ -85,8 +96,24 @@ export function declaredTest(file: string, text: string) {
   if (file.endsWith('.py')) return /^\s*(?:import\s+unittest\b|from\s+unittest\s+import\b)/m.test(text);
   return /^\s*func\s+Test(?:[^\p{Ll}\s]\w*)?\s*\(/mu.test(text) && /"testing"/.test(text);
 }
-export const regressionHint =
-  'Add meaningful colocated tests for behavior: <name>.test.cjs using node:test, test_<name>.py or <name>_test.py using unittest, or <name>_test.go using testing, Rust #[test] inline or in <name>_test.rs, C/C++ <name>_test.c or <name>_test.cpp with main and assertions, or <Name>Test.java with main and assertions. Unit runs them after fixed checks. Existing tests are read-only. Use bash to inspect failures and fix the source.';
+// Describe only test conventions that apply to this module and its tools.
+export function regressionHint(files: readonly string[], tools: readonly { name: string }[]) {
+  const base = 'Unit includes detected behavior tests. Keep existing tests read-only.';
+  if (!tools.some((t) => t.name === 'create')) return base;
+  const formats = new Set<string>();
+  for (const file of files) {
+    if (/\.[cm]?[jt]s$/i.test(file)) formats.add('<name>.test.cjs with node:test');
+    if (file.endsWith('.py')) formats.add('test_<name>.py with unittest');
+    if (file.endsWith('.go')) formats.add('<name>_test.go with testing');
+    if (file.endsWith('.rs')) formats.add('<name>_test.rs with #[test]');
+    if (file.endsWith('.java')) formats.add('<Name>Test.java with main and assertions');
+    if (/\.(?:c|cpp|cxx|cc)$/.test(file))
+      formats.add('<name>_test.<same extension> with main and assertions');
+  }
+  return formats.size
+    ? base + ' Add relevant tests alongside sources using ' + [...formats].join(', ') + '.'
+    : base;
+}
 export function companionTests(files: string[], inventory: string[]) {
   const entries = new Set<string>();
   for (const file of files) {
@@ -103,7 +130,8 @@ export function companionTests(files: string[], inventory: string[]) {
       for (const ext of ['js', 'mjs', 'cjs'])
         for (const suffix of ['test', 'spec']) entries.add(stem + '.' + suffix + '.' + ext);
   }
-  return inventory.filter((f) => behaviorTest(f, 'behavior-v3') && !files.includes(f) && entries.has(f));
+  const selected = new Set(files);
+  return inventory.filter((f) => entries.has(f) && !selected.has(f) && behaviorTest(f, 'behavior-v3'));
 }
 export function nodeTestSyntax(file: string) {
   requireThat(nodeTest(file), 'DENIED');
@@ -212,7 +240,7 @@ const goBehavior = [
   '  for line in proc.stdout:',
   '   event=json.loads(line)',
   '   if event.get("Action")=="pass" and event.get("Test"):passed=True',
-  '   sys.stdout.buffer.write(line)',
+  '   if event.get("Action")=="output":sys.stdout.buffer.write(event["Output"].encode("utf-8"))',
   '  sys.exit(0 if proc.wait()==0 and passed else 1)',
 ].join('\n');
 export function timedSuite(cmd: ReturnType<typeof fixedSuite>, policy?: Regression) {
@@ -236,12 +264,15 @@ export function timedSuite(cmd: ReturnType<typeof fixedSuite>, policy?: Regressi
     cmd.args.length > 1 &&
     cmd.args.slice(1).every((f) => /\.(?:cc|cpp|cxx)$/.test(f))
   )
-    return fixedSuite({ ...cmd, args: ['-std=c++20', ...cmd.args], timeoutMs: 60000 }, policy);
+    return fixedSuite(
+      { ...cmd, args: ['-std=c++20', ...cmd.args], timeoutMs: extendedSuiteTimeoutMs },
+      policy,
+    );
   const args =
     cmd.program === 'python' && cmd.args[2] === goCheck
       ? cmd.args.map((a) => (a === goCheck ? goPackage : a))
       : cmd.args;
-  return fixedSuite({ ...cmd, args, timeoutMs: 60000 }, policy);
+  return fixedSuite({ ...cmd, args, timeoutMs: extendedSuiteTimeoutMs }, policy);
 }
 // Compile and run only inside the disposable guest. /tmp is noexec.
 // Do not interpolate file names into programs or search for executables in the project.
@@ -289,7 +320,7 @@ function nativeCommand(file: string) {
       cwd: '.',
       shell: false,
       environmentRefs: [],
-      timeoutMs: 60000,
+      timeoutMs: extendedSuiteTimeoutMs,
     },
     'behavior-v3',
   );
@@ -304,7 +335,7 @@ function behaviorChecks(tests: string[]) {
         cwd: '.',
         shell: false,
         environmentRefs: [],
-        timeoutMs: 60000,
+        timeoutMs: extendedSuiteTimeoutMs,
       },
       'behavior-v2',
     );
@@ -335,7 +366,8 @@ export function checkSuite(file: string, writable: boolean, lines?: number) {
   }
   if (/\.txt$/i.test(file)) {
     requireThat(
-      plainName(file) && (lines === undefined || (Number.isSafeInteger(lines) && lines > 0 && lines <= 1024)),
+      plainName(file) &&
+        (lines === undefined || (Number.isSafeInteger(lines) && lines > 0 && lines <= 16384)),
       'DENIED',
     );
     return suite('node', '-e', textCheck, target, String(lines ?? 0));
@@ -398,7 +430,7 @@ export function groupSuite(files: string[]) {
     return suite(
       'node',
       '-e',
-      "for(const f of process.argv.slice(1))require('node:child_process').execFileSync(process.execPath,['--check',f],{stdio:'inherit',timeout:900})",
+      "for(const f of process.argv.slice(1))require('node:child_process').execFileSync(process.execPath,['--check',f],{stdio:'inherit',timeout:30000})",
     );
   if (files.every((f) => /\.[cm]?[jt]s$/i.test(f)))
     return suite(
@@ -480,11 +512,13 @@ export function starterContent(file: string) {
   throw Error('DENIED');
 }
 
-export function absentFile(root: string, file: string, index: WorkspaceItem[]) {
-  requireThat(
-    publicPath(file) && !index.some((item) => item.file.toUpperCase() === file.toUpperCase()),
-    'CONFLICT',
-  );
+export function occupiedPaths(index: readonly WorkspaceItem[]) {
+  return new Set(index.map((item) => item.file.toUpperCase()));
+}
+
+export function absentFile(root: string, file: string, index: WorkspaceItem[] | ReadonlySet<string>) {
+  const occupied = Array.isArray(index) ? occupiedPaths(index) : index;
+  requireThat(publicPath(file) && !occupied.has(file.toUpperCase()), 'CONFLICT');
   let parent = root;
   const parts = file.split('/');
   for (const [i, part] of parts.entries()) {
@@ -494,7 +528,11 @@ export function absentFile(root: string, file: string, index: WorkspaceItem[]) {
     requireThat(i + 1 < parts.length && stat.isDirectory() && realpathSync(parent) === parent, 'CONFLICT');
   }
 }
-export function starterBase(root: string, file: string, index: WorkspaceItem[]): FileEntry {
+export function starterBase(
+  root: string,
+  file: string,
+  index: WorkspaceItem[] | ReadonlySet<string>,
+): FileEntry {
   const text = starterContent(file);
   absentFile(root, file, index);
   return [file, text];
@@ -505,14 +543,29 @@ export function creationRoots(files: readonly string[]) {
     ...new Set(files.map((file) => (file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '.'))),
   ].sort();
   if (directories.includes('.')) return ['.'];
-  return directories.filter((root) => !directories.some((parent) => root.startsWith(parent + '/')));
+  const matches = pathMatcher(directories);
+  return directories.filter((root) => {
+    const split = root.lastIndexOf('/');
+    return split < 0 || !matches(root.slice(0, split));
+  });
+}
+// Index directory grants once for bulk comparisons. Only an ancestor may
+// grant access. A file with the exact name of a directory is not inside it.
+export function insideDirectories(roots: readonly string[] | undefined) {
+  const match = pathMatcher(roots ?? []);
+  return (file: string) => {
+    const i = file.lastIndexOf('/');
+    return publicPath(file) && match(i < 0 ? '.' : file.slice(0, i));
+  };
 }
 export function withinRoots(file: string, roots: readonly string[] | undefined) {
   return publicPath(file) && !!roots?.some((root) => root === '.' || file.startsWith(root + '/'));
 }
 export function additionalChecks(files: string[], initial: string[], regression?: Regression) {
-  const covers = files.filter((f) => !initial.includes(f));
+  const baseline = new Set(initial);
+  const covers = files.filter((f) => !baseline.has(f));
   const tests = covers.filter((f) => behaviorTest(f, regression));
+  const testNames = new Set(tests);
   requireThat(
     covers.every(
       (f) =>
@@ -520,13 +573,14 @@ export function additionalChecks(files: string[], initial: string[], regression?
         (!(
           regression === 'node-test-v1' ? jsEntry : regression === 'behavior-v2' ? legacyTestEntry : testEntry
         ).test(f) ||
-          tests.includes(f)),
+          testNames.has(f)),
     ),
     'DENIED',
   );
-  const sources = covers.filter((f) => !tests.includes(f));
+  const sources = covers.filter((f) => !testNames.has(f));
   const programs = sources.filter((f) => checkable.test(f) && !/\.txt$/i.test(f));
-  const assets = sources.filter((f) => !programs.includes(f));
+  const programNames = new Set(programs);
+  const assets = sources.filter((f) => !programNames.has(f));
   const commands: ReturnType<typeof fixedSuite>[] = [];
   // CP12 argv and the fixed checker remain bounded per invocation.
   // Route mixed modules by compiler so a second language never forces

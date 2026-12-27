@@ -36,11 +36,17 @@ export const isDigest = (value: unknown) => typeof value === 'string' && /^[a-f0
 export function validCheck(tool: 'test' | 'bash', data: Record<string, unknown>) {
   const { candidate, status, exit, output, truncated } = data;
   if (!isDigest(candidate) || !validExit(status, exit)) return false;
-  return tool === 'test'
-    ? data['kind'] !== 'bash' && isDigest(data['outputDigest'])
-    : data['kind'] === 'bash' &&
-        typeof output === 'string' &&
-        output.isWellFormed() &&
-        Array.from(output).length <= 3200 &&
-        typeof truncated === 'boolean';
+  const excerpt =
+    typeof output === 'string' &&
+    output.isWellFormed() &&
+    Buffer.byteLength(JSON.stringify(output)) <= 3200 &&
+    typeof truncated === 'boolean' &&
+    diagnosticOutput(output) === output;
+  if (tool === 'bash') return data['kind'] === 'bash' && excerpt;
+  const details = Object.hasOwn(data, 'output') || Object.hasOwn(data, 'truncated');
+  return (
+    data['kind'] !== 'bash' &&
+    isDigest(data['outputDigest']) &&
+    (!details || (status === 'failed' && excerpt))
+  );
 }

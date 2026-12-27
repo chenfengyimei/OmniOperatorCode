@@ -1761,34 +1761,68 @@ export const catalogue37 = catalogue36.map((command) => {
 });
 // WB 1.38 increases the candidate manifest only. IPC still accepts observed
 // indices, and ordinal paging, per-file limits and earlier wires are unchanged.
-export const candidateFileLimit = 1024;
-export const readinessSchema38 = readinessView(candidateFileLimit);
-export const buildOptionsSchema38 = buildOptionsView(candidateFileLimit);
-export const developmentTeamSchema38 = developmentTeamView(maxTeamSize, candidateFileLimit);
-export const turnPreviewSchema38 = turnPreviewView(candidateFileLimit);
-export const workerThreadSchema38 = {
+const workerManifest = (limit: number) => ({
   ...workerThreadSchema37,
   properties: {
     ...workerThreadSchema37.properties,
-    files: list(file, candidateFileLimit),
+    files: list(file, limit),
   },
-};
-export const currentCatalogue = catalogue37.map((command) =>
-  command.action === 'configureBuild'
-    ? {
-        ...command,
-        schema: {
-          ...command.schema,
-          properties: {
-            ...command.schema.properties,
-            files: list(nat, candidateFileLimit, 1),
-            writable: list(nat, candidateFileLimit, 1),
+});
+const manifestCatalogue = (limit: number) =>
+  catalogue37.map((command) =>
+    command.action === 'configureBuild'
+      ? {
+          ...command,
+          schema: {
+            ...command.schema,
+            properties: {
+              ...command.schema.properties,
+              files: list(nat, limit, 1),
+              writable: list(nat, limit, 1),
+            },
           },
-        },
-      }
-    : command,
+        }
+      : command,
+  );
+const previousLimit = 1024;
+export const readinessSchema38 = readinessView(previousLimit);
+export const buildOptionsSchema38 = buildOptionsView(previousLimit);
+export const developmentTeamSchema38 = developmentTeamView(maxTeamSize, previousLimit);
+export const turnPreviewSchema38 = turnPreviewView(previousLimit);
+export const workerThreadSchema38 = workerManifest(previousLimit);
+export const catalogue38 = manifestCatalogue(previousLimit);
+
+// WB 1.39. Use the same limits in the compiled settings panel and the host.
+export const candidateFileLimit = 16384;
+export const candidateLimits = {
+  files: candidateFileLimit,
+  fileBytes: 64 * 1024 * 1024,
+  bytes: 512 * 1024 * 1024,
+} as const;
+export const readinessSchema39 = readinessView(candidateFileLimit);
+const duration39 = choice('hour', 'day', 'week', 'hourTask');
+export const buildOptionsSchema39 = record(
+  { ...buildOptionsView(candidateFileLimit).properties, duration: duration39 },
+  ['duration'],
 );
-export const requestSchema = wire('1.38.0', currentCatalogue);
+export const developmentTeamSchema39 = developmentTeamView(maxTeamSize, candidateFileLimit);
+export const turnPreviewSchema39 = turnPreviewView(candidateFileLimit);
+export const workerThreadSchema39 = workerManifest(candidateFileLimit);
+export const currentCatalogue = manifestCatalogue(candidateFileLimit).map((command) => {
+  const fields = command.schema.properties;
+  if (command.action === 'configureBuild')
+    return { ...command, schema: record({ ...fields, duration: duration39 }) };
+  if (command.action === 'review')
+    return {
+      ...command,
+      schema: record({ ...fields, paged: yes, part: record({ change: nat, page: nat, digest }) }, [
+        'paged',
+        'part',
+      ]),
+    };
+  return command;
+});
+export const requestSchema = wire('1.39.0', currentCatalogue);
 export const ipcSchema = local(currentCatalogue);
 export const replySchema = {
   oneOf: [

@@ -353,6 +353,112 @@ test.each(['invalid', 'unknown usage', 'ordinary', 'batch', 'unauthorized'] as c
   },
 );
 
+test.each(['repair', 'stalled', 'unknown', 'legacy'] as const)(
+  'a host requiring a final tool checks the last receipt after further exploration (%s)',
+  async (mode) => {
+    const early = answer('premature');
+    if (mode === 'unknown') early.splice(-2, 1);
+    const plan = [calls('edit'), calls('test'), calls('read'), early];
+    if (mode === 'repair') plan.push(calls('edit'), calls('test'), answer('verified'));
+    const seen: ModelRequest[] = [];
+    const f = fixture(
+      mock((req) => {
+        seen.push(req);
+        return plan.shift() ?? answer('premature');
+      }),
+      port,
+      { batch: 1, parallel: 1 },
+      mode === 'legacy' ? true : 'final',
+      ['read', 'edit', 'test'],
+      ['edit', 'test'],
+      {},
+      true,
+    );
+    try {
+      const id = f.runner.submit('fix and verify');
+      await f.runner.idle();
+      const run = f.run(id);
+      expect(run.intents.map((t) => t.call.name)).toEqual([
+        'edit',
+        'test',
+        'read',
+        ...(mode === 'repair' ? ['edit', 'test'] : []),
+      ]);
+      expect(run.charges).toHaveLength(seen.length);
+      if (mode === 'legacy') {
+        expect(run.view).toMatchObject({ state: 'completed', answer: 'premature' });
+        expect(seen).toHaveLength(4);
+      } else if (mode === 'repair') {
+        expect(seen[4]?.messages.at(-1)?.content).toContain('"test" as the final step');
+        expect(run.view).toMatchObject({ state: 'completed', answer: 'verified' });
+      } else {
+        expect(run.view).toMatchObject({ state: 'failed', reason: 'NO_PROGRESS' });
+        expect(run.view.answer).toBeUndefined();
+        expect(seen).toHaveLength(mode === 'unknown' ? 4 : 6);
+      }
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test.each(['corrected', 'repeated', 'unknown usage', 'unmanaged'] as const)(
+  'single-step Worker rejects a mixed batch before any tool and replans only from metered evidence (%s)',
+  async (scenario) => {
+    const batch = () => calls('read', 'read', 'test');
+    const first = batch();
+    if (scenario === 'unknown usage') first.splice(-2, 1);
+    const seen: ModelRequest[] = [];
+    const plan = [
+      first,
+      ...(scenario === 'repeated' ? [batch(), batch()] : []),
+      calls('read'),
+      calls('edit'),
+      calls('test'),
+      answer('done'),
+    ];
+    const submitted = vi.fn(port.submit);
+    const f = fixture(
+      mock((req) => {
+        seen.push(req);
+        return plan.shift() ?? answer();
+      }),
+      { ...port, submit: submitted },
+      { batch: 1, parallel: 1 },
+      true,
+      ['read', 'edit', 'test'],
+      ['edit', 'test'],
+      {},
+      scenario !== 'unmanaged',
+    );
+    try {
+      const id = f.runner.submit('repair');
+      await f.runner.idle();
+      const run = f.run(id);
+      const facts = callFacts(run);
+      expect(facts?.slice(0, 3).map((f) => [f.name, f.rejected, f.key])).toEqual([
+        ['read', 'BUDGET', undefined],
+        ['read', 'BUDGET', undefined],
+        ['test', 'BUDGET', undefined],
+      ]);
+      if (scenario === 'corrected') {
+        expect(run.view.state).toBe('completed');
+        expect(seen[1]?.messages.at(-1)?.content).toContain('No tools ran');
+        expect(run.intents.map((t) => t.call.name)).toEqual(['read', 'edit', 'test']);
+        expect(submitted).toHaveBeenCalledTimes(3);
+        expect(run.charges.map((c) => c.status)).toEqual(Array(5).fill('known'));
+      } else {
+        expect(run.view.reason).toBe(scenario === 'repeated' ? 'NO_PROGRESS' : 'BUDGET');
+        expect(seen).toHaveLength(scenario === 'repeated' ? 3 : 1);
+        expect(run.intents).toEqual([]);
+        expect(submitted).not.toHaveBeenCalled();
+      }
+    } finally {
+      await f.close();
+    }
+  },
+);
+
 test('serialized turns, tool feedback in order, duplicate submit, safe pause and steer', async () => {
   const requests: ModelRequest[] = [];
   const f = fixture(

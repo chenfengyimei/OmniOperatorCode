@@ -148,12 +148,15 @@ function fields(v: unknown) {
   return v as Record<string, unknown>;
 }
 // Only authenticated owner publication commands can wait on both HTTPS hosts.
-function publicationRequest(request: unknown) {
+function requestTimeout(request: unknown) {
   const r = fields(request);
-  return (
-    r['method'] === 'operator.v1' &&
+  // Large workspace verification can delay even read-only progress
+  // queries on the project host. Keep the initial handshake short.
+  if (r['method'] === 'workbench.v1') return 65000;
+  return r['method'] === 'operator.v1' &&
     ['send', 'reconcile', 'repair'].includes(String(fields(r['params'])['action']))
-  );
+    ? 150000
+    : 15000;
 }
 export async function listen(root: string, secret: Buffer, dispatch: (r: LocalRequest) => Promise<unknown>) {
   const peers = new Set<Socket>();
@@ -182,7 +185,7 @@ export async function listen(root: string, secret: Buffer, dispatch: (r: LocalRe
       used = true;
       const request = msg['request'];
       requireThat(authentic(msg['proof'], mac(secret, 'request', challenge, request)), 'DENIED');
-      if (publicationRequest(request)) socket.setTimeout(150000);
+      socket.setTimeout(requestTimeout(request));
       const send = (payload: unknown) => {
         const encoded = encode(
           { payload, proof: mac(secret, 'result', challenge, request, payload) },
@@ -240,7 +243,7 @@ export function exchange(root: string, request: LocalRequest, secret = key(root)
           requireThat(typeof c === 'string' && /^[0-9a-f]{48}$/.test(c), 'DENIED');
           requireThat(authentic(msg['proof'], mac(secret, 'hello', client, c)), 'DENIED');
           challenge = c;
-          if (publicationRequest(request)) socket.setTimeout(150000);
+          socket.setTimeout(requestTimeout(request));
           socket.write(frame({ request, proof: mac(secret, 'request', challenge, request) }));
           return;
         }

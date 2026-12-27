@@ -7,7 +7,11 @@ export function ensure(ok: unknown, code = 'DENIED'): asserts ok {
 export type Scope = { id: string; name: string; trust: number };
 export type Mode = 'read' | 'chat' | 'approval' | 'collab' | 'delivery' | 'git' | 'work';
 const isCurrentVersion = (version: Envelope['version']) =>
-  version === '1.35.0' || version === '1.36.0' || version === '1.37.0' || version === '1.38.0';
+  version === '1.35.0' ||
+  version === '1.36.0' ||
+  version === '1.37.0' ||
+  version === '1.38.0' ||
+  version === '1.39.0';
 // Internal to the gateway. A second copy cannot tell the caller whether
 // the first copy of this write reached the project host.
 export class RepeatedWrite extends Error {}
@@ -308,7 +312,10 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     if (navigation !== undefined)
       ensure(
         !notice &&
-          (e.version === '1.36.0' || e.version === '1.37.0' || e.version === '1.38.0') &&
+          (e.version === '1.36.0' ||
+            e.version === '1.37.0' ||
+            e.version === '1.38.0' ||
+            e.version === '1.39.0') &&
           navigationId.test(navigation) &&
           (sequence !== undefined ||
             (browser !== undefined && nonce !== undefined && e.body.action === 'pair')),

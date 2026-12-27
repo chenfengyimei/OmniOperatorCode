@@ -110,6 +110,10 @@ export function workStore(
   function prepare(goal: Goal, plan: Plan) {
     const scope = assess(goal, false);
     const expected = [scope.primary, ...scope.advisors];
+    // Repeating the only approved role is a malformed plan, not an
+    // authorization failure. Reject it before any assignment is created.
+    if (expected.length === 1 && plan.tasks.every((task) => task.profile === scope.primary))
+      ensure(plan.tasks.length === 1, 'INVALID');
     ensure(
       plan.tasks.length === expected.length &&
         expected.every((id) => plan.tasks.some((t) => t.profile === id)),

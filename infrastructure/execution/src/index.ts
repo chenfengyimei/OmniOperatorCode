@@ -1,3 +1,4 @@
+import { connectQualification } from './qualification-v1.js';
 import { subscription } from './lease-v1.js';
 import { offer, type Controller } from '@omnioperator/sb-providers/lease-v1';
 import * as P from '@omnioperator/protocols';
@@ -54,7 +55,10 @@ export interface Execution {
   };
   close(): P.Reply<void>;
 }
-type Ports = Pick<Assembly, 'provider' | 'inspector' | 'resourceId'> & { readonly workspace: S.Workspace };
+type Ports = Pick<Assembly, 'provider' | 'inspector' | 'resourceId'> & {
+  readonly workspace: S.Workspace;
+  prepareQualification?(): P.Reply<void>;
+};
 
 async function qualify(plan: ExecutionPlan, bootId: string): P.Reply<Ports> {
   const { source } = plan;
@@ -67,6 +71,9 @@ async function qualify(plan: ExecutionPlan, bootId: string): P.Reply<Ports> {
     return P.ok({
       provider,
       resourceId,
+      ...(opened.value.prepareQualification
+        ? { prepareQualification: opened.value.prepareQualification }
+        : {}),
       inspector: containerInspector(settings),
       workspace: opened.value.workspace,
     });
@@ -506,7 +513,16 @@ export async function openExecution(
       development,
       link ? candidate.value.provider : undefined,
     );
-    if (wired.ok && development && configuration) configuration.ready(development.port);
+    if (wired.ok && development && configuration) {
+      const warm = candidate.value.prepareQualification;
+      connectQualification(configuration.allowed, async (binding) => {
+        if (!warm || !development.resolve(binding)) return P.fail('DENIED');
+        const ready = await bounded(warm(), 15000);
+        if (!ready.ok) return ready;
+        return development.resolve(binding) ? P.ok(undefined) : P.fail('DENIED');
+      });
+      configuration.ready(development.port);
+    }
     connected = wired.ok;
     return wired;
   } catch {

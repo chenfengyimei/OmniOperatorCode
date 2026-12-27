@@ -36,6 +36,7 @@ const bindingFields = [
   'image',
   'executableDigest',
   'expires',
+  'duration',
   'disclose',
   'provider',
   'model',
@@ -43,7 +44,7 @@ const bindingFields = [
 // A declaration contains one entry for every approved source file. Keep a
 // generous host-side envelope so a real multi-file project does not fail just
 // because its manifest is larger than the old 8 KiB transport hint.
-export const environmentLimit = 2 * 1024 * 1024;
+export const environmentLimit = 32 * 1024 * 1024;
 const creationFields = new Set([...bindingFields, 'starter']);
 const indexedFields = new Set([...bindingFields, 'files', 'writable', 'checkFile', 'suite']);
 export function managedDeclaration(cfg: Record<string, unknown>) {
@@ -58,6 +59,15 @@ export function parseDeclaration(raw: Buffer, projectId: string, target = 'index
   const cfg = JSON.parse(raw.toString('utf8')) as Record<string, unknown>;
   requireThat(cfg && typeof cfg === 'object' && !Array.isArray(cfg));
   const { image, executableDigest, project, expires } = cfg;
+  const duration = cfg['duration'];
+  requireThat(
+    duration === undefined ||
+      duration === 'hour' ||
+      duration === 'day' ||
+      duration === 'week' ||
+      (duration === 'hourTask' && managedDeclaration(cfg)),
+    'DENIED',
+  );
   const starter = cfg['starter'] === 'single-v1';
   if (starter) {
     requireThat(managedDeclaration(cfg), 'DENIED');
@@ -75,14 +85,15 @@ export function parseDeclaration(raw: Buffer, projectId: string, target = 'index
     project === projectId && typeof expires === 'number' && Number.isSafeInteger(expires),
     'DENIED',
   );
+  const names = new Set(Array.isArray(files) ? files : []);
   requireThat(
     Array.isArray(files) &&
       files.length > 0 &&
       files.length <= candidateFileLimit &&
       Array.isArray(writable) &&
       writable.length > 0 &&
-      writable.every((f) => files.includes(f)) &&
-      new Set(files).size === files.length,
+      writable.every((f) => names.has(f)) &&
+      names.size === files.length,
   );
   requireThat(cfg['language'] === undefined || cfg['language'] === 'clangd', 'DENIED');
   const term = cfg['terminal'] === undefined ? undefined : terminalSuite(cfg['terminal'], files);
@@ -128,6 +139,7 @@ export function parseDeclaration(raw: Buffer, projectId: string, target = 'index
     writable: writable as string[],
     project,
     expires,
+    duration,
     term,
     catalogRows,
     explicit,

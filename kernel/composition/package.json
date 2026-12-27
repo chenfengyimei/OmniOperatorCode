@@ -15,6 +15,10 @@
   },
   "type": "module",
   "exports": {
+    "./qualification-v1": {
+      "types": "./src/qualification-v1.ts",
+      "import": "./dist/qualification-v1.js"
+    },
     "./development-v1": {
       "types": "./src/development-v1.ts",
       "import": "./dist/development-v1.js"

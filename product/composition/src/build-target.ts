@@ -67,25 +67,32 @@ const negative =
 
 function exactCount(raw: string) {
   if (/^\d+$/.test(raw)) return Number(raw);
-  // Accept exact Chinese counts up to the guest check's ceiling. Reject
-  // ambiguous forms such as 一百二 instead of weakening a constraint.
-  const parts =
-    /^(一千)?(?:([一二三四五六七八九])百)?(零)?(?:([一二三四五六七八九]?)十)?([一二三四五六七八九])?$/.exec(
-      raw,
-    );
-  if (!parts) throw new TargetError('TARGET_LIMIT');
-  const [, thousands, hundreds, zero, tens, ones] = parts;
-  const digit = (s: string | undefined) => (s ? '零一二三四五六七八九'.indexOf(s) : 0);
-  if (
-    (thousands && hundreds) ||
-    (zero && ((!thousands && !hundreds) || (tens === undefined && !ones))) ||
-    (thousands && !zero && tens !== undefined) ||
-    (tens === '' && (thousands || hundreds)) ||
-    (hundreds && zero && tens !== undefined) ||
-    ((thousands || hundreds) && !zero && tens === undefined && ones)
-  )
-    throw new TargetError('TARGET_LIMIT');
-  return (thousands ? 1000 : 0) + digit(hundreds) * 100 + (tens === '' ? 10 : digit(tens) * 10) + digit(ones);
+  // Units must descend. A missing intermediate place requires 零, so
+  // colloquial 一百二 cannot silently become either 102 or 120 lines.
+  let value = 0,
+    previous = 0,
+    zero = false;
+  const tokens = /([一二三四五六七八九])([万千百十]?)|十|零/gy;
+  while (tokens.lastIndex < raw.length) {
+    const token = tokens.exec(raw);
+    if (!token) throw new TargetError('TARGET_LIMIT');
+    if (token[0] === '零') {
+      if (!previous || zero) throw new TargetError('TARGET_LIMIT');
+      zero = true;
+      continue;
+    }
+    if (token[0] === '十' && previous) throw new TargetError('TARGET_LIMIT');
+    const digit = token[1] ? '零一二三四五六七八九'.indexOf(token[1]) : 1;
+    const unit = token[2] ?? '十';
+    const place = unit ? 10 ** ('十百千万'.indexOf(unit) + 1) : 1;
+    if (previous && (place >= previous || zero !== place * 10 < previous))
+      throw new TargetError('TARGET_LIMIT');
+    value += digit * place;
+    previous = place;
+    zero = false;
+  }
+  if (zero) throw new TargetError('TARGET_LIMIT');
+  return value;
 }
 
 function lineCount(text: string) {
@@ -99,7 +106,7 @@ function lineCount(text: string) {
       continue;
     const raw = m[1]?.normalize('NFKC').replaceAll('两', '二') ?? '';
     const n = exactCount(raw);
-    if (!Number.isSafeInteger(n) || n < 1 || n > 1024) throw new TargetError('TARGET_LIMIT');
+    if (!Number.isSafeInteger(n) || n < 1 || n > 16384) throw new TargetError('TARGET_LIMIT');
     counts.add(n);
   }
   if (counts.size > 1) throw new TargetError('TARGET_AMBIGUOUS');
@@ -223,7 +230,7 @@ export function targetMismatch(
     if (content === undefined || content.includes('[New text file]') || content.includes('\0'))
       return 'TARGET_CONTENT';
     const n = textRows(content);
-    if (!n || (target.lines && n !== target.lines) || Buffer.byteLength(content) > caps.chunk)
+    if (!n || (target.lines && n !== target.lines) || Buffer.byteLength(content) > caps.text)
       return 'TARGET_CONTENT';
   }
   return;

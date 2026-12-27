@@ -463,6 +463,12 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/protocols/isolation-v3' &&
         local(target) === 'protocols/src/isolation-v3.ts' &&
         ['execution', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/execution/qualification-v1' &&
+        local(target) === 'infrastructure/execution/src/qualification-v1.ts' &&
+        (layer.name === 'tests' || local(file) === 'kernel/composition/src/qualification-v1.ts')) ||
+      (spec === '@omnioperator/composition/qualification-v1' &&
+        local(target) === 'kernel/composition/src/qualification-v1.ts' &&
+        (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
       (spec === '@omnioperator/execution/development-v1' &&
         local(target) === 'infrastructure/execution/src/development-v1.ts' &&
         layer.name === 'composition') ||

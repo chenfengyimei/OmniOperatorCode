@@ -46,11 +46,18 @@ import { traceView } from './observations.js';
 import { personal, profile } from './profile.js';
 import { checkSave, saveInstruction, saveResult } from './project-save.js';
 import { readReplyFile } from './reply-file.js';
-import { buildResult, candidateFacts, recentBuilds, recentReviews } from './review.js';
+import {
+  buildResult,
+  candidateFacts,
+  completeReview,
+  recentBuilds,
+  recentReviews,
+  reviewPart,
+} from './review.js';
 import { conversationMode, type Family, sessionFamily } from './session-mode.js';
 import { modelCheck } from './settings.js';
 import { requestRetry, viewTeam } from './team-records.js';
-import { approvalDigest } from './turn-approval.js';
+import { approvalDigest, decisionDeadline } from './turn-approval.js';
 import { buildEvidence, verification, verifyCandidate } from './verification.js';
 import type { WebIntent as Intent } from './web-intent.js';
 import { activeWork, dispatchView, type FollowUp, queueView } from './work-queue.js';
@@ -418,7 +425,7 @@ export async function dispatch(
               a.run === id &&
               a.revision === revision &&
               a.state === 'pending' &&
-              a.expires > db.now() &&
+              decisionDeadline(a.expires, d.spec) > db.now() &&
               a.digest === expected &&
               db.need<{ model: number }>('binding', id).model === setting.revision &&
               ((d.spec?.direct ?? d.inspection?.direct) === true) ===
@@ -436,7 +443,7 @@ export async function dispatch(
             revision,
             digest: expected,
             mode: conversationMode(db, run),
-            expires: a.expires,
+            expires: decisionDeadline(a.expires, d.spec),
             promptUnits: d.prompt.length,
             contextUnits: d.prompt.endsWith(latest) ? d.prompt.length - latest.length : null,
           };
@@ -682,6 +689,7 @@ export async function dispatch(
             const create = s && creationTarget(s);
             return {
               ...a,
+              expires: decisionDeadline(a.expires, s),
               prompt: d.prompt,
               model: d.model,
               provider: runModel(db, a.id)?.provider,
@@ -710,7 +718,10 @@ export async function dispatch(
         const run = visible(b.approval);
         const a = db.need<ProductApproval>('approval', b.approval);
         requireThat(
-          a.digest === b.digest && ['execute', 'disclose'].includes(a.action) && a.expires > db.now(),
+          a.digest === b.digest &&
+            ['execute', 'disclose'].includes(a.action) &&
+            decisionDeadline(a.expires, db.get<{ spec?: Plan['spec'] }>('disclosure', a.run)?.spec) >
+              db.now(),
           'CONFLICT',
         );
         const { action: _, digest: __, automatic, saveToProject, ...fields } = b;
@@ -915,6 +926,10 @@ export async function dispatch(
         visible(b.run);
         const review = recentReviews(db, trust, b.run)[0];
         requireThat(review, 'REVIEW');
+        if (b.part) {
+          requireThat(b.paged === true, 'INVALID');
+          return reviewPart(db, review, b.part);
+        }
         const proof = verification(db, b.run, trust);
         const eligible =
           recentBuilds(db, trust).some((r) => r.decision.id === b.run) &&
@@ -922,7 +937,7 @@ export async function dispatch(
           (db.get<{ state: string }>('applied', b.run)?.state === 'applied' ||
             !candidateFacts(db, b.run).mismatch);
         return {
-          ...review,
+          ...(b.paged ? review : completeReview(db, review)),
           proof,
           eligible,
           ...reviewDelivery(db, trust, b.run, review.decision.candidate, eligible).view,
@@ -994,7 +1009,10 @@ export async function dispatch(
     requireThat(value && typeof value === 'object' && !Array.isArray(value), 'REVIEW');
     requireThat(
       fits(value) ||
-        (['thread', 'branchHistory', 'workerThread'].includes(b.action) &&
+        // Large manifests and patches are bounded independently of the candidate.
+        (['turnPreview', 'inbox', 'developmentTeam', 'workerThread', 'review', 'source'].includes(b.action) &&
+          Buffer.byteLength(JSON.stringify(value)) <= 16 * 1024 * 1024 - 4096) ||
+        (['thread', 'branchHistory'].includes(b.action) &&
           Buffer.byteLength(JSON.stringify(value)) <= conversationLimit),
       'BUDGET',
     );

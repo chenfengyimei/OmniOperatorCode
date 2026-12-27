@@ -456,6 +456,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
         (r.mode === 'build' &&
           r.state === 'failed' &&
           [
+            'PLAN_REJECTED',
             'NO_CHANGE',
             'NO_PROGRESS',
             'REQUEST_LIMIT',

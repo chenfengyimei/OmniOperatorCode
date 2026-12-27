@@ -89,21 +89,22 @@ function overhead(system: string, tools: Assignment['tools'], window: number) {
 export function fitTeamObjective(
   ctx: TeamRuntime,
   system: string,
-  render: (units?: number) => string,
+  render: (units?: number) => string | undefined,
   tools?: Assignment['tools'],
   minimum = 0,
 ) {
   const window = ctx.window ?? defaults.window;
   const room = Math.min(window, ctx.allowance ?? auxiliaryTokens) - overhead(system, tools, window);
-  const fits = (value: string) => {
-    if (value.length > 2 * 65536) return false;
+  const fits = (value: string | undefined): value is string => {
+    if (value === undefined || value.length > 2 * 65536) return false;
     const content = userMessage(value);
     return Array.from(content).length <= 65536 && Buffer.byteLength(JSON.stringify(content)) <= room;
   };
   const full = render();
   if (fits(full)) return { text: full, units: undefined };
-  let best = { text: render(minimum), units: minimum };
-  if (!fits(best.text)) return;
+  const shortest = render(minimum);
+  if (!fits(shortest)) return;
+  let best = { text: shortest, units: minimum };
   let low = minimum + 1;
   let high = Math.min(2 * 65536, room);
   while (low <= high) {

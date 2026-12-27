@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import { fail, ok, type Result } from '@omnioperator/protocols';
 import type * as S from '@omnioperator/sb-contracts';
-import { bounded } from '@omnioperator/sb-providers';
+import { bounded, inputLimits } from '@omnioperator/sb-providers';
 import { stageInputs } from '@omnioperator/sb-providers/workload-v1';
 import {
   createWorkloadHost,
@@ -55,6 +55,7 @@ const service: WorkloadProfile = { ...build, kind: 'service', services: [spec] }
 
 test('profile validation is strict, canonical, detached and uses the existing SB02 and SB07 constraints', () => {
   const w = unwrap(validateWorkloadProfile(build));
+  expect(validateWorkloadProfile({ ...build, cacheBytes: 256 * 1024 * 1024 }).ok).toBe(true);
   expect(w).not.toBe(build);
   expect(Object.isFrozen(w.dependencies?.toolchain[0])).toBe(true);
   expect(unwrap(workloadDigest({ ...build, features: [...build.features].reverse() }))).toBe(
@@ -73,6 +74,7 @@ test('profile validation is strict, canonical, detached and uses the existing SB
     { ...build, dependencies: { ...dependencies, toolchain: [...dependencies.toolchain].reverse() } },
     { ...build, dependencies: null },
     { ...build, cacheBytes: 0 },
+    { ...build, cacheBytes: 256 * 1024 * 1024 + 1 },
     { ...build, features: ['made-up'] },
   ])
     expect(validateWorkloadProfile(invalid).ok).toBe(false);
@@ -119,6 +121,30 @@ test.skipIf(process.platform === 'win32')(
 );
 
 // Synthetic verified observations exercise orchestration only. No OS capabilities are asserted here.
+test.skipIf(process.platform === 'win32')('paged input manifests verify the large project envelope', () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'omni-seal-')));
+  try {
+    const items = Array.from({ length: 257 }, (_, i) => {
+      const bytes = i ? Buffer.from(String(i)) : Buffer.alloc(inputLimits.file);
+      return { name: 'data-' + i, bytes, integrity: sha(bytes) };
+    });
+    const bytes = Buffer.alloc(inputLimits.file + 1);
+    expect(stageInputs(dir, 'large', [{ name: 'large', bytes, integrity: sha(bytes) }])).toMatchObject({
+      ok: false,
+      error: { code: 'LIMIT' },
+    });
+    const sealed = unwrap(stageInputs(dir, 'data-0', items));
+    expect(sealed.verify().ok).toBe(true);
+    const last = join(dir, 'data-256');
+    chmodSync(last, 0o600);
+    writeFileSync(last, 'x');
+    chmodSync(last, 0o400);
+    expect(sealed.verify().ok).toBe(false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 function fixture(workload = build) {
   const p = fixtures().sb03;
   const registry = new WorkspaceRegistry({

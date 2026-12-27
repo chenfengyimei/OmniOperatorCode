@@ -142,6 +142,10 @@ export function pins(directory: string) {
 
 // The transport is private stdio. Nonces are fresh on both sides, counters
 // are directional and authenticated. No execution payload precedes peer proof.
+// Heartbeats and paged receipts can share one authenticated bridge for a
+// long-running build. 32-bit IV space is ample, while this explicit bound
+// prevents accidental counter wrap and is well beyond a full day of use.
+export const channelCounterLimit = 1_000_000;
 export async function channel(input: Readable, output: Writable, key: Buffer, side: 'guest' | 'host') {
   const reader = input[Symbol.asyncIterator]();
   let pending = Buffer.alloc(0);
@@ -182,7 +186,7 @@ export async function channel(input: Readable, output: Writable, key: Buffer, si
   let tx = 0,
     rx = 0;
   const iv = (counter: number) => {
-    requireThat(counter <= 8192, 'BUDGET');
+    requireThat(counter <= channelCounterLimit, 'BUDGET');
     const value = Buffer.alloc(12);
     value.writeUInt32BE(counter, 8);
     return value;
@@ -210,8 +214,37 @@ export async function channel(input: Readable, output: Writable, key: Buffer, si
 // Large review receipts travel only on the authenticated inspect connection.
 // A partial response is never an instruction to execute again.
 type ReceiptWire = Awaited<ReturnType<typeof channel>>;
-export const receiptLimit = 96 * 1024 * 1024;
+export const receiptLimit = 256 * 1024 * 1024;
 const partSize = 512 * 1024;
+const manifestLimit = 64 * 1024 * 1024;
+
+// An execution manifest contains only metadata. Transfer it completely
+// before the guest claims the run or asks for any source bytes.
+export function sendExecution(
+  wire: Pick<ReceiptWire, 'send'>,
+  request: { id: string; binding: string; action: 'execute'; [key: string]: unknown },
+) {
+  const bytes = Buffer.from(JSON.stringify(request));
+  requireThat(bytes.length <= manifestLimit, 'BUDGET');
+  if (bytes.length <= frameLimit) return wire.send(request);
+  sendParts(wire, 'execute-part', request.id, request.binding, bytes);
+}
+export async function receiveRequest(wire: Pick<ReceiptWire, 'read'>) {
+  const first = await wire.read();
+  if (first['type'] !== 'execute-part') return first;
+  const { id, binding } = first;
+  requireThat(typeof id === 'string' && typeof binding === 'string', 'DENIED');
+  const request = (await receiveParts(wire, first, 'execute-part', id, binding, manifestLimit)) as Record<
+    string,
+    unknown
+  >;
+  requireThat(
+    request && request['action'] === 'execute' && request['id'] === id && request['binding'] === binding,
+    'DENIED',
+  );
+  return request;
+}
+
 export function sendReceipt(
   wire: Pick<ReceiptWire, 'send'>,
   id: string,
@@ -225,10 +258,19 @@ export function sendReceipt(
     wire.send({ type: 'receipt', id, binding, result });
     return;
   }
+  sendParts(wire, 'receipt-part', id, binding, bytes);
+}
+function sendParts(
+  wire: Pick<ReceiptWire, 'send'>,
+  type: string,
+  id: string,
+  binding: string,
+  bytes: Buffer,
+) {
   const digest = checksum(bytes);
   for (let offset = 0; offset < bytes.length; offset += partSize)
     wire.send({
-      type: 'receipt-part',
+      type,
       id,
       binding,
       offset,
@@ -241,13 +283,23 @@ export async function receiveReceipt(wire: Pick<ReceiptWire, 'read'>, id: string
   const first = await wire.read();
   requireThat(first['id'] === id && first['binding'] === binding, 'DENIED');
   if (first['type'] === 'receipt') return first['result'];
+  return receiveParts(wire, first, 'receipt-part', id, binding, receiptLimit);
+}
+async function receiveParts(
+  wire: Pick<ReceiptWire, 'read'>,
+  first: Record<string, unknown>,
+  type: string,
+  id: string,
+  binding: string,
+  limit: number,
+) {
   const total = first['total'],
     digest = first['digest'];
   requireThat(
     typeof total === 'number' &&
       Number.isSafeInteger(total) &&
       total > 0 &&
-      total <= receiptLimit &&
+      total <= limit &&
       typeof digest === 'string' &&
       /^[a-f0-9]{64}$/.test(digest),
     'DENIED',
@@ -255,9 +307,9 @@ export async function receiveReceipt(wire: Pick<ReceiptWire, 'read'>, id: string
   const bytes = Buffer.alloc(total);
   for (let offset = 0; offset < total; offset += partSize) {
     const frame = offset === 0 ? first : await wire.read();
-    const encoded = frame['data'];
+    const encoded = frame?.['data'];
     requireThat(
-      frame['type'] === 'receipt-part' &&
+      frame?.['type'] === type &&
         frame['id'] === id &&
         frame['binding'] === binding &&
         frame['total'] === total &&

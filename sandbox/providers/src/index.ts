@@ -15,6 +15,7 @@ export {
 } from './container.js';
 export { httpsTransport, substitutionPort, type SecretStore, type TlsOptions } from './https.js';
 export { openJournal, type JournalDriver } from './journal.js';
+export { inputLimits, developmentResources } from './input-limits.js';
 
 /** Bound a trusted port call without claiming its work has stopped on timeout. */
 export function bounded<T>(pending: Promise<Result<T>>, ms: number): Promise<Result<T>> {

@@ -43,7 +43,7 @@ export function checkReceipt(
     const { status, exit, output, truncated } = data;
     if (tool === 'test') {
       if (motion.args['suite'] !== 'unit') return;
-      return { tool, exit };
+      if (output === undefined) return { tool, exit };
     }
     return { tool, exit, diagnostic: { status, exit, output, truncated } };
   } catch {

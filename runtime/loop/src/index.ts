@@ -338,6 +338,24 @@ export class Runner {
             );
             return;
           }
+          // A managed host may require its final check to close the tool
+          // sequence. Leave the meaning of receipts to the host. A later
+          // investigation needs a fresh decision, never an automatic replay.
+          const final = config.requireFinalTool && requiredTools.at(-1);
+          if (final && previous !== run.intents.length - 1) {
+            ensure(!totals(run.charges).unknown, 'NO_PROGRESS');
+            remind(
+              data,
+              run,
+              emit,
+              'Work continued after the last "' +
+                final +
+                '". Resolve any failures, then run "' +
+                final +
+                '" as the final step and inspect its result before reporting.',
+            );
+            return;
+          }
           data.history.push({ runId: id, message });
           emit(id, 'message');
           if (!data.inputs.some((i) => i.runId === id && i.state === 'queued')) {
@@ -348,7 +366,7 @@ export class Runner {
           this.#o.checkpoint(data, run, emit);
           return;
         }
-        let intents: ToolIntent[];
+        let intents: ToolIntent[] | undefined;
         try {
           intents = catalog.plan(message.calls, definition.tools, id, run.view.step);
           admitBatch(
@@ -368,6 +386,26 @@ export class Runner {
             code,
             ...(attemptId ? { attemptId } : {}),
           });
+          // Some providers ignore parallel_tool_calls. The catalog validated
+          // this entire proposal, but the single-step Worker has sent none
+          // of it. Ask for a fresh decision without replaying a prefix.
+          if (
+            intents &&
+            code === 'BUDGET' &&
+            config.continueOnLimit &&
+            requiredTools.length &&
+            run.limits.batch === 1 &&
+            intents.length > 1 &&
+            !totals(run.charges).unknown
+          ) {
+            remind(
+              data,
+              run,
+              emit,
+              'No tools ran. The whole batch was rejected before submission. Choose exactly ONE tool call now. Wait for its result before choosing the next call.',
+            );
+            return;
+          }
           // Planning is pure. Only a complete, metered, single required call
           // rejected before admission can consume a correction. Never replay
           // arguments or handle a failure from submission/inspection here.

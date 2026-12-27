@@ -1,3 +1,4 @@
+import { developmentLimits } from './development-limits.js';
 import {
   validate,
   transition,
@@ -19,6 +20,7 @@ export interface ExecutionLimits {
   deadline: number;
   environment: Environment;
 }
+
 export function prepareCommand(
   input: Command,
   programs: readonly string[],
@@ -29,7 +31,8 @@ export function prepareCommand(
   must(programs.includes(c.program) && c.environmentRefs.every((k) => env.includes(k)));
   if (c.cwd !== '.') pathOf(c.cwd);
   must(
-    c.args.every((v) => !v.includes('\0')) && c.timeoutMs <= (c.program === 'bash' ? 900000 : 60000),
+    c.args.every((v) => !v.includes('\0')) &&
+      c.timeoutMs <= (c.program === 'bash' ? developmentLimits.bashMs : 60000),
     'LIMIT',
   );
   const interpreter = ['sh', 'bash', 'cmd', 'powershell', 'pwsh'].includes(c.program);

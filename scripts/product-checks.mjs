@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Transform } from 'node:stream';
 import { mock } from 'node:test';
+import { candidateDelta, sendDelta, receiveDelta } from '../product/composition/dist/candidate-transfer.js';
 import { readCases, summarizeCases } from '../product/composition/dist/cases.js';
 import {
   channel,
@@ -16,6 +17,8 @@ import {
   guestWatchdog,
   sendReceipt,
   receiveReceipt,
+  receiveRequest,
+  sendExecution,
 } from '../product/composition/dist/link.js';
 import {
   bridgeTimeoutMs,
@@ -25,6 +28,34 @@ import {
   guestTimeoutMs,
 } from '../product/composition/dist/turn-budget.js';
 import { account } from './product-account.mjs';
+import { matchOperations } from '../product/composition/dist/worker-receipts.js';
+
+{
+  const proof = { key: 'a', operationId: 'issued', digest: 'result' };
+  const settled = {
+    ...proof,
+    state: 'settled',
+    result: { status: 'ok', effect: 'applied', digest: proof.digest },
+  };
+  const refusal = {
+    key: 'b',
+    state: 'settled',
+    result: { status: 'denied', effect: 'none', code: 'ISOLATION' },
+  };
+  assert.equal(matchOperations([settled], [proof]), undefined);
+  assert.deepEqual(matchOperations([refusal, settled], [proof]), { key: 'b', code: 'ISOLATION' });
+  for (const failed of [
+    { ...refusal, state: 'review' },
+    { ...refusal, operationId: 'other' },
+    { ...refusal, key: settled.key },
+    ...[{ code: 'UNKNOWN' }, { digest: 'unexpected' }, { effect: 'unknown' }, { effect: 'applied' }].map(
+      (change) => ({ ...refusal, result: { ...refusal.result, ...change } }),
+    ),
+  ])
+    assert.throws(() => matchOperations([settled, failed], [proof]), /REVIEW/);
+  assert.throws(() => matchOperations([refusal], [proof]), /REVIEW/);
+  assert.throws(() => matchOperations([settled], [{ ...proof, digest: 'wrong' }]), /REVIEW/);
+}
 
 const directory = realpathSync(mkdtempSync(join(tmpdir(), 'phase6-ledger-')));
 let ledger;
@@ -98,6 +129,91 @@ for (const mode of ['auth', 'corrupt', 'replay', 'wrong-key', 'opposite-directio
       assert.deepEqual(await receiveReceipt(host, 'job', 'grant'), large);
       sendReceipt(guest, 'job', 'grant', sample, false);
       assert.deepEqual(await receiveReceipt(host, 'job', 'grant'), sample);
+      const request = { action: 'execute', id: 'job', binding: 'grant', content: large.files };
+      sendExecution(host, request);
+      assert.deepEqual(await receiveRequest(guest), request);
+      const small = { ...request, content: [] };
+      sendExecution(host, small);
+      assert.deepEqual(await receiveRequest(guest), small);
+      const pages = [];
+      sendExecution({ send: (frame) => pages.push(frame) }, request);
+      assert(pages.length > 3);
+      for (const change of [
+        { offset: 0 },
+        { type: 'receipt-part' },
+        { data: 'invalid' },
+        { binding: 'old' },
+        { id: 'other' },
+        { total: 67108865 },
+      ]) {
+        const parts = pages.slice();
+        parts[1] = { ...parts[1], ...change };
+        await assert.rejects(receiveRequest({ read: async () => parts.shift() }), /DENIED/);
+      }
+      for (const parts of [
+        pages.slice(0, -1),
+        pages.slice(1),
+        pages.map((part) => ({ ...part, id: 'wrong' })),
+      ])
+        await assert.rejects(receiveRequest({ read: async () => parts.shift() }), /DENIED/);
+      const original = new Map([
+        ['a.js', Buffer.from('original')],
+        ['b.js', Buffer.from('unchanged')],
+      ]);
+      const updated = [
+        ['b.js', 'unchanged'],
+        ['a.js', '🌍'.repeat(262145)],
+        ['c.js', ''],
+      ];
+      const changes = new Map();
+      const delta = candidateDelta(updated, original, (index, bytes) => changes.set(index, bytes));
+      assert.deepEqual([...changes.keys()], [1, 2]);
+      const [, received] = await Promise.all([
+        sendDelta(guest, delta, (index) => changes.get(index)),
+        receiveDelta(host, delta, original),
+      ]);
+      assert.deepEqual(received, updated);
+      for (const items of [
+        [
+          ['a.js', 1],
+          ['b.js', 0],
+        ],
+        [
+          ['a.js', 0],
+          ['a.js', 1],
+        ],
+        [
+          ['a.js', 0],
+          ['other.js', 1],
+        ],
+        [['b.js', 0]],
+        [
+          ['a.js', 0],
+          ['b.js', { size: 0, digest: '0'.repeat(64) }],
+        ],
+      ])
+        await assert.rejects(receiveDelta(host, { ...delta, items }, original), /DENIED/);
+      for (const frame of [{ index: 3 }, { offset: 7 }, { data: 'bad' }]) {
+        await assert.rejects(
+          receiveDelta(
+            {
+              send() {},
+              read: async () => ({ type: 'candidate-data', index: 1, offset: 0, data: 'YQ==', ...frame }),
+            },
+            delta,
+            original,
+          ),
+          /DENIED/,
+        );
+      }
+      // A one-day lease renews roughly every 800 ms. Keep the authenticated
+      // channel alive past the historical 8,192-frame ceiling and exercise a
+      // complete simulated day without sleeping or using a real backend.
+      const heartbeatFrames = Math.ceil(engineeringLeaseMs / 800) + 2;
+      for (let i = 0; i < heartbeatFrames; i++) {
+        host.send({ type: 'renew', sequence: i });
+        assert.deepEqual(await guest.read(), { type: 'renew', sequence: i });
+      }
       for (const change of [
         { offset: 0 },
         { id: 'other' },

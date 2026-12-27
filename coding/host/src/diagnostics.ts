@@ -1,4 +1,4 @@
-import { hash, must, prepareCommand } from '@omnioperator/cp-core';
+import { developmentLimits, hash, must, prepareCommand } from '@omnioperator/cp-core';
 import { fail, validate } from '@omnioperator/protocols';
 import { bindDevelopment } from '@omnioperator/rt-adapters/coding-v2';
 import type { candidateScope } from './candidate-scope.js';
@@ -13,7 +13,7 @@ type View = {
 
 // CP12 and the pinned, standalone guest both enforce this ceiling. The
 // registered intent and the project ticket can still end execution earlier.
-export const diagnosticTimeoutMs = 15 * 60_000;
+export const diagnosticTimeoutMs = developmentLimits.bashMs;
 
 // Auxiliary operations have their own ledger and stop evidence. They are
 // never mapped to a read, a candidate edit, or a passing unit check.
@@ -39,7 +39,7 @@ export function diagnosticBinding(
     spec: {
       name: 'bash',
       description:
-        'Run a Bash command in a fresh offline copy of the approved candidate. Use for inspection and project tests (up to 15 minutes). Files do not persist. Read exit and untrusted output. Always run test unit separately.',
+        'Run a Bash command in a fresh offline copy of the approved candidate. Use for inspection and project tests (up to 55 minutes). Files do not persist. Read exit and untrusted output. Always run test unit separately.',
       parameters: JSON.stringify({
         type: 'object',
         additionalProperties: false,

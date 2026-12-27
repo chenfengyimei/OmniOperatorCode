@@ -14,8 +14,8 @@ assert((!extra.length || resume) && !process.env.CI && isAbsolute(source) && isA
 const windows = process.platform === 'win32';
 assert(windows ? process.arch === 'x64' : process.platform === 'darwin' && process.arch === 'arm64');
 const directory = realpathSync(source);
-function read(name) {
-  const file = join(directory, name);
+function read(name, parent = directory) {
+  const file = join(parent, name);
   const st = lstatSync(file);
   assert(
     st.isFile() &&
@@ -27,7 +27,17 @@ function read(name) {
 }
 const hash = (data) => createHash('sha256').update(data).digest('hex');
 const old = JSON.parse(read('bridge.json'));
-const { image, executableDigest } = JSON.parse(read('fixture.json'));
+// A runtime update must retain the registered compiler image, including
+// independently upgraded JDKs. Never silently return to the installer's
+// original toolchain after a reboot. Verify the exact ID in the guest below.
+const initial = JSON.parse(read('fixture.json'));
+const currentDirectory = resume ? realpathSync(extra[1]) : directory;
+const {
+  directory: bound,
+  image,
+  executableDigest,
+} = resume ? JSON.parse(read('fixture.json', currentDirectory)) : initial;
+assert(executableDigest === initial.executableDigest && (!resume || bound === currentDirectory));
 const secret = read('bridge.key');
 const { instance, home, program } = old;
 assert(!Object.hasOwn(old, 'versioned'));
@@ -137,19 +147,36 @@ function manifest(pair) {
 function stale(m) {
   const source = dirname(import.meta.dirname);
   return [
+    ['infrastructure/execution', 'execution', 'index'],
+    ['infrastructure/execution', 'execution', 'qualification-v1'],
+    ['kernel/composition', 'composition', 'qualification-v1'],
+    ['kernel/composition', 'composition', 'development-v1'],
     ['runtime/contracts', 'rt-contracts', 'tool-policy-v1'],
     ['runtime/core', 'rt-core', 'index'],
     ['runtime/loop', 'rt-loop', 'index'],
     ['runtime/tools', 'rt-tools', 'projection-v2'],
     ['runtime/tools', 'rt-tools', 'parameters'],
     ['runtime/tools', 'rt-tools', 'index'],
+    ['coding/core', 'cp-core', 'development-limits'],
     ['coding/core', 'cp-core', 'operations'],
+    ['coding/host', 'engineering-host', 'result'],
+    ['product/composition', 'product-host', 'turn-approval'],
     ['coding/core', 'cp-core', 'tree'],
     ['coding/core', 'cp-core', 'scope'],
+    ['coding/core', 'cp-core', 'path-matcher'],
+    ['coding/host', 'engineering-host', 'candidate-scope'],
+    ['coding/host', 'engineering-host', 'workspace-v1'],
+    ['coding/host', 'engineering-host', 'ledger'],
+    ['product/persistence', 'product-store', 'sqlite'],
     ['coding/host', 'engineering-host', 'snapshot-v1'],
     ['infrastructure/project-store', 'project-store', 'vault'],
+    ['infrastructure/project-store', 'project-store', 'sqlite'],
+    ['sandbox/providers', 'sb-providers', 'input-limits'],
+    ['runtime/budget', 'rt-budget', 'index'],
+    ['runtime/providers', 'rt-providers', 'catalogue-v1'],
     ['sandbox/providers', 'sb-providers', 'container'],
     ['owa/composition', 'owa-composition', 'module-progress'],
+    ['owa/composition', 'owa-composition', 'progress'],
     ['owa/composition', 'owa-composition', 'work-store'],
     ['owa/composition', 'owa-composition', 'receipt-pages'],
     ['sandbox/providers', 'sb-providers', 'engine'],
@@ -158,6 +185,9 @@ function stale(m) {
     ['sandbox/providers', 'sb-providers', 'development-guest'],
     ['product/composition', 'product-host', 'diagnostics'],
     ['owa/core', 'owa-core', 'scheduler'],
+    ['product/web', 'wb-contracts', 'schema'],
+    ['product/composition', 'product-host', 'bridge'],
+    ['product/composition', 'product-host', 'candidate-transfer'],
     ['product/composition', 'product-host', 'guest'],
     ['product/composition', 'product-host', 'link'],
     ['product/composition', 'product-host', 'turn-budget'],
@@ -167,12 +197,14 @@ function stale(m) {
     ['product/composition', 'product-host', 'build-files'],
     ['product/composition', 'product-host', 'build-target'],
     ['product/composition', 'product-host', 'worker-steps'],
+    ['product/composition', 'product-host', 'worker-receipts'],
     ['product/composition', 'product-host', 'worker-directory'],
     ['product/composition', 'product-host', 'worker-repair'],
     ['product/composition', 'product-host', 'development-team'],
     ['product/composition', 'product-host', 'dispatch-budget'],
     ['product/composition', 'product-host', 'module-progress'],
     ['product/composition', 'product-host', 'harness-prompts'],
+    ['product/composition', 'product-host', 'team-tasks'],
     ['product/composition', 'product-host', 'main'],
     ['product/composition', 'product-host', 'review'],
   ].some(
@@ -247,8 +279,8 @@ let pairing = { ...old, boot };
 let updated = false,
   previousBoot = old.boot;
 if (resume) {
-  const current = JSON.parse(readFileSync(join(extra[1], 'bridge.json'), 'utf8'));
-  assert.equal(hash(readFileSync(join(extra[1], 'bridge.key'))), keyDigest);
+  const current = JSON.parse(read('bridge.json', currentDirectory));
+  assert.equal(hash(read('bridge.key', currentDirectory)), keyDigest);
   previousBoot = current.boot;
   if (current.versioned === true) {
     assert(!windows);

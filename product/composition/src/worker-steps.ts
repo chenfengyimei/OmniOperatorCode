@@ -12,6 +12,7 @@ import {
 import {
   checkSuite,
   behaviorTest,
+  maxBuildFileBytes,
   extendedRegression,
   testLabel,
   timedSuite,
@@ -28,7 +29,7 @@ import {
 } from './build-files.js';
 import { isDigest, validCheck, validCode } from './diagnostics.js';
 import { checksum } from './link.js';
-import { hunk, recentReviews } from './review.js';
+import { hunk, recentReviews, reviewChange } from './review.js';
 import { proofSnapshot } from './verification.js';
 import { callPage, detailKey, detailSize, pageStart, storedMessages } from './worker-pages.js';
 import { sourceText } from './workspace.js';
@@ -40,6 +41,7 @@ type Scope = Parameters<typeof creationTarget>[0] & {
   createRoots?: string[];
   suite: unknown;
   diagnostic?: string;
+  verification?: string;
   regression?: Regression;
   checkBase?: string[];
 };
@@ -182,7 +184,13 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
             exit: result.exit,
           };
         } else if (name === 'test') {
-          if (args.suite !== 'unit' || !validCheck('test', result)) return false;
+          if (
+            args.suite !== 'unit' ||
+            !validCheck('test', result) ||
+            (result.output !== undefined &&
+              (spec?.diagnostic !== 'bash-v1' || spec.verification || !extendedRegression(spec.regression)))
+          )
+            return false;
           detail.test = digest([result.candidate, result.status, result.exit, result.outputDigest]);
           detail.testExit = result.exit;
           if (spec?.regression && current.size && treeDigest([...current]) === result.candidate) {
@@ -213,7 +221,7 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
                 !Number.isSafeInteger(result.offset) ||
                 result.offset < 0 ||
                 !Number.isSafeInteger(result.total) ||
-                result.total > 1048576 ||
+                result.total > maxBuildFileBytes ||
                 result.next !== result.offset + Buffer.byteLength(source) ||
                 result.next > result.total ||
                 result.offset > (args.offset ?? 0) ||
@@ -497,7 +505,7 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
     }
   } else if (file && !item && call.name === 'edit' && (spec.writable.includes(file) || inCreateRoots(file))) {
     const review = recentReviews(db, trust, run)[0];
-    const change = review?.changes.find((c) => c.file === file);
+    const change = review && reviewChange(db, review, file);
     if (change) {
       result.patch = codeExcerpt(change.patch, 65536);
       result.created = !!review && (review.create === file || !!review.creates?.includes(file));

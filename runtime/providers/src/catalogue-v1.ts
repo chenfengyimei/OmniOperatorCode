@@ -27,6 +27,7 @@ export function providerSession(
   stream = true,
   reasoning?: Effort,
   reported?: readonly Effort[],
+  timeoutMs = 50000,
 ) {
   const definition = providerDefinition(id);
   check(definition && !definition.local && validModel(model, definition.protocol), 'DENIED');
@@ -38,7 +39,7 @@ export function providerSession(
     model,
     credential,
     stream,
-    timeoutMs: 50000,
+    timeoutMs,
     ...(selected && { reasoning: selected }),
     nativeThinking: profile?.nativeThinking === true,
     disableThinking: id === 'deepseek' || id === 'go',
@@ -57,11 +58,19 @@ export function localSession(
   reasoning?: Effort,
   reported?: readonly Effort[],
   serialTools = false,
+  timeoutMs = 30000,
 ) {
   check(validModel(model, 'openai-completions'), 'DENIED');
   const selected = reasoning === undefined ? undefined : resolveEffort('local', model, reasoning, reported);
   check(reasoning === undefined || selected !== undefined);
-  return transport({ base, model, local: true, serialTools, ...(selected && { reasoning: selected }) });
+  return transport({
+    base,
+    model,
+    local: true,
+    serialTools,
+    timeoutMs,
+    ...(selected && { reasoning: selected }),
+  });
 }
 export function validModel(id: string, protocol: string) {
   return (

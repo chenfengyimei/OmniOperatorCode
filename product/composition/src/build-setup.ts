@@ -11,6 +11,7 @@ import {
   type WebCommand,
 } from '@omnioperator/wb-contracts';
 import {
+  candidateBytes,
   checkable,
   checkSuite,
   fitsCandidate,
@@ -31,7 +32,7 @@ import {
 } from './environment.js';
 import { checksum, pins } from './link.js';
 import { defaultInstallation, privateWrite, registeredEngine } from './profile.js';
-import { readItem } from './workspace.js';
+import { readSource } from './workspace.js';
 
 const platform =
   process.platform === 'linux'
@@ -63,7 +64,8 @@ export function setupView(db: Journal, p: ProductProject, directory: string) {
     if (!(error instanceof Error && error.message === 'UNAVAILABLE')) source = 'invalid';
   }
   const managed = source === 'managed' ? old : undefined;
-  const locate = (name: unknown) => items?.findIndex((row) => row.file === name) ?? -1;
+  const positions = new Map(items?.map((row, i) => [row.file, i]));
+  const locate = (name: unknown) => (typeof name === 'string' ? (positions.get(name) ?? -1) : -1);
   const files = managed?.starter ? [] : (managed?.files.map(locate).filter((i) => i >= 0) ?? []);
   const writable = managed?.starter ? [] : (managed?.writable.map(locate).filter((i) => i >= 0) ?? []);
   const check = locate(managed?.cfg['checkFile']);
@@ -84,6 +86,7 @@ export function setupView(db: Journal, p: ProductProject, directory: string) {
     platform,
     engine,
     source,
+    duration: managed?.duration ?? 'day',
     files,
     writable,
     check: check < 0 ? null : check,
@@ -113,11 +116,12 @@ export function configureBuild(
     view.engine === 'registered' && (view.source === 'none' || view.source === 'managed'),
     'DENIED',
   );
+  const selected = new Set(b.files);
   requireThat(
-    new Set(b.files).size === b.files.length &&
+    selected.size === b.files.length &&
       new Set(b.writable).size === b.writable.length &&
       b.files.includes(b.check) &&
-      b.writable.every((i) => b.files.includes(i)),
+      b.writable.every((i) => selected.has(i)),
     'DENIED',
   );
   const items = db.need<WorkspaceItem[]>('workspace', 'index');
@@ -128,10 +132,14 @@ export function configureBuild(
     return row.file;
   };
   requireThat(!b.writable.some((i) => testEntry.test(file(i))), 'DENIED');
-  const entries = b.files.map((i) => [
-    file(i),
-    readItem(p.path, items[i] as WorkspaceItem, identities[i]).text,
-  ]);
+  let remaining: number = candidateBytes;
+  const entries = b.files.map((i) => {
+    const name = file(i);
+    const item = items[i] as WorkspaceItem;
+    remaining -= item.size;
+    requireThat(remaining >= 0, 'BUDGET');
+    return [name, readSource(p.path, item, identities[i]).text];
+  });
   requireThat(fitsCandidate(entries), 'BUDGET');
   const checkFile = file(b.check);
   return saveScope(db, p, directory, view, verify, owner, b.duration, {
@@ -176,7 +184,10 @@ function saveScope(
     image: engine.image,
     executableDigest: engine.executableDigest,
     ...scope,
-    expires: db.now() + { hour: 1, day: 24, week: 168 }[duration] * 3600000,
+    duration,
+    // For hourTask this is the deadline to approve new work. The extra
+    // execution window is bound to that original instant, never to a retry.
+    expires: db.now() + { hour: 1, hourTask: 1, day: 24, week: 168 }[duration] * 3600000,
     ...(model.provider === 'local'
       ? {}
       : {

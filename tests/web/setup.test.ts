@@ -399,7 +399,14 @@ test('build setup binds a private installation, current index, file scope and a 
     const refreshed = await options();
     expect(refreshed.changed).toBe(true);
     expect(await call({ action: 'readiness' })).toEqual({ state: 'invalid' });
-    await save(refreshed.stamp);
+    await save(refreshed.stamp, { duration: 'hour' });
+    expect((await options()).duration).toBe('hour');
+    const short = JSON.parse(readFileSync(file, 'utf8'));
+    expect(short.expires - Date.now()).toBeLessThanOrEqual(3600000);
+    await save((await options()).stamp, { duration: 'hourTask' });
+    expect((await options()).duration).toBe('hourTask');
+    const window = JSON.parse(readFileSync(file, 'utf8'));
+    expect(window.expires - Date.now()).toBeLessThanOrEqual(3600000);
     const next = { ...direct, key: randomUUID() };
     const work = await call<{ id: string }>(next);
     expect(work).toMatchObject({ mode: 'work' });
@@ -407,7 +414,11 @@ test('build setup binds a private installation, current index, file scope and a 
     await expect(call({ ...next, mode: 'build' })).rejects.toThrow('CONFLICT');
     expect((await p.run(work.id).result(AbortSignal.timeout(5000))).state).toBe('approval');
     const [approval] = await p.approvals();
-    expect(approval).toMatchObject({ id: work.id, scope: { spec: { direct: true } } });
+    expect(approval).toMatchObject({
+      id: work.id,
+      expires: window.expires,
+      scope: { spec: { direct: true, startBefore: window.expires, expires: window.expires + 23 * 3600000 } },
+    });
     if (!approval) throw Error('missing approval');
     await p.decide(work.id, approval.revision, 'reject');
     const chat = await p.conversations.create({ title: 'Build only through approval' });
@@ -741,7 +752,10 @@ test.each(['fresh', 'indexed', 'README'])(
         ['用 Python 写脚本', 'main.py', 'python'],
         ['写一个计算器', 'index.js', 'node'],
         ['用 C++ 写一个小程序', 'main.cpp', 'gcc'],
-        ['用 Rust 写一个小程序', 'main.rs', 'rustc'],
+        // Fresh engineering runs use behavior-v3 for native sources. The
+        // fixed host invokes the Rust behavior runner through its Python
+        // launcher, which compiles the candidate inside the guest.
+        ['用 Rust 写一个小程序', 'main.rs', 'python'],
         ['用 Go 写一个小程序', 'main.go', 'python'],
         ['使用 TypeScript 做一个倒计时', 'index.ts', 'node'],
       ] as const) {
@@ -805,7 +819,12 @@ test.each(['fresh', 'indexed', 'README'])(
       await refused('写入 ../../nested/app.js', 'TARGET_SCOPE');
       await refused('创建 ../qwq.txt 文件', 'TARGET_SCOPE');
       await refused('创建 qwq.txt 和 note.txt', 'TARGET_AMBIGUOUS');
-      await refused('创建 qwq.txt 写 10000 行', 'TARGET_LIMIT');
+      const longText = await submit('创建 qwq.txt 写 10000 行');
+      expect((await longText.result(AbortSignal.timeout(5000))).state).toBe('approval');
+      const longApproval = (await p.approvals()).find((a) => a.id === longText.id);
+      if (!longApproval) throw Error('missing long-text approval');
+      await p.decide(longText.id, longApproval.revision, 'reject');
+      await refused('创建 qwq.txt 写 16385 行', 'TARGET_LIMIT');
       await refused('修改 index.js', 'TARGET_SCOPE');
       const request = '创建一个qwq.txt文件，然后写10行文本，随意内容';
       const named = async () => {

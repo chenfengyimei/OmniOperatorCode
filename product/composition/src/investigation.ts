@@ -4,7 +4,7 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import { inspectionPrefix } from '@omnioperator/wb-contracts';
 import { TargetError, requestBody } from './build-target.js';
 import { promptBytes } from './model-context.js';
-import { readItem } from './workspace.js';
+import { readSource } from './workspace.js';
 
 export function isInvestigation(text: string) {
   return !!inspectionPrefix(text);
@@ -115,11 +115,11 @@ export function investigation(
     const row = index[pos];
     const identity = ids[pos];
     if (!row || !identity) throw new TargetError('TARGET_SCOPE');
-    if (row.size > caps.chunk) throw new TargetError('TARGET_LIMIT');
+    if (row.size > caps.text) throw new TargetError('TARGET_LIMIT');
     return { row, identity };
   });
-  const rows = selected.map(({ row, identity }) => readItem(p.path, row, identity));
-  // readItem has screened the complete file, including any omitted text.
+  const rows = selected.map(({ row, identity }) => readSource(p.path, row, identity));
+  // readSource has screened the complete file, including any omitted text.
   const { prompt, partial } = snapshots(rows, input, available, window);
   cleanText(prompt);
   return {

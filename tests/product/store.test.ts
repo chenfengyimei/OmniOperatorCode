@@ -1,8 +1,63 @@
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync, StatementSync } from 'node:sqlite';
-import { openJournal } from '@omnioperator/product-store';
+import { digest, openJournal } from '@omnioperator/product-store';
 import { withTempDirectory } from '@omnioperator/testing';
 import { expect, test, vi } from 'vitest';
+
+test('streaming journal seals preserve the canonical JSON representation', () => {
+  const invalid = [undefined, Symbol('invalid'), () => 1];
+  for (const input of invalid) expect(() => digest(input)).toThrow(TypeError);
+  const row = { z: '换行\n', y: invalid, x: { b: null, a: [1, NaN] }, k: undefined, 11: true, 2: false };
+  const expected = JSON.stringify({
+    2: false,
+    11: true,
+    x: { a: [1, null], b: null },
+    y: [null, null, null],
+    z: '换行\n',
+  });
+  expect(digest(row)).toBe(createHash('sha256').update(expected).digest('hex'));
+});
+
+test.each(['delivery-intent', 'undo'])(
+  'paged %s retains exact originals across rollback, reopen, tampering and removal',
+  (kind) =>
+    withTempDirectory((dir) => {
+      const path = join(dir, 'rollback.sqlite');
+      const row = {
+        ticket: 'proof',
+        original: [
+          ['a.js', Buffer.alloc(800000, 65).toString('base64')],
+          ['b.js', 'Yg=='],
+        ],
+      };
+      const pages = kind + '-pages:run';
+      const db = openJournal(path, 'test');
+      try {
+        db.atomic(() => db.put(kind, 'run', row));
+        expect(db.list(pages)).toHaveLength(2);
+        expect(() =>
+          db.atomic(() => {
+            db.put(kind, 'run', { original: [] });
+            throw Error('rollback');
+          }),
+        ).toThrow('rollback');
+        db.checkpoint();
+      } finally {
+        db.close();
+      }
+      const reopened = openJournal(path, 'test');
+      try {
+        expect(reopened.need(kind, 'run')).toEqual(row);
+        reopened.atomic(() => reopened.put(pages, '1', [['b.js', 'Yw==']]));
+        expect(() => reopened.need(kind, 'run')).toThrow('REVIEW');
+        reopened.atomic(() => reopened.remove(kind, 'run'));
+        expect(reopened.list(pages)).toEqual([]);
+      } finally {
+        reopened.close();
+      }
+    }),
+);
 
 test('transaction failures roll back receipts, facts and events together', () => {
   const db = openJournal(':memory:', 'project');

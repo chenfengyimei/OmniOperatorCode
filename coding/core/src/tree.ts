@@ -1,3 +1,4 @@
+import { developmentLimits as treeLimits } from './development-limits.js';
 import { validate, type WorkspacePort, type Edit, type Patch, type Search } from '@omnioperator/cp-contracts';
 import { matcher } from './search.js';
 import { hash, must, pathOf } from './scope.js';
@@ -5,18 +6,23 @@ import { validate as check } from '@omnioperator/protocols';
 
 export type FileEntry = readonly [string, string];
 const bytes = new TextEncoder();
-function valid(text: string) {
+function valid(text: string, size?: number) {
   must(
     typeof text === 'string' &&
       text.isWellFormed() &&
       !text.includes('\0') &&
-      bytes.encode(text).length <= 1048576,
+      (size ?? bytes.encode(text).length) <= treeLimits.fileBytes,
     'UNSUPPORTED',
   );
   return text;
 }
 export function textDigest(input: string) {
   valid(input);
+  return chunkDigest(input, new Map());
+}
+// Reuse repeated blocks within a single calculation only. Holding a global
+// cache would retain another project's source after its workspace closed.
+function chunkDigest(input: string, seen: Map<string, string>) {
   // Chunk on Unicode boundaries. The P01 limit is in encoded bytes.
   const chunks: string[] = [];
   for (let start = 0; start < input.length; ) {
@@ -25,10 +31,17 @@ export function textDigest(input: string) {
     // straddles the boundary, without concatenating a string per scalar.
     const last = input.charCodeAt(end - 1);
     if (last >= 0xd800 && last <= 0xdbff) end++;
-    chunks.push(hash(input.slice(start, end)));
+    const part = input.slice(start, end);
+    let digest = seen.get(part);
+    if (!digest) {
+      digest = hash(part);
+      if (seen.size >= 2048) seen.clear();
+      seen.set(part, digest);
+    }
+    chunks.push(digest);
+    if (chunks.length > 128) chunks.splice(0, 128, hash(chunks.slice(0, 128)));
     start = end;
   }
-  while (chunks.length > 128) chunks.splice(0, 128, hash(chunks.slice(0, 128)));
   return hash(chunks);
 }
 function mapOf(raw: readonly FileEntry[]) {
@@ -36,7 +49,7 @@ function mapOf(raw: readonly FileEntry[]) {
     names = new Map<string, string>(),
     directories = new Set<string>();
   let size = 0;
-  must(raw.length <= 1024, 'LIMIT');
+  must(raw.length <= treeLimits.files, 'LIMIT');
   for (const [path, value] of raw) {
     const parts = pathOf(path).split('/');
     must(!files.has(path), 'ALIAS');
@@ -50,15 +63,19 @@ function mapOf(raw: readonly FileEntry[]) {
         directories.add(part);
       } else must(!directories.has(part), 'ALIAS');
     }
-    size += bytes.encode(valid(value)).length;
-    must(size <= 32 * 1024 * 1024, 'LIMIT');
+    must(typeof value === 'string', 'UNSUPPORTED');
+    const length = bytes.encode(value).length;
+    valid(value, length);
+    size += length;
+    must(size <= treeLimits.bytes, 'LIMIT');
     files.set(path, value);
   }
   return files;
 }
 export function treeDigest(raw: readonly FileEntry[]) {
   const files = mapOf(raw);
-  const leaves = [...files.keys()].sort().map((p) => hash([p, textDigest(files.get(p) ?? '')]));
+  const seen = new Map<string, string>();
+  const leaves = [...files.keys()].sort().map((p) => hash([p, chunkDigest(files.get(p) ?? '', seen)]));
   if (leaves.length <= 256) return hash(leaves);
   const pages: string[] = [];
   for (let i = 0; i < leaves.length; i += 128) pages.push(hash(leaves.slice(i, i + 128)));

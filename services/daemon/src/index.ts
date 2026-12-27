@@ -118,7 +118,9 @@ function launch(root: string, project: ProductProject, onExit: () => void, secre
           },
           r.method === 'operator.v1' && ['send', 'reconcile', 'repair'].includes(r.params.action)
             ? 145000
-            : 12500,
+            : r.method === 'workbench.v1'
+              ? 60000
+              : 12500,
         );
         pending.set(id, {
           ok: (v) => {

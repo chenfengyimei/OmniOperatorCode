@@ -64,13 +64,15 @@ export function engine(image: string) {
 export const limits = {
   // Ceiling only. The trusted policy, operation and live lease can each
   // end the container sooner, including during a multi-minute build.
-  wallMs: 15 * 60_000 + 10_000,
-  outputBytes: 1048576,
+  wallMs: 60 * 60_000,
+  outputBytes: 8 * 1024 * 1024,
   concurrent: 1,
   cpuMs: 1000,
   processes: 64,
   memoryBytes: 268435456,
-  scratchBytes: 16777216,
+  // The ordinary provider keeps its frozen 16 MiB probe contract. Managed
+  // development jobs opt into the larger scratch budget explicitly.
+  scratchBytes: 16 * 1024 * 1024,
 };
 export function createArgs(
   image: string,
@@ -107,9 +109,13 @@ export function createArgs(
     '--memory-swap=' + (budget.memoryBytes ?? limits.memoryBytes),
     '--cpu-period=100000',
     '--cpu-quota=' + (budget.cpuMs ?? limits.cpuMs) * 100,
-    budget.scratchBytes && budget.scratchBytes >= 33554432
-      ? '--ulimit=fsize=33554432:33554432'
-      : '--ulimit=fsize=16777216:16777216',
+    budget.scratchBytes && budget.scratchBytes >= 512 * 1024 * 1024
+      ? '--ulimit=fsize=536870912:536870912'
+      : budget.scratchBytes && budget.scratchBytes >= 128 * 1024 * 1024
+        ? '--ulimit=fsize=134217728:134217728'
+        : budget.scratchBytes && budget.scratchBytes >= 33554432
+          ? '--ulimit=fsize=33554432:33554432'
+          : '--ulimit=fsize=16777216:16777216',
     '--tmpfs=/tmp:rw,nosuid,nodev,noexec,mode=1777,size=' + (budget.scratchBytes ?? limits.scratchBytes),
     '--mount=type=bind,src=' + root + ',dst=/work,readonly,bind-recursive=disabled',
   ];

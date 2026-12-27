@@ -27,6 +27,7 @@ export { disjointRoots, identify, verifyRoot } from './workspace.js';
 export {
   mainCoordinatePrompt,
   mainDispatchPrompt,
+  mainReportPrompt,
   markdownReply,
   markdownReport,
   moduleDeveloperPrompt,
@@ -35,6 +36,7 @@ export {
   workerPrompt,
   workerRepairPrompt,
 } from './harness-prompts.js';
+export { bridgeWindow, developmentWindow, engineeringExpiry, engineeringLeaseMs } from './turn-budget.js';
 export function projectHost(root: string, directory: string, initial: ProductProject, vault?: Vault) {
   verifyRoot(initial, root);
   const id = initial.id;

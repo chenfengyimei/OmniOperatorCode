@@ -3,6 +3,7 @@ import {
   adaptiveEffort,
   discoverModels,
   genericEfforts,
+  localSession,
   modelEfforts,
   providerFailure,
   providerSession,
@@ -101,6 +102,42 @@ test('adaptive effort maps unsupported generic levels to the ordered provider le
   expect(adaptiveEffort('max', ['low', 'high', 'max'])).toBe('max');
   expect(adaptiveEffort('medium', ['low', 'medium', 'high'])).toBe('medium');
 });
+test('catalogue transports honor the selected engineering timeout and retain standalone defaults', async () => {
+  const timeout = vi.spyOn(AbortSignal, 'timeout');
+  const model = 'fixture';
+  const base = 'http://127.0.0.1:9876/v1';
+  const post = vi.fn(async () =>
+    response([
+      { choices: [{ index: 0, delta: { content: 'ok' }, finish_reason: 'stop' }] },
+      { choices: [], usage: { prompt_tokens: 8, completion_tokens: 1 } },
+      '[DONE]',
+    ]),
+  );
+  vi.stubGlobal('fetch', post);
+  try {
+    for (const [session, expected] of [
+      [localSession(base, model), 30000],
+      [providerSession('openai', model, () => secret, scope), 50000],
+      [localSession(base, model, undefined, undefined, true, 180000), 180000],
+      [providerSession('openai', model, () => secret, scope, true, undefined, undefined, 180000), 180000],
+    ] as const) {
+      timeout.mockClear();
+      const g = gateway(session, { binding: 'directory', allow: () => true });
+      await expect(g.decide({ ...request, model }, signal)).resolves.toMatchObject({
+        message: { content: 'ok' },
+      });
+      expect(timeout).toHaveBeenCalledWith(expected);
+    }
+    expect(post).toHaveBeenCalledTimes(4);
+    expect(() => localSession(base, model, undefined, undefined, true, 0)).toThrow();
+    expect(() =>
+      providerSession('openai', model, () => secret, scope, true, undefined, undefined, 3600001),
+    ).toThrow();
+  } finally {
+    timeout.mockRestore();
+  }
+});
+
 test('Chat Completions presets pass the runtime gate and only address the configured provider', async () => {
   const post = vi.fn(async (_url: URL, _init: RequestInit) =>
     response([

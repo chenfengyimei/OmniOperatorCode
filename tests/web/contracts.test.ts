@@ -68,6 +68,13 @@ test.each(descriptions())(
     const current = { ...command(body), version: '1.34.0' };
     const longVersion = { ...current, version: '1.36.0' };
     const paged = { ...current, version: '1.37.0' };
+    if (body.action === 'review') {
+      expect(write).toBe(false);
+      expect(envelope({ ...paged, version: '1.39.0' }).body).toEqual(body);
+      expect(() => envelope({ ...paged, version: '1.38.0' })).toThrow('INVALID');
+      delete body.paged;
+      delete body.part;
+    }
     expect(envelope(paged).body).toEqual(body);
     if (body.action === 'workerThread' || body.action === 'toolTrace') {
       expect(write).toBe(false);
@@ -908,7 +915,7 @@ test('WB19 accepts only bounded declarations and correlated receipt markers', ()
     expect(() => toolTrace({ ...trace, ...patch })).toThrow('INVALID');
 });
 
-test('WB 1.38 binds large scopes to observed indices only and keeps 1.37 bounded', () => {
+test('WB 1.39 binds large scopes to observed indices and preserves 1.38 and 1.37 limits', () => {
   const files = Array.from({ length: 1024 }, (_, i) => i);
   const body = {
     action: 'configureBuild',
@@ -922,6 +929,25 @@ test('WB 1.38 binds large scopes to observed indices only and keeps 1.37 bounded
   const message = { ...command(body), version: '1.38.0' };
   expect(envelope(message).body).toEqual(body);
   expect(() => envelope({ ...message, version: '1.37.0' })).toThrow();
+  const larger = Array.from({ length: 16384 }, (_, i) => i);
+  const request = { ...message, version: '1.39.0', body: { ...body, files: larger, writable: larger } };
+  expect(envelope(request).body).toEqual(request.body);
+  expect(() => envelope({ ...request, version: '1.38.0' })).toThrow();
+  expect(() => envelope({ ...request, body: { ...request.body, files: [...larger, 16384] } })).toThrow();
   for (const items of [[...files, 1024], [...files.slice(1), 1], ['index.js']])
     expect(() => envelope({ ...message, body: { ...body, files: items } })).toThrow();
+});
+
+test('WB 1.39 binds each patch page to its run, index and digest', () => {
+  const body = {
+    action: 'review',
+    run: randomUUID(),
+    paged: true,
+    part: { change: 0, page: 1, digest: build },
+  };
+  const request = { ...command(body), version: '1.39.0' };
+  expect(envelope(request).body).toEqual(body);
+  expect(() => envelope({ ...request, version: '1.38.0' })).toThrow();
+  for (const part of [{ page: -1 }, { change: -2 }, { digest: 'bad' }, { file: '/tmp' }])
+    expect(() => envelope({ ...request, body: { ...body, part: { ...body.part, ...part } } })).toThrow();
 });

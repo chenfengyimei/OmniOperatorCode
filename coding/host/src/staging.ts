@@ -12,6 +12,7 @@ export interface CandidateRecord {
 }
 export interface Material extends CandidateRecord {
   blob: string;
+  pages?: string[];
 }
 export interface Staging {
   prepare?: (intent: CandidateRecord, files: readonly FileEntry[]) => Material;

@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
+import { developmentResources, inputLimits } from './input-limits.js';
 import { directoryIdentity } from './workspace.js';
 import { claim, type Controller } from './lease-v1.js';
 import * as E from './engine.js';
@@ -34,6 +35,8 @@ export interface ContainerOptions {
   readonly targetId: string;
 }
 export interface ContainerCandidate {
+  // Preparation cannot issue an observation, permit or execution handle.
+  prepareQualification?(): Promise<Result<void>>;
   resourceId(handle: S.Handle): Result<string>;
   readonly provider: S.Provider;
   readonly inputDigest: string;
@@ -64,7 +67,7 @@ function snapshot(o: ContainerOptions) {
     base.uid !== process.getuid?.() ||
     (base.mode & 0o077) !== 0 ||
     o.inputs.length === 0 ||
-    o.inputs.length > 128
+    o.inputs.length > inputLimits.count
   )
     throw Error('unowned workspace');
   const allowed = new Set(o.inputs);
@@ -90,8 +93,10 @@ function snapshot(o: ContainerOptions) {
       s.size >
         (development &&
         ((parent === o.root && n === 'candidate.json') || (parent === out && n === 'candidate-state.json'))
-          ? 33554432
-          : 16777216)
+          ? inputLimits.total
+          : parent === o.root
+            ? inputLimits.file
+            : 16777216)
     )
       throw Error('unsafe input');
     return file;
@@ -105,7 +110,10 @@ function snapshot(o: ContainerOptions) {
     );
   const outputs = readdirSync(out);
   const state = development && outputs.includes('candidate-state.json');
-  if (outputs.length > (development ? 8192 : 128) + Number(state)) throw Error('excess outputs');
+  // Development candidates may materialize the same large project envelope
+  // as their sealed inputs. Ordinary workloads retain the smaller output
+  // surface used by the frozen provider contract.
+  if (outputs.length > (development ? inputLimits.count : 128) + Number(state)) throw Error('excess outputs');
   // Only the pinned repository workload can have a managed subtree. A normal
   // developer command never mounts a persistent Git database.
   for (const n of outputs) {
@@ -126,7 +134,7 @@ function snapshot(o: ContainerOptions) {
     function verify(path: string, depth: number) {
       const stat = lstatSync(path);
       if (
-        ++count > 16384 ||
+        ++count > inputLimits.count ||
         depth > 60 ||
         stat.dev !== base.dev ||
         stat.uid !== base.uid ||
@@ -137,7 +145,7 @@ function snapshot(o: ContainerOptions) {
         for (const child of readdirSync(path)) verify(join(path, child), depth + 1);
       } else {
         size += stat.size;
-        if (!stat.isFile() || stat.nlink !== 1 || stat.size > 16777216 || size > 134217728)
+        if (!stat.isFile() || stat.nlink !== 1 || stat.size > inputLimits.file || size > inputLimits.total)
           throw Error('unsafe object');
       }
     }
@@ -146,7 +154,8 @@ function snapshot(o: ContainerOptions) {
   const entries = o.inputs.toSorted().map((n) => {
     const path = check(o.root, n);
     total += lstatSync(path).size;
-    if (total > (development ? 33554432 + 1048576 : 33554432)) throw Error('manifest too large');
+    if (total > (development ? inputLimits.total + 1048576 : inputLimits.total))
+      throw Error('manifest too large');
     return [n, E.sha(readFileSync(path))];
   });
   return { development, identity: ws, inputDigest: E.sha(JSON.stringify([ws, outId, entries])) };
@@ -258,6 +267,7 @@ export async function openContainer(input: ContainerOptions): Promise<Result<Con
     const provider = new ContainerProvider(o, identity, manifest, proof);
     return ok({
       provider,
+      prepareQualification: () => provider.prepareQualification(),
       resourceId: (handle) => provider.resourceId(handle),
       inputDigest: manifest.inputDigest,
       identity,
@@ -296,6 +306,7 @@ class ContainerProvider implements S.Provider {
   #proof: string;
   #expires = performance.now() + 60000;
   #active: Run | undefined;
+  #qualifying: Promise<Result<void>> | undefined;
   #fence = 0;
   #handles = new WeakMap<S.Handle, Run>();
   #history = new Map<string, S.Evidence>();
@@ -330,16 +341,37 @@ class ContainerProvider implements S.Provider {
       this.#current() && performance.now() < this.#expires ? ('ready' as const) : ('degraded' as const),
     );
   }
+  // A cold qualification launches and removes a probe container. Do that
+  // before the kernel starts its one-second freshness clock. The normal
+  // probe still recomputes the manifest and engine identity at both gates.
+  async prepareQualification(): Promise<Result<void>> {
+    if (this.#qualifying) return this.#qualifying;
+    if (performance.now() < this.#expires - 15000) return ok(undefined);
+    if (this.#active) return fail('BUSY');
+    this.#qualifying = this.#refresh();
+    try {
+      return await this.#qualifying;
+    } finally {
+      this.#qualifying = undefined;
+    }
+  }
+  async #refresh(): Promise<Result<void>> {
+    try {
+      if (!this.#current()) return fail('STALE');
+      const proof = await qualify(this.#o);
+      if (this.#active || !this.#current()) return fail('STALE');
+      this.#proof = proof;
+      this.#expires = performance.now() + 60000;
+      return ok(undefined);
+    } catch {
+      return fail('UNAVAILABLE');
+    }
+  }
   async probe(bootId: string) {
     if (this.#o.bootId !== bootId || !this.#current()) return fail('UNAVAILABLE');
-    if (performance.now() >= this.#expires - (this.#active ? 0 : 5000)) {
-      if (this.#active) return fail('BUSY');
-      try {
-        this.#proof = await qualify(this.#o);
-        this.#expires = performance.now() + 60000;
-      } catch {
-        return fail('UNAVAILABLE');
-      }
+    if (this.#qualifying || performance.now() >= this.#expires - (this.#active ? 0 : 5000)) {
+      const ready = await this.prepareQualification();
+      if (!ready.ok) return ready;
     }
     const now = Date.now();
     return S.validate('sb10', {
@@ -404,11 +436,13 @@ class ContainerProvider implements S.Provider {
       (budget.cpuMs !== undefined && (budget.cpuMs < 10 || budget.cpuMs > E.limits.cpuMs)) ||
       (budget.memoryBytes !== undefined &&
         (budget.memoryBytes < 33554432 ||
-          budget.memoryBytes > (this.#manifest.development ? 768 * 1024 * 1024 : E.limits.memoryBytes) ||
+          budget.memoryBytes >
+            (this.#manifest.development ? developmentResources.memoryBytes : E.limits.memoryBytes) ||
           budget.memoryBytes % 4096 !== 0)) ||
       (budget.processes !== undefined && (budget.processes < 8 || budget.processes > E.limits.processes)) ||
       (budget.scratchBytes !== undefined &&
-        (budget.scratchBytes > (this.#manifest.development ? 128 * 1024 * 1024 : E.limits.scratchBytes) ||
+        (budget.scratchBytes >
+          (this.#manifest.development ? developmentResources.scratchBytes : E.limits.scratchBytes) ||
           budget.scratchBytes % 4096 !== 0)) ||
       budget.wallMs > E.limits.wallMs ||
       budget.outputBytes > E.limits.outputBytes

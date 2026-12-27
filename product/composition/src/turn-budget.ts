@@ -1,17 +1,30 @@
+import { developmentLimits } from '@omnioperator/cp-core';
 import type { ProductUsage } from '@omnioperator/pd-contracts';
 import type { ModelBinding } from '@omnioperator/wb-contracts';
 
 // Both the RT10 run and the kernel identity are valid for at most one day.
-// An automatic child can consume the rest of a grant, never renew it.
 export const engineeringLeaseMs = 24 * 60 * 60 * 1000;
+// Only the explicit intake option separates admission and execution.
+// Both deadlines are fixed at configuration time, including for a recheck.
+export function developmentWindow(expires: number, duration: unknown, continuing: boolean) {
+  if (duration !== 'hourTask') return { admission: expires, expires };
+  const end = expires + engineeringLeaseMs - 60 * 60 * 1000;
+  if (!Number.isSafeInteger(end)) throw Error('DENIED');
+  return { admission: continuing ? end : expires, expires: end, startBefore: expires };
+}
 export function engineeringExpiry(
   now: number,
-  scope: { expires: number; verification?: string },
+  scope: { expires: number; verification?: string; regression?: string },
   inherited?: number,
 ) {
+  // Allow setup and collection around the complete behavior suite.
+  const verificationMs =
+    scope.regression === 'behavior-v2' || scope.regression === 'behavior-v3'
+      ? developmentLimits.testWindowMs + 5 * 60_000
+      : 15 * 60_000;
   return Math.min(
     scope.expires,
-    now + (scope.verification ? 15 * 60_000 : engineeringLeaseMs),
+    now + (scope.verification ? verificationMs : engineeringLeaseMs),
     inherited ?? Infinity,
   );
 }
@@ -23,7 +36,7 @@ export function bridgeWindow(now: number, project: number, ticket: number) {
 }
 // Only the development kernel opts into the longer P17 bound. A model
 // request and the command it selects can both consume time in one RT step.
-export const diagnosticWallMs = 15 * 60_000 + 10_000;
+export const diagnosticWallMs = developmentLimits.bashMs + 10_000;
 export const engineeringTimeouts = { stepMs: diagnosticWallMs + 210_000, requestMs: 180000 } as const;
 // Reservation sizes, never per-task spending limits.
 export const auxiliaryTokens = 20480;

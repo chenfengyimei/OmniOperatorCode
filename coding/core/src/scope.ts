@@ -1,3 +1,4 @@
+import { pathMatcher } from './path-matcher.js';
 import { digest, validate } from '@omnioperator/protocols';
 export function must(v: unknown, code = 'DENIED'): asserts v {
   if (!v) throw Error(code);
@@ -72,6 +73,8 @@ export function bindScope(scope: Scope, now: () => number, current: () => string
   for (const n of [s.revision, s.generation, s.expires]) must(validate('Pos', n).ok);
   for (const root of [...s.read, ...s.write]) if (root !== '.') pathOf(root);
   const binding = scopeBinding(s);
+  const read = pathMatcher(s.read),
+    write = pathMatcher(s.write);
   function authorize(request: Request) {
     must(now() < s.expires && current() === binding, 'STALE');
     const { tool, mode, paths, inputDigest } = structuredClone(request);
@@ -81,11 +84,7 @@ export function bindScope(scope: Scope, now: () => number, current: () => string
     if (local) must(paths.length > 0);
     for (const path of paths) {
       pathOf(path);
-      must(
-        (mode === 'read' ? s.read : s.write).some(
-          (root) => root === '.' || path === root || path.startsWith(root + '/'),
-        ),
-      );
+      must((mode === 'read' ? read : write)(path));
     }
     const single = digest('engineering.v1', [binding, tool, mode, paths, inputDigest]);
     must(single.ok || single.error.code === 'LIMIT', 'INVALID');

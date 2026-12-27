@@ -48,19 +48,21 @@ export function assessWork(scope: WorkScope, availability: WorkCapacity) {
       checks.every((c) => c.covers.length && progress.unique(c.covers)),
     'SCOPE',
   );
+  const targetSet = new Set(targets);
+  const covered = new Set<string>();
+  for (const check of checks) for (const path of check.covers) covered.add(path);
   const issues: string[] = [];
   if (!authorized) issues.push('authority');
   if (!environment || scope.environment !== environment) issues.push('environment');
   if (
     (mode === 'inspect' && checks.length > 0) ||
     (mode !== 'change' && tools.auxiliary.length > 0) ||
-    required.some((id) => !targets.includes(id)) ||
-    checks.some((c) => c.covers.some((id) => !targets.includes(id)))
+    required.some((id) => !targetSet.has(id)) ||
+    checks.some((c) => c.covers.some((id) => !targetSet.has(id)))
   )
     issues.push('scope');
   const mandatory = mode !== 'verify' && required.length ? required : targets;
-  const uncovered =
-    mode === 'inspect' ? [] : mandatory.filter((id) => !checks.some((c) => c.covers.includes(id)));
+  const uncovered = mode === 'inspect' ? [] : mandatory.filter((id) => !covered.has(id));
   if (uncovered.length || (mode !== 'inspect' && !checks.length)) issues.push('coverage');
   const actions = [
     ...(mode !== 'verify' ? [tools.read] : []),

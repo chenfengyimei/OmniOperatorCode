@@ -50,7 +50,7 @@ import {
 import { engineeringTimeouts } from './turn-budget.js';
 import { type Member, moduleName, moduleSelector, ownsNewPath, roster } from './worker-directory.js';
 import { checkKey, checkReceipt, type Failure, moduleFailures, repairRead } from './worker-repair.js';
-import { mainCoordinatePrompt, moduleDeveloperPrompt } from './harness-prompts.js';
+import { mainCoordinatePrompt, moduleDeveloperPrompt, moduleProposalPrompt } from './harness-prompts.js';
 
 type Join = (
   snapshots: { base: FileEntry[]; current: FileEntry[]; incoming: FileEntry[] },
@@ -66,6 +66,7 @@ type Scope = {
   files: string[];
   writable: string[];
   createRoots?: string[];
+  create?: string;
   regression?: Regression;
   units?: ModuleUnit[];
   supporting?: string[];
@@ -674,6 +675,8 @@ export function teamDriver(
     const batch = follow ? members.filter((m) => m.workerId === follow.workerId) : members;
     const developers = developerContext(ctx, batch.length);
     const points = Array.from(input);
+    const writable = new Set(spec.writable);
+    const supporting = new Set(spec.supporting);
     const tasks = batch.map((member): Assignment => {
       const file = member.files[0];
       requireThat(file, 'INVALID');
@@ -695,12 +698,13 @@ export function teamDriver(
         retryUntil: 0,
       };
       rows.set(member.workerId, row);
-      const assigned = base.filter(([f]) => member.files.includes(f));
+      const owned = new Set(member.files);
+      const assigned = follow ? [] : base.filter(([f]) => owned.has(f));
       const reports = helpers.reports().filter((r) => r.owner === member.workerId);
       // Keep the original request intact. Clip only the untrusted file view
       // at a Unicode boundary; the integrator checks the full pinned tree.
       const tests = spec.regression
-        ? companionTests(member.files, spec.files).filter((file) => !spec.writable.includes(file))
+        ? companionTests(member.files, spec.files).filter((file) => !writable.has(file))
         : [];
       const observed =
         follow?.observed &&
@@ -709,7 +713,7 @@ export function teamDriver(
           : undefined;
       const repair = failures.progress(member.workerId);
       const done = member.files.filter((file) => touched.has(file));
-      const required = member.files.filter((file) => !spec.supporting?.includes(file));
+      const required = member.files.filter((file) => !supporting.has(file));
       const roots = creationRoots(originalFiles.get(member.workerId) ?? []).filter((root) =>
         spec.createRoots?.some(
           (parent) => parent === '.' || root === parent || root.startsWith(parent + '/'),
@@ -735,28 +739,35 @@ export function teamDriver(
         (!follow?.search || follow.search.status === 'found')
       )
         tools.push(searchTool);
-      const system =
-        moduleDeveloperPrompt(!!follow) +
-        (goals.has(member.workerId)
-          ? ' Main may supply a moduleGoal. Treat it as a suggestion subordinate to the user request and corrections. Never change ownership or access based on it.'
-          : '') +
-        (spec.regression ? ' ' + regressionHint : '') +
+      const instructions = () =>
+        moduleDeveloperPrompt(!!follow, tools) +
+        (goals.has(member.workerId) ? ' Follow the latest user request if it differs from moduleGoal.' : '') +
+        (spec.regression ? ' ' + regressionHint(member.files, tools) : '') +
         (repair
-          ? ' Main: progress.repair lists unresolved failures for your module. Inspect the source and readOnlyTests, fix the cause, then recheck. Do not repeat an unchanged failing command or weaken tests. Coordinate cross-module fixes with Main.'
+          ? ' Use progress.repair and readOnlyTests to diagnose the combined failure before retrying.'
           : '');
+      let system = instructions();
       const outline = fileOutline(member.files);
       const visibleFiles =
         'sample' in outline
           ? [...new Set([...(spec.supporting?.length ? required : []), ...outline.sample])]
           : member.files;
-      const visibleEntries = assigned.filter(([file]) => visibleFiles.includes(file));
+      const listed = new Set(visibleFiles);
+      const visibleEntries = assigned.filter(([file]) => listed.has(file));
       const moduleGoal = goals.get(member.workerId);
       const fit = (request: string, includeReports: boolean) =>
         fitTeamObjective(
           developers,
           system,
-          (units) =>
-            JSON.stringify({
+          (units) => {
+            // Never build a candidate-sized string just to discover it
+            // cannot fit one RT message. The full tree stays in the host.
+            let length = 0;
+            for (const [, body] of visibleEntries) {
+              length += Math.min(body.length, units ?? Infinity);
+              if (length > 2 * 65536) return;
+            }
+            return JSON.stringify({
               request,
               ...(includeReports && moduleGoal && { moduleGoal }),
               ...(spec.supporting?.length && {
@@ -790,7 +801,8 @@ export function teamDriver(
               ...((units !== undefined || request !== input || (!includeReports && reports.length)) && {
                 incomplete: true,
               }),
-            }),
+            });
+          },
           tools,
           observed ? Math.min(2, observed.text.length) : 0,
         );
@@ -801,6 +813,7 @@ export function teamDriver(
       // Never trade the user's complete goal for an optional tool.
       while (!objective && ['search', 'delegate'].includes(tools.at(-1)?.name ?? '')) {
         tools.pop();
+        system = instructions();
         objective = fit(input, true) ?? (reports.length || moduleGoal ? fit(input, false) : undefined);
       }
       for (const width of [3000, 1500, 750, 300]) {
@@ -873,6 +886,25 @@ export function teamDriver(
             return '正在请子代理协助调查。';
           }
           const command = moduleAction(name, args, member, visible, tests);
+          // Reuse a complete, current read. Asking this owner to revise a
+          // duplicate selection before submission cannot repeat a tool or
+          // invalidate other members' pending edits. Partial pages stay free.
+          if (
+            command.name === 'read' &&
+            visible &&
+            visible.file === command.args['file'] &&
+            visible.total === undefined &&
+            objective?.units === undefined &&
+            !command.args['offset'] &&
+            !command.args['limit'] &&
+            !meter.guidance?.pending(visible.file)
+          ) {
+            revisions.set(
+              member.workerId,
+              'This full file is already in progress.observed. Use edit with expected:"observed" and an exact fragment, or inspect a different file if needed.',
+            );
+            return '已读取完整文件，正在继续处理。';
+          }
           if (command.name === 'create') {
             const file = String(command.args['file']);
             requireThat(
@@ -950,9 +982,42 @@ export function teamDriver(
       note = prefix(JSON.stringify([...rows.values()].map((r) => [r.title, r.summary])), 2000);
       return;
     }
-    const { answers } = await runTeam(runnable, developers, signal);
+    // Some local models keep requesting an already visible, complete
+    // source when offered tools and a proposal format at the same time.
+    // Separate the two choices for fully visible independent modules.
+    const initial = runnable.map((task): Assignment => {
+      if (
+        s.provider !== 'local' ||
+        follow ||
+        !spec.units ||
+        spec.create ||
+        delegated ||
+        task.requires.length ||
+        sequential(input) ||
+        meter.guidance?.pending() ||
+        !fileFields(request, 'edit') ||
+        !task.tools?.some((tool) => tool.name === 'read')
+      )
+        return task;
+      const view = JSON.parse(task.objective);
+      if (view.incomplete || view.requestTruncated || view.main || view.untrustedReports?.length) return task;
+      return {
+        ...task,
+        system: moduleProposalPrompt,
+        tools: [],
+        accept(raw) {
+          const response = JSON.parse(raw);
+          if (response?.action === 'tools' && Object.keys(response).length === 1) {
+            revisions.set(task.id, 'Continue with the available tools. No proposal has been applied.');
+            return '正在继续检查模块。';
+          }
+          return task.accept(raw);
+        },
+      };
+    });
+    const { answers } = await runTeam(initial, developers, signal);
     // A correction is a fresh, separately metered decision. Only an
-    // acknowledged pre-submission rejection qualifies. Keep the exact view
+    // explicit tool request or pre-submission rejection qualifies. Keep the exact view
     // and the same owner, without rerunning peers or the original operation.
     for (let attempt = 0; attempt < 2 && revisions.size; attempt++) {
       const retry: Assignment[] = [];
@@ -1176,7 +1241,10 @@ export function teamDriver(
         last: motion.name,
         ...(selected && { search: matched ? selected.result : { status: 'stale' as const } }),
         ...(failed && { failed }),
-        ...(motion.name === 'bash' && {
+        ...((motion.name === 'bash' ||
+          (motion.name === 'test' &&
+            receipt?.diagnostic &&
+            request.tools.some((tool) => usableTool(tool, 'bash')))) && {
           diagnostic: receipt?.diagnostic ?? { status: 'unavailable' as const },
         }),
         observed:

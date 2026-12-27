@@ -63,6 +63,8 @@ const config = {
       '@omnioperator/product-sdk/operator-v1': ['./interfaces/sdk/src/operator-v1.ts'],
       '@omnioperator/protocols/isolation-v4': ['./protocols/src/isolation-v4.ts'],
       '@omnioperator/protocols/isolation-v3': ['./protocols/src/isolation-v3.ts'],
+      '@omnioperator/composition/qualification-v1': ['./kernel/composition/src/qualification-v1.ts'],
+      '@omnioperator/execution/qualification-v1': ['./infrastructure/execution/src/qualification-v1.ts'],
       '@omnioperator/composition/development-v1': ['./kernel/composition/src/development-v1.ts'],
       '@omnioperator/execution/development-v1': ['./infrastructure/execution/src/development-v1.ts'],
       '@omnioperator/protocols/isolation-v2': ['./protocols/src/isolation-v2.ts'],
@@ -371,6 +373,31 @@ test('P15 V3 sealing, execution and K16 entries stay restricted', async () => {
   });
   expect(bad.stderr).toContain('[private] kernel/core');
 });
+test('only the trusted engineering assembly can prepare a container qualification', async () => {
+  const adapter = "import '@omnioperator/execution/qualification-v1';";
+  const host = "import '@omnioperator/composition/qualification-v1';";
+  const tree = {
+    'infrastructure/execution/src/qualification-v1.ts': 'export {};',
+    'kernel/composition/src/qualification-v1.ts': adapter,
+    'product/composition/src/engineering.ts': host,
+    'tests/real.ts': host + adapter,
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({
+    ...tree,
+    'kernel/composition/src/index.ts': adapter,
+    'product/composition/src/main.ts': host,
+    'coding/host/src/index.ts': host,
+  });
+  for (const file of [
+    'kernel/composition/src/index',
+    'product/composition/src/main',
+    'coding/host/src/index',
+  ])
+    expect(bad.stderr).toContain('[private] ' + file);
+});
+
 test('only runtime configuration and execution consume the host tool policy', async () => {
   const use = "import '@omnioperator/rt-contracts/tool-policy-v1';";
   const tree = {

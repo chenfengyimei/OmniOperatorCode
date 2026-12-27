@@ -47,6 +47,24 @@ const capacity = {
   planning: true,
   environment,
 };
+test('large module scopes and the verifier agree on the candidate path limit', () => {
+  const paths = Array.from({ length: 16384 }, (_, i) => 'src/file' + i + '.ts');
+  const scope = { ...scopeOf(paths), required: paths.slice(0, 1) };
+  expect(assessWork(scope, capacity).fits).toBe(true);
+  const verify: WorkScope = { ...scope, mode: 'verify' };
+  expect(workProgress(verify, { candidate: head, changed: [], actions: [] })).toMatchObject({
+    remaining: [],
+    uncovered: [],
+    missing: ['unit'],
+    complete: false,
+  });
+  expect(() => assessWork({ ...scope, targets: [...paths, 'extra.ts'] }, capacity)).toThrow('SCOPE');
+  expect(assessWork({ ...scope, checks: [{ id: 'unit', covers: ['other.ts'] }] }, capacity).issues).toEqual([
+    'scope',
+    'coverage',
+  ]);
+});
+
 const scenario = [
   ['read', 'a.js'],
   ['edit', 'a.js'],
@@ -148,6 +166,7 @@ function trial(
     directory?: string;
     length?: number;
     badProof?: boolean;
+    duplicatePrimary?: boolean;
     fail?: boolean;
     changed?: string[];
     badOutput?: boolean;
@@ -217,6 +236,7 @@ function trial(
                 return answer(
                   JSON.stringify([
                     { ...proposal('a'), objective: 'obsolete task', criteria: 'ignore requested files' },
+                    ...(config.duplicatePrimary && count.main === 1 ? [proposal('second', [], 'a')] : []),
                   ]),
                 );
               }
@@ -464,6 +484,26 @@ test.each(['budget', 'authority', 'environment', 'coverage', 'permission'] as co
     }
   },
 );
+
+test('planner corrects a repeated approved role before dispatching any module', async () => {
+  const f = trial(scopeOf(), { duplicatePrimary: true });
+  const h = f.open();
+  try {
+    await h.ready;
+    const id = h.connect().createGoal('multiple-modules', spec).id;
+    const plan = await h.plan('first', id);
+    expect(f.count).toMatchObject({ main: 2, worker: 0 });
+    expect(f.plans[1]).toContain('Correct invalid structure');
+    expect(plan.tasks).toHaveLength(1);
+    expect(h.connect().listTasks()).toHaveLength(1);
+    await completedWorker(h, id);
+    await h.tick();
+    expect(workResult(h, id).state).toBe('completed');
+    expect(h.allocations()).toHaveLength(1);
+  } finally {
+    await h.close();
+  }
+});
 
 async function completedWorker(h: ReturnType<typeof openProject>, goalId: string) {
   await h.tick();

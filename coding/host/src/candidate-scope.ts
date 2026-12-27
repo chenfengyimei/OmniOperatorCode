@@ -1,4 +1,4 @@
-import { bindScope, must, pathOf, type Scope } from '@omnioperator/cp-core';
+import { bindScope, must, pathMatcher, pathOf, type Scope } from '@omnioperator/cp-core';
 
 type CandidateScope = Scope & { create?: string[] };
 
@@ -9,12 +9,12 @@ export function candidateScope(scope: CandidateScope, now: () => number, current
   const guard = bindScope(scope, now, current);
   const roots = scope.create ?? [];
   for (const root of roots) if (root !== '.') pathOf(root);
-  const matches = (file: string, paths: string[]) =>
-    paths.some((p) => p === '.' || file === p || file.startsWith(p + '/'));
-  const original = (file: string) => matches(file, scope.read);
-  const dynamic = (file: string) => scope.tools.includes('create') && !original(file) && matches(file, roots);
+  const original = pathMatcher(scope.read);
+  const writable = pathMatcher(scope.write);
+  const permittedRoot = pathMatcher(roots);
+  const dynamic = (file: string) => scope.tools.includes('create') && !original(file) && permittedRoot(file);
   const allowed = (file: string, write: boolean) =>
-    original(file) ? !write || matches(file, scope.write) : dynamic(file);
+    original(file) ? !write || writable(file) : dynamic(file);
   function authorize(request: Parameters<typeof guard.authorize>[0]) {
     const extra = request.paths.filter((file) => !original(file));
     if (!extra.length) return guard.authorize(request);

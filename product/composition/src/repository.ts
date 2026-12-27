@@ -31,7 +31,7 @@ export type Repository = {
   writer: string;
 };
 import { protectedName } from '@omnioperator/cp-core/refs-v1';
-function regular(file: string, max = 8388608) {
+function regular(file: string, max = 64 * 1024 * 1024) {
   const st = lstatSync(file);
   requireThat(st.isFile() && st.nlink === 1 && st.size <= max && realpathSync(file) === file, 'DENIED');
   return readFileSync(file);

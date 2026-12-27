@@ -32,7 +32,10 @@ const readOnlyTest = (file: string) =>
   /(?:^|\/)test_[^/]+\.py$|[^/]_test\.(?:py|go|rs|c|cc|cpp|cxx)$|[^/]Test\.java$/.test(file);
 const checkable =
   /\.(?:[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs|java|html|css)$|^[a-z0-9\p{Script=Han}][a-z0-9_\p{Script=Han}.-]{0,62}\.txt$/iu;
-const usable = (item: Entry) => item.size > 0 && item.size <= 1024 * 1024;
+declare const __CANDIDATE__: { files: number; fileBytes: number; bytes: number };
+const maxFileMiB = __CANDIDATE__.fileBytes / 1048576;
+const maxTotalMiB = __CANDIDATE__.bytes / 1048576;
+const usable = (item: Entry) => item.size > 0 && item.size <= __CANDIDATE__.fileBytes;
 const sizes = (list: Entry[]) => list.reduce((n, item) => n + item.size, 0);
 
 async function files(request: Request, index: number, after: number) {
@@ -117,6 +120,7 @@ export function EnvironmentSettings({
       if (n !== sequence.current) return;
       set({ status, ...(options && { options }), ...batch });
       if (keep && keep.index === options?.index) return;
+      period(options?.duration ?? 'day');
       select(
         options?.source === 'managed'
           ? { files: options.files, writable: options.writable, check: options.check ?? -1 }
@@ -178,7 +182,9 @@ export function EnvironmentSettings({
             ? en
               ? 'Choose a file to check.'
               : '请指定验证入口。'
-            : !selected.every(usable) || selected.length > 128 || sizes(selected) > 4 * 1024 * 1024
+            : !selected.every(usable) ||
+                selected.length > __CANDIDATE__.files ||
+                sizes(selected) > __CANDIDATE__.bytes
               ? en
                 ? 'Reduce the file scope or size.'
                 : '请缩小范围，核对单文件和总大小。'
@@ -488,8 +494,8 @@ export function EnvironmentSettings({
                   </p>
                   <small>
                     {en
-                      ? 'The first build creates one file of up to 1 MiB. It is indexed after you apply it. Rescan if you add files yourself.'
-                      : '首次构建生成一个不超过 1 MiB 的文件，通过检查并保存后自动纳入项目。自行添加文件后可重新扫描。'}
+                      ? 'Saved files are indexed automatically. Rescan after adding files outside the workbench.'
+                      : '保存后自动将新文件纳入项目。自行添加文件后可重新扫描。'}
                   </small>
                 </>
               ) : !options.index ? (
@@ -502,8 +508,20 @@ export function EnvironmentSettings({
                 <>
                   <p>
                     {en
-                      ? 'Choose up to 128 nonempty files, each up to 1 MiB. The encoded snapshot must fit within 4 MiB. Tests stay read-only.'
-                      : '最多选择 128 个非空文件，单文件不超过 1 MiB，编码后快照合计不超过 4 MiB。测试入口保持只读。'}
+                      ? 'Choose up to ' +
+                        __CANDIDATE__.files +
+                        ' nonempty files, each up to ' +
+                        maxFileMiB +
+                        ' MiB. The encoded snapshot must fit within ' +
+                        maxTotalMiB +
+                        ' MiB. Tests stay read-only.'
+                      : '最多选择 ' +
+                        __CANDIDATE__.files +
+                        ' 个非空文件，单文件不超过 ' +
+                        maxFileMiB +
+                        ' MiB，编码后快照合计不超过 ' +
+                        maxTotalMiB +
+                        ' MiB。测试入口保持只读。'}
                   </p>
                   <input
                     autoComplete="off"
@@ -588,6 +606,13 @@ export function EnvironmentSettings({
                         onChange={(e) => period(e.target.value as Config['duration'])}
                       >
                         <option value="hour">{en ? '1 hour' : '1 小时'}</option>
+                        {options.duration !== undefined && (
+                          <option value="hourTask">
+                            {en
+                              ? 'Approve within 1 hour · finish within 24 hours'
+                              : '1 小时内批准，已批准任务可执行至第 24 小时'}
+                          </option>
+                        )}
                         <option value="day">{en ? '24 hours' : '24 小时'}</option>
                         <option value="week">{en ? '7 days' : '7 天'}</option>
                       </select>
@@ -600,8 +625,8 @@ export function EnvironmentSettings({
                   {!check && (
                     <small>
                       {en
-                        ? 'Select HTML, JS, TS, Python, C/C++, Rust, Go or a root-level .txt file for a fixed check.'
-                        : '勾选 HTML、JS、TS、Python、C/C++、Rust、Go 或根目录下的 .txt 文件作为固定检查入口。'}
+                        ? 'Select HTML, JS, TS, Python, C/C++, Rust, Java, Go or a root-level .txt file for a fixed check.'
+                        : '勾选 HTML、JS、TS、Python、C/C++、Rust、Java、Go 或根目录下的 .txt 文件作为固定检查入口。'}
                     </small>
                   )}
                 </>

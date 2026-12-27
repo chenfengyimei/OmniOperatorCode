@@ -358,6 +358,11 @@ const messages = [
   { role: 'system', content: 'Work inside the candidate only.' },
   { role: 'user', content: '帮我做一个网站官网' },
 ];
+function call(name, args) {
+  return [
+    { tool_calls: [{ id: 'id', type: 'function', function: { name, arguments: JSON.stringify(args) } }] },
+  ];
+}
 function receipt(name, args, data, id = 'call-' + messages.length) {
   messages.push(
     { role: 'assistant', content: '', calls: [{ id, name, arguments: JSON.stringify(args) }] },
@@ -684,6 +689,241 @@ try {
   );
   assert.deepEqual(bound, { ...edit, expected: digest });
   assert.equal(JSON.parse(JSON.parse(messages.at(-1).content).untrustedData).digest, digest);
+  // A read of the companion test is common after locating the faulty code.
+  // Preserve only the visible source binding. Never grant writes to a test.
+  {
+    const companion = 'index.test.cjs';
+    const solo = engineeringSource(
+      {
+        provider: 'deepseek',
+        endpoint: 'https://api.deepseek.com/v1',
+        model,
+        tokens: 500000,
+        cost: 1000,
+        rate: 1,
+      },
+      'project',
+      'source-and-test',
+      [],
+      { files: [file, companion], writable: [file], regression: 'behavior-v3', direct: true },
+      () => 'fixture-only',
+    );
+    const readTest = () =>
+      receipt(
+        'read',
+        { file: companion },
+        { file: companion, text: 'assert(title)', digest: 'e'.repeat(64) },
+      );
+    readTest();
+    const result = await step(['read', 'edit', 'test'], complete, solo);
+    assert.deepEqual(JSON.parse(result[0].arguments), bound);
+    assert.deepEqual(body.tools[1].function.parameters.properties.file.enum, [file]);
+    assert.match(body.messages[0].content, /Last writable read: index.js/);
+    assert.match(body.messages.at(-1).content, /assert\(title\)/);
+    receipt('edit', bound, {});
+    readTest();
+    await step(['read', 'test'], undefined, solo);
+    messages.splice(2);
+    readTest();
+    await step(['read', 'test'], undefined, solo);
+    receipt('test', { suite: 'unit' }, { status: 'failed', exit: 1 });
+    await step(['read', 'test'], undefined, solo);
+    assert.match(body.messages[0].content, /Unit failed/);
+    messages.splice(2);
+    receipt('read', { file }, { file, text, digest });
+    readTest();
+    messages.at(-1).callId = 'wrong';
+    await step(['read', 'test'], undefined, solo);
+    messages.splice(2);
+    receipt('read', { file }, { file, text, digest });
+  }
+  // Display related files as evidence to inspect. A helper read must not
+  // grant an edit on a different file or replace the required target.
+  {
+    const helper = 'title.js';
+    const related = engineeringSource(
+      {
+        provider: 'deepseek',
+        endpoint: 'https://api.deepseek.com/v1',
+        model,
+        tokens: 500000,
+        cost: 1000,
+        rate: 1,
+      },
+      'project',
+      'related',
+      [],
+      { files: [file, helper], writable: [file, helper], target: { file, create: false }, direct: true },
+      () => 'fixture-only',
+    );
+    await step(['read', 'edit', 'test'], call('read', { file: helper }), related);
+    assert.match(body.messages[0].content, /Related sources: \["title.js"\]/);
+    receipt('read', { file: helper }, { file: helper, text, digest });
+    await step(['read', 'edit', 'test'], call('read', { file }), related);
+    assert.match(body.messages[0].content, /Read the required source before editing it: \["index.js"\]/);
+    assert.deepEqual(body.tools[1].function.parameters.properties.file.enum, [helper]);
+    messages.splice(4);
+  }
+  // One matching sibling is read and the explicit target is rebound.
+  // Neither a stale result nor an explicit user sequence can redirect it.
+  const initialPrompt = messages[1].content;
+  messages[1].content = JSON.stringify({
+    objective: '修改标题',
+    criteria: 'unit',
+    inputs: [],
+    format: 'json',
+  });
+  for (const mode of ['valid', 'stale', 'ordered']) {
+    const helper = 'title.js',
+      companion = 'index.test.cjs';
+    const developer = Object.assign(async () => ({ note: '' }), { members: [{ files: [file, helper] }] });
+    const adapter = engineeringSource(
+      {
+        provider: 'deepseek',
+        endpoint: 'https://api.deepseek.com/v1',
+        model,
+        tokens: 500000,
+        cost: 1000,
+        rate: 1,
+      },
+      'project',
+      'dependency',
+      [],
+      {
+        files: [file, helper, companion],
+        writable: [file, helper],
+        target: { file, create: false },
+        regression: 'behavior-v3',
+        direct: true,
+      },
+      () => 'fixture-only',
+      undefined,
+      undefined,
+      mode === 'ordered' ? '先修改标题然后测试' : '修改标题',
+      undefined,
+      developer,
+    );
+    messages.splice(2);
+    receipt('read', { file: companion }, { file: companion, text: 'check', digest });
+    receipt('read', { file }, { file, text: 'return title();', digest });
+    const next = async () => {
+      chunks = call('test', { suite: 'unit' });
+      return (
+        await Array.fromAsync(
+          adapter.stream({ model, messages, tools, maxTokens: 8192 }, new AbortController().signal),
+        )
+      )[0];
+    };
+    const first = await next();
+    if (mode === 'ordered') assert.equal(first.name, 'test');
+    else {
+      assert.equal(JSON.parse(first.arguments).file, helper);
+      receipt('read', { file: helper }, { file: helper, text: 'function title(){}', digest }, first.id);
+      if (mode === 'stale') messages.at(-1).callId = 'wrong';
+      const following = await next();
+      if (mode === 'valid') {
+        assert.equal(JSON.parse(following.arguments).file, file);
+        receipt('read', { file }, { file, text: 'return title();', digest }, following.id);
+        assert.equal((await next()).name, 'test');
+        assert.deepEqual(body.tools[1].function.parameters.properties.file.enum, [file]);
+      } else assert.equal(following.name, 'test');
+    }
+    messages.splice(2);
+    receipt('read', { file }, { file, text, digest });
+  }
+  messages[1].content = initialPrompt;
+  // A confirmed failure can fetch one unread companion. An inconclusive,
+  // mismatched or previously read test never triggers an extra tool call.
+  {
+    const companion = 'index.test.cjs';
+    const developer = Object.assign(async () => ({ note: '' }), { members: [{ files: [file] }] });
+    const solo = engineeringSource(
+      {
+        provider: 'deepseek',
+        endpoint: 'https://api.deepseek.com/v1',
+        model,
+        tokens: 500000,
+        cost: 1000,
+        rate: 1,
+      },
+      'project',
+      'test-evidence',
+      [],
+      { files: [file, companion], writable: [file], regression: 'behavior-v3', direct: true },
+      () => 'fixture-only',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      developer,
+    );
+    // Only a conclusively rejected, bound edit merits a new observation.
+    for (const mode of [
+      'CONFLICT',
+      'INVALID',
+      'LIMIT',
+      'DENIED',
+      'unknown',
+      'mismatch',
+      'digest',
+      'wrong-file',
+    ]) {
+      messages.splice(2);
+      receipt('read', { file }, { file, text, digest });
+      const rejected = () => {
+        receipt('edit', mode === 'wrong-file' ? { ...bound, file: companion } : bound, {}, 'conflict');
+        messages.at(-1).content = JSON.stringify({
+          callId: mode === 'mismatch' ? 'other' : 'conflict',
+          status: 'denied',
+          effect: mode === 'unknown' ? 'unknown' : 'none',
+          code: ['INVALID', 'LIMIT', 'DENIED'].includes(mode) ? mode : 'CONFLICT',
+          ...(mode === 'digest' && { digest }),
+        });
+      };
+      rejected();
+      chunks = call('read', { file: companion });
+      const send = () =>
+        Array.fromAsync(
+          solo.stream({ model, messages, tools, maxTokens: 8192 }, new AbortController().signal),
+        );
+      const frames = await send();
+      const repair = ['CONFLICT', 'INVALID', 'LIMIT'].includes(mode);
+      assert.equal(JSON.parse(frames[0].arguments).file, repair ? file : companion);
+      assert.equal(frames.find((f) => f.kind === 'usage').usage.input, repair ? 0 : 5);
+      if (!repair) continue;
+      receipt('read', { file }, { file, text, digest }, frames[0].id);
+      chunks = complete;
+      assert.equal((await send())[0].name, 'edit');
+      assert.match(body.messages[0].content, /fresh read above enables edit/);
+      rejected();
+      chunks = call('read', { file: companion });
+      assert.equal(JSON.parse((await send())[0].arguments).file, companion);
+    }
+    for (const mode of ['failed', 'mismatch', 'inconclusive', 'read']) {
+      messages.splice(2);
+      if (mode === 'read') receipt('read', { file: companion }, { file: companion, text: 'check', digest });
+      receipt('edit', bound, {});
+      receipt(
+        'test',
+        { suite: 'unit' },
+        {
+          status: mode === 'inconclusive' ? mode : 'failed',
+          exit: mode === 'inconclusive' ? null : 1,
+          outputDigest: digest,
+          candidate: digest,
+        },
+      );
+      if (mode === 'mismatch') messages.at(-1).callId = 'other';
+      chunks = call('read', { file });
+      const frames = await Array.fromAsync(
+        solo.stream({ model, messages, tools, maxTokens: 8192 }, new AbortController().signal),
+      );
+      assert.equal(JSON.parse(frames[0].arguments).file, mode === 'failed' ? companion : file);
+      assert.equal(frames.find((f) => f.kind === 'usage').usage.input, mode === 'failed' ? 0 : 5);
+    }
+    messages.splice(2);
+    receipt('read', { file }, { file, text, digest });
+  }
   // Fragment count is independent of the output token budget. A valid
   // edit may arrive in more than 8192 SSE deltas, plus the terminal frames.
   const longEdit = { ...edit, after: 'a'.repeat(8300) };
@@ -864,11 +1104,6 @@ try {
     messages.splice(2);
     const assignment = { objective: '修改首页标题', criteria: '单元测试通过', format: 'json', inputs: [] };
     messages[1].content = JSON.stringify(assignment);
-    function call(name, args) {
-      return [
-        { tool_calls: [{ id: 'id', type: 'function', function: { name, arguments: JSON.stringify(args) } }] },
-      ];
-    }
     await step(['read'], call('read', { file }), superWorker);
     receipt('read', { file }, { file, text, digest });
     await step(['edit'], complete, superWorker);
@@ -1223,23 +1458,30 @@ try {
     // final check passed, or a long task can spend its last call editing.
     receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
     await step([], [{ content: report }], paged);
-    assert.match(body.messages[0].content, /Return the JSON report now/);
-    assert.doesNotMatch(body.messages[0].content, /Use edit now|Read the next page/);
+    assert.match(body.messages[0].content, /Final unit check passed\. Return only \{"summary":/);
+    assert.doesNotMatch(body.messages[0].content, /Last writable read|Read overlapping pages/);
     // A later failed or truncated operation must invalidate an older pass.
-    for (const name of ['edit', 'test']) {
+    for (const [name, mismatch] of [
+      ['edit', false],
+      ['test', false],
+      ['edit', true],
+      ['test', true],
+    ]) {
       const stalePass = worker('deepseek', 'https://api.deepseek.com/v1', true, undefined, page);
       messages.splice(2);
       receipt('edit', { file: page, before: 'a', after: 'b', expected: digest }, {});
       receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
       receipt(name, name === 'edit' ? { file: page } : { suite: 'unit' }, {});
-      messages.at(-1).content = JSON.stringify({
-        callId: messages.at(-1).callId,
-        status: 'failed',
-        effect: 'none',
-        code: 'CONFLICT',
-      });
+      if (mismatch) messages.at(-1).callId = 'unrelated';
+      else
+        messages.at(-1).content = JSON.stringify({
+          callId: messages.at(-1).callId,
+          status: 'failed',
+          effect: 'none',
+          code: 'CONFLICT',
+        });
       await step(name === 'edit' ? ['read'] : ['read', 'test'], call('read', { file: page }), stalePass);
-      assert.doesNotMatch(body.messages[0].content, /Return the JSON report now/);
+      assert.doesNotMatch(body.messages[0].content, /Final unit check passed\. Return only \{"summary":/);
     }
     {
       const afterPass = worker('deepseek', 'https://api.deepseek.com/v1', true, undefined, page);
@@ -1248,7 +1490,7 @@ try {
       receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
       receipt('read', { file: page }, part);
       await step(['read', 'edit', 'test'], call('test', { suite: 'unit' }), afterPass);
-      assert.doesNotMatch(body.messages[0].content, /Return the JSON report now/);
+      assert.doesNotMatch(body.messages[0].content, /Final unit check passed\. Return only \{"summary":/);
     }
     const cropped = worker('deepseek', 'https://api.deepseek.com/v1', true, undefined, page);
     messages.splice(2);

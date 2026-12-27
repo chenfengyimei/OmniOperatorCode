@@ -6,9 +6,17 @@ import { activateCodingPack, codingManifest } from '@omnioperator/coding-pack';
 import { discoverSuites, proposeIntegration } from '@omnioperator/coding-pack/governance-v1';
 import { observedActions } from '@omnioperator/coding-pack/project-v2';
 import { openTaskWorkbench } from '@omnioperator/coding-pack/workbench-v1';
-import { createDevelopmentKernel } from '@omnioperator/composition/development-v1';
+import { createQualifiedDevelopmentKernel } from '@omnioperator/composition/qualification-v1';
 import type { Command } from '@omnioperator/cp-contracts';
-import { bindScope, type FileEntry, hash, pathOf, type Scope, treeDigest } from '@omnioperator/cp-core';
+import {
+  developmentLimits,
+  bindScope,
+  type FileEntry,
+  hash,
+  pathOf,
+  type Scope,
+  treeDigest,
+} from '@omnioperator/cp-core';
 import { createCodingHost } from '@omnioperator/engineering-host';
 import { snapshotInput } from '@omnioperator/engineering-host/snapshot-v1';
 import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
@@ -25,7 +33,7 @@ import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { validate as checkRecord } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest as storedDigest, type Journal } from '@omnioperator/product-store';
-import { digest as frameDigest, ok, type Result } from '@omnioperator/protocols';
+import { digest as frameDigest, fail, ok, type Result } from '@omnioperator/protocols';
 import {
   bindingOf,
   describeContent,
@@ -37,13 +45,14 @@ import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
 import type { Policy } from '@omnioperator/sb-contracts';
-import { directoryPort, openContainer, openJournal } from '@omnioperator/sb-providers';
+import { developmentResources, directoryPort, openContainer, openJournal } from '@omnioperator/sb-providers';
 import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
 import { candidateFileLimit, type ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import {
   absentFile,
   additionalChecks,
   checkable,
+  candidateBytes,
   checkSuite,
   companionTests,
   declaredTest,
@@ -101,8 +110,15 @@ import {
 } from './module-progress.js';
 import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview } from './review.js';
+import { matchOperations } from './worker-receipts.js';
 import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
-import { changeTokens, diagnosticWallMs, engineeringLeaseMs, engineeringTimeouts } from './turn-budget.js';
+import {
+  changeTokens,
+  developmentWindow,
+  diagnosticWallMs,
+  engineeringLeaseMs,
+  engineeringTimeouts,
+} from './turn-budget.js';
 import {
   type FailedTest,
   type Recheck,
@@ -110,7 +126,7 @@ import {
   policy as verificationPolicy,
 } from './verification.js';
 import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
-import { readItem } from './workspace.js';
+import { readSource } from './workspace.js';
 import { workerPrompt } from './harness-prompts.js';
 
 // Creation roots are a separate candidate-only grant. Original files use
@@ -139,6 +155,7 @@ export function prepareBuild(
   direct = false,
   host?: {
     journal: Journal;
+    run?: string;
     mainReport: boolean;
     allowBatch?: boolean;
     continuation?: Continuation | undefined;
@@ -160,20 +177,21 @@ export function prepareBuild(
   const namedText = !recheck && requested && plainName(requested.file) ? requested : undefined;
   const target = namedText?.file ?? starterFile(requestBody(message));
   const config = declaration(directory, p.id, target);
-  const {
-    cfg,
-    raw,
-    project,
-    expires,
-    term,
-    extensions,
-    https,
-    image,
-    executableDigest,
-    catalogRows,
-    explicit,
-  } = config;
-  requireThat(validForModel(config, model) && validity(expires, Date.now()) === 'declared', 'DENIED');
+  const { cfg, raw, project, term, extensions, https, image, executableDigest, catalogRows, explicit } =
+    config;
+  // An existing approval is checked again against the complete disclosure in
+  // runs.ts. A recheck must be the exact job that the saved instruction owns.
+  const now = journal?.now() ?? Date.now();
+  const approval = host?.run && journal?.get<{ state: string; expires: number }>('approval', host.run);
+  const follow =
+    recheck && journal?.get<{ job?: string; approved?: string }>('save-request', recheck.check.run);
+  const continuing = !!(
+    host?.run &&
+    ((approval && approval.state === 'approved' && approval.expires > now) ||
+      (follow?.job === host.run && follow.approved))
+  );
+  const { expires, admission, startBefore } = developmentWindow(config.expires, config.duration, continuing);
+  requireThat(validForModel(config, model) && validity(admission, now) === 'declared', 'DENIED');
   if (link) {
     requireThat(
       journal &&
@@ -296,6 +314,8 @@ export function prepareBuild(
         };
       }>('disclosure', recheck.check.run).spec
     : undefined;
+  const originalFiles = new Set(original?.files);
+  const verifiedFiles = new Set(recheck?.files.map(([file]) => file));
   if (recheck)
     requireThat(
       original &&
@@ -305,13 +325,11 @@ export function prepareBuild(
         original.configDigest === checksum(raw) &&
         manifestBinding(original.target ?? null) === manifestBinding(requested ?? null) &&
         recheck.files.length >= original.files.length &&
-        new Set(original.files).size === original.files.length &&
-        new Set(recheck.files.map(([file]) => file)).size === recheck.files.length &&
-        original.files.every((file) => recheck.files.some(([name]) => name === file)) &&
-        recheck.files.every(
-          ([file]) => original.files.includes(file) || withinRoots(file, original.createRoots),
-        ) &&
-        original.writable.every((f) => original.files.includes(f)),
+        originalFiles.size === original.files.length &&
+        verifiedFiles.size === recheck.files.length &&
+        original.files.every((file) => verifiedFiles.has(file)) &&
+        recheck.files.every(([file]) => originalFiles.has(file) || withinRoots(file, original.createRoots)) &&
+        original.writable.every((f) => originalFiles.has(f)),
       'CONFLICT',
     );
   const files = original?.files ?? group ?? (scopedText ? [namedText.file] : config.files);
@@ -331,32 +349,43 @@ export function prepareBuild(
     throw new TargetError('TARGET_EXISTS');
   if (config.starter && namedText && !fresh) throw new TargetError('TARGET_SCOPE');
   const starters = original ? creationTargets(original) : creationFiles;
+  const starterPaths = new Set(starters);
+  requireThat(files.length <= candidateFileLimit, 'BUDGET');
+  const positions = new Map(index.map((item, i) => [item.file, i]));
+  let remainingBytes: number = candidateBytes;
   const entries: FileEntry[] = files.map((f) => {
-    if (starters.includes(f)) {
+    if (starterPaths.has(f)) {
       try {
         return starterBase(p.path, f, index);
       } catch {
         throw new TargetError('TARGET_EXISTS');
       }
     }
-    const at = index.findIndex((v) => v.file === f);
+    const at = positions.get(f) ?? -1;
     const old = index[at];
     requireThat(old && old.size <= maxBuildFileBytes, 'CONFLICT');
-    return [f, readItem(p.path, old, identities[at]).text];
+    remainingBytes -= old.size;
+    requireThat(remainingBytes >= 0, 'BUDGET');
+    return [f, readSource(p.path, old, identities[at]).text];
   });
   // Discover only co-located tests declaring a supported runner for this approved source set.
   // Never run an unrelated Jest/Vitest suite, add an existing test to
   // writable, or rediscover project files during independent verification.
   if (regression && !original) {
+    const included = new Set(files);
     for (const file of companionTests(
       permitted,
       index.map((item) => item.file),
     )) {
-      const at = index.findIndex((item) => item.file === file);
+      const at = positions.get(file) ?? -1;
       const item = index[at];
-      if (!item || files.includes(file) || item.size > maxBuildFileBytes) continue;
-      const text = readItem(p.path, item, identities[at]).text;
-      if (declaredTest(file, text)) entries.push([file, text]);
+      if (!item || included.has(file) || item.size > maxBuildFileBytes) continue;
+      const text = readSource(p.path, item, identities[at]).text;
+      if (declaredTest(file, text)) {
+        remainingBytes -= item.size;
+        requireThat(remainingBytes >= 0 && entries.length < candidateFileLimit, 'BUDGET');
+        entries.push([file, text]);
+      }
     }
   }
   requireThat(entries.length <= candidateFileLimit, 'BUDGET');
@@ -365,6 +394,7 @@ export function prepareBuild(
     // CP exports its tree in sorted path order. The approval also binds
     // command argv order. Compare by path, then restore the approved order.
     const byFile = new Map(candidate);
+    const editable = new Set(writable);
     requireThat(
       original &&
         p.revision === check.trust &&
@@ -379,7 +409,7 @@ export function prepareBuild(
         text.isWellFormed() && !text.includes('\0') && Buffer.byteLength(text) <= maxBuildFileBytes,
         'BUDGET',
       );
-      if (!entries.some(([name]) => name === file)) {
+      if (!originalFiles.has(file)) {
         requireThat(withinRoots(file, original?.createRoots), 'DENIED');
         absentFile(p.path, file, index);
         entries.push([file, text]);
@@ -391,7 +421,7 @@ export function prepareBuild(
       requireThat(
         typeof text === 'string' &&
           Buffer.byteLength(text) <= maxBuildFileBytes &&
-          (!original?.files.includes(file) || writable.includes(file) || text === source),
+          (!originalFiles.has(file) || editable.has(file) || text === source),
         'CONFLICT',
       );
       entries[i] = [file, text];
@@ -489,6 +519,8 @@ export function prepareBuild(
     base: treeDigest(entries),
     suite,
     expires,
+    ...(startBefore !== undefined &&
+      !(follow && follow.job === host?.run && follow.approved) && { startBefore }),
   };
   if (recheck) requireThat(verificationPolicy(spec) === recheck.check.policy, 'CONFLICT');
   if (!recheck && message && !fitsInstruction(spec, model, message + scopeSuffix(spec)))
@@ -565,9 +597,9 @@ export type Instrument = {
   valid: () => boolean;
 };
 
-// Keep a finite in-memory segment so malformed loops cannot grow one turn
-// forever. It is not a request cap. The runtime transparently opens another
-// segment on the same Worker run when this window is exhausted.
+// RT10 deliberately keeps each segment within its frozen 1.0.0 contract.
+// Managed engineering runs continue on the same Worker after a settled
+// segment, so the total task is not capped at this number.
 const executionSlots = 512;
 export function engineeringLimits(
   s: Pick<ModelSettings, 'provider' | 'rate'> & Partial<Pick<ModelSettings, 'tokens'>>,
@@ -709,7 +741,7 @@ export function requireCapacity(spec: Plan['spec'], model: Pick<ModelSettings, '
 // Only issued after the developer has settled, including all tool receipts.
 // Interruptions, unknown effects and lost replies never use this path.
 export class BuildStopped extends Error {
-  readonly reason: 'NO_CHANGE' | 'NO_PROGRESS' | 'TARGET_MISMATCH' | 'TARGET_CONTENT';
+  readonly reason: 'PLAN_REJECTED' | 'NO_CHANGE' | 'NO_PROGRESS' | 'TARGET_MISMATCH' | 'TARGET_CONTENT';
   constructor(reason: BuildStopped['reason']) {
     super(reason);
     this.reason = reason;
@@ -755,6 +787,7 @@ export async function build(
   // immutable snapshot while the later channel read still verifies the same
   // parts and tree digest.
   const initialEntries = pinnedEntries(plan);
+  const writablePaths = new Set(spec.writable);
   // A small host/guest clock offset must not put a valid grant beyond
   // the kernel's one-day identity bound. Never extend either signed date.
   const expires = Math.min(spec.expires, ticket.expires, Date.now() + engineeringLeaseMs);
@@ -801,6 +834,9 @@ export async function build(
     16384,
     Math.max(512, Math.floor((spec.context?.window ?? defaults.window) / 2) - 3072),
   );
+  // Give the authenticated reader an opportunity to process renewals between
+  // independent CPU-heavy digest passes on large inputs.
+  await delay(0, undefined, { signal });
   const candidateSnapshot = snapshotInput(initialEntries, pageBytes);
   writeFileSync(join(root, 'candidate.json'), candidateSnapshot, { flag: 'wx', mode: 0o600 });
   const options = {
@@ -812,6 +848,7 @@ export async function build(
     targetId: 'root',
     bootId: randomUUID(),
   };
+  await delay(0, undefined, { signal });
   const probe = await openContainer(options);
   requireThat(probe.ok, 'UNAVAILABLE');
   const { workspace, identity, inputDigest } = probe.value;
@@ -848,24 +885,30 @@ export async function build(
   );
   let entries: FileEntry[];
   try {
-    entries = content.map((file, i) => {
+    await delay(0, undefined, { signal });
+    entries = [];
+    let processed = 0;
+    for (const [i, file] of content.entries()) {
       const name = spec.files[i];
       requireThat(name && hash(['content', name]) === file.name, 'CONFLICT');
-      return [
-        name,
-        new TextDecoder('utf8', { fatal: true, ignoreBOM: true }).decode(
-          Buffer.concat(file.parts.map((part) => take(channel.read(part)))),
-        ),
-      ];
-    });
-    requireThat(treeDigest(entries) === ref.snapshot, 'CONFLICT');
-    requireThat(
-      entries.length === initialEntries.length &&
-        entries.every(
-          ([name, text], i) => initialEntries[i]?.[0] === name && initialEntries[i]?.[1] === text,
-        ),
-      'CONFLICT',
-    );
+      const parts = [];
+      for (const part of file.parts) {
+        const data = take(channel.read(part));
+        parts.push(data);
+        processed += data.length;
+        if (processed >= 4 * 1024 * 1024) {
+          await delay(0, undefined, { signal });
+          processed = 0;
+        }
+      }
+      const text = new TextDecoder('utf8', { fatal: true, ignoreBOM: true }).decode(Buffer.concat(parts));
+      // pinnedEntries has already proved the whole tree. Exact equality
+      // binds each authenticated block without hashing that tree a second time.
+      requireThat(initialEntries[i]?.[0] === name && initialEntries[i]?.[1] === text, 'CONFLICT');
+      entries.push([name, text]);
+    }
+    requireThat(entries.length === initialEntries.length, 'CONFLICT');
+    await delay(0, undefined, { signal });
   } finally {
     channel.close();
   }
@@ -902,17 +945,16 @@ export async function build(
     },
     workspace: { ...workspace, writable: ['out'] },
     program: { executable: 'node', executableDigest, cwd: '.', args: ['start.mjs'], environment: [] },
-    // Short read and edit intents keep their own 8-second deadline.
+    // Managed reads and edits have their own 60-second intent deadline.
     budget: {
       wallMs: diagnostics(spec).length
         ? diagnosticWallMs
         : extendedRegression(spec.regression)
-          ? 310000
-          : 5000,
+          ? developmentLimits.testWindowMs + 10_000
+          : 55000,
       outputBytes: 4096,
       concurrent: 1,
-      scratchBytes: 128 * 1024 * 1024,
-      memoryBytes: 768 * 1024 * 1024,
+      ...developmentResources,
     },
     network: { mode: 'offline', routes: [] },
     credentials: [],
@@ -944,7 +986,7 @@ export async function build(
     now: Date.now,
   });
   const kernel = take(
-    createDevelopmentKernel(
+    createQualifiedDevelopmentKernel(
       {
         principals,
         storage: { kind: 'sqlite', directory: storage },
@@ -974,7 +1016,20 @@ export async function build(
     take(await kernel.kernel.start());
     const api = take(kernel.kernel.management()),
       admin = take(api.admin('approval', id));
-    const client = take(await api.connect(take(api.admin('identity', id)), subject, expires));
+    const connected = take(await api.connect(take(api.admin('identity', id)), subject, expires));
+    // Keep the expensive container refresh outside K06. This does not start
+    // an operation, relax the fresh probe or authorize a retry of a write.
+    const client: typeof connected = {
+      ...connected,
+      async submit(grantId, request) {
+        const binding = request.args['binding'];
+        if (typeof binding !== 'string' || !live()) return fail('DENIED');
+        const ready = await kernel.prepareQualification(binding);
+        if (!ready.ok) return fail('ISOLATION');
+        if (!live()) return fail('DENIED');
+        return connected.submit(grantId, request);
+      },
+    };
     const grant = take(
       await api.grant(take(api.admin('grants', id)), {
         subject,
@@ -1083,7 +1138,7 @@ export async function build(
         : main && spec.independentReview
           ? 'Plan exactly TWO independent parallel tasks. Keep local, profile, criteria and requires exactly as shown. No prose or Markdown. Return only this JSON array with both objectives filled in. [{"local":"repair","profile":"developer","objective":"briefly summarize the change, paths and constraints","criteria":"pass unit","requires":[]},{"local":"review","profile":"reviewer","objective":"propose a regression check with expected behavior for this change","criteria":"independent verification strategy","requires":[]}]'
           : main
-            ? 'Return a JSON array with exactly one task. Shape: [{"local":"repair","profile":"developer","objective":"briefly summarize the change, paths and constraints","criteria":"pass unit","requires":[]}]. No Markdown.'
+            ? 'Return only this one-task JSON array. Replace only the objective with a concrete task in the user’s language. End at the closing bracket. [{"local":"repair","profile":"developer","objective":"describe the requested change and checks","criteria":"pass unit","requires":[]}]'
             : developerSystem;
       const agent = {
         id: assignment,
@@ -1098,6 +1153,7 @@ export async function build(
             : {
                 continueOnLimit: true,
                 requireToolUse: true,
+                requireFinalTool: true,
                 requiredTools: spec.verification ? ['test'] : ['edit', 'test'],
               }),
         },
@@ -1295,12 +1351,31 @@ export async function build(
               const key = op.key;
               if (!auxKeys.has(key)) return [];
               requireThat(op.state === 'settled' && op.operationId && op.result?.digest, 'REVIEW');
-              return [{ operationId: op.operationId, digest: op.result.digest }];
+              return [{ key, operationId: op.operationId, digest: op.result.digest }];
             });
             const proofsAll = [...extraProofs, ...report.operations];
             const last = report.operations.at(-1),
               edit = report.operations.findLast((o) => o.kind === 'edit');
+            const refusal = matchOperations(operations, proofsAll);
             const evidence = take(journal.load()).map((e) => e.evidence);
+            const stops = new Map(evidence.filter((e) => e?.stopped).map((e) => [e?.attempt.operationId, e]));
+            requireThat(
+              scope &&
+                allocation.id === assigned &&
+                extraProofs.length === auxKeys.size &&
+                proofsAll.every((f) => stops.get(f.operationId)?.resultDigest === f.digest),
+              'REVIEW',
+            );
+            if (refusal) {
+              requireThat(
+                !spec.verification && !spec.independentReview && !spec.extras.length && !spec.https,
+                'REVIEW',
+              );
+              // No arguments, paths or model text in the guest's fault record.
+              db.atomic(() => db.put('execution-refusal', id, refusal));
+              incomplete = edit ? 'NO_PROGRESS' : 'NO_CHANGE';
+              return { content: hash([incomplete, refusal]), valid: false, ttl: 60000, visibility: [] };
+            }
             // A single stopped, nonzero unit test is a conclusive *negative*
             // observation only on the fixed, read-only verification path.
             const testFailed =
@@ -1321,29 +1396,9 @@ export async function build(
               return { content: hash([incomplete, last.digest]), valid: false, ttl: 60000, visibility: [] };
             }
             requireThat(
-              scope &&
-                allocation.id === assigned &&
-                last?.test &&
+              last?.test &&
                 (rejected || (last.test.status === 'passed' && last.test.exit === 0)) &&
-                last.test.candidate === report.candidate &&
-                proofsAll.length === operations.length &&
-                extraProofs.length === auxKeys.size &&
-                proofsAll.every((f) =>
-                  operations.some(
-                    (op) =>
-                      op.state === 'settled' &&
-                      op.operationId === f.operationId &&
-                      op.result?.status === 'ok' &&
-                      op.result.effect !== 'unknown' &&
-                      op.result?.digest === f.digest &&
-                      evidence.some(
-                        (e) =>
-                          e?.stopped &&
-                          e.attempt.operationId === op.operationId &&
-                          e.resultDigest === f.digest,
-                      ),
-                  ),
-                ),
+                last.test.candidate === report.candidate,
               'REVIEW',
             );
             const restored = edit ? candidate.restore(edit.key, scope) : undefined;
@@ -1374,16 +1429,14 @@ export async function build(
             if (requests.includes('integration')) {
               requireThat(restored, 'REVIEW');
               const output = new Map(restored.files);
+              const originalPaths = new Set(spec.files);
               const merged = entries.map(([file, original]): FileEntry => {
                 const next = output.get(file);
-                requireThat(
-                  next !== undefined && (next === original || spec.writable.includes(file)),
-                  'DENIED',
-                );
+                requireThat(next !== undefined && (next === original || writablePaths.has(file)), 'DENIED');
                 return [file, next];
               });
               for (const entry of restored.files) {
-                if (spec.files.includes(entry[0])) continue;
+                if (originalPaths.has(entry[0])) continue;
                 requireThat(withinRoots(entry[0], spec.createRoots), 'DENIED');
                 merged.push(entry);
               }
@@ -1398,10 +1451,7 @@ export async function build(
               const files = restored?.files ?? entries;
               db.put('candidate', id, { report, files, base: spec.base });
               const proofs = proofsAll.map((op) => {
-                const stop = evidence.find(
-                  (e) =>
-                    e?.stopped && e.attempt.operationId === op.operationId && e.resultDigest === op.digest,
-                );
+                const stop = stops.get(op.operationId);
                 requireThat(stop?.stopped, 'REVIEW');
                 return { operation: op.operationId, result: op.digest, stop: hash(stop) };
               });
@@ -1478,9 +1528,9 @@ export async function build(
               requireThat(primary && assigned === allocation.id && live(), 'REVIEW');
               const head = primary.candidate();
               const prior = new Map(entries);
+              const currentNames = new Set(head.files.map(([name]) => name));
               requireThat(
-                head.files.length >= prior.size &&
-                  [...prior.keys()].every((file) => head.files.some(([name]) => name === file)),
+                head.files.length >= prior.size && [...prior.keys()].every((file) => currentNames.has(file)),
                 'REVIEW',
               );
               const changed = head.files
@@ -1489,7 +1539,7 @@ export async function build(
               requireThat(
                 changed.every(
                   (file) =>
-                    spec.writable.includes(file) || (!prior.has(file) && withinRoots(file, spec.createRoots)),
+                    writablePaths.has(file) || (!prior.has(file) && withinRoots(file, spec.createRoots)),
                 ),
                 'REVIEW',
               );
@@ -1550,19 +1600,42 @@ export async function build(
         priority: 'normal',
         budget,
       });
-      // Work binds one developer to the original objective. The host still
-      // owns the budget, assignment and evidence, but invokes no Main model.
+      // A rejected, fully settled plan has no tool effects. The approved
+      // developer owns the original scope, including the same module roster
+      // and dependencies. Never replace an independent review or retry a denial.
+      const singleDeveloper = () =>
+        host.commitPlan(randomUUID(), goal.id, goal.revision, 0, [
+          {
+            local: spec.direct ? 'direct' : 'repair',
+            profile: 'developer',
+            objective: goal.objective,
+            criteria: goal.criteria,
+            requires: [],
+          },
+        ]);
       const result = spec.direct
-        ? host.commitPlan(randomUUID(), goal.id, goal.revision, 0, [
-            {
-              local: 'direct',
-              profile: 'developer',
-              objective: goal.objective,
-              criteria: goal.criteria,
-              requires: [],
-            },
-          ])
-        : await host.plan(randomUUID(), goal.id);
+        ? singleDeveloper()
+        : await host.plan(randomUUID(), goal.id).catch((error: unknown) => {
+            if (
+              !(error instanceof Error) ||
+              !['PLAN_REJECTED', 'DENIED', 'MODEL'].includes(error.message) ||
+              spec.verification ||
+              spec.independentReview ||
+              !live() ||
+              assigned ||
+              c.listTasks().length ||
+              host.allocations().length ||
+              db.list<{ id: string }>('operation').some((op) => op.id === id)
+            )
+              throw error;
+            if (error.message === 'PLAN_REJECTED') return singleDeveloper();
+            // A real refusal is never a structural correction. Seal the
+            // empty ledger so a confirmed pre-dispatch stop can be told
+            // apart from losing the execution bridge mid-operation.
+            requireThat(!candidate.ledger.pending('candidate').length, 'REVIEW');
+            db.atomic(() => db.put('execution-evidence', id, { binding, proofs: [] }));
+            throw new BuildStopped('PLAN_REJECTED');
+          });
       // The Web conversation uses this durable event to show the Main → Work
       // handoff in the original chat. The task projection remains the source
       // of truth for assignments, while this event gives the user a readable

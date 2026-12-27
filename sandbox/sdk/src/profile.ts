@@ -113,7 +113,7 @@ export function validateWorkloadProfile(raw: unknown): Result<WorkloadProfile> {
   if (v.dependencies !== undefined && !validateDependencySnapshot(v.dependencies).ok) return fail('INVALID');
   if (
     v.cacheBytes !== undefined &&
-    (!positive(v.cacheBytes) || v.cacheBytes > 33554432 || !v.dependencies || v.kind === 'check')
+    (!positive(v.cacheBytes) || v.cacheBytes > 256 * 1024 * 1024 || !v.dependencies || v.kind === 'check')
   )
     return fail('INVALID');
   const ids = new Set<string>();

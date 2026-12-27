@@ -9,7 +9,7 @@ import type { Plan } from './engineering.js';
 import { changedRange, recentReviews } from './review.js';
 import { readSteps, reportedMembers } from './team-records.js';
 import { roster } from './worker-directory.js';
-import { readItem } from './workspace.js';
+import { readSource } from './workspace.js';
 
 // Resolve a browser selection against both original inputs and the sealed, verified output.
 // Never use a browser path to open a file, or recover text by parsing the displayed patch.
@@ -38,18 +38,20 @@ export function diffReference(
   if (!originals) requireThat(spec.workspaceRevision === db.need('workspace', 'revision'), 'CONFLICT');
   const items = db.need<WorkspaceItem[]>('workspace', 'index');
   const identities = db.need<string[]>('workspace', 'identities');
+  const starters = new Set(creationTargets(spec));
+  const positions = new Map(items.map((item, i) => [item.file, i]));
   const source: FileEntry[] = spec.files.map((name) => {
-    if (creationTargets(spec).includes(name))
+    if (starters.has(name))
       return originals ? [name, starterContent(name)] : starterBase(p.path, name, items);
     if (originals) {
       const original = originals.get(name) ?? output.get(name);
       requireThat(original !== undefined, 'REVIEW');
       return [name, original];
     }
-    const i = items.findIndex((item) => item.file === name);
+    const i = positions.get(name) ?? -1;
     const entry = items[i];
     requireThat(entry && identities[i], 'CONFLICT');
-    return [name, readItem(p.path, entry, identities[i]).text];
+    return [name, readSource(p.path, entry, identities[i]).text];
   });
   requireThat(treeDigest(source) === base, 'CONFLICT');
   const before = new Map(source);

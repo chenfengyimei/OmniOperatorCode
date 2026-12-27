@@ -6,6 +6,8 @@ import { ensure } from './validation.js';
 export interface ExecutionConfig extends AgentConfig {
   requireToolUse?: boolean;
   requiredTools?: string[];
+  /** The last required step must also be the final operation before reporting. */
+  requireFinalTool?: boolean;
   /** Single-tool form used by older managed hosts. */
   requiredTool?: string;
   /**

@@ -7,6 +7,9 @@ import { canonicalize } from '@omnioperator/protocols';
 export function requireFact(condition: unknown, code = 'CONFLICT'): asserts condition {
   if (!condition) throw Error(code);
 }
+// Large candidate bodies are kept in the vault. Allow room for their
+// metadata and for quoting a stored row when verifying a checkpoint.
+const recordBytes = 16 * 1024 * 1024;
 export function digest(value: unknown) {
   const data = JSON.stringify(value, (_key, v) =>
     v && typeof v === 'object' && !Array.isArray(v)
@@ -17,7 +20,7 @@ export function digest(value: unknown) {
         )
       : v,
   );
-  requireFact(data && data.length <= 16777216, 'LIMIT');
+  requireFact(data && Buffer.byteLength(data) <= 2 * recordBytes + 4096, 'LIMIT');
   return createHash('sha256').update(data).digest('hex');
 }
 export interface Entry {
@@ -145,7 +148,7 @@ export function openStore({ projectId, owner, directory, now = Date.now }: Store
     function put(area: string, id: string, value: unknown) {
       requireFact(writing && area !== 'meta', 'TRANSACTION');
       const body = JSON.stringify(value);
-      requireFact(body && body.length <= 1048576, 'LIMIT');
+      requireFact(body && Buffer.byteLength(body) <= recordBytes, 'LIMIT');
       db.prepare('INSERT OR REPLACE INTO records VALUES(?,?,?)').run(area, id, body);
     }
     function edge(id: string, from: string, to: string) {

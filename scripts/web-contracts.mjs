@@ -78,6 +78,7 @@ const {
   budgetCenterSchema,
   developmentTeamSchema27,
   developmentTeamSchema38,
+  developmentTeamSchema39,
   twentyFifth,
   twentyFifthRequest,
   twentyFifthIPC,
@@ -101,6 +102,7 @@ const {
   nineteenthRequest,
   turnPreviewSchema,
   turnPreviewSchema38,
+  turnPreviewSchema39,
   eighteenthIPC,
   eighteenthRequest,
   seventeenth,
@@ -118,6 +120,7 @@ const {
   workerThreadSchema36,
   workerThreadSchema37,
   workerThreadSchema38,
+  workerThreadSchema39,
   priorProjection,
   thirteenth,
   thirteenthIPC,
@@ -128,6 +131,7 @@ const {
   twelfthRequest,
   buildOptionsSchema,
   buildOptionsSchema38,
+  buildOptionsSchema39,
   preferencesSchema,
   preferencesSchema18,
   eleventh,
@@ -137,6 +141,7 @@ const {
   latestCatalogue,
   catalogue36,
   catalogue37,
+  catalogue38,
   currentCatalogue,
   clearPreviewSchema,
   eighth,
@@ -169,6 +174,7 @@ const {
   overviewSchema,
   readinessSchema,
   readinessSchema38,
+  readinessSchema39,
   replySchema,
   requestSchema,
   routed,
@@ -197,7 +203,7 @@ const {
   wire,
 } = await import('../product/web/src/schema.ts');
 
-const latest = '1.38.0';
+const latest = '1.39.0';
 await check('1.0.0', original, originalRequest, originalIPC);
 await check('1.1.0', second, secondRequest, secondIPC);
 await check('1.2.0', third, thirdRequest, thirdIPC);
@@ -236,6 +242,7 @@ await check('1.34.0', catalogue, wire('1.34.0', catalogue), local(catalogue));
 await check('1.35.0', latestCatalogue, wire('1.35.0', latestCatalogue), local(latestCatalogue));
 await check('1.36.0', catalogue36, wire('1.36.0', catalogue36), local(catalogue36));
 await check('1.37.0', catalogue37, wire('1.37.0', catalogue37), local(catalogue37));
+await check('1.38.0', catalogue38, wire('1.38.0', catalogue38), local(catalogue38));
 await check(latest, currentCatalogue, requestSchema, ipcSchema);
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(new Set(catalogue.map((c) => c.protocol)).size, 20);
@@ -285,25 +292,35 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     }),
     ...(minor >= 24 && {
       DevelopmentTeam:
-        minor >= 38 ? developmentTeamSchema38 : minor >= 27 ? developmentTeamSchema27 : developmentTeamSchema,
+        minor >= 39
+          ? developmentTeamSchema39
+          : minor >= 38
+            ? developmentTeamSchema38
+            : minor >= 27
+              ? developmentTeamSchema27
+              : developmentTeamSchema,
     }),
     ...(minor >= 23 && { ReplyFile: replyFileSchema }),
     ...(minor >= 22 && {
       WorkerStep: minor >= 37 ? workerStepSchema37 : minor >= 35 ? workerStepSchema35 : workerStepSchema,
     }),
     ...(minor >= 20 && { WorkerSession: workerSessionSchema }),
-    ...(minor >= 19 && { TurnPreview: minor >= 38 ? turnPreviewSchema38 : turnPreviewSchema }),
+    ...(minor >= 19 && {
+      TurnPreview: minor >= 39 ? turnPreviewSchema39 : minor >= 38 ? turnPreviewSchema38 : turnPreviewSchema,
+    }),
     ...(minor >= 15 && {
       WorkerThread:
-        minor >= 38
-          ? workerThreadSchema38
-          : minor >= 37
-            ? workerThreadSchema37
-            : minor >= 36
-              ? workerThreadSchema36
-              : minor >= 35
-                ? workerThreadSchema35
-                : workerThreadSchema,
+        minor >= 39
+          ? workerThreadSchema39
+          : minor >= 38
+            ? workerThreadSchema38
+            : minor >= 37
+              ? workerThreadSchema37
+              : minor >= 36
+                ? workerThreadSchema36
+                : minor >= 35
+                  ? workerThreadSchema35
+                  : workerThreadSchema,
     }),
     ...(expandedModels && {
       ModelBinding: modelBindingSchema,
@@ -346,7 +363,7 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
       BranchPage: minor >= 36 ? branchPageSchema36 : branchPageSchema,
     }),
     ...(minor >= 5 && {
-      Readiness: minor >= 38 ? readinessSchema38 : readinessSchema,
+      Readiness: minor >= 39 ? readinessSchema39 : minor >= 38 ? readinessSchema38 : readinessSchema,
       ToolTrace: minor >= 37 ? toolTraceSchema37 : toolTraceSchema,
     }),
     ...(minor >= 6 && { ClearPreview: clearPreviewSchema }),
@@ -354,7 +371,8 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     ...(minor >= 13 && { PersonalProfile: personalProfileSchema }),
     ...(minor >= 12 && { BuildDefaults: buildDefaultsSchema }),
     ...(minor >= 11 && {
-      BuildOptions: minor >= 38 ? buildOptionsSchema38 : buildOptionsSchema,
+      BuildOptions:
+        minor >= 39 ? buildOptionsSchema39 : minor >= 38 ? buildOptionsSchema38 : buildOptionsSchema,
       Preferences: minor >= 25 ? preferencesSchema25 : minor >= 18 ? preferencesSchema18 : preferencesSchema,
     }),
   });

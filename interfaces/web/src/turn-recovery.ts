@@ -74,8 +74,8 @@ const reasons: Record<string, [string, string]> = {
     'A file with this name already exists. Request an edit explicitly to change it.',
   ],
   TARGET_LIMIT: [
-    '请求超出本轮范围。只读分析最多选 8 个文件，每个文件不超过 1 MiB。创建文本时请指定 1 到 1024 行。',
-    'The request exceeds this turn’s limits. Select up to 8 files of at most 1 MiB each for analysis, or specify 1 to 1024 lines for text creation.',
+    '请求超出本轮范围。只读分析最多选 8 个文件，每个文件不超过 8 MiB。创建文本时请指定 1 到 16,384 行。',
+    'The request exceeds this turn’s limits. Select up to 8 files of at most 8 MiB each for analysis, or specify 1 to 16,384 lines for text creation.',
   ],
   TARGET_MISMATCH: [
     '实际改动与指定文件不符。已拦截该结果，未写回项目。',
@@ -84,6 +84,10 @@ const reasons: Record<string, [string, string]> = {
   TARGET_CONTENT: [
     '实际文本与内容或行数要求不符，未写回项目。',
     'The text or line count did not match the request. Nothing was applied.',
+  ],
+  PLAN_REJECTED: [
+    '主会话未能生成获准的任务计划，尚未派工，项目文件保持原样。',
+    'Main could not produce an approved plan. No work was dispatched and your project files are unchanged.',
   ],
   NO_CHANGE: [
     '工作会话没有产生文件修改，项目文件保持原样。',
@@ -115,6 +119,7 @@ export function recoverableTurn(run: Pick<Run, 'mode' | 'state' | 'reason'>) {
       run.state === 'failed' &&
       ([
         'BRIDGE_LOST',
+        'PLAN_REJECTED',
         'NO_CHANGE',
         'NO_PROGRESS',
         'REQUEST_LIMIT',

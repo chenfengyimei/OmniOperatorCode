@@ -12,6 +12,7 @@ import {
 import { join } from 'node:path';
 import { digest, fail, ok, validate, type Result } from '@omnioperator/protocols';
 import * as S from '@omnioperator/sb-contracts';
+import { inputLimits } from './input-limits.js';
 import { directoryIdentity } from './workspace.js';
 import { openCandidate, type NativeOptions, type NativeCandidate, type ReadonlySession } from './native.js';
 
@@ -30,7 +31,7 @@ function sealed(root: string, name: string, dev: number) {
     file.nlink !== 1 ||
     file.dev !== dev ||
     file.uid !== process.getuid?.() ||
-    file.size > 16777216 ||
+    file.size > inputLimits.file ||
     (file.mode & 0o777) !== 0o400
   )
     throw Error('unsealed file');
@@ -43,6 +44,16 @@ function sealed(root: string, name: string, dev: number) {
   } finally {
     closeSync(fd);
   }
+}
+
+function pagedManifest(manifest: [string, string][]) {
+  const pages = [];
+  for (let i = 0; i < manifest.length; i += 128) {
+    const page = digest('sb.files.page.v1', manifest.slice(i, i + 128));
+    if (!page.ok) return page;
+    pages.push(page.value);
+  }
+  return digest('sb.files.pages.v1', pages);
 }
 
 export interface SealedInputs {
@@ -62,7 +73,7 @@ export function stageInputs(
     const identity = directoryIdentity(root);
     const base = lstatSync(root);
     if (base.uid !== process.getuid?.() || (base.mode & 0o077) !== 0) return fail('DENIED');
-    if (!files.length || files.length > 128) return fail('LIMIT');
+    if (!files.length || files.length > inputLimits.count) return fail('LIMIT');
     const existing = readdirSync(root);
     if (existing.some((name) => name !== 'out')) return fail('DENIED');
     const output = existing.length ? directoryIdentity(join(root, 'out')) : undefined;
@@ -81,7 +92,7 @@ export function stageInputs(
         return fail('INVALID');
       names.add(key);
       total += f.bytes.byteLength;
-      if (total > 33554432 || f.bytes.byteLength > 16777216) return fail('LIMIT');
+      if (total > inputLimits.total || f.bytes.byteLength > inputLimits.file) return fail('LIMIT');
       if (sha(f.bytes) !== f.integrity) return fail('STALE');
       manifest.push([f.name, f.integrity]);
     }
@@ -89,7 +100,9 @@ export function stageInputs(
     if (!lock) return fail('INVALID');
     const lockDigest = lock;
     manifest.sort(([a], [b]) => (a < b ? -1 : 1));
-    const hashed = digest('sb.files.v1', manifest);
+    // Preserve existing seals. Only larger input lists use a paged
+    // manifest so the canonical codec never sees an oversized array.
+    const hashed = manifest.length <= 128 ? digest('sb.files.v1', manifest) : pagedManifest(manifest);
     if (!hashed.ok) return hashed;
     const manifestDigest = hashed.value;
     for (const f of files) writeFileSync(join(root, f.name), f.bytes, { mode: 0o400, flag: 'wx' });

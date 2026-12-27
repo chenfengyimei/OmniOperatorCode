@@ -17,7 +17,12 @@ import { mock } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openJournal } from '@omnioperator/product-store';
 import { starterContent } from '../product/composition/dist/build-files.js';
-import { defaultsView, prepareDefaults } from '../product/composition/dist/build-setup.js';
+import {
+  configureBuild,
+  defaultsView,
+  prepareDefaults,
+  setupView,
+} from '../product/composition/dist/build-setup.js';
 import { operate } from '../product/composition/dist/control.js';
 import { candidateFacts } from '../product/composition/dist/review.js';
 import { writeStep } from '../product/composition/dist/team-records.js';
@@ -102,7 +107,24 @@ syntheticExecutor({
       }
       return { base, final };
     }
-    if (scenario === 'long') {
+    if (scenario.startsWith('hour-')) {
+      const ticket = db.need('approval', id);
+      if (spec.verification) {
+        assert.equal(spec.verification, invoked[0]);
+        assert.equal(spec.startBefore, undefined);
+        assert.equal(db.need('save-request', invoked[0]).job, id);
+        assert(ticket.expires <= db.need('approval', invoked[0]).expires);
+        assert(ticket.expires > db.now());
+        assert(db.now() > db.need('disclosure', invoked[0]).spec.startBefore);
+      } else {
+        assert.equal(scenario, 'hour-active');
+        assert.equal(ticket.expires, spec.startBefore + 23 * 3600000);
+        invoked.push(id);
+        elapsed += 67 * 60000;
+      }
+      return { base: [[server, prior[server]]], final: [[server, contents[server]]] };
+    }
+    if (scenario === 'long' || scenario === 'last-minutes') {
       const ticket = db.need('approval', id);
       assert(ticket.expires > db.now() && ticket.expires <= spec.expires);
       if (spec.verification) {
@@ -110,7 +132,7 @@ syntheticExecutor({
         assert(ticket.expires - db.now() > 300000);
       } else if (!invoked.length) {
         assert(ticket.expires - db.now() > 23 * 3600000);
-        elapsed += 67 * 60000;
+        elapsed += scenario === 'long' ? 67 * 60000 : (24 * 60 - 7) * 60000;
       } else {
         assert.equal(ticket.expires, db.need('approval', invoked[0]).expires);
         assert(db.now() - db.need('run', invoked[0]).created > 3600000);
@@ -226,6 +248,11 @@ async function exercise(name) {
   };
   try {
     for (const dir of [path, directory, guest]) mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const short = name.startsWith('hour-');
+    if (short) {
+      mkdirSync(disk('backend'));
+      writeFileSync(disk(server), prior[server]);
+    }
     if (name === 'existing')
       for (const [f, body] of Object.entries(prior)) {
         mkdirSync(disk(f.split('/')[0]));
@@ -250,7 +277,22 @@ async function exercise(name) {
       defaults,
       () => assert.fail('indexed'),
     );
-    cut = !['dirty', 'shards', 'automatic', 'many', 'long'].includes(name);
+    if (short)
+      configureBuild(
+        db,
+        p,
+        directory,
+        {
+          action: 'configureBuild',
+          stamp: setupView(db, p, directory).stamp,
+          files: [0],
+          writable: [0],
+          check: 0,
+          duration: 'hourTask',
+        },
+        () => {},
+      );
+    cut = !short && !['dirty', 'shards', 'automatic', 'many', 'long', 'last-minutes'].includes(name);
     close = undefined;
     start();
     const intent = (key, reference, action) =>
@@ -263,14 +305,40 @@ async function exercise(name) {
         { revision: 1 },
         false,
         true,
-        1,
+        name === 'hour-pending' ? 0 : 1,
         undefined,
         'super',
       );
       intent(key, id, 'submit');
       return id;
     };
-    const id = db.atomic(() => submit(instruction()));
+    const id = db.atomic(() => submit(short ? '修改 ' + server : instruction()));
+    if (short) {
+      if (name === 'hour-pending') {
+        await until(() => host.get(id).state === 'approval');
+        assert.equal(
+          host.approvals().find((a) => a.id === id).expires,
+          db.need('disclosure', id).spec.startBefore,
+        );
+        elapsed += 3600000;
+        host.expire();
+        assert.equal(db.need('approval', id).state, 'expired');
+        assert.equal(host.get(id).state, 'cancelled');
+        assert.equal(db.need('save-request', id).approved, undefined);
+        assert.equal(invoked.length, 0);
+        assert.equal(readFileSync(disk(server), 'utf8'), prior[server]);
+      } else {
+        await until(() => saveResult(db, host.get(id)) === 'saved');
+        assert.deepEqual(invoked, [id]);
+        assert.equal(readFileSync(disk(server), 'utf8'), contents[server]);
+      }
+      const fresh = db.atomic(() => submit('修改 ' + server));
+      host.wake();
+      await until(() => host.get(fresh).state === 'failed');
+      assert.equal(db.get('approval', fresh), undefined);
+      assert.equal(db.need('save-request', fresh).approved, undefined);
+      return;
+    }
     const op = (fields) => operate(db, p, directory, { project, key: randomUUID(), ...fields });
     const undo = (run) => {
       const ticket = op({ action: 'prepare', kind: 'undo', run });
@@ -293,7 +361,7 @@ async function exercise(name) {
       for (const f of many) assert(!existsSync(disk(f)));
       return;
     }
-    if (name === 'automatic' || name === 'long') {
+    if (name === 'automatic' || name === 'long' || name === 'last-minutes') {
       await until(() => invoked.length === 2 && saveResult(db, host.get(invoked[1])) === 'saved');
       assert.equal(db.need('module-next', id), invoked[1]);
       assert.equal(db.need('save-request', invoked[1]).full, 1);
@@ -385,6 +453,9 @@ try {
     'dirty',
     'automatic',
     'long',
+    'last-minutes',
+    'hour-active',
+    'hour-pending',
     'shards',
     'gap',
     'queue',
@@ -398,7 +469,7 @@ try {
   ])
     await exercise(scenario);
   console.log(
-    'Module batches: rejected dirty/forged/unknown/revoked/conflicting writes, 67-minute handoff, 12 modules over 8 owners, two restart boundaries, queue order, fresh decision and reverse undo passed.',
+    'Module batches: rejected dirty/forged/unknown/revoked/conflicting writes, 67-minute and 23h53 handoffs, short intake expiry and authorized recheck, 12 modules over 8 owners, two restart boundaries, queue order, fresh decision and reverse undo passed.',
   );
 } finally {
   mock.restoreAll();

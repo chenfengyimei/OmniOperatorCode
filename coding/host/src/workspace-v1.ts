@@ -36,8 +36,38 @@ export function openCandidateWorkspace(
         opts.allow(intent.scope, intent.workspace, intent.actor) && treeDigest(files) === intent.after,
         'DENIED',
       );
-      const blob = objects.write(JSON.stringify({ format: 1, project, files })).digest;
-      return { ...intent, blob };
+      // Whole records used to exceed the vault limit and rewrote every
+      // unchanged file after a tiny edit. Group small entries into stable
+      // pages and store large texts raw, without JSON escaping overhead.
+      const pages: string[] = [];
+      const parts: (string | [string, string])[] = [];
+      let batch: FileEntry[] = [];
+      let size = 0;
+      function flush() {
+        if (!batch.length) return;
+        const id = objects.write(JSON.stringify(batch)).digest;
+        pages.push(id);
+        parts.push(id);
+        batch = [];
+        size = 0;
+      }
+      for (const entry of files) {
+        const [name, text] = entry;
+        const length = Buffer.byteLength(text);
+        if (length > 1024 * 1024) {
+          flush();
+          const id = objects.write(text).digest;
+          pages.push(id);
+          parts.push([name, id]);
+        } else {
+          batch.push(entry);
+          size += length;
+          if (size >= 1024 * 1024 || batch.length >= 256) flush();
+        }
+      }
+      flush();
+      const blob = objects.write(JSON.stringify({ format: 2, project, parts })).digest;
+      return { ...intent, blob, pages };
     };
     function restore(key: string, raw: Scope) {
       const scope = structuredClone(raw),
@@ -56,14 +86,34 @@ export function openCandidateWorkspace(
       );
       ledger.check(material.workspace, row.head);
       const bundle = JSON.parse(objects.read(material.blob));
-      must(
-        bundle.format === 1 &&
-          bundle.project === project &&
-          Array.isArray(bundle.files) &&
-          treeDigest(bundle.files) === material.after,
-        'CORRUPT',
-      );
-      const files: FileEntry[] = bundle.files;
+      must(bundle.project === project, 'CORRUPT');
+      let files: FileEntry[];
+      if (bundle.format === 1) {
+        must(Array.isArray(bundle.files) && !material.pages, 'CORRUPT');
+        files = bundle.files;
+      } else {
+        must(
+          bundle.format === 2 &&
+            Array.isArray(bundle.parts) &&
+            material.pages &&
+            material.pages.length === bundle.parts.length,
+          'CORRUPT',
+        );
+        files = [];
+        for (const [i, id] of material.pages.entries()) {
+          const ref = bundle.parts[i];
+          if (typeof ref === 'string') {
+            must(ref === id, 'CORRUPT');
+            const page = JSON.parse(objects.read(id));
+            must(Array.isArray(page) && page.length <= 256, 'CORRUPT');
+            files.push(...page);
+          } else {
+            must(Array.isArray(ref) && ref.length === 2 && ref[1] === id, 'CORRUPT');
+            files.push([ref[0], objects.read(id)]);
+          }
+        }
+      }
+      must(treeDigest(files) === material.after, 'CORRUPT');
       candidateScope(scope, opts.now, current).authorize({
         tool: 'read',
         mode: 'read',

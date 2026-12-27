@@ -10,6 +10,7 @@ import {
   branchPage,
   branchPage36,
   budgetCenter,
+  candidateFileLimit,
   buildDefaults,
   buildOptions,
   developmentTeam,
@@ -44,8 +45,14 @@ import { decode, ensure, type Mode, pairing, RepeatedWrite, route, type Scope } 
 export { decode, pairing } from './security.js';
 
 const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+const fileCountFor = (version: string) =>
+  version === '1.39.0' ? candidateFileLimit : version === '1.38.0' ? 1024 : 128;
 const isCurrentVersion = (version: string) =>
-  version === '1.35.0' || version === '1.36.0' || version === '1.37.0' || version === '1.38.0';
+  version === '1.35.0' ||
+  version === '1.36.0' ||
+  version === '1.37.0' ||
+  version === '1.38.0' ||
+  version === '1.39.0';
 function assets(dir: string) {
   const base = realpathSync(dir);
   const manifest = JSON.parse(readFileSync(join(base, 'manifest.json'), 'utf8')) as {
@@ -122,6 +129,13 @@ function legacyInput(row: { input: string }) {
 }
 function projection(body: import('@omnioperator/wb-contracts').WebCommand, value: unknown, version: string) {
   switch (body.action) {
+    case 'review':
+      // Older clients cannot distinguish a page manifest from a complete diff.
+      ensure(
+        version === '1.39.0' || !(value && typeof value === 'object' && 'patchPages' in value),
+        'VERSION',
+      );
+      return value;
     case 'layout':
     case 'setLayout': {
       const view = layoutView(value);
@@ -150,7 +164,7 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
     case 'developmentTeam': {
       const result = developmentTeam(value);
       ensure(
-        version === '1.38.0' || [...result.members, ...result.steps].every((m) => m.files.length <= 128),
+        [...result.members, ...result.steps].every((m) => m.files.length <= fileCountFor(version)),
         'VERSION',
       );
       ensure(
@@ -191,7 +205,10 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
       return file;
     }
     case 'workerStep': {
-      const result = version === '1.37.0' || version === '1.38.0' ? workerStep37(value) : workerStep(value);
+      const result =
+        version === '1.37.0' || version === '1.38.0' || version === '1.39.0'
+          ? workerStep37(value)
+          : workerStep(value);
       if (!isCurrentVersion(version)) {
         // Old clients cannot identify an excerpt. Omit oversized detail.
         if (result.source && result.source.length > 8192) result.source = null;
@@ -205,13 +222,13 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
     }
     case 'workerThread': {
       const result = workerThread37(value);
-      ensure(version === '1.38.0' || result.files.length <= 128, 'VERSION');
+      ensure(result.files.length <= fileCountFor(version), 'VERSION');
       ensure((result.page?.offset ?? 0) === (body.offset ?? 0), 'CONFLICT');
-      if (version !== '1.37.0' && version !== '1.38.0') {
+      if (version !== '1.37.0' && version !== '1.38.0' && version !== '1.39.0') {
         delete result.page;
         workerThread36(result);
       }
-      if (version !== '1.36.0' && version !== '1.37.0' && version !== '1.38.0') {
+      if (version !== '1.36.0' && version !== '1.37.0' && version !== '1.38.0' && version !== '1.39.0') {
         legacyInput(result);
         for (const lane of [result.developer, result.reviewer]) {
           if (lane?.assignment) lane.assignment.objective = legacyText(lane.assignment.objective, 8192);
@@ -244,9 +261,10 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
     case 'buildOptions': {
       const result = buildOptions(value);
       ensure(
-        version === '1.38.0' || (result.files.length <= 128 && result.writable.length <= 128),
+        result.files.length <= fileCountFor(version) && result.writable.length <= fileCountFor(version),
         'VERSION',
       );
+      if (version !== '1.39.0') delete result.duration;
       return result;
     }
     case 'setPreferences': {
@@ -341,10 +359,9 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
     case 'turnPreview': {
       const result = turnPreview(value);
       ensure(
-        version === '1.38.0' ||
-          [result.files, result.writable, result.required, result.covered].every(
-            (files) => files.length <= 128,
-          ),
+        [result.files, result.writable, result.required, result.covered].every(
+          (files) => files.length <= fileCountFor(version),
+        ),
         'VERSION',
       );
       return result;
@@ -358,7 +375,7 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
     }
     case 'thread': {
       const page28 = threadPage36(value);
-      if (version !== '1.36.0' && version !== '1.37.0' && version !== '1.38.0') {
+      if (version !== '1.36.0' && version !== '1.37.0' && version !== '1.38.0' && version !== '1.39.0') {
         page28.items.forEach(legacyInput);
         page28.branch.forEach(legacyInput);
         threadPage(page28);
@@ -390,19 +407,20 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
     }
     case 'branchHistory': {
       const page = branchPage36(value);
-      if (version === '1.36.0' || version === '1.37.0' || version === '1.38.0') return page;
+      if (version === '1.36.0' || version === '1.37.0' || version === '1.38.0' || version === '1.39.0')
+        return page;
       page.items.forEach(legacyInput);
       return branchPage(page);
     }
     case 'readiness': {
       const result = readiness(value);
-      ensure(version === '1.38.0' || result.state !== 'declared' || result.files <= 128, 'VERSION');
+      ensure(result.state !== 'declared' || result.files <= fileCountFor(version), 'VERSION');
       return result;
     }
     case 'toolTrace': {
       const t = toolTrace37(value);
       ensure((t.page?.offset ?? 0) === (body.offset ?? 0), 'CONFLICT');
-      if (version !== '1.37.0' && version !== '1.38.0') {
+      if (version !== '1.37.0' && version !== '1.38.0' && version !== '1.39.0') {
         ensure(!t.page, 'BUDGET');
         toolTrace(t);
       }
@@ -648,6 +666,7 @@ export async function startWeb(options: {
               '1.36.0',
               '1.37.0',
               '1.38.0',
+              '1.39.0',
             ],
             build,
           });

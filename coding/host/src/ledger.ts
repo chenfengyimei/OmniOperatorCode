@@ -49,7 +49,7 @@ export function openEngineeringLedger(project: string, owner: string, privateRoo
       );
       return { material, head: row.after, operation: row.operationId, receipt: row.receipt };
     },
-    blobs: () => new Set(db.list<Material>('material').map((m) => m.blob)),
+    blobs: () => new Set(db.list<Material>('material').flatMap((m) => [m.blob, ...(m.pages ?? [])])),
   };
   const accounts = new Set<string>();
   function usageJournal(id: string) {

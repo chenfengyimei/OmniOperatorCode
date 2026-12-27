@@ -5,9 +5,10 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { type FileEntry, hash, treeDigest } from '@omnioperator/cp-core';
 import { validate } from '@omnioperator/pd-contracts';
-import { requireThat } from '@omnioperator/product-core';
+import { caps, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
+import { type Delta, receiveDelta } from './candidate-transfer.js';
 import { creationTargets } from './build-files.js';
 import { type CaseView, readCases } from './cases.js';
 import { diagnostics } from './diagnostics.js';
@@ -22,7 +23,7 @@ import {
   prepareTeam,
 } from './engineering.js';
 import { declaration, projectPins } from './environment.js';
-import { channel, checksum, executionRenewals, type pins, receiveReceipt } from './link.js';
+import { channel, checksum, executionRenewals, type pins, receiveReceipt, sendExecution } from './link.js';
 import { engineeringOutputLimit, engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
 import { observeTask, observeWorker } from './observed-work.js';
@@ -320,6 +321,22 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
     'REVIEW',
   );
   if ('failure' in result) {
+    if (result.failure === 'PLAN_REJECTED') {
+      requireThat(
+        !spec.verification &&
+          !spec.independentReview &&
+          !spec.direct &&
+          !review &&
+          !('answer' in result) &&
+          !('candidate' in result) &&
+          !tasks.length &&
+          !workers.length &&
+          !operations.length,
+        'REVIEW',
+      );
+      db.atomic(() => saveReceipt(db, id, result));
+      throw new BuildStopped(result.failure);
+    }
     const [task] = tasks;
     const [worker] = workers;
     requireThat(
@@ -518,9 +535,10 @@ export async function remoteBuild(
       requireThat(!db.get('bridge-intent', id), 'CONFLICT');
       db.put('bridge-intent', id, { binding, info, started, proof: spec.bridge?.proof });
     });
-    wire.send({
+    sendExecution(wire, {
       version: 2,
       action: 'execute',
+      delta: true,
       ...(!spec.verification && { buildReady: true }),
       project: db.project,
       id,
@@ -539,7 +557,19 @@ export async function remoteBuild(
       const stats = await sendSnapshot(wire, db, spec.mirror, live);
       db.atomic(() => db.put('materialized', id, { ...stats, trust, run: id }));
     }
-    const pending = new Set(content.flatMap((c) => c.parts));
+    // A digest can be shared by several files or repeated within a file.
+    // Serve the exact approved block once, not the containing file.
+    const pending = new Map<string, Uint8Array>();
+    for (const entry of content) {
+      const bytes = plan.chunks.get(entry.name);
+      requireThat(
+        bytes && bytes.length === entry.size && entry.parts.length === Math.ceil(entry.size / caps.chunk),
+        'DENIED',
+      );
+      for (const [index, part] of entry.parts.entries()) {
+        pending.set(part, bytes.subarray(index * caps.chunk, (index + 1) * caps.chunk));
+      }
+    }
     const renewals = executionRenewals(id, binding, !!spec.verification, live, wire.send);
     try {
       while (live()) {
@@ -551,9 +581,9 @@ export async function remoteBuild(
         }
         if (m['type'] === 'need') {
           const part = m['part'];
-          requireThat(!renewals.started && typeof part === 'string' && pending.delete(part), 'DENIED');
-          const name = content.find((c) => c.parts.includes(part))?.name;
-          const bytes = name && plan.chunks.get(name);
+          requireThat(!renewals.started && typeof part === 'string', 'DENIED');
+          const bytes = pending.get(part);
+          pending.delete(part);
           requireThat(bytes && checksum(bytes) === part, 'DENIED');
           wire.send({ part, data: Buffer.from(bytes).toString('base64') });
           continue;
@@ -636,19 +666,36 @@ export async function remoteBuild(
     currentPins().environment.proof === cfg.environment.proof &&
     db.get<{ binding: string }>('bridge-intent', id)?.binding === binding;
   const result = await inspectReceipt(signal, bound, () =>
-    exchange(cfg, signal, 10000, async (wire) => {
-      requireThat(bound(), 'DENIED');
-      wire.send({
-        version: 2,
-        action: 'inspect',
-        project: db.project,
-        id,
-        binding,
-        boot: cfg.boot,
-        paged: true,
-      });
-      return (await receiveReceipt(wire, id, binding)) as Outcome;
-    }),
+    exchange(
+      cfg,
+      signal,
+      Math.min(300000, bridgeWindow(Date.now(), spec.expires, ticket.expires)),
+      async (wire) => {
+        requireThat(bound(), 'DENIED');
+        wire.send({
+          version: 2,
+          action: 'inspect',
+          project: db.project,
+          id,
+          binding,
+          boot: cfg.boot,
+          paged: true,
+          delta: true,
+        });
+        const packet = (await receiveReceipt(wire, id, binding)) as Outcome & { delta?: Delta };
+        if (!packet.delta) return packet;
+        requireThat('candidate' in packet && !Object.hasOwn(packet.candidate, 'files'), 'DENIED');
+        const base = new Map<string, Uint8Array>();
+        for (const [index, entry] of content.entries()) {
+          const name = spec.files[index],
+            bytes = plan.chunks.get(entry.name);
+          requireThat(name && bytes, 'DENIED');
+          base.set(name, bytes);
+        }
+        const files = await receiveDelta(wire, packet.delta, base);
+        return { ...packet, candidate: { ...packet.candidate, files } };
+      },
+    ),
   );
   requireThat(bound(), 'DENIED');
   return accept(db, id, plan, ticket.digest, result);

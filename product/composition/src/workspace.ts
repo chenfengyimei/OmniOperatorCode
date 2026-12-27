@@ -175,15 +175,21 @@ export function deliveryBytes(original: string, next: string) {
     (original.startsWith('\uFEFF') ? '\uFEFF' : '') + (crlf ? next.replaceAll('\n', '\r\n') : next),
   );
 }
-export function readItem(root: string, old: WorkspaceItem, expected: string | undefined) {
+export function readSource(root: string, old: WorkspaceItem, expected: string | undefined) {
   requireThat(old.size <= caps.text, 'BUDGET');
   const { item, parts, identity } = sourceIO(() => read(root, old.file, true, caps.text));
   requireThat(identity === expected && item.digest === old.digest && item.size === old.size, 'CONFLICT');
   const bytes = Buffer.concat(parts);
   // Binary or malformed data is not public text. Keep identity and I/O failures distinct.
   const text = cleanText(sourceText(bytes));
-  requireThat(Buffer.byteLength(text) <= caps.chunk, 'BUDGET');
-  return { ...item, text, content: textDigest(text) };
+  requireThat(Buffer.byteLength(text) <= caps.text, 'BUDGET');
+  return { ...item, text };
+}
+// Tree checks already authenticate every file. Only compute a standalone
+// text digest when the caller actually needs an individual observation.
+export function readItem(root: string, old: WorkspaceItem, expected: string | undefined) {
+  const item = readSource(root, old, expected);
+  return { ...item, content: textDigest(item.text) };
 }
 
 // Chunk reads also check physical identity when the receiving end already owns

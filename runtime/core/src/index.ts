@@ -21,11 +21,17 @@ export function configure(config: ExecutionConfig) {
     price: structuredClone(config.price),
     ...(config.continueOnLimit ? { continueOnLimit: true } : {}),
   };
+  ensure(!config.requireFinalTool || config.requireToolUse === true, 'DENIED');
   if (!config.requireToolUse) return base;
   // The managed worker is configured again after its assignment narrows
   // capabilities. Keep the policy in the binding and check both scopes.
   const requiredTools = requiredSteps(config, definition.tools);
-  return { ...base, requireToolUse: true, requiredTools };
+  return {
+    ...base,
+    requireToolUse: true,
+    requiredTools,
+    ...(config.requireFinalTool ? { requireFinalTool: true } : {}),
+  };
 }
 export interface Instance {
   readonly binding: string;

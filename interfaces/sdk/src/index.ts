@@ -1,3 +1,5 @@
+import { inspectPages } from './review-pages.js';
+import { workbench } from './workbench-v1.js';
 import { existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -194,7 +196,15 @@ export async function connect(options: { root?: string; start?: boolean } = {}) 
         key: string = randomUUID(),
       ) => call('approvals.decide', { project, approval, decision, revision, key }),
       checkpoint: () => call('project.checkpoint', { project }),
-      inspect: () => call('project.inspect', { project }),
+      inspect: async () => {
+        const view = await call('project.inspect', { project });
+        let trust: number | undefined;
+        return inspectPages(view, async (generation, body) => {
+          trust ??= (await call('projects.status', { project })).revision;
+          requireThat(!closed, 'UNAVAILABLE');
+          return workbench({ project, trust, generation, body }, root);
+        });
+      },
     };
   }
   return Object.freeze({

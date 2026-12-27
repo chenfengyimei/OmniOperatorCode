@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { must, treeDigest, type FileEntry } from '@omnioperator/cp-core';
+import { developmentLimits, must, treeDigest, type FileEntry } from '@omnioperator/cp-core';
 import { snapshots } from './staging.js';
 
 // Only the trusted assembly can opt a specific set of entries into the
@@ -8,7 +8,7 @@ export function snapshotInput(entries: FileEntry[], pageBytes = 16 * 1024) {
   must(Number.isSafeInteger(pageBytes) && pageBytes >= 512 && pageBytes <= 16384, 'LIMIT');
   const tree = treeDigest(entries);
   const bytes = Buffer.from(JSON.stringify({ files: entries }));
-  must(bytes.length <= 32 * 1024 * 1024, 'LIMIT');
+  must(bytes.length <= developmentLimits.bytes, 'LIMIT');
   snapshots.set(entries, { tree, digest: createHash('sha256').update(bytes).digest('hex'), pageBytes });
   return bytes;
 }

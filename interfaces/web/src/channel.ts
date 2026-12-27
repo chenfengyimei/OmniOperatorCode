@@ -1,4 +1,5 @@
 import type { Envelope, Layout, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
+import { loadReview } from './review-pages.ts';
 import { type BrowserAccess, BrowserPending, browserAccess } from './browser-access.ts';
 export type Project = { id: string; name: string; trust: number };
 export type Access = { mode: string; projects: Project[]; waiting: false };
@@ -98,6 +99,7 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
     throw Error('VERSION');
   const negotiated = (
     [
+      '1.39.0',
       '1.38.0',
       '1.37.0',
       '1.36.0',
@@ -285,7 +287,7 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
       body.action === 'addLocalProject' ||
       body.action === 'showDirectory' ||
       (body.action === 'pair' && confirm);
-    const timeout = AbortSignal.timeout(native ? 195000 : 18000);
+    const timeout = AbortSignal.timeout(native ? 195000 : 70000);
     const poll = body.action === 'events' && !body.session && wait;
     const r = await fetch(route, {
       ...init,
@@ -305,6 +307,7 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
             'execution',
             'activity',
             'turnPreview',
+            'review',
             'developmentTeam',
             'workerThread',
             'workerStep',
@@ -466,6 +469,7 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
             (direct && cmd.action === 'draft') ||
             [
               'turnPreview',
+              'review',
               'readiness',
               'thread',
               'developmentTeam',
@@ -484,6 +488,9 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
             ].includes(cmd.action);
           for (let attempt = 0; ; attempt++) {
             try {
+              if (minor >= 39 && cmd.action === 'review' && !cmd.part && cmd.paged === undefined) {
+                return await loadReview<T>(cmd.run, (body) => send(body, project, generation, wait));
+              }
               return await send<T>(cmd, project, generation, wait);
             } catch (error) {
               const transient =

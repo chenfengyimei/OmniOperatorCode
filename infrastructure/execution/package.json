@@ -8,6 +8,10 @@
       "types": "./src/lease-v1.ts",
       "import": "./dist/lease-v1.js"
     },
+    "./qualification-v1": {
+      "types": "./src/qualification-v1.ts",
+      "import": "./dist/qualification-v1.js"
+    },
     "./development-v1": {
       "types": "./src/development-v1.ts",
       "import": "./dist/development-v1.js"

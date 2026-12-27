@@ -15,10 +15,80 @@ function canonical(value: unknown): unknown {
     );
   return value;
 }
+// Hash the same canonical JSON bytes even when a candidate and its
+// surrounding proof exceed V8's single-string ceiling.
 export function digest(value: unknown) {
-  return createHash('sha256')
-    .update(JSON.stringify(canonical(value)))
-    .digest('hex');
+  const hash = createHash('sha256');
+  function append(item: unknown, arrayElement = false) {
+    if (Array.isArray(item)) {
+      hash.update('[');
+      for (let i = 0; i < item.length; i++) {
+        if (i) hash.update(',');
+        append(item[i], true);
+      }
+      hash.update(']');
+    } else if (item && typeof item === 'object') {
+      hash.update('{');
+      let comma = '';
+      for (const [key, v] of Object.entries(item)) {
+        if (v === undefined || typeof v === 'function' || typeof v === 'symbol') continue;
+        hash.update(comma + JSON.stringify(key) + ':');
+        append(v);
+        comma = ',';
+      }
+      hash.update('}');
+    } else {
+      // Unsupported array elements encode as null. Reject invalid top-level
+      // input as before, so it can never acquire the digest of a valid null.
+      const encoded = JSON.stringify(item);
+      if (encoded === undefined && !arrayElement) throw new TypeError('Invalid journal input');
+      hash.update(encoded ?? 'null');
+    }
+  }
+  append(canonical(value));
+  return hash.digest('hex');
+}
+
+// The undo proof stores base64 originals, which can exceed the string
+// ceiling even when the candidate JSON fits. Keep every overflow row in the
+// metadata transaction and preserve inline records from earlier versions.
+function pageField(kind: string) {
+  if (kind === 'candidate') return 'files';
+  if (kind === 'delivery-intent' || kind === 'undo') return 'original';
+  return undefined;
+}
+function decodeRecord<T>(db: DatabaseSync, kind: string, id: string, raw: unknown): T {
+  const value = JSON.parse(String(raw));
+  const field = pageField(kind);
+  if (field && value?.filePages !== undefined) {
+    const { filePages, ...metadata } = value;
+    requireThat(!Object.hasOwn(metadata, field) && Array.isArray(filePages) && filePages.length, 'REVIEW');
+    const read = db.prepare('SELECT body FROM records WHERE kind=? AND id=?');
+    const files: [string, string][] = [];
+    for (const [i, expected] of filePages.entries()) {
+      const row = read.get(kind + '-pages:' + id, String(i));
+      requireThat(
+        row &&
+          typeof row['body'] === 'string' &&
+          createHash('sha256').update(row['body']).digest('hex') === expected,
+        'REVIEW',
+      );
+      const page = JSON.parse(row['body']);
+      requireThat(Array.isArray(page) && page.length && page.length <= 256, 'REVIEW');
+      for (const entry of page) {
+        requireThat(
+          Array.isArray(entry) &&
+            entry.length === 2 &&
+            typeof entry[0] === 'string' &&
+            typeof entry[1] === 'string',
+          'REVIEW',
+        );
+        files.push([entry[0], entry[1]]);
+      }
+    }
+    return { ...metadata, [field]: files } as T;
+  }
+  return value as T;
 }
 function database(file: string, readOnly = false) {
   if (file !== ':memory:')
@@ -44,13 +114,13 @@ export function storedProject(
     const reader = {
       get<T>(kind: string, id: string): T | undefined {
         const row = db.prepare('SELECT body FROM records WHERE kind=? AND id=?').get(kind, id);
-        return row ? (JSON.parse(String(row['body'])) as T) : undefined;
+        return row ? decodeRecord<T>(db, kind, id, row['body']) : undefined;
       },
       list<T>(kind: string): T[] {
         return db
-          .prepare('SELECT body FROM records WHERE kind=? ORDER BY rowid')
+          .prepare('SELECT id,body FROM records WHERE kind=? ORDER BY rowid')
           .all(kind)
-          .map((row) => JSON.parse(String(row['body'])) as T);
+          .map((row) => decodeRecord<T>(db, kind, String(row['id']), row['body']));
       },
     };
     requireThat(reader.get<{ project: string }>('system', 'identity')?.project === project, 'DENIED');
@@ -96,7 +166,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
   const row = (sql: string, ...args: (string | number)[]) => prepare(sql).get(...args);
   const get = <T>(kind: string, id: string): T | undefined => {
     const r = row('SELECT body FROM records WHERE kind=? AND id=?', kind, id);
-    return r ? (JSON.parse(String(r['body'])) as T) : undefined;
+    return r ? decodeRecord<T>(db, kind, id, r['body']) : undefined;
   };
   function need<T>(kind: string, id: string): T {
     const item = get<T>(kind, id);
@@ -104,9 +174,9 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     return item;
   }
   function list<T>(kind: string): T[] {
-    return prepare('SELECT body FROM records WHERE kind=? ORDER BY rowid')
+    return prepare('SELECT id,body FROM records WHERE kind=? ORDER BY rowid')
       .all(kind)
-      .map((r) => JSON.parse(String(r['body'])) as T);
+      .map((r) => decodeRecord<T>(db, kind, String(r['id']), r['body']));
   }
   // Recheck and pointer are inserted together in submit. Read the immutable
   // job ids in journal order, even when two requests have the same timestamp.
@@ -261,6 +331,35 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     requireThat(db.isTransaction, 'CONFLICT');
     if (kind !== 'system' && kind !== 'checkpoint' && get<boolean>('system', 'current'))
       put('system', 'current', false);
+    const field = pageField(kind);
+    if (field) {
+      const pages = kind + '-pages:' + id;
+      prepare('DELETE FROM records WHERE kind=?').run(pages);
+      const { [field]: files, ...metadata } = value as {
+        files?: [string, string][];
+        original?: [string, string][];
+      };
+      requireThat(!Object.hasOwn(metadata, 'filePages'), 'DENIED');
+      const threshold = 1024 * 1024;
+      if (
+        Array.isArray(files) &&
+        files.reduce((n, entry) => n + Buffer.byteLength(entry[1]), 0) > threshold
+      ) {
+        const filePages: string[] = [];
+        let start = 0,
+          bytes = 0;
+        for (const [index, entry] of files.entries()) {
+          bytes += Buffer.byteLength(entry[1]);
+          if (bytes < threshold && index - start < 255 && index + 1 < files.length) continue;
+          const page = files.slice(start, index + 1);
+          put(pages, String(filePages.length), page);
+          filePages.push(createHash('sha256').update(JSON.stringify(page)).digest('hex'));
+          start = index + 1;
+          bytes = 0;
+        }
+        value = { ...metadata, filePages };
+      }
+    }
     prepare(
       'INSERT INTO records(kind,id,body) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET body=excluded.body',
     ).run(kind, id, JSON.stringify(value));
@@ -271,6 +370,8 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, id);
     // Remove all overflow pages in the same clear transaction. Deletion must
     // not depend on trusting a potentially damaged transcript or its count.
+    if (pageField(kind)) prepare('DELETE FROM records WHERE kind=?').run(kind + '-pages:' + id);
+    if (kind === 'review') prepare('DELETE FROM records WHERE kind=?').run('review-pages:' + id);
     if (kind === 'worker-thread') prepare('DELETE FROM records WHERE kind=?').run('worker-pages:' + id);
   }
   const cursor = () => Number(row('SELECT coalesce(max(seq),0) AS seq FROM events')?.['seq']);

@@ -16,11 +16,11 @@ export const defaults: Readonly<Limits> = Object.freeze({
   runMs: 300000,
   requestMs: 60000,
   stepMs: 90000,
-  // A run is still bounded by tokens, time and cost. These ceilings leave
-  // room for ordinary multi-file development without forcing a healthy run
-  // into REVIEW after a few dozen read/edit cycles.
-  steps: 128,
-  tools: 256,
+  // A run is still bounded by tokens, time and cost. These generous segment
+  // ceilings support large multi-file work while managed callers may roll
+  // into another segment after settled receipts.
+  steps: 512,
+  tools: 1024,
   batch: 8,
   parallel: 4,
   retries: 2,

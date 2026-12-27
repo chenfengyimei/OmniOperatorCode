@@ -5,14 +5,14 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import { catalogue } from '../product/web/src/schema.ts';
+import { candidateLimits, catalogue } from '../product/web/src/schema.ts';
 
 const root = fileURLToPath(new URL('../interfaces/web/', import.meta.url));
 const require = createRequire(join(root, 'package.json'));
 const outDir = join(root, '../cli/dist/web');
 const hash = (b) => createHash('sha256').update(b).digest('hex');
 const protocol = hash(
-  readFileSync(join(root, '../../product/web/1.38.0.lock.json'), 'utf8').replaceAll('\r\n', '\n'),
+  readFileSync(join(root, '../../product/web/1.39.0.lock.json'), 'utf8').replaceAll('\r\n', '\n'),
 );
 const forms = catalogue
   .filter((c) => c.action.startsWith('ar.'))
@@ -35,7 +35,7 @@ const result = await build({
   publicDir: false,
   envDir: false,
   configFile: false,
-  define: { __FORMS__: browserForms },
+  define: { __FORMS__: browserForms, __CANDIDATE__: JSON.stringify(candidateLimits) },
   build: {
     target: ['chrome110', 'safari17', 'firefox115', 'edge110'],
     outDir,

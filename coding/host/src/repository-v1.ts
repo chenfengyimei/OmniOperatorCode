@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { validate as field } from '@omnioperator/protocols';
 import {
   bindScope,
+  developmentLimits,
   hash,
   must,
   pathOf,
@@ -42,7 +43,7 @@ export function observeDirectory(
   must(base.isDirectory() && base.uid === BigInt(process.getuid?.() ?? -1));
   const identity = hash([String(base.dev), String(base.ino), guard.binding]);
   const names = manifest.map(pathOf).sort();
-  must(names.length > 0 && names.length <= 8192, 'LIMIT');
+  must(names.length > 0 && names.length <= developmentLimits.files, 'LIMIT');
   const unique = new Set<string>(),
     aliases = new Map<string, string>();
   function observe(path: string) {
@@ -70,7 +71,10 @@ export function observeDirectory(
     }
     must(realpathSync.native(file) === file, 'ALIAS');
     const s = lstatSync(file, { bigint: true });
-    must(s.isFile() && s.nlink === 1n && s.uid === base.uid && s.size <= 1048576n, 'ALIAS');
+    must(
+      s.isFile() && s.nlink === 1n && s.uid === base.uid && s.size <= developmentLimits.fileBytes,
+      'ALIAS',
+    );
     const stamp = (x: typeof s) => [x.dev, x.ino, x.ctimeNs, x.mtimeNs, x.size, x.nlink].join('.');
     const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
@@ -108,7 +112,7 @@ export function observeDirectory(
     unique.add(path);
     const row = observe(path);
     total += row.size;
-    must(total <= 33554432, 'LIMIT');
+    must(total <= developmentLimits.bytes, 'LIMIT');
     if (files.size % 64 === 0) pages.push([]);
     pages.at(-1)?.push(hash([path, row.version, row.digest]));
     files.set(path, { version: row.version, digest: row.digest });
@@ -135,12 +139,12 @@ export function observeDirectory(
     };
   }
   function project(paths: readonly string[]) {
-    must(paths.length > 0 && paths.length <= 256, 'LIMIT');
+    must(paths.length > 0 && paths.length <= developmentLimits.files, 'LIMIT');
     let bytes = 0;
     const entries = paths.map((path) => {
         const row = read(path);
         bytes += Buffer.byteLength(row[1]);
-        must(bytes <= 4194304, 'LIMIT');
+        must(bytes <= developmentLimits.bytes, 'LIMIT');
         return row;
       }),
       digest = treeDigest(entries);

@@ -603,6 +603,12 @@ export type WebCommand =
   | {
       action: 'review';
       run: string;
+      paged?: boolean;
+      part?: {
+        change: number;
+        page: number;
+        digest: string;
+      };
     }
   | {
       action: 'verify';
@@ -963,16 +969,16 @@ export type WebCommand =
       stamp: string;
       /**
        * @minItems 1
-       * @maxItems 1024
+       * @maxItems 16384
        */
       files: number[];
       /**
        * @minItems 1
-       * @maxItems 1024
+       * @maxItems 16384
        */
       writable: number[];
       check: number;
-      duration: 'hour' | 'day' | 'week';
+      duration: 'hour' | 'day' | 'week' | 'hourTask';
     }
   | {
       action: 'preferences';
@@ -1718,7 +1724,7 @@ export interface DevelopmentTeam {
     module: string;
     /**
      * @minItems 0
-     * @maxItems 1024
+     * @maxItems 16384
      */
     files: string[];
     /**
@@ -1738,7 +1744,7 @@ export interface DevelopmentTeam {
     title: string;
     /**
      * @minItems 0
-     * @maxItems 1024
+     * @maxItems 16384
      */
     files: string[];
     state: 'running' | 'completed' | 'interrupted' | 'failed' | 'cancelled';
@@ -1799,23 +1805,23 @@ export interface TurnPreview {
   kind: 'inspect' | 'change';
   /**
    * @minItems 0
-   * @maxItems 1024
+   * @maxItems 16384
    */
   files: string[];
   /**
    * @minItems 0
-   * @maxItems 1024
+   * @maxItems 16384
    */
   writable: string[];
   /**
    * @minItems 0
-   * @maxItems 1024
+   * @maxItems 16384
    */
   required: string[];
   check: 'none' | 'file' | 'suite' | 'service' | 'terminal';
   /**
    * @minItems 0
-   * @maxItems 1024
+   * @maxItems 16384
    */
   covered: string[];
   tools: number;
@@ -1887,7 +1893,7 @@ export interface WorkerThread {
   }[];
   /**
    * @minItems 0
-   * @maxItems 1024
+   * @maxItems 16384
    */
   files: string[];
   page?: {
@@ -3484,17 +3490,18 @@ export interface BuildOptions {
   source: 'none' | 'managed' | 'external' | 'invalid';
   /**
    * @minItems 0
-   * @maxItems 1024
+   * @maxItems 16384
    */
   files: number[];
   /**
    * @minItems 0
-   * @maxItems 1024
+   * @maxItems 16384
    */
   writable: number[];
   check: number | null;
   changed: boolean;
   busy: boolean;
+  duration?: 'hour' | 'day' | 'week' | 'hourTask';
 }
 
 export interface Preferences {

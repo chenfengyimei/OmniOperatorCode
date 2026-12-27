@@ -7,6 +7,11 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { isDeepStrictEqual } from 'node:util';
+// This file is copied as a standalone guest entry point. Keep these limits
+// inline so the copied script never depends on a host-side module path.
+const inputLimits = { count: 16384, file: 64 * 1024 * 1024, total: 512 * 1024 * 1024 } as const;
+const diagnosticTimeoutMs = 55 * 60_000;
+const extendedTestWindowMs = 30 * 60_000;
 
 function localCandidate(root: string, files: [string, string][]) {
   // A disposable branch inside the guest only. No host object database, config, hooks or remotes.
@@ -319,14 +324,14 @@ async function execute() {
   let plan = JSON.parse(process.argv.slice(2).join(''));
   if (plan.kind === 'test' && typeof plan.checksGzip === 'string') {
     const decoded = JSON.parse(
-      gunzipSync(Buffer.from(plan.checksGzip, 'base64'), { maxOutputLength: 4 * 1024 * 1024 }).toString(
+      gunzipSync(Buffer.from(plan.checksGzip, 'base64'), { maxOutputLength: 64 * 1024 * 1024 }).toString(
         'utf8',
       ),
     );
     if (
       decoded.key !== plan.key ||
       decoded.kind !== 'test' ||
-      decoded.testWindowMs !== 300000 ||
+      decoded.testWindowMs !== extendedTestWindowMs ||
       decoded.files
     )
       throw Error();
@@ -347,7 +352,11 @@ async function execute() {
     if (createHash('sha256').update(source).digest('hex') !== plan.snapshot.digest) throw Error();
     files = candidateFiles(JSON.parse(source.toString('utf8')));
   }
-  if (!Array.isArray(files) || files.length > 1024 || (files.length === 0 && plan.kind !== 'create'))
+  if (
+    !Array.isArray(files) ||
+    files.length > inputLimits.count ||
+    (files.length === 0 && plan.kind !== 'create')
+  )
     throw Error();
   const names = new Set<string>();
   let total = 0;
@@ -360,12 +369,26 @@ async function execute() {
       names.has(entry[0]) ||
       !entry[1].isWellFormed() ||
       entry[1].includes('\0') ||
-      Buffer.byteLength(entry[1]) > 1048576
+      Buffer.byteLength(entry[1]) > inputLimits.file
     )
       throw Error();
     names.add(entry[0]);
     total += Buffer.byteLength(entry[1]);
-    if (total > 32 * 1024 * 1024) throw Error();
+    if (total > inputLimits.total) throw Error();
+  }
+  if (plan.kind === 'test' && plan.checksSha256 !== undefined) {
+    const { checksSha256, ...expanded } = plan;
+    const paths = [...names].sort();
+    for (const cmd of [expanded.command, ...(expanded.checks ?? [])]) {
+      cmd.args = cmd.args.map((arg: unknown) => {
+        if (typeof arg === 'string') return arg;
+        if (typeof arg !== 'number' || !Number.isSafeInteger(arg) || arg < 0 || arg >= paths.length)
+          throw Error();
+        return './' + paths[arg];
+      });
+    }
+    if (createHash('sha256').update(JSON.stringify(expanded)).digest('hex') !== checksSha256) throw Error();
+    plan = expanded;
   }
   let root = mkdtempSync('/tmp/job-');
   const file = (path: string) => {
@@ -435,13 +458,14 @@ async function execute() {
           'pipefail',
           '-c',
         ]) ||
-        plan.command.timeoutMs !== 15 * 60_000 ||
+        plan.command.timeoutMs !== diagnosticTimeoutMs ||
         plan.command.environmentRefs.length ||
         !(plan.state || plan.snapshot))
     )
       throw Error();
     const checks = plan.kind === 'test' ? (plan.checks ?? []) : [];
-    const expanded = plan.kind === 'test' && plan.testWindowMs === 300000 && !!(plan.snapshot || plan.state);
+    const expanded =
+      plan.kind === 'test' && plan.testWindowMs === extendedTestWindowMs && !!(plan.snapshot || plan.state);
     const until = Date.now() + (expanded ? plan.testWindowMs : plan.command.timeoutMs);
     const output = createHash('sha256');
     // A regression can run arbitrary project code in this disposable copy.
@@ -495,7 +519,7 @@ async function execute() {
         exit: r.status,
         outputDigest: output.copy().digest('hex'),
       };
-      if (diagnostic) {
+      if (diagnostic || (expanded && plan.failureOutput === true && r.status !== null && r.status !== 0)) {
         const message =
           r.reason === 'ENOENT'
             ? 'Bash unavailable in this image.'
@@ -505,6 +529,8 @@ async function execute() {
                 ? 'Command output unavailable.'
                 : r.tail.toString('utf8');
         const lines = message.split('\n');
+        // A truncated leading line may be missing a credential prefix.
+        if (r.truncated && !r.reason) lines.shift();
         let excerpt = '';
         for (let i = lines.length - 1; i >= 0; i--) {
           const next = lines[i] + (i === lines.length - 1 ? '' : '\n' + excerpt);
@@ -535,7 +561,7 @@ async function execute() {
     if (typeof plan.file !== 'string' || typeof plan.text !== 'string' || !plan.text.length) throw Error();
     const dest = file(plan.file);
     if (existsSync(dest) || plan.text.includes('\0') || !plan.text.isWellFormed()) throw Error();
-    if (Buffer.byteLength(plan.text) > 1048576) throw Error();
+    if (Buffer.byteLength(plan.text) > inputLimits.file) throw Error();
     mkdirSync(dirname(dest), { recursive: true });
     writeFileSync(dest, plan.text, { flag: 'wx', mode: 0o600 });
     files = [...files, [plan.file, plan.text]];
@@ -546,6 +572,7 @@ async function execute() {
   // any receipt is accepted.
   if ((plan.snapshot || plan.state) && plan.kind !== 'command') {
     const state = JSON.stringify({ files });
+    if (files.length > inputLimits.count || Buffer.byteLength(state) > inputLimits.total) throw Error();
     const temp = '/work/out/candidate-state.' + plan.key;
     rmSync(temp, { force: true });
     writeFileSync(temp, state, { flag: 'wx', flush: true });

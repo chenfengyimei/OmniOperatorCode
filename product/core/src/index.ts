@@ -110,7 +110,7 @@ export function visibleEvent(e: ProductEvent) {
   const { text: _, ...rest } = e;
   return rest;
 }
-export const caps = { files: 50000, bytes: 512 * 1024 * 1024, chunk: 1024 * 1024, text: 8 * 1024 * 1024 };
+export const caps = { files: 50000, bytes: 512 * 1024 * 1024, chunk: 1024 * 1024, text: 64 * 1024 * 1024 };
 export function publicPath(file: string) {
   const parts = file.split('/');
   return (

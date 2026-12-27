@@ -1,7 +1,7 @@
 import type { ProductRun, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { checkable, creationRoots, maxBuildFileBytes, testEntry, withinRoots } from './build-files.js';
+import { checkable, creationRoots, insideDirectories, maxBuildFileBytes, testEntry } from './build-files.js';
 import { type BuildTarget, requestBody } from './build-target.js';
 import { moduleSelector, moduleName } from './worker-directory.js';
 import { inventory } from './workspace.js';
@@ -17,7 +17,8 @@ export function existingModules(input: string, index: WorkspaceItem[], named: st
   )
     return [];
   const matches = moduleSelector(text);
-  const roots = creationRoots(named.filter((f) => f.includes('/')));
+  const selected = new Set(named);
+  const sibling = insideDirectories(creationRoots(named.filter((f) => f.includes('/'))));
   return index
     .filter(({ file, size }) => {
       if (
@@ -30,7 +31,7 @@ export function existingModules(input: string, index: WorkspaceItem[], named: st
         /(?:^|\/)(?:tests?|fixtures?|vendor|build|generated|out)\/|(?:\.d|\.config|_test)\.[^/]+$/i.test(file)
       )
         return false;
-      if (named.length) return withinRoots(file, roots) && !named.includes(file);
+      if (named.length) return sibling(file) && !selected.has(file);
       return matches(moduleName(file));
     })
     .map((row) => row.file);
@@ -41,11 +42,14 @@ export type ModuleUnit = { files: string[]; required: string[] };
 // Only disjoint directory scopes can be checked and saved independently.
 export function independentUnits(groups: string[][], required: string[]) {
   if (groups.length < 2 || groups.some((g) => !g.length || g.some((f) => !f.includes('/')))) return;
-  const roots = groups.map((g) => creationRoots(g));
+  const roots = groups.map((g) => insideDirectories(creationRoots(g)));
   for (const [i, group] of groups.entries()) {
-    if (group.some((file) => roots.some((other, j) => i !== j && withinRoots(file, other)))) return;
+    if (group.some((file) => roots.some((other, j) => i !== j && other(file)))) return;
   }
-  return groups.map((files) => ({ files, required: required.filter((f) => files.includes(f)) }));
+  return groups.map((files) => {
+    const members = new Set(files);
+    return { files, required: required.filter((f) => members.has(f)) };
+  });
 }
 
 // Never trim a tested candidate. If a module has any changes, including
@@ -57,8 +61,7 @@ export function batchProgress(units: ModuleUnit[] | undefined, changed: readonly
   const paths = new Set(changed);
   const accounted = new Set<string>();
   for (const unit of units) {
-    const roots = creationRoots(unit.files);
-    const owned = changed.filter((file) => withinRoots(file, roots));
+    const owned = changed.filter(insideDirectories(creationRoots(unit.files)));
     if (!owned.length) {
       pending.push(unit);
       continue;
@@ -76,7 +79,8 @@ export function batchProgress(units: ModuleUnit[] | undefined, changed: readonly
 export function moduleTarget(files: string[], creates: string[]): BuildTarget | undefined {
   const file = files[0];
   if (!file) return;
-  const fresh = files.filter((f) => creates.includes(f));
+  const created = new Set(creates);
+  const fresh = files.filter((f) => created.has(f));
   return {
     file,
     create: fresh.includes(file),

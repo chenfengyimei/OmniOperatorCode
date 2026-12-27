@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { validate } from '@omnioperator/pd-contracts';
 import { candidateFileLimit } from '@omnioperator/wb-contracts';
-import { candidateBytes } from './build-files.js';
+import { candidateBytes, maxBuildFileBytes } from './build-files.js';
 import { caps, requireThat } from '@omnioperator/product-core';
 import { digest, openJournal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
@@ -19,8 +19,10 @@ import {
   guestWatchdog,
   restricted,
   receiptLimit,
+  receiveRequest,
   sendReceipt,
 } from './link.js';
+import { candidateDelta, type Delta, sendDelta } from './candidate-transfer.js';
 import { checkedSettings } from './settings.js';
 import { receiveSnapshot } from './snapshot.js';
 import { approvalDigest } from './turn-approval.js';
@@ -80,7 +82,7 @@ async function run() {
   const secret = restricted(join(state, 'bridge.key'), 32);
   const wire = await channel(process.stdin, process.stdout, secret, 'guest');
   wire.send(info);
-  const request = await wire.read();
+  const request = await receiveRequest(wire);
   const { id, project, action, binding } = request;
   requireThat(
     request['version'] === 2 &&
@@ -103,7 +105,11 @@ async function run() {
     requireThat(realpathSync(dir) === dir, 'REVIEW');
     const saved = JSON.parse(restricted(receipt, receiptLimit).toString('utf8')) as Record<string, unknown>;
     requireThat(saved['seal'] === seal(saved['result']), 'REVIEW');
-    sendReceipt(wire, id, binding, saved['result'], request['paged'] === true);
+    const result = saved['result'] as { delta?: Delta };
+    requireThat(!result.delta || request['delta'] === true, 'DENIED');
+    sendReceipt(wire, id, binding, result, request['paged'] === true);
+    if (result.delta)
+      await sendDelta(wire, result.delta, (index, size) => restricted(join(dir, 'change-' + index), size));
     return;
   }
   requireThat(action === 'execute', 'DENIED');
@@ -159,26 +165,32 @@ async function run() {
   mkdirSync(cache, { mode: 0o700, recursive: true });
   requireThat(realpathSync(cache) === cache, 'DENIED');
   for (const entry of content) {
-    requireThat(entry.size >= 0 && entry.size <= caps.chunk && entry.parts.length <= 1, 'DENIED');
-    const part = entry.parts[0];
-    if (!part) {
-      requireThat(entry.size === 0);
-      chunks.set(entry.name, new Uint8Array());
-      continue;
+    requireThat(
+      Number.isSafeInteger(entry.size) &&
+        entry.size >= 0 &&
+        entry.size <= maxBuildFileBytes &&
+        Array.isArray(entry.parts) &&
+        entry.parts.length === Math.ceil(entry.size / caps.chunk),
+      'DENIED',
+    );
+    const blocks: Buffer[] = [];
+    for (const [index, part] of entry.parts.entries()) {
+      requireThat(typeof part === 'string' && /^[0-9a-f]{64}$/.test(part));
+      const size = Math.min(caps.chunk, entry.size - index * caps.chunk);
+      const path = join(cache, part);
+      if (!existsSync(path)) {
+        wire.send({ type: 'need', part });
+        const reply = await wire.read();
+        requireThat(reply['part'] === part && typeof reply['data'] === 'string');
+        const value = Buffer.from(reply['data'], 'base64');
+        requireThat(value.length === size && checksum(value) === part, 'DENIED');
+        writeFileSync(path, value, { flag: 'wx', mode: 0o600, flush: true });
+      }
+      const bytes = restricted(path, size);
+      requireThat(bytes.length === size && checksum(bytes) === part, 'DENIED');
+      blocks.push(bytes);
     }
-    requireThat(/^[0-9a-f]{64}$/.test(part));
-    const path = join(cache, part);
-    if (!existsSync(path)) {
-      wire.send({ type: 'need', part });
-      const reply = await wire.read();
-      requireThat(reply['part'] === part && typeof reply['data'] === 'string');
-      const value = Buffer.from(reply['data'], 'base64');
-      requireThat(value.length === entry.size && checksum(value) === part, 'DENIED');
-      writeFileSync(path, value, { flag: 'wx', mode: 0o600, flush: true });
-    }
-    const value = restricted(path, entry.size);
-    requireThat(checksum(value) === part, 'DENIED');
-    chunks.set(entry.name, value);
+    chunks.set(entry.name, Buffer.concat(blocks, entry.size));
   }
   const db = openJournal(join(dir, 'ledger.sqlite'), project);
   const abort = new AbortController();
@@ -246,9 +258,30 @@ async function run() {
         abort.signal,
         source,
       );
+      const candidate = db.need<{ files: [string, string][]; report: unknown; base: string }>(
+        'candidate',
+        id,
+      );
+      const transfer = request['delta'] === true;
+      const original = new Map<string, Uint8Array>();
+      if (transfer) {
+        for (const [index, entry] of content.entries()) {
+          const name = spec.files[index],
+            bytes = chunks.get(entry.name);
+          requireThat(name && bytes, 'DENIED');
+          original.set(name, bytes);
+        }
+      }
       outcome = {
         answer,
-        candidate: db.need('candidate', id),
+        ...(transfer
+          ? {
+              candidate: { report: candidate.report, base: candidate.base },
+              delta: candidateDelta(candidate.files, original, (index, bytes) =>
+                writeFileSync(join(dir, 'change-' + index), bytes, { flag: 'wx', mode: 0o600, flush: true }),
+              ),
+            }
+          : { candidate }),
         // The receiving host reconstructs the patch from the pinned baseline
         // and returned candidate. Avoid transporting the entire diff twice.
         ...(typeof answer === 'string'

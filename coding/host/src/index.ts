@@ -8,6 +8,7 @@ export { prepareIsolatedAction, type IsolatedAction } from './actions.js';
 import * as P from '@omnioperator/protocols';
 import { validate } from '@omnioperator/cp-contracts';
 import {
+  developmentLimits,
   treeDigest,
   textDigest,
   openTree,
@@ -125,7 +126,7 @@ function spec(name: Name, pinned: boolean) {
         ]),
         ...(name === 'read'
           ? [
-              ['offset', { type: 'integer', minimum: 0, maximum: 1_048_576 }],
+              ['offset', { type: 'integer', minimum: 0, maximum: developmentLimits.fileBytes }],
               ['limit', { type: 'integer', minimum: 1, maximum: maxReadWindow }],
             ]
           : []),
@@ -140,7 +141,7 @@ export function createCodingHost(input: Options) {
   const snapshot = snapshots.get(input.entries);
   if (snapshot) must(treeDigest(input.entries) === snapshot.tree, 'CONFLICT');
   const extendedChecks = !!snapshot && (input as CandidateOptions).extendedChecks === true;
-  const commandLimit = extendedChecks ? 60000 : 3500;
+  const commandLimit = extendedChecks ? developmentLimits.checkMs : 3500;
   const { additionalChecks, diagnosticOutput }: CandidateOptions = input;
   const [scope, subject, suites] = structuredClone([input.scope, input.subject, input.suites] as const);
   must(scope.actor === subject.principalId && scope.project === subject.spaceId);
@@ -156,7 +157,7 @@ export function createCodingHost(input: Options) {
   if (ledger) ledger.check(scope.workspace, tree.digest());
   const targets = new Map<string, ObservedTarget>();
   const pending = new Map<string, Pending>(),
-    results = new Map<string, Proof & { view: string; kind: Name }>();
+    results = new Map<string, Proof & { view: string; projected?: string; kind: Name }>();
   // A container invocation starts from immutable inputs. Persisting this
   // private state file in the bound output directory carries the current
   // candidate to the next invocation without putting a whole source tree in
@@ -235,10 +236,14 @@ export function createCodingHost(input: Options) {
             ['node', 'python', 'go', 'rustc', 'gcc'].includes(command.program),
         );
         plan['command'] = command;
-        if (extendedChecks) plan['testWindowMs'] = 300000;
+        if (extendedChecks) {
+          plan['testWindowMs'] = developmentLimits.testWindowMs;
+          if (diagnosticOutput && suite === 'unit') plan['failureOutput'] = true;
+        }
         const extra = additionalChecks?.(requested);
         if (extra?.covers.length) {
-          must(extra.commands.length && extra.covers.every((file) => requested.includes(file)), 'DENIED');
+          const authorized = new Set(requested);
+          must(extra.commands.length && extra.covers.every((file) => authorized.has(file)), 'DENIED');
           plan['checks'] = extra.commands.map((raw) => {
             const item = validate('cp12', raw);
             must(
@@ -333,8 +338,22 @@ export function createCodingHost(input: Options) {
       // Large compiler plans repeat the fixed program for many files. Keep
       // the transport frame bounded and verify the decoded plan in the guest.
       if (extendedChecks && kind === 'test' && Buffer.byteLength(arg) > 60000) {
-        must(Buffer.byteLength(arg) <= 4 * 1024 * 1024, 'LIMIT');
-        arg = JSON.stringify({ key, kind, checksGzip: gzipSync(arg).toString('base64') });
+        must(Buffer.byteLength(arg) <= 64 * 1024 * 1024, 'LIMIT');
+        const pack = (text: string) =>
+          JSON.stringify({ key, kind, checksGzip: gzipSync(text).toString('base64') });
+        const compressed = pack(arg);
+        if (Buffer.byteLength(compressed) <= 60000) arg = compressed;
+        else {
+          // Random file names compress poorly. The guest has the same sealed
+          // tree, so use its sorted path indices and verify the expanded bytes.
+          const slots = new Map(requested.toSorted().map((f, i) => ['./' + f, i]));
+          const checksSha256 = createHash('sha256').update(arg).digest('hex');
+          arg = pack(
+            JSON.stringify({ ...plan, checksSha256 }, (key, value) =>
+              key === 'args' && Array.isArray(value) ? value.map((item) => slots.get(item) ?? item) : value,
+            ),
+          );
+        }
       }
       must(Buffer.byteLength(arg) <= 60000, 'LIMIT');
       const chunks = arg.match(/.{1,1800}/gsu);
@@ -345,7 +364,14 @@ export function createCodingHost(input: Options) {
         generation: scope.generation,
         assignment: scope.assignment,
         scope: guard.binding,
-        timeoutMs: kind === 'test' && extendedChecks ? 320000 : 8000,
+        // A large managed tree may need to be materialized even for a one-line
+        // edit. Legacy actions stay bounded.
+        timeoutMs:
+          kind === 'test' && extendedChecks
+            ? developmentLimits.testWindowMs + 20_000
+            : snapshot
+              ? 60000
+              : 8000,
         expires: scope.expires,
         args: chunks,
       });
@@ -402,18 +428,44 @@ export function createCodingHost(input: Options) {
     must(live() && p?.kind === kind && p.revision === tree.revision());
     const raw = readResult(outputs, id, key, digest);
     let view: string;
+    let projected: string | undefined;
     if (kind === 'test') {
-      must(['passed', 'failed', 'inconclusive'].includes(raw.status) && hex.test(raw.outputDigest));
+      const { status, exit, outputDigest, output, truncated } = raw;
+      must(typeof outputDigest === 'string' && hex.test(outputDigest));
       must(
-        (raw.exit === null || Number.isInteger(raw.exit)) &&
-          (raw.status === 'inconclusive' || (raw.status === 'passed') === (raw.exit === 0)),
+        exit === null
+          ? status === 'inconclusive'
+          : Number.isInteger(exit) &&
+              exit >= 0 &&
+              exit <= 255 &&
+              status === (exit === 0 ? 'passed' : 'failed'),
       );
-      exact(raw, { status: raw.status, exit: raw.exit, outputDigest: raw.outputDigest });
+      const fact = { status, exit, outputDigest };
+      const candidate = tree.digest();
+      // Never persist stdout in facts or a model transcript. Only the same
+      // live binding can rehydrate a screened failure from the sealed result.
+      if (
+        extendedChecks &&
+        diagnosticOutput &&
+        p.suite === 'unit' &&
+        status === 'failed' &&
+        Object.hasOwn(raw, 'output')
+      ) {
+        must(
+          typeof output === 'string' &&
+            output.isWellFormed() &&
+            Buffer.byteLength(JSON.stringify(output)) <= 3200 &&
+            typeof truncated === 'boolean',
+          'UNKNOWN',
+        );
+        exact(raw, { ...fact, output, truncated });
+        projected = JSON.stringify({ ...fact, candidate, output: diagnosticOutput(output), truncated });
+      } else exact(raw, fact);
       // Tests also run against the candidate snapshot. Verify the state file
       // before accepting their receipt so a tampered or stale state cannot be
       // carried into the next read/edit invocation.
       verifyState(fileEntries());
-      view = JSON.stringify({ ...raw, candidate: tree.digest() });
+      view = JSON.stringify({ ...fact, candidate });
     } else {
       const file = p.file;
       must(file);
@@ -456,7 +508,7 @@ export function createCodingHost(input: Options) {
     const target = p.file ?? p.suite;
     must(target);
     targets.set(key, { target, kind, ...(p.covers && { covers: p.covers }) });
-    results.set(key, { ...proof, view, kind });
+    results.set(key, { ...proof, view, kind, ...(projected && { projected }) });
     pending.delete(key);
     host.retire(key);
   }
@@ -485,7 +537,7 @@ export function createCodingHost(input: Options) {
           must(live(), 'STALE');
           const row = results.get(ref.key);
           must(row?.operationId === ref.operationId && row.digest === ref.digest, 'UNKNOWN');
-          return row.view;
+          return row.projected ?? row.view;
         },
       }),
     );

@@ -17,7 +17,7 @@ export function fixture(
   source: ModelSource,
   client: ToolPort = port,
   overrides: Partial<Limits> = {},
-  requireToolUse = false,
+  requireToolUse: boolean | 'final' = false,
   toolNames: string[] = ['read'],
   requiredTools?: string[],
   parameters: Record<string, string> = {},
@@ -39,6 +39,7 @@ export function fixture(
       limits: { ...limits, ...overrides },
       ...(continueOnLimit ? { continueOnLimit: true } : {}),
       price,
+      ...(requireToolUse === 'final' ? { requireFinalTool: true } : {}),
       ...(requireToolUse
         ? { requireToolUse: true, ...(requiredTools ? { requiredTools } : { requiredTool: 'read' }) }
         : {}),

@@ -12,7 +12,7 @@ interface EvidenceScope {
   createRoots?: string[];
 }
 export const unique = (items: string[]) =>
-  items.length <= 1024 &&
+  items.length <= 16384 &&
   items.every(
     (v) =>
       typeof v === 'string' && !!v.trim() && v.length <= 1024 && [...v].every((c) => c.charCodeAt(0) >= 32),
@@ -34,6 +34,8 @@ export function workProgress(scope: EvidenceScope, snapshot: WorkSnapshot) {
   const { changed, actions, candidate } = snapshot;
   const { mode, targets, required, checks } = scope;
   ensure(/^[0-9a-f]{64}$/.test(candidate) && unique(changed), 'EVIDENCE');
+  const targetSet = new Set(targets);
+  const checkIds = new Set(checks.map((check) => check.id));
   const createRoots = scope.createRoots ?? [];
   const insideCreateRoots = (target: string) =>
     createRoots.some((root) => root === '.' || target.startsWith(root + '/'));
@@ -62,7 +64,7 @@ export function workProgress(scope: EvidenceScope, snapshot: WorkSnapshot) {
     ids.add(a.operationId);
     if (a.kind === 'test') {
       ensure(mode !== 'inspect', 'SCOPE');
-      ensure(checks.some((c) => c.id === a.check) && typeof a.passed === 'boolean', 'COVERAGE');
+      ensure(checkIds.has(a.check) && typeof a.passed === 'boolean', 'COVERAGE');
       const extra = a.covers ?? [];
       ensure(unique(extra) && extra.every((path) => created.has(path)), 'COVERAGE');
       if (a.candidate === candidate) {
@@ -73,7 +75,7 @@ export function workProgress(scope: EvidenceScope, snapshot: WorkSnapshot) {
         coverage.delete(a.check);
       }
     } else if (a.kind === 'read') {
-      ensure(mode !== 'verify' && (targets.includes(a.target) || created.has(a.target)), 'SCOPE');
+      ensure(mode !== 'verify' && (targetSet.has(a.target) || created.has(a.target)), 'SCOPE');
       read.add(a.target);
       observed.add(a.target);
     } else if (a.kind === 'create') {
@@ -83,7 +85,7 @@ export function workProgress(scope: EvidenceScope, snapshot: WorkSnapshot) {
           !a.target.includes('\\') &&
           a.target.split('/').every((part) => part && part !== '.' && part !== '..') &&
           insideCreateRoots(a.target) &&
-          !targets.includes(a.target) &&
+          !targetSet.has(a.target) &&
           !created.has(a.target),
         'SCOPE',
       );
@@ -96,7 +98,7 @@ export function workProgress(scope: EvidenceScope, snapshot: WorkSnapshot) {
       ensure(
         mode === 'change' &&
           a.kind === 'edit' &&
-          (targets.includes(a.target) || created.has(a.target)) &&
+          (targetSet.has(a.target) || created.has(a.target)) &&
           read.has(a.target),
         'SCOPE',
       );
@@ -107,16 +109,19 @@ export function workProgress(scope: EvidenceScope, snapshot: WorkSnapshot) {
     }
   }
   ensure(
-    changed.every((t) => mode === 'change' && (targets.includes(t) || created.has(t)) && edited.has(t)),
+    changed.every((t) => mode === 'change' && (targetSet.has(t) || created.has(t)) && edited.has(t)),
     'SCOPE',
   );
   const done = mode === 'inspect' ? [...observed] : mode === 'verify' ? targets.slice() : changed.slice();
-  const remaining = required.filter((t) => !done.includes(t));
+  const doneSet = new Set(done);
+  const remaining = required.filter((t) => !doneSet.has(t));
   // Only the trusted test binding knows which dynamic paths it checked.
-  const uncovered =
-    mode === 'inspect'
-      ? []
-      : done.filter((t) => !checks.some((c) => c.covers.includes(t) || coverage.get(c.id)?.includes(t)));
+  const covered = new Set<string>();
+  for (const check of checks) {
+    for (const path of check.covers) covered.add(path);
+    for (const path of coverage.get(check.id) ?? []) covered.add(path);
+  }
+  const uncovered = mode === 'inspect' ? [] : done.filter((t) => !covered.has(t));
   const failed = checks.filter((c) => tested.get(c.id) === false).map((c) => c.id);
   const missing = checks.filter((c) => !tested.has(c.id)).map((c) => c.id);
   const complete =

@@ -17,6 +17,8 @@ import {
   declaredTest,
   companionTests,
   creationRoots,
+  insideDirectories,
+  withinRoots,
   groupSuite,
   moduleChecks,
   nodeTest,
@@ -1258,10 +1260,46 @@ const decision = {
 };
 import { fileTools } from './web-main-fixture.mjs';
 
+// A complete local view can propose an edit or request the full tool
+// loop. An incomplete view must have its tools from the first decision.
+for (const scenario of ['complete', 'paged', 'starter']) {
+  const a = 'apps/web/main.js',
+    b = 'services/api/count.js';
+  const files = { [a]: scenario === 'paged' ? 'x'.repeat(150000) : 'let a=1;', [b]: 'let b=1;' };
+  const { job, plan, roster } = setup(files, '更新前后端');
+  plan.spec.units = roster.members.map(({ files }) => ({ files, required: files }));
+  if (scenario === 'starter') plan.spec.create = a;
+  const driver = prepareTeam(
+    db,
+    job.id,
+    plan,
+    { reserve: team.reserve },
+    { provider: 'local', rate: 1, model: 'fixture' },
+    () => true,
+  );
+  const views = [];
+  const source = respond((id, req) => {
+    const file = roster.members.find((m) => m.workerId === id).files[0];
+    const tools = req.tools.map((t) => t.name);
+    views.push({ file, tools });
+    if (file === a && !tools.length) return '{"action":"tools"}';
+    return JSON.stringify({ summary: 'adjust', edits: [{ file, before: '=1', after: '=2' }] });
+  });
+  const result = await driver({ ...decision, source, request: { messages: [], tools: fileTools() } });
+  const seen = views.filter((v) => v.file === a);
+  assert.equal(seen.length, scenario === 'complete' ? 2 : 1);
+  if (scenario === 'complete') assert.deepEqual(seen[0].tools, []);
+  assert(seen.at(-1).tools.includes('read'));
+  assert.equal(views.filter((v) => v.file === b).length, 1);
+  assert.equal(result.motion.name, 'read');
+  db.close();
+}
+
 // A developer must see the actual CP limits. Give only that member a new
 // decision before submission, without reissuing any peer's private work.
 for (const scenario of [
   'page',
+  'duplicate-read',
   'offset',
   'before',
   'after',
@@ -1301,7 +1339,13 @@ for (const scenario of [
   const fresh = scenario === 'peer' || scenario === 'create';
   const fixed = page ? read : fresh ? create : edit;
   const wrong = page
-    ? ['read', { file, [scenario === 'page' ? 'limit' : 'offset']: scenario === 'page' ? 3001 : 1048577 }]
+    ? [
+        'read',
+        {
+          file,
+          [scenario === 'page' ? 'limit' : 'offset']: scenario === 'page' ? 3001 : 64 * 1024 * 1024 + 1,
+        },
+      ]
     : fresh
       ? ['create', { file: scenario === 'peer' ? 'backend/foreign.js' : create[1].file, text: 'NOT-STORED' }]
       : [
@@ -1330,7 +1374,12 @@ for (const scenario of [
       } else {
         const needsRead = !page && !fresh && !views.length;
         const index = views.length - (page || fresh ? 0 : 1);
-        const [name, args] = needsRead ? read : index === 0 || scenario === 'stalled' ? wrong : fixed;
+        const [name, args] =
+          needsRead || (scenario === 'duplicate-read' && index === 0)
+            ? read
+            : index === 0 || scenario === 'stalled'
+              ? wrong
+              : fixed;
         views.push(req);
         const raw = JSON.stringify(args);
         yield { kind: 'call', index: 0, id: 'turn' + views.length, name, arguments: raw.slice(0, 10000) };
@@ -1365,7 +1414,7 @@ for (const scenario of [
   const schema = (name) =>
     JSON.parse(views.at(-1).tools.find((tool) => tool.name === name).parameters).properties;
   assert.equal(schema('read').limit.maximum, properties.limit);
-  assert.equal(schema('read').offset.maximum, 1048576);
+  assert.equal(schema('read').offset.maximum, 64 * 1024 * 1024);
   assert.deepEqual(schema('read').file.enum, [file]);
   assert.equal(schema('create').text.maxLength, properties.text);
   if (!page && !fresh) {
@@ -1373,7 +1422,8 @@ for (const scenario of [
     assert.equal(schema('edit').before.maxLength, properties.before);
     assert.deepEqual(schema('edit').expected.enum, ['observed']);
   }
-  if (!failure) assert.match(views.at(-1).messages[0].content, /before submission/);
+  if (scenario === 'duplicate-read') assert.match(views.at(-1).messages[0].content, /full file is already/);
+  else if (!failure) assert.match(views.at(-1).messages[0].content, /before submission/);
   const row = readSteps(db, job.id).find((s) => s.workerId === member);
   assert.equal(row.state, failure ? 'failed' : 'running');
   assert(!JSON.stringify(row).includes('NOT-STORED'));
@@ -1621,6 +1671,16 @@ for (const previous of ['none', 'completed', 'failed', 'other-task']) {
     const read = (req) => checkReceipt(req, motion, callId);
     const failed = read(request(7));
     assert.equal(failed.exit, 7);
+    if (motion.name === 'test') {
+      const excerpt = { output: 'test.js: failed assertion', truncated: false };
+      assert.deepEqual(read(request(7, excerpt)).diagnostic, { status: 'failed', exit: 7, ...excerpt });
+      for (const exit of [0, null]) assert(!read(request(exit, excerpt)));
+      for (const output of ['token=private', 'a'.repeat(3200), '错'.repeat(1100), '/tmp/job-123/app.py']) {
+        assert(!read(request(7, { ...excerpt, output })));
+      }
+      assert(!read(request(7, { truncated: true })));
+      assert(!read(request(7, { output: 'incomplete' })));
+    }
     assert(!checkReceipt(request(7), motion, randomUUID()));
     assert(!checkReceipt(request(7), other, callId));
     assert(!read(request(7, { status: 'passed' })));
@@ -1856,6 +1916,31 @@ console.log('Main repair, missing and contradictory receipts, owner isolation an
   }
   assert.equal(result.motion?.name, 'read');
   assert(readSteps(db, job.id).every((r) => r.state === 'completed'));
+  db.close();
+}
+
+// A short context can remove optional tools after the initial prompt has
+// been assembled. Make sure neither their names nor advice to use them remain.
+{
+  const files = { 'backend/server.js': 'let n=1;', 'frontend/page.js': 'let n=1;' };
+  const { driver, plan } = setup(files, '更新前后端，不使用子代理。' + 'x'.repeat(460));
+  plan.spec.context = { window: 8192 };
+  const request = { messages: [], tools: fileTools().slice(0, 2) };
+  const views = [];
+  const source = respond((_id, req) => {
+    views.push({ prompt: req.messages[0].content, tools: req.tools.map((t) => t.name) });
+    const task = JSON.parse(JSON.parse(req.messages[1].content).objective);
+    return JSON.stringify({
+      summary: 'update',
+      edits: [{ file: task.files[0][0], before: '=1', after: '=2' }],
+    });
+  });
+  await driver({ ...decision, request, source });
+  assert.equal(views.length, 2);
+  for (const { prompt, tools } of views) {
+    assert(tools.includes('read') && !tools.includes('search'), JSON.stringify(tools));
+    assert(!prompt.includes('Use search') && !prompt.includes('Delegate independent'));
+  }
   db.close();
 }
 
@@ -2820,14 +2905,29 @@ console.log(
 
 {
   const files = ['frontend/index.html', 'backend/server.py', 'visualization/chart.js'];
-  const boundary = Array.from({ length: 32 }, (_, i) => [i + '.js', '中'.repeat(349500)]);
+  const nested = ['lib/sub/a.js', 'lib/b.js', 'lib-other/c.js', 'apps/ui/d.js'];
+  const dirs = creationRoots(nested);
+  assert.deepEqual(dirs, ['apps/ui', 'lib', 'lib-other']);
+  for (const roots of [dirs, [], undefined, ['.'], ['apps/ui']]) {
+    const check = insideDirectories(roots);
+    for (const path of [...nested, 'lib', 'apps/ui', 'apps/uiv2/page.js', 'root.js', '../bad.js', 'lib/.env'])
+      assert.equal(check(path), withinRoots(path, roots));
+  }
+  const manyDirs = Array.from({ length: 16384 }, (_, i) => 'pkg-' + i + '/a.js');
+  const broad = creationRoots(manyDirs);
+  assert.equal(broad.length, manyDirs.length);
+  assert(manyDirs.every(insideDirectories(broad)));
+  assert.deepEqual(companionTests(['a.js', 'a.test.js'], ['a.test.js', 'a.spec.cjs']), ['a.spec.cjs']);
+  const boundary = Array.from({ length: 32 }, (_, i) => [i + '.js', '']);
   const remaining =
     candidateBytes -
     Buffer.byteLength(JSON.stringify({ format: 1, project: 'x'.repeat(96), files: boundary }));
-  for (let i = 0; i < boundary.length; i++)
-    boundary[i][1] += 'a'.repeat(
-      Math.floor(remaining / boundary.length) + (i < remaining % boundary.length ? 1 : 0),
-    );
+  // Share the large string across entries while counting every encoded byte.
+  const width = Math.floor(remaining / boundary.length);
+  const body = '中'.repeat(Math.floor(width / 3)) + 'x'.repeat(width % 3);
+  const longer = body + 'x';
+  for (let i = 0; i < boundary.length; i++) boundary[i][1] = i < remaining % boundary.length ? longer : body;
+  assert(!fitsCandidate([['big.js', 'a'.repeat(67108865)]]));
   assert.equal(fitsCandidate(boundary), true);
   boundary[0][1] += 'b';
   assert.equal(fitsCandidate(boundary), false);
@@ -2884,7 +2984,7 @@ console.log(
     assert.equal(cmd.program, 'python');
     assert.equal(cmd.args.at(-1), './' + companion);
     assert(cmd.args[3].includes('/usr/bin/' + label) && !cmd.args[3].includes(companion));
-    assert(!cmd.shell && cmd.timeoutMs === 60000);
+    assert(!cmd.shell && cmd.timeoutMs === 600000);
   }
   assert(moduleChecks(['src/Latest.java']));
   const v2 = additionalChecks([...src, ...cases], src, 'behavior-v2');
@@ -2894,7 +2994,7 @@ console.log(
     ['./backend/server_test.py', './backend/test_server.py', './lib/'],
   );
   for (const cmd of v2.commands) {
-    assert(!cmd.shell && cmd.program === 'python' && cmd.timeoutMs === 60000);
+    assert(!cmd.shell && cmd.program === 'python' && cmd.timeoutMs === 600000);
     assert.deepEqual(cmd.args.slice(0, 3), ['-I', '-B', '-c']);
   }
   assert(v2.commands[2].args[3].includes('GOPROXY="off"'));

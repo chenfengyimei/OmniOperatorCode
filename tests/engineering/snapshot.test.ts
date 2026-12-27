@@ -5,11 +5,11 @@ import { gunzipSync } from 'node:zlib';
 import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { hash, replaceExact, textDigest, treeDigest, type FileEntry } from '@omnioperator/cp-core';
+import { bindScope, hash, replaceExact, textDigest, treeDigest, type FileEntry } from '@omnioperator/cp-core';
 import { createCodingHost, type Options } from '@omnioperator/engineering-host';
 import { snapshotInput } from '@omnioperator/engineering-host/snapshot-v1';
 import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
-import { digest, ok } from '@omnioperator/protocols';
+import { digest, fail, ok } from '@omnioperator/protocols';
 import { Catalog } from '@omnioperator/rt-tools';
 import { project } from '@omnioperator/rt-tools/projection-v2';
 import { withTempDirectory } from '@omnioperator/testing';
@@ -18,9 +18,9 @@ const sha = (s: string | Buffer) => createHash('sha256').update(s).digest('hex')
 
 // Real catalog, admission, ledger, durable vault and rehydration. The private
 // executor below supplies only receipts and files, never a runnable program.
-test.skipIf(process.platform === 'win32')(
-  'paged UTF-8 reads and consecutive edits survive snapshot and vault round trips',
-  async () => {
+test.skipIf(process.platform === 'win32').each(['stale', 'unapproved-output'])(
+  'paged UTF-8 reads and consecutive edits survive snapshot and vault round trips (%s)',
+  async (attack) => {
     await withTempDirectory(async (directory) => {
       const root = realpathSync(directory),
         file = 'src/main.js';
@@ -53,7 +53,8 @@ test.skipIf(process.platform === 'win32')(
       expect(pinned.length).toBeGreaterThan(65536);
       let state = pinned.toString('utf8'),
         edited = original,
-        stale = false;
+        stale = false,
+        forged = false;
       const extra = 'src/nested/helper.js';
       const additions = new Map<string, string>();
       let submitted = 0,
@@ -108,11 +109,12 @@ test.skipIf(process.platform === 'win32')(
             const parsed = envelope.checksGzip
               ? JSON.parse(gunzipSync(Buffer.from(envelope.checksGzip, 'base64')).toString('utf8'))
               : envelope;
-            expect(request.timeoutMs).toBe(parsed.kind === 'test' ? 320000 : 8000);
+            expect(request.timeoutMs).toBe(parsed.kind === 'test' ? 30 * 60_000 + 20_000 : 60000);
+            expect(parsed.failureOutput).toBeUndefined();
             if (parsed.kind === 'test' && additions.size) {
               expect(envelope.key).toBe(parsed.key);
               expect(envelope.checksGzip).toBeTypeOf('string');
-              expect(parsed.testWindowMs).toBe(300000);
+              expect(parsed.testWindowMs).toBe(30 * 60_000);
               expect(parsed.checks).toHaveLength(600);
               expect(parsed.checks[599].args).toEqual(['--check', extra]);
             }
@@ -157,7 +159,9 @@ test.skipIf(process.platform === 'win32')(
             const part = packet.kind === 'read' ? bytes.subarray(packet.offset, end) : bytes;
             const result =
               packet.kind === 'test'
-                ? { status: 'passed', exit: 0, outputDigest: sha('') }
+                ? forged
+                  ? { status: 'failed', exit: 1, outputDigest: sha('bad'), output: 'bad', truncated: false }
+                  : { status: 'passed', exit: 0, outputDigest: sha('') }
                 : packet.receipt
                   ? { file: packet.file, bytes: part.length, sha256: sha(part) }
                   : { file: packet.file, text: part.toString() };
@@ -191,8 +195,8 @@ test.skipIf(process.platform === 'win32')(
             () => false,
             () => {},
           );
-          expect(status).toBe(stale ? 'review' : 'settled');
-          if (stale) return;
+          expect(status).toBe(stale || forged ? 'review' : 'settled');
+          if (stale || forged) return;
           const result = intents[0]?.result;
           expect(result?.status, JSON.stringify(result)).toBe(expected);
           if (expected !== 'ok') return result;
@@ -313,8 +317,14 @@ test.skipIf(process.platform === 'win32')(
           { kind: 'edit', target: extra },
           { kind: 'test', candidate: final.digest, covers: [extra], passed: true },
         ]);
-        stale = true;
-        await perform('read', { file });
+        if (attack === 'stale') {
+          stale = true;
+          await perform('read', { file });
+        } else {
+          forged = true;
+          await perform('test', { suite: 'unit' });
+          expect(job.facts().at(-1)?.test?.status).toBe('passed');
+        }
         expect(job.inspect().pending).toEqual([key]);
         expect(() => job.candidate()).toThrow();
       } finally {
@@ -351,7 +361,7 @@ test('a long local edit must still be plain, schema-valid, well-formed data', as
 });
 
 test('large manifests bind every page, retain small tree identities and reject aliasing', () => {
-  const entries: FileEntry[] = Array.from({ length: 1024 }, (_, i) => ['lib/u' + i + '.js', '// ' + i]);
+  const entries: FileEntry[] = Array.from({ length: 16384 }, (_, i) => ['lib/u' + i + '.js', '// ' + i]);
   const small = entries.slice(0, 128);
   expect(treeDigest(small)).toBe(
     hash(small.toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([f, s]) => hash([f, textDigest(s)]))),
@@ -359,11 +369,18 @@ test('large manifests bind every page, retain small tree identities and reject a
   const original = treeDigest(entries);
   expect(treeDigest(entries.toReversed())).toBe(original);
   const altered = entries.slice();
-  altered[1023] = ['lib/u1023.js', '// changed'];
+  altered[16383] = ['lib/u16383.js', '// changed'];
   expect(treeDigest(altered)).not.toBe(original);
-  altered[1023] = ['LIB/u0.js', '// duplicate'];
+  altered[16383] = ['LIB/u0.js', '// duplicate'];
   expect(() => treeDigest(altered)).toThrow('ALIAS');
   expect(() => treeDigest([...entries, ['extra.js', '// too many']])).toThrow('LIMIT');
+});
+
+test('large UTF-8 candidates bind every byte across content blocks', () => {
+  const large = '木'.repeat(22369620) + 'ok';
+  expect(Buffer.byteLength(large)).toBe(67108862);
+  expect(snapshotInput([['lib/code.js', large]]).length).toBeGreaterThan(67108862);
+  expect(() => snapshotInput([['lib/code.js', large + '!!!']])).toThrow('UNSUPPORTED');
 });
 
 test('the original text digest spans an astral pair at the 1024th code unit', () => {
@@ -371,3 +388,94 @@ test('the original text digest spans an astral pair at the 1024th code unit', ()
   const b = 'y'.repeat(1024);
   expect(textDigest(a + b + '中')).toBe(hash([hash(a), hash(b), hash('中')]));
 });
+
+test('incremental digest folding retains the original multi-page identity', () => {
+  const parts = Array.from({ length: 392 }, (_, i) => String(i % 9).repeat(1024));
+  const tokens = parts.map((part) => hash(part));
+  while (tokens.length > 128) tokens.splice(0, 128, hash(tokens.slice(0, 128)));
+  expect(textDigest(parts.join(''))).toBe(hash(tokens));
+});
+
+test.skipIf(process.platform === 'win32')(
+  'a full-size compiler plan binds all indexed arguments to the original paths',
+  async () =>
+    withTempDirectory(async (directory) => {
+      const names = Array.from({ length: 16384 }, (_, i) => 'lib/' + sha(String(i)) + '.js').sort();
+      const entries: FileEntry[] = names.map((name) => [name, '']);
+      snapshotInput(entries);
+      const scope = {
+        project: 'demo',
+        workspace: 'workspace',
+        assignment: 'job',
+        generation: 1,
+        revision: 1,
+        actor: 'worker',
+        tools: ['test'],
+        read: names,
+        write: [],
+        expires: Date.now() + 60000,
+        policy: 'demo',
+      };
+      const binding = bindScope(scope, Date.now, () => '').binding;
+      const command = (paths: string[]) => ({
+        program: 'node',
+        cwd: '.',
+        timeoutMs: 60000,
+        shell: false,
+        environmentRefs: [],
+        args: ['--check', ...paths.map((path) => './' + path)],
+      });
+      const checks = Array.from({ length: 128 }, (_, i) => command(names.slice(i * 128, i * 128 + 128)));
+      let frame = '';
+      const job = createCodingHost({
+        scope,
+        current: () => binding,
+        now: Date.now,
+        entries,
+        subject: { spaceId: scope.project, principalId: scope.actor },
+        targetId: 'target',
+        grantId: 'grant',
+        outputs: realpathSync(directory),
+        extendedChecks: true,
+        suites: { unit: command(names.slice(0, 1)) },
+        additionalChecks: () => ({ covers: names, commands: checks }),
+        host: {
+          register(request: { args: string[] }) {
+            frame = request.args.join('');
+            return fail('DENIED');
+          },
+        },
+        client: {},
+      } as unknown as Options);
+      const catalog = new Catalog(job.bindings);
+      const intents = catalog.plan(
+        [{ id: 'call', name: 'test', arguments: '{"suite":"unit"}' }],
+        scope.tools,
+        'run',
+        1,
+      );
+      await catalog.advance(
+        intents,
+        1,
+        () => false,
+        () => {},
+      );
+      expect(frame.length).toBeGreaterThan(0);
+      expect(Buffer.byteLength(frame)).toBeLessThanOrEqual(60000);
+      const envelope = JSON.parse(frame);
+      const { checksSha256, ...plan } = JSON.parse(
+        gunzipSync(Buffer.from(envelope.checksGzip, 'base64')).toString(),
+      );
+      expect(plan.key).toBe(envelope.key);
+      expect(plan.checks.length).toBe(128);
+      for (const cmd of [plan.command, ...plan.checks])
+        cmd.args = cmd.args.map((arg: string | number) =>
+          typeof arg === 'number' ? './' + names[arg] : arg,
+        );
+      expect(plan.checks).toEqual(checks);
+      expect(sha(JSON.stringify(plan))).toBe(checksSha256);
+      plan.checks[127].args[128] = './unexpected.js';
+      expect(sha(JSON.stringify(plan))).not.toBe(checksSha256);
+    }),
+  20000,
+);
