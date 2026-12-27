@@ -18,3 +18,16 @@ export function diagnosticOutput(input: string) {
     return '[sensitive output withheld]';
   return text;
 }
+
+// An inconclusive command has no exit code. Never interpret a contradictory
+// receipt as a passing test or successful shell investigation.
+export function validExit(status: unknown, exit: unknown) {
+  if (exit === null) return status === 'inconclusive';
+  return (
+    typeof exit === 'number' &&
+    Number.isInteger(exit) &&
+    exit >= 0 &&
+    exit <= 255 &&
+    status === (exit === 0 ? 'passed' : 'failed')
+  );
+}

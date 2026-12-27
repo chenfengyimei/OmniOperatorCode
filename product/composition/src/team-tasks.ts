@@ -153,7 +153,6 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
   // returns through the existing interrupted/reconciliation path. Once a
   // response is admitted, the normal receipt path owns the operation and this
   // loop is never entered again.
-  const attempts = new Map<string, number>();
   const transientRetries = 2;
   const runtime = runtimeAdapter({ memory: true, maxWorkers: concurrency }, (id, profile) => {
     const assignment = bound.find(({ task }) => task.id === profile);
@@ -217,9 +216,6 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
             try {
               response = await gate.decide({ ...view, maxTokens: Math.min(view.maxTokens, room) }, combined);
               requireThat(response.usage, 'REVIEW');
-              hold.settle(response.usage.input + response.usage.output);
-              attempts.set(profile, attempt + 1);
-              break;
             } catch (e) {
               const fault = providerFailure(e);
               const retryable = fault?.rejected && fault.reason === 'MODEL_RATE_LIMIT';
@@ -230,7 +226,15 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
                 // A rejected HTTP request is explicitly known to have no
                 // model usage. Unknown interruptions never enter this branch.
                 hold.settle(0);
-                await delay(250 * (attempt + 1), undefined, { signal });
+                // A retry is valid only while both the parent run and this
+                // assignment are live. Do not sleep past the inner deadline
+                // and then replay a request that the caller already stopped.
+                const retrySignal = AbortSignal.any([
+                  signal,
+                  inner,
+                  AbortSignal.timeout(Math.max(1, ctx.until - Date.now())),
+                ]);
+                await delay(250 * (attempt + 1), undefined, { signal: retrySignal });
                 continue;
               }
               if (fault?.rejected) {
@@ -239,9 +243,13 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
               } else if (fault?.reason === 'MODEL_INTERRUPTED' || fault?.reason === 'MODEL_TIMEOUT') {
                 interrupted.add(profile);
               }
-              attempts.set(profile, attempt + 1);
               throw e;
             }
+            // Reservation settlement is local accounting. A settlement
+            // failure must escape this loop instead of being interpreted as a
+            // provider failure and replaying the model request.
+            hold.settle(response.usage.input + response.usage.output);
+            break;
           }
           requireThat(valid() && !signal.aborted && !inner.aborted, 'DENIED');
           const calls = response.message.calls ?? [];
@@ -354,7 +362,7 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
     // Auxiliary work has no file handles. Only a completed, validated
     // reply counts. A local timeout leaves the parent in charge of the job.
     requireThat(ctx.live() && !signal.aborted, 'DENIED');
-    return { answers, rejected, interrupted, attempts };
+    return { answers, rejected, interrupted };
   } finally {
     await host.close();
   }

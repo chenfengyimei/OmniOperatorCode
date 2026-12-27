@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { digest, openJournal } from '@omnioperator/product-store';
 import { RuntimeFault } from '@omnioperator/rt-contracts';
+import { localSession } from '@omnioperator/rt-providers/catalogue-v1';
 import {
   additionalChecks,
   checkSuite,
@@ -220,6 +221,34 @@ try {
     queryRecords(snapshot, 'get_worker_records', JSON.stringify({ workerId: a.id.slice(0, 8) })).total,
     0,
   );
+  const active = round('活动子代理', [['active.ts']]);
+  const activeRun = db.need('run', active.source.run);
+  db.atomic(() => db.put('run', active.source.run, { ...activeRun, state: 'running' }));
+  const activeOwner = {
+    id: randomUUID(),
+    workerId: active.id,
+    role: 'worker',
+    title: 'active',
+    files: ['active.ts'],
+    state: 'running',
+    revision: 0,
+    summary: '',
+    attempt: 1,
+    started: db.now(),
+    retryUntil: 0,
+  };
+  const activeChild = { ...activeOwner, id: randomUUID(), role: 'subagent', title: 'child' };
+  writeStep(db, { ...activeRun, state: 'running' }, activeOwner);
+  writeStep(db, { ...activeRun, state: 'running' }, activeChild);
+  assert.equal(
+    mainRecords(db, session, 1, [db.need('run', active.source.run)], () => undefined)[0].activeSubagents,
+    1,
+  );
+  db.atomic(() => db.put('run', active.source.run, { ...activeRun, state: 'completed' }));
+  assert.equal(
+    mainRecords(db, session, 1, [db.need('run', active.source.run)], () => undefined)[0].activeSubagents,
+    0,
+  );
   console.log('Persistent worker identity, 3 restarts, session reuse, trust and history isolation passed.');
 } finally {
   db.close();
@@ -292,10 +321,95 @@ console.log('Two simultaneous OWA workers followed by one dependent worker passe
     interrupted,
     new AbortController().signal,
   );
+  assert.equal(calls, 1);
   assert(result.interrupted.has('interrupted'));
   assert.deepEqual(settled, []);
   console.log('Interrupted model calls retain unknown usage and never settle as zero.');
 }
+
+// Exercise RT's actual HTTP fault classification without a socket. A failed
+// settlement or a partial stream must never cause an accepted call to repeat.
+for (const scenario of ['recover', 'exhausted', 'quota', 'cancel', 'partial', 'settlement']) {
+  const requests = [],
+    settled = [],
+    reservations = new Set();
+  const controller = new AbortController();
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = async (_url, options) => {
+      requests.push(options.body);
+      if (scenario === 'partial') {
+        return new Response(
+          'data: {"choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":null}]}\n\n',
+          {
+            headers: { 'content-type': 'text/event-stream' },
+          },
+        );
+      }
+      const code = scenario === 'quota' ? 'insufficient_quota' : 'rate_limit_exceeded';
+      return Response.json({ error: { code } }, { status: 429 });
+    };
+    const runtime = {
+      ...team,
+      until: Date.now() + 5000,
+      reserve: (key) => {
+        assert(!reservations.has(key));
+        reservations.add(key);
+        return {
+          settle: (tokens) => {
+            settled.push(tokens);
+            if (scenario === 'cancel') controller.abort();
+            if (scenario === 'settlement') throw Error('accounting failed');
+          },
+        };
+      },
+      source: () => {
+        const source = localSession('http://127.0.0.1:1', 'fixture');
+        return {
+          model: source.model,
+          async *stream(req, signal) {
+            if (scenario !== 'recover' || requests.length < 2) {
+              yield* source.stream(req, signal);
+              return;
+            }
+            yield { kind: 'text', text: 'completed' };
+            yield { kind: 'end', finish: 'stop' };
+            yield { kind: 'usage', usage: { input: 10, output: 10, cached: 0, reasoning: 0 } };
+            yield { kind: 'done' };
+          },
+        };
+      },
+    };
+    const task = runTeam([jobs[0]], runtime, controller.signal);
+    if (scenario === 'cancel') await assert.rejects(task);
+    else {
+      const outcome = await task;
+      assert.equal(
+        outcome.answers.get('frontend'),
+        scenario === 'recover' ? 'completed' : undefined,
+        scenario,
+      );
+      assert.equal(outcome.rejected.has('frontend'), scenario === 'exhausted', scenario);
+    }
+    const expected =
+      scenario === 'recover'
+        ? [0, 0, 20]
+        : scenario === 'exhausted'
+          ? [0, 0, 0]
+          : scenario === 'partial'
+            ? []
+            : [0];
+    assert.deepEqual(settled, expected, scenario);
+    assert.equal(reservations.size, Math.max(1, expected.length));
+    assert.equal(requests.length, scenario === 'recover' ? 2 : scenario === 'exhausted' ? 3 : 1);
+    assert.equal(new Set(requests).size, 1);
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+console.log(
+  'Team transport: 429 recovery, exhausted retries, quota, cancellation, partial stream and failed settlement passed.',
+);
 
 import { hash, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { prepareTeam } from '../product/composition/dist/engineering.js';
@@ -349,8 +463,8 @@ function setup(files, text, direct = false, policy, available) {
 {
   const { job, roster, plan } = setup({ 'auth.js': 'a', 'payment.js': 'b' }, '修改登录和支付');
   const [auth, payment] = roster.members;
-  const calls = Array.from({ length: 258 }, (_, i) => ({
-    name: i === 255 ? 'other' : i === 256 ? 'test' : 'read',
+  const calls = Array.from({ length: 259 }, (_, i) => ({
+    name: i === 255 ? 'other' : i === 256 ? 'test' : i === 258 ? 'other' : 'read',
     file: i === 256 ? null : i === 257 ? 'payment.js' : 'auth.js',
     at: db.now(),
   }));
@@ -359,33 +473,118 @@ function setup(files, text, direct = false, policy, available) {
     project,
     offset: 240,
     steps: {
-      256: { binding: digest(calls[255]), bash: { command: 'echo private-command', exit: 7 } },
+      256: {
+        binding: digest(calls[255]),
+        bash: { command: 'echo private-command', commandDigest: digest('echo private-command'), exit: 7 },
+      },
+    },
+  };
+  const resolvedDetail = {
+    run: job.id,
+    project,
+    offset: 256,
+    steps: {
+      259: {
+        binding: digest(calls[258]),
+        bash: { command: 'echo private-command', commandDigest: digest('echo private-command'), exit: 0 },
+      },
     },
   };
   db.atomic(() => {
     saveMessages(db, job.id, { developer: { assignment: null, report: null }, reviewer: null, calls }, 0);
     db.put(...detailKey(job.id, 240), { payload: detail, seal: digest(detail) });
+    db.put(...detailKey(job.id, 256), { payload: resolvedDetail, seal: digest(resolvedDetail) });
   });
   const capture = () => mainRecords(db, session, 1, [job], () => undefined);
   const records = capture();
   const actions = (workerId) =>
     queryRecords(records, 'get_worker_records', JSON.stringify({ workerId })).records[0].activity;
   assert.equal(actions(auth.workerId).length, 6);
-  assert.deepEqual(actions(auth.workerId).at(-1), { name: 'bash', ordinal: 256, returned: true, exit: 7 });
+  assert.deepEqual(actions(auth.workerId).at(-1), { name: 'bash', ordinal: 259, returned: true, exit: 0 });
   assert.deepEqual(actions(payment.workerId), [{ name: 'read', ordinal: 258, returned: false }]);
-  assert.equal(records.find((row) => row.workerId === auth.workerId).needsIntervention, true);
+  assert.equal(records.find((row) => row.workerId === auth.workerId).needsIntervention, undefined);
+  assert.equal(records.find((row) => row.workerId === auth.workerId).recovered, true);
+  assert.equal(records.find((row) => row.workerId === auth.workerId).needsMainIntervention, undefined);
   assert.equal(records.find((row) => row.workerId === payment.workerId).needsIntervention, undefined);
   assert(!JSON.stringify(records).includes('private-command'));
   const listSummary = queryRecords(records, 'list_worker_sessions', '{}');
   assert(!JSON.stringify(listSummary).includes('activity'));
   assert(!JSON.stringify(listSummary).includes('lastTool'));
+  assert(!JSON.stringify(listSummary).includes('needsUserDecision'));
+  const unrelated = {
+    ...resolvedDetail,
+    steps: {
+      259: {
+        binding: digest(calls[258]),
+        bash: { command: 'echo unrelated-command', commandDigest: digest('echo unrelated-command'), exit: 0 },
+      },
+    },
+  };
+  db.atomic(() => db.put(...detailKey(job.id, 256), { payload: unrelated, seal: digest(unrelated) }));
+  const unresolved = capture();
+  const unresolvedAuth = unresolved.find((row) => row.workerId === auth.workerId);
+  assert.equal(unresolvedAuth.needsIntervention, true);
+  assert.equal(unresolvedAuth.recovered, undefined);
+  for (const bash of [
+    { command: 'echo private-command', exit: 0 },
+    { command: 'echo private-command', commandDigest: digest('echo private-command'), exit: null },
+  ]) {
+    const payload = { ...resolvedDetail, steps: { 259: { binding: digest(calls[258]), bash } } };
+    db.atomic(() => db.put(...detailKey(job.id, 256), { payload, seal: digest(payload) }));
+    const row = capture().find((r) => r.workerId === auth.workerId);
+    assert(row.needsMainIntervention && !row.recovered && !row.needsUserDecision);
+    assert.equal(row.lastFailedOrdinal, 256);
+    assert.equal(row.lastUnknownOrdinal, bash.exit === null ? 259 : undefined);
+  }
+  db.atomic(() =>
+    db.put(...detailKey(job.id, 256), { payload: resolvedDetail, seal: digest(resolvedDetail) }),
+  );
+  db.atomic(() =>
+    db.put('approval', job.id, {
+      id: job.id,
+      project,
+      run: job.id,
+      action: 'execute',
+      digest: 'pending-approval',
+      revision: 1,
+      state: 'pending',
+      expires: db.now() + 60000,
+    }),
+  );
+  const approvalView = () => mainRecords(db, session, 1, [{ ...job, state: 'approval' }], () => 'ask');
+  assert(
+    capture().every((row) => !row.needsUserDecision),
+    'a stale ticket cannot prompt a running job',
+  );
+  assert(approvalView().every((row) => row.needsUserDecision));
+  const pendingTicket = db.need('approval', job.id);
+  for (const invalid of [{ expires: db.now() }, { run: other }, { project: other }, { action: 'disclose' }]) {
+    db.atomic(() => db.put('approval', job.id, { ...pendingTicket, ...invalid }));
+    assert(approvalView().every((row) => !row.needsUserDecision));
+  }
+  db.atomic(() => db.put('approval', job.id, pendingTicket));
+  db.atomic(() => db.put('approval', job.id, { ...db.need('approval', job.id), state: 'approved' }));
   const terminal = mainRecords(db, session, 1, [{ ...job, state: 'completed' }], () => undefined);
   const terminalPayment = terminal.find((row) => row.workerId === payment.workerId);
   assert.equal(terminalPayment.lastUnconfirmedTool, 'read');
   assert.equal(terminalPayment.needsIntervention, true);
+  assert.equal(terminalPayment.needsUserDecision, undefined);
+  assert.equal(terminalPayment.needsMainIntervention, true);
   db.atomic(() => db.put(...detailKey(job.id, 240), { payload: detail, seal: 'invalid' }));
-  assert(capture().every((r) => !r.activity));
-  assert.equal(actions(auth.workerId).at(-1).exit, 7);
+  assert(
+    capture().every(
+      (r) => !r.activity && r.activityUnavailable && r.needsMainIntervention && !r.needsUserDecision,
+    ),
+  );
+  const head = db.need('worker-thread', job.id);
+  db.atomic(() => db.put('worker-thread', job.id, { ...head, seal: 'invalid' }));
+  assert(capture().every((r) => r.activityUnavailable && !r.runCalls && !r.recovered));
+  assert(
+    mainRecords(db, session, 1, [{ ...job, state: 'completed' }], () => 'saved').every(
+      (r) => r.activityUnavailable && !r.needsIntervention,
+    ),
+  );
+  assert.equal(actions(auth.workerId).at(-1).exit, 0);
   db.atomic(() => {
     db.remove('worker-thread', job.id);
     db.remove('worker-pages:' + job.id, 'calls:256');
@@ -784,13 +983,23 @@ for (const result of ['match', 'stale', 'short']) {
   db.close();
 }
 
-import { parseDelegate } from '../product/composition/dist/subagent.js';
+import { automaticDelegation, parseDelegate, usableTool } from '../product/composition/dist/subagent.js';
 import { requestRetry, viewTeam } from '../product/composition/dist/team-records.js';
 
+const testTool = {
+  name: 'test',
+  description: 'Run the approved unit suite.',
+  parameters: JSON.stringify({
+    type: 'object',
+    properties: { suite: { type: 'string', enum: ['unit'] } },
+    required: ['suite'],
+    additionalProperties: false,
+  }),
+};
 const decision = {
   signal: new AbortController().signal,
   touched: new Set(),
-  request: { messages: [], tools: [{ name: 'test' }] },
+  request: { messages: [], tools: [testTool] },
 };
 // A long user instruction must reach both module owners, including the
 // contract in the middle. Each owner only receives its own sources.
@@ -1157,6 +1366,65 @@ console.log(
 );
 assert.throws(() => parseDelegate('{"kind":"delegate","objective":"another"}'));
 assert.throws(() => parseDelegate('{"kind":"command","objective":"check","command":"touch abc"}'));
+assert.equal(automaticDelegation('请子代理运行 command 检查依赖', 1)?.kind, 'command');
+assert.equal(automaticDelegation('让子代理运行命令检查依赖', 1)?.kind, 'command');
+assert.equal(automaticDelegation('让子代理执行单元测试', 1)?.kind, 'test');
+assert.equal(automaticDelegation('请子代理运行测试并确认结果', 1)?.kind, 'test');
+const genericTestTool = {
+  name: 'test',
+  description: 'Run the registered unit suite.',
+  parameters: JSON.stringify({
+    type: 'object',
+    properties: { suite: { type: 'string', minLength: 1, maxLength: 4096 } },
+    required: ['suite'],
+    additionalProperties: false,
+  }),
+};
+assert.equal(usableTool(genericTestTool, 'test'), true);
+for (const prop of [
+  { maxLength: -1 },
+  { minLength: 5 },
+  { minLength: 4097 },
+  { enum: ['other'] },
+  { pattern: '^private$' },
+]) {
+  const schema = JSON.parse(genericTestTool.parameters);
+  Object.assign(schema.properties.suite, prop);
+  assert(!usableTool({ ...genericTestTool, parameters: JSON.stringify(schema) }, 'test'));
+}
+assert.equal(usableTool({ name: 'test', parameters: '{}' }, 'test'), false);
+{
+  const { driver, job } = setup({ 'source.js': '// original' }, '子代理运行测试', true);
+  const result = await driver({
+    ...decision,
+    source: respond(() => JSON.stringify({ action: 'finish', summary: 'test' })),
+    request: { messages: [], tools: [{ name: 'test' }] },
+  });
+  assert.equal(result.motion, undefined);
+  assert.deepEqual(readSteps(db, job.id), []);
+  db.close();
+}
+{
+  const { driver, job } = setup({ 'source.js': '// original' }, '子代理运行 command', true);
+  const bashTool = {
+    name: 'bash',
+    description: 'Run a bounded disposable Bash investigation.',
+    parameters: JSON.stringify({
+      type: 'object',
+      properties: { command: { type: 'string', minLength: 1, maxLength: 4096 } },
+      required: ['command'],
+      additionalProperties: false,
+    }),
+  };
+  const result = await driver({
+    ...decision,
+    source: respond(() => JSON.stringify({ action: 'finish', summary: 'command not submitted' })),
+    request: { messages: [], tools: [bashTool] },
+  });
+  assert.equal(result.motion, undefined);
+  assert.equal(readSteps(db, job.id)[0].state, 'failed');
+  db.close();
+}
 {
   const { driver, job } = setup({ 'a.js': '//a.js', 'b.js': '//b.js' }, '并行探索代码，两个子代理', true);
   let calls = 0;
@@ -1179,11 +1447,29 @@ assert.throws(() => parseDelegate('{"kind":"command","objective":"check","comman
 {
   const { driver, job } = setup({ 'file.js': '//ok' }, '让子代理运行测试', true);
   let calls = 0;
-  const source = respond((_, req) => {
-    if (calls++) assert.match(JSON.stringify(req.messages), /passed/);
-    return JSON.stringify({ summary: 'check receipt', action: 'finish' });
+  const source = (_id) => ({
+    model: 'fixture',
+    async *stream(req) {
+      if (calls++ === 0) {
+        assert.equal(req.tools[0].name, 'test');
+        yield {
+          kind: 'call',
+          index: 0,
+          id: 'child-test',
+          name: 'test',
+          arguments: JSON.stringify({ suite: 'unit' }),
+        };
+        yield { kind: 'end', finish: 'tool_calls' };
+      } else {
+        assert.match(JSON.stringify(req.messages), /passed/);
+        yield { kind: 'text', text: JSON.stringify({ summary: 'check receipt', action: 'finish' }) };
+        yield { kind: 'end', finish: 'stop' };
+      }
+      yield { kind: 'usage', usage: { input: 10, output: 10, cached: 0, reasoning: 0 } };
+      yield { kind: 'done' };
+    },
   });
-  const { motion } = await driver({ ...decision, source });
+  const { motion } = await driver({ ...decision, source, request: { messages: [], tools: [testTool] } });
   assert.deepEqual(motion, { name: 'test', args: { suite: 'unit' } });
   const request = {
     tools: [],
@@ -1357,14 +1643,35 @@ for (const response of [
 }
 {
   const { driver, job } = setup({ 'source.js': '// original' }, '子代理运行测试', true);
-  const source = respond(() => JSON.stringify({ action: 'finish', summary: 'test' }));
-  const motion = await driver({ ...decision, source });
+  let first = true;
+  const source = (_id) => ({
+    model: 'fixture',
+    async *stream() {
+      if (first) {
+        first = false;
+        yield {
+          kind: 'call',
+          index: 0,
+          id: 'child-test-stale',
+          name: 'test',
+          arguments: JSON.stringify({ suite: 'unit' }),
+        };
+        yield { kind: 'end', finish: 'tool_calls' };
+      } else {
+        yield { kind: 'text', text: JSON.stringify({ summary: 'test', action: 'finish' }) };
+        yield { kind: 'end', finish: 'stop' };
+      }
+      yield { kind: 'usage', usage: { input: 10, output: 10, cached: 0, reasoning: 0 } };
+      yield { kind: 'done' };
+    },
+  });
+  const motion = await driver({ ...decision, source, request: { messages: [], tools: [testTool] } });
   assert.equal(motion.motion.name, 'test');
   const stale = await driver({
     ...decision,
     source,
     request: {
-      tools: [{ name: 'test' }],
+      tools: [testTool],
       messages: [
         {
           role: 'assistant',
@@ -1478,11 +1785,14 @@ console.log(
   });
   const request = {
     messages: [],
-    tools: ['read', 'edit', 'create', 'test'].map((name) => ({
-      name,
-      description: name,
-      parameters: JSON.stringify({ type: 'object', properties: { file: {} } }),
-    })),
+    tools: [
+      ...['read', 'edit', 'create'].map((name) => ({
+        name,
+        description: name,
+        parameters: JSON.stringify({ type: 'object', properties: { file: {} } }),
+      })),
+      testTool,
+    ],
   };
   const touched = new Set();
   let observed, checked;

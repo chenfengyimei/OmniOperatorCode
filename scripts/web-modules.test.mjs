@@ -30,7 +30,10 @@ import { observeMessages, readWorkerThread } from '../product/composition/dist/w
 import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
 
 const initial = '从空目录开发前后端和可视化项目，展示本周订单，不使用子代理。';
-const followUp = '继续更新前后端和可视化，展示本月订单，不使用子代理。';
+const followUp =
+  process.argv[2] === '--dedicated-guest'
+    ? '继续更新前后端和可视化，展示本月订单，让一个子代理运行命令检查原页面。'
+    : '继续更新前后端和可视化，展示本月订单，不使用子代理。';
 // Keep the interface requirement in the middle of the original request,
 // outside both excerpts used for a genuinely undersized model window.
 const examples = Array.from({ length: 750 }, (_, i) => 'ORD-' + (1000 + i)).join(',');
@@ -134,11 +137,21 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
           }),
         },
       ];
-      const tools = ['read', 'edit', 'create', 'test'].map((name) => ({
+      const tools = ['read', 'edit', 'create'].map((name) => ({
         name,
         description: name,
         parameters: JSON.stringify({ type: 'object', properties: { file: {}, suite: {} } }),
       }));
+      tools.push({
+        name: 'test',
+        description: 'Run the approved unit suite.',
+        parameters: JSON.stringify({
+          type: 'object',
+          properties: { suite: { type: 'string', minLength: 1, maxLength: 4096 } },
+          required: ['suite'],
+          additionalProperties: false,
+        }),
+      });
       const decide = (tools) =>
         Array.fromAsync(
           source.stream(
@@ -270,6 +283,13 @@ async function browserTrial() {
   const regressionText = String.raw`const {test}=require('node:test');
 const assert=require('node:assert/strict');
 test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/index.html','utf8'),/<h1>本[周月]订单<\/h1>/));`;
+  const investigation = 'grep -q 本周订单 frontend/index.html && echo temporary > child-scratch';
+  const childReport = '原页面包含本周订单。';
+  let investigations = 0,
+    childResults = 0,
+    reportedTo,
+    timeoutResults = 0;
+  const waitCommand = 'exec sleep 32';
   let failures = 0;
   let submitCorrection, correctionJob;
   let submitProgress, progressJob;
@@ -316,6 +336,8 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       const response = replies[1].content;
       const record = JSON.parse(response).records[0];
       assert.equal(record.workerId, owner.workerId);
+      assert.equal(record.recovered, true);
+      assert(!record.needsUserDecision && !record.needsMainIntervention);
       assert(
         !response.includes('BASH_VERSION') && !response.includes(theme) && !response.includes(correction),
       );
@@ -369,6 +391,24 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       routed++;
       return { decision: 'forward', message: contract };
     }
+    if (dedicated && instruction.includes('disposable investigation subagent')) {
+      assert.equal(batch, 4);
+      if (body.tools?.length) {
+        assert.equal(++investigations, 1);
+        assert.deepEqual(
+          body.tools.map((t) => t.function.name),
+          ['bash'],
+        );
+        return motion('bash', { command: investigation });
+      }
+      const result = JSON.parse(JSON.parse(JSON.parse(body.messages[1].content).objective).evidence);
+      assert.equal(result.suite, 'bash');
+      assert.equal(result.status, 'passed');
+      assert.equal(result.exit, 0);
+      assert.equal(result.output, '');
+      assert.equal(++childResults, 1);
+      return { summary: childReport, action: 'finish' };
+    }
     if (instruction.includes('module developer')) {
       const task = JSON.parse(JSON.parse(body.messages[1].content).objective);
       const file = task.progress ? task.files[0] : task.files[0][0];
@@ -420,6 +460,17 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         if (task.progress.last === 'edit' && task.progress.changed.includes(theme))
           return motion('bash', { command: shell });
       }
+      if (dedicated && batch === 2 && file === back) {
+        if (!task.progress) return motion('bash', { command: waitCommand });
+        if (task.progress.last === 'bash') {
+          const result = task.progress.diagnostic;
+          assert.equal(result.status, 'inconclusive');
+          assert.equal(result.exit, null);
+          assert.match(result.output, /Command timed out/);
+          assert.equal(++timeoutResults, 1);
+          return motion('read', { file });
+        }
+      }
       if (batch <= 2) {
         if (file === chart) {
           if (batch === 1 && !task.progress)
@@ -442,6 +493,13 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         return motion('test', { suite: 'unit' });
       }
       const files = task.files.map(([file]) => file);
+      if (dedicated && task.untrustedReports.length) {
+        assert(!reportedTo);
+        assert.equal(task.untrustedReports.length, 1);
+        assert.equal(task.untrustedReports[0].report, childReport);
+        reportedTo = task.untrustedReports[0].owner;
+        assert(files.includes(task.untrustedReports[0].files[0]));
+      }
       if (dedicated && files.includes(front)) {
         assert.deepEqual(task.readOnlyTests, [regression]);
         assert(!files.includes(regression));
@@ -656,6 +714,20 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         .getByText(progressAnswer, { exact: false })
         .waitFor();
       assert.equal(failures, 1);
+      assert.equal(timeoutResults, 1);
+      const timed = rows[1];
+      const timeoutTrace = await call({ action: 'workerThread', session: timed.session, run: timed.id });
+      const timedIndex = timeoutTrace.calls.findIndex((c) => c.name === 'other' && c.file === back);
+      assert(timedIndex >= 0);
+      const detail = await call({
+        action: 'workerStep',
+        session: timed.session,
+        run: timed.id,
+        ordinal: timedIndex + 1,
+      });
+      assert.equal(detail.command, waitCommand);
+      assert.equal(detail.status, 'returned');
+      assert.equal(detail.exit, null);
       assert.equal(disk(regression), regressionText);
       assert.deepEqual(exits, [7, 0]);
       assert(!existsSync(join(path, 'stray')));
@@ -720,7 +792,25 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       if (await page.locator('main .latest').isVisible()) await page.locator('main .latest').click();
       const updated = await send(change);
       assert.equal(summaries, 2);
+      const next = { session: updated[0].session, run: updated[0].id };
       const current = await owners(updated[0]);
+      assert.equal(investigations, 1);
+      assert.equal(childResults, 1);
+      const children = (await call({ action: 'developmentTeam', ...next })).steps.filter(
+        (s) => s.role === 'subagent',
+      );
+      assert.equal(children.length, 1);
+      assert.equal(children[0].workerId, reportedTo);
+      assert.equal(children[0].state, 'completed');
+      assert.equal(children[0].summary, childReport);
+      const childTrace = await call({ action: 'workerThread', ...next });
+      const childOrdinal =
+        childTrace.calls.findIndex((c) => c.name === 'other' && c.file === children[0].files[0]) + 1;
+      assert(childOrdinal > 0);
+      const investigationDetail = await call({ action: 'workerStep', ...next, ordinal: childOrdinal });
+      assert.equal(investigationDetail.command, investigation);
+      assert.equal(investigationDetail.exit, 0);
+      assert(!existsSync(join(path, 'child-scratch')));
       assert.equal(current.length, 3);
       for (const member of current)
         assert.equal(member.workerId, assigned.find((m) => m.module === member.module).workerId);
@@ -734,7 +824,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(info.bridges.length, 8);
       assert(info.bridges.every((b) => b.verified));
       console.log(
-        'Chromium Super, dedicated Linux guest, loopback model: Node test 1 → 0, live CSS correction, Bash 7 → 0, 3 saves, same 3 Worker IDs, HTTP/DOM/SVG 12 → 76, all 8 build and recheck bridges verified.',
+        'Chromium Super, dedicated Linux guest, loopback model: Node test 1 → 0, live CSS correction, Bash 7 → 0, 30s timeout, subagent Bash exit 0, Main queried recovery, 3 saves, same 3 Worker IDs, HTTP/DOM/SVG 12 → 76, all 8 build and recheck bridges verified.',
       );
       return;
     }

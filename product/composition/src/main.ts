@@ -683,7 +683,7 @@ export function engineeringSource(
         const requested = decoded.message.calls;
         requireThat(decoded.usage && requested?.length === 1 && requested[0]?.name === 'delegate', 'DENIED');
         const delegate = parseDelegate(requested[0].arguments);
-        const { motion } = await team({
+        const { motion, ownerFile } = await team({
           source: agent,
           signal,
           observed,
@@ -708,7 +708,7 @@ export function engineeringSource(
           ...frames.filter((f) => f.kind === 'usage'),
           { kind: 'done' as const },
         ];
-        observe?.('developer', view, result);
+        observe?.('developer', view, result, ownerFile);
         yield* result;
         return;
       }

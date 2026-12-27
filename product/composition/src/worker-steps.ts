@@ -22,6 +22,7 @@ import {
   starterContent,
   withinRoots,
 } from './build-files.js';
+import { validExit } from './diagnostics.js';
 import { checksum } from './link.js';
 import { hunk, recentReviews } from './review.js';
 import { proofSnapshot } from './verification.js';
@@ -49,7 +50,7 @@ type Recorded = {
   testExit?: number | null;
   regressions?: string[];
   auxiliary?: true;
-  bash?: { command: string; exit: number | null };
+  bash?: { command: string; commandDigest?: string; exit: number | null };
 };
 type History = { project: string; run: string; offset?: number; steps: Record<number, Recorded> };
 
@@ -167,27 +168,22 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
             result.kind !== 'bash' ||
             !/^[a-f0-9]{64}$/.test(result.candidate) ||
             typeof args.command !== 'string' ||
-            !(result.exit === null
-              ? result.status === 'inconclusive'
-              : Number.isInteger(result.exit) &&
-                result.exit >= 0 &&
-                result.exit <= 255 &&
-                result.status === (result.exit === 0 ? 'passed' : 'failed'))
+            !validExit(result.status, result.exit)
           )
             return false;
           // Only the screened command and its exit are retained. Never save stdout, stderr or environment variables.
-          detail.bash = { command: codeExcerpt(args.command, 3072), exit: result.exit };
+          detail.bash = {
+            command: codeExcerpt(args.command, 3072),
+            // Keep the full command identity for recovery matching without
+            // exposing the command itself in Main's bounded projection.
+            commandDigest: digest(args.command),
+            exit: result.exit,
+          };
         } else if (name === 'test') {
           if (args.suite !== 'unit' || !result.candidate || !result.outputDigest) return false;
           detail.test = digest([result.candidate, result.status, result.exit, result.outputDigest]);
-          if (result.status === 'inconclusive' && result.exit === null) detail.testExit = null;
-          else if (
-            Number.isInteger(result.exit) &&
-            result.exit >= 0 &&
-            result.exit <= 255 &&
-            result.status === (result.exit === 0 ? 'passed' : 'failed')
-          )
-            detail.testExit = result.exit;
+          if (!validExit(result.status, result.exit)) return false;
+          detail.testExit = result.exit;
           if (
             spec?.regression === 'node-test-v1' &&
             current.size &&
@@ -372,8 +368,12 @@ export function recentActivity(db: Journal, thread: NonNullable<ReturnType<typeo
       )
         continue;
       const exit = item?.bash ? item.bash.exit : item?.testExit;
+      // A clipped preview cannot identify a command. Keep digests on
+      // the host, separate from the model-facing activity and WB response.
+      const key = item?.bash ? item.bash.commandDigest : name === 'test' && item?.test ? 'unit' : undefined;
       events.push({
         file: call.file,
+        key,
         activity: { ordinal, name, returned: !!item, ...(exit !== undefined && { exit }) },
       });
     }

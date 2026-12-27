@@ -504,6 +504,7 @@ export function prepareTeam(
 ) {
   return teamDriver(db, id, plan, meter, s, proposeIntegration, live);
 }
+
 // OW planning may ask once more with a fixed repair suffix. Only replace
 // the top-level field of the exact serialized plan, never arbitrary text.
 export function expandPlan(raw: string, reference: string, text: string) {
@@ -873,7 +874,10 @@ export async function build(
     program: { executable: 'node', executableDigest, cwd: '.', args: ['start.mjs'], environment: [] },
     // Fixed checks remain short. A Worker Bash diagnostic gets a bounded
     // disposable window long enough for normal project tests and compilers.
-    budget: { wallMs: diagnostics(spec).length ? 30000 : 5000, outputBytes: 4096, concurrent: 1 },
+    // Keep five seconds after the guest command's 30-second diagnostic
+    // window for the container stop, receipt and cleanup proof. Fixed checks
+    // remain short and do not inherit the diagnostic allowance.
+    budget: { wallMs: diagnostics(spec).length ? 35000 : 5000, outputBytes: 4096, concurrent: 1 },
     network: { mode: 'offline', routes: [] },
     credentials: [],
   };

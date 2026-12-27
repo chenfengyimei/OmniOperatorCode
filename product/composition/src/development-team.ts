@@ -7,18 +7,25 @@ import type { Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { type ModelBinding, maxTeamSize } from '@omnioperator/wb-contracts';
 import {
+  companionTests,
   creationRoots,
   fitsCandidate,
   fitsEditArguments,
   maxBuildFileBytes,
   type Regression,
   regressionHint,
-  companionTests,
 } from './build-files.js';
 import { requestBody } from './build-target.js';
+import { validExit } from './diagnostics.js';
 import { dispatchLimits, sequential } from './dispatch-budget.js';
 import { batchProgress, type ModuleUnit, precedingBatches } from './module-progress.js';
-import { automaticDelegation, type Delegation, declinesDelegation, subagents } from './subagent.js';
+import {
+  automaticDelegation,
+  type Delegation,
+  declinesDelegation,
+  subagents,
+  usableTool,
+} from './subagent.js';
 import { type RecordStep, writeStep } from './team-records.js';
 import {
   type Assignment,
@@ -176,25 +183,37 @@ function proposal(raw: string, files: string[], base: FileEntry[], join: Join, l
 }
 
 function commandReceipt(request: Decision['request'], motion: Motion) {
-  const result = request.messages.at(-1);
-  const call = request.messages.at(-2)?.calls?.[0];
-  if (
-    result?.role === 'tool' &&
-    call?.name === 'bash' &&
-    result.callId === call.id &&
-    JSON.parse(call.arguments).command === motion.args['command']
-  ) {
-    const receipt = JSON.parse(result.content);
+  try {
+    const result = request.messages.at(-1);
+    const call = request.messages.at(-2)?.calls?.[0];
     if (
-      receipt.callId === call.id &&
-      receipt.status === 'ok' &&
-      receipt.effect !== 'unknown' &&
-      receipt.untrustedData
+      result?.role === 'tool' &&
+      call?.name === 'bash' &&
+      result.callId === call.id &&
+      JSON.parse(call.arguments).command === motion.args['command']
     ) {
-      const r = JSON.parse(receipt.untrustedData);
-      if (r.kind === 'bash')
-        return { status: r.status, exit: r.exit, output: r.output, truncated: r.truncated };
+      const receipt = JSON.parse(result.content);
+      if (
+        receipt.callId === call.id &&
+        receipt.status === 'ok' &&
+        receipt.effect !== 'unknown' &&
+        receipt.untrustedData
+      ) {
+        const r = JSON.parse(receipt.untrustedData);
+        if (
+          r.kind === 'bash' &&
+          validExit(r.status, r.exit) &&
+          typeof r.output === 'string' &&
+          r.output.isWellFormed() &&
+          Array.from(r.output).length <= 3200 &&
+          typeof r.truncated === 'boolean'
+        )
+          return { status: r.status, exit: r.exit, output: r.output, truncated: r.truncated };
+      }
     }
+  } catch {
+    // A malformed or truncated receipt is an unknown observation. Never let
+    // it abort the Worker drive or silently authorize a retry.
   }
   return { status: 'unavailable' };
 }
@@ -233,9 +252,9 @@ function moduleTools(
       before: string,
       after: string,
     });
-  const command = request.tools.find((t) => t.name === 'bash');
+  const command = request.tools.find((t) => usableTool(t, 'bash'));
   if (command) tools.push(command);
-  if (edited && request.tools.some((t) => t.name === 'test'))
+  if (edited && request.tools.some((t) => usableTool(t, 'test')))
     add('test', 'Check the current candidate.', { suite: { type: 'string', enum: ['unit'] } });
   add('coordinate', 'Ask Main to align an interface with the owner of another target.', {
     target: string,
@@ -787,8 +806,8 @@ export function teamDriver(
       await helpers.dispatch(turn, ctx, signal, request.tools);
     }
     if (delegated) {
-      const motion = await helpers.check(request, ctx, signal);
-      if (motion) return { note, motion };
+      const checked = await helpers.check(request, ctx, signal);
+      if (checked) return { note, motion: checked.motion, ownerFile: checked.ownerFile };
     }
     if (!started) {
       started = true;
@@ -837,7 +856,7 @@ export function teamDriver(
         summaries.push(row.summary);
       }
       if (checked === 'passed') return { note, checkpoint: prefix(summaries.join('\n'), 1600) };
-      if (request.tools?.some((t) => t.name === 'test'))
+      if (request.tools?.some((t) => usableTool(t, 'test')))
         return { note, motion: { name: 'test', args: { suite: 'unit' } } };
       return;
     };
