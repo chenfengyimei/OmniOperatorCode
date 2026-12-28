@@ -384,5 +384,37 @@ export function scheduler(
       return next;
     });
   }
-  return { reg, accounts, all, pending, inspect, reserve, start, rejectDormant, report, capacity };
+  function suspend(a: Allocation, reason: string) {
+    const t = reg.getTask(a.taskId);
+    if (t.state === 'waiting-review' || t.assignment !== a.id) return;
+    db.command(owner, db.id(), ['review', a.id], (emit) => {
+      db.put('allocation', a.id, { ...a, state: 'review' });
+      const active = t.state === 'paused' ? move(t, 'running', now()) : t;
+      reg.save(move(active, 'waiting-review', now(), reason), emit);
+      emit('RecoveryRequired', a.id);
+      return true;
+    });
+  }
+
+  function canReplace(t: Task, next: string) {
+    const profile = candidates.get(next);
+    if (!profile || next === t.profile || !canAttempt(capacity, t.generation)) return false;
+    const replacement = { ...t, profile: next, state: 'ready' as const };
+    delete replacement.assignment;
+    return !gate(replacement, profile).reasons.length;
+  }
+  return {
+    reg,
+    accounts,
+    all,
+    pending,
+    inspect,
+    reserve,
+    start,
+    rejectDormant,
+    report,
+    capacity,
+    suspend,
+    canReplace,
+  };
 }

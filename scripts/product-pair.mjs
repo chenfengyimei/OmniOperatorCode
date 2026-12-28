@@ -171,6 +171,8 @@ function stale(m) {
     ['owa/core', 'owa-core', 'main'],
     ['owa/adapters', 'owa-adapters', 'index'],
     ['owa/composition', 'owa-composition', 'index'],
+    ['owa/composition', 'owa-composition', 'intervention'],
+    ['owa/composition', 'owa-composition', 'handoff'],
     ['runtime/tools', 'rt-tools', 'projection-v2'],
     ['runtime/tools', 'rt-tools', 'parameters'],
     ['runtime/tools', 'rt-tools', 'index'],

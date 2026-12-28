@@ -33,7 +33,6 @@ import {
   watchdog,
   fingerprint,
   ensure,
-  move,
   type Gate,
 } from '@omnioperator/owa-core';
 import type { RuntimeAdapter, Handle, Observation } from '@omnioperator/owa-adapters';
@@ -294,16 +293,7 @@ export function openProject(options: Options, detach = () => {}) {
       },
       capacity,
     );
-    function suspend(a: Allocation, reason: string) {
-      const t = reg.getTask(a.taskId);
-      if (t.state === 'waiting-review' || t.assignment !== a.id) return;
-      db.command(owner, db.id(), ['review', a.id], (emit) => {
-        db.put('allocation', a.id, { ...a, state: 'review' });
-        reg.save(move(t, 'waiting-review', now(), reason), emit);
-        emit('RecoveryRequired', a.id);
-        return true;
-      });
-    }
+    const suspend = s.suspend;
     function schedule() {
       if (!autonomous || recovering || scheduled || closed) return;
       if (busy) {
@@ -733,7 +723,10 @@ export function openProject(options: Options, detach = () => {}) {
         change: transfers.change,
         takeover: (id: string, next: string) => {
           ensure(options.transfer, 'DENIED');
-          return transfers.takeover(id, next, options.transfer);
+          return transfers.takeover(id, next, options.transfer).then((packet) => {
+            monitor.release(packet.previous);
+            return packet;
+          });
         },
       },
       stop: (key: string) =>

@@ -131,7 +131,17 @@ for (const phase of ['before', 'after'] as const)
         },
         join(home.directory, 'runtime'),
       );
-      const host = openProject(options({ ...settings, runtime }));
+      let calls = 0;
+      const host = openProject(
+        options({
+          ...settings,
+          runtime,
+          transfer: async () => {
+            calls++;
+            throw Error('unexpected repeat');
+          },
+        }),
+      );
       try {
         await host.ready;
         const client = host.connect();
@@ -156,6 +166,10 @@ for (const phase of ['before', 'after'] as const)
           expect(allocations.find((a) => a.id === task.assignment)?.state).toBe('settled');
           expect(host.evidence()).toHaveLength(1);
         }
+        const repeat = host.intervention.takeover(cut.intervention, 'b');
+        if (phase === 'before') await expect(repeat).rejects.toThrow('HOLD');
+        else await expect(repeat).resolves.toEqual(cut.packet);
+        expect(calls).toBe(0);
         const snapshot = { task, transfers, allocations, usage: host.usage(), evidence: host.evidence() };
         if (prior) expect(snapshot).toEqual(prior);
         prior = snapshot;
