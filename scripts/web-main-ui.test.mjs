@@ -693,8 +693,19 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     let lostFeedback,
       feedbackWrites = 0,
       feedbackChecks = 0;
+    let holdBuild;
     await page.route('**/workbench/v1', async (route) => {
       const { request, body } = route.request().postDataJSON();
+      if (holdBuild && body.action === 'readiness') {
+        const gate = holdBuild;
+        holdBuild = undefined;
+        const response = await route.fetch({ maxRetries: 0 });
+        gate.checking.resolve();
+        await gate.release.promise;
+        await route.fulfill({ response });
+        gate.returned.resolve();
+        return;
+      }
       if (body.action === 'feedback' && body.change.note) {
         assert.equal(++feedbackWrites, 1);
         lostFeedback = body.key;
@@ -763,6 +774,50 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await editor.fill('只读分析 missing.js');
     await preview.filter({ hasText: '只读调查请指定' }).waitFor();
     assert(await send.isDisabled());
+    assert.equal((await call({ action: 'snapshot', after: 0, watermark: 0 })).total, 0);
+    // Hold the final check, not the debounced preview. Only a new, explicit
+    // send may use the draft once the user returns to this editor.
+    async function leaveDuringCheck(field, leave) {
+      const before = { creates, submits };
+      const gate = {
+        checking: Promise.withResolvers(),
+        release: Promise.withResolvers(),
+        returned: Promise.withResolvers(),
+      };
+      holdBuild = gate;
+      try {
+        await field.press('Enter');
+        await Promise.race([
+          gate.checking.promise,
+          delay(5000, undefined, { ref: false }).then(() => assert.fail('No final check')),
+        ]);
+        assert(await field.evaluate((el) => el.readOnly));
+        await leave();
+      } finally {
+        gate.release.resolve();
+      }
+      await gate.returned.promise;
+      await page.waitForFunction(() => !document.querySelector('.composer textarea:read-only'));
+      assert.deepEqual({ creates, submits }, before);
+    }
+    const openSettingsDuringCheck = async () => {
+      await button('打开设置').click();
+      await button('关闭设置').waitFor();
+    };
+    const unsent = '修改 index.html，在标题下插入一段说明。';
+    const readyToSend = page.locator('main .composer .send[data-preparing="false"]:enabled');
+    await editor.fill(unsent);
+    await readyToSend.waitFor();
+    await leaveDuringCheck(editor, openSettingsDuringCheck);
+    await button('关闭设置').click();
+    await readyToSend.waitFor();
+    await leaveDuringCheck(editor, async () => {
+      await button('工作台', page.locator('.rail .links')).click();
+      await page.locator('.wb-metrics').waitFor();
+      await page.locator('.rail .new').click();
+      await editor.waitFor();
+    });
+    assert.equal(await editor.inputValue(), unsent);
     assert.equal((await call({ action: 'snapshot', after: 0, watermark: 0 })).total, 0);
     // Changing the text before preflight returns must cancel Enter.
     await editor.fill('修改 index.html，稍等');
@@ -1137,6 +1192,18 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     assert.equal(readFileSync(join(path, 'index.html'), 'utf8'), index);
     assert.equal(calls, 2);
     await capture('07-read-only-reply');
+    await editor.fill(unsent);
+    await readyToSend.waitFor();
+    await leaveDuringCheck(editor, async () => {
+      await page.locator('.rail .new').click();
+      await page.waitForURL(/\/c\/new$/);
+      await editor.waitFor();
+      assert.equal(await editor.inputValue(), '');
+    });
+    await page.locator('.rail [data-session="' + submitted.session + '"]').click();
+    await page.locator('main .composer[data-draft-ready=true]').waitFor();
+    assert.equal(await editor.inputValue(), unsent);
+    assert.equal(submits, 2);
     await editor.fill('主会话草稿');
     await link.click();
     const composer = worker.locator('.composer');
@@ -1144,6 +1211,11 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await workerEditor.fill(workerText);
     assert.equal(await button('Work', composer).getAttribute('aria-pressed'), 'true');
     assert.equal(await worker.locator('.turn-preview').count(), 0);
+    await composer.locator('.send[data-preparing="false"]:enabled').waitFor();
+    await leaveDuringCheck(workerEditor, openSettingsDuringCheck);
+    await button('关闭设置').click();
+    assert.equal(await workerEditor.inputValue(), workerText);
+    assert.equal(await editor.inputValue(), '主会话草稿');
     const direct = await click('submit', composer.locator('.send:enabled'));
     assert.equal(direct.mode, 'work');
     assert.notEqual(direct.session, submitted.session);

@@ -146,7 +146,7 @@ type Props = {
   onMode?: (mode: Mode) => void;
   onBusy?: (busy: boolean) => void;
   sendKey: 'enter' | 'modifier';
-  settingsOpen: boolean;
+  obscured: boolean;
   tools: Tools;
   active: boolean;
   direct: boolean;
@@ -1327,7 +1327,7 @@ export function Chat(props: Props) {
       value={{
         tools: props.tools,
         index: props.snapshot.index,
-        active: props.active && !props.settingsOpen,
+        active: props.active && !props.obscured,
         open: props.openReplyFile,
         supported: props.replyFiles,
       }}
@@ -1449,10 +1449,9 @@ function ChatBody(props: Props) {
     setBuildCheck({ status: 'checking' });
     try {
       const readiness = await request<Readiness>({ action: 'readiness' });
-      if (id === checkSequence.current) {
-        setBuildCheck({ status: 'ready', readiness });
-        if (readiness.state === 'expiring' || readiness.state === 'expired') recheckDefaults();
-      }
+      if (id !== checkSequence.current) return undefined;
+      setBuildCheck({ status: 'ready', readiness });
+      if (readiness.state === 'expiring' || readiness.state === 'expired') recheckDefaults();
       return readiness;
     } catch {
       if (id === checkSequence.current) setBuildCheck({ status: 'error' });
@@ -1460,13 +1459,13 @@ function ChatBody(props: Props) {
     }
   }, [request, recheckDefaults]);
   useEffect(() => {
-    if (!needsEnvironment || !canRead || props.settingsOpen || awaitingDefaults || preparing(buildState)) {
+    if (!needsEnvironment || !canRead || props.obscured || awaitingDefaults || preparing(buildState)) {
       checkSequence.current++;
       setBuildCheck({ status: 'idle' });
       return;
     }
     void checkBuild();
-  }, [needsEnvironment, canRead, props.settingsOpen, checkBuild, awaitingDefaults, buildState]);
+  }, [needsEnvironment, canRead, props.obscured, checkBuild, awaitingDefaults, buildState]);
   useEffect(() => {
     if (buildCheck.status !== 'ready' || buildCheck.readiness.state !== 'declared') return;
     const until = buildCheck.readiness.expires - Date.now() - 15000;
@@ -2108,7 +2107,7 @@ function ChatBody(props: Props) {
     props.turnPreview &&
       canRead &&
       !loadingDefault &&
-      !props.settingsOpen &&
+      !props.obscured &&
       !tooLong &&
       !annotationsInvalid &&
       messageText.trim() &&
@@ -2356,9 +2355,6 @@ function ChatBody(props: Props) {
     thread && headPage?.cursor === thread.cursor && thread.items[0]?.id === latestBuild?.id
       ? thread.items[1]
       : undefined;
-  // Navigation or a different selection ends a read-only check. A late
-  // reply cannot start a write, even on a return to the same conversation.
-  const checking = useRef(0);
   const archived = current?.state === 'archived';
   const canArchive = !changing && !busy && !branch.pending && (archived || !pending) && canRead;
   const canRestore =
@@ -2414,16 +2410,25 @@ function ChatBody(props: Props) {
     const timer = window.setTimeout(() => persistEdit(value), 900);
     return () => window.clearTimeout(timer);
   }, [autosave, value]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: bind the read to this view and selection.
-  useLayoutEffect(() => {
-    return () => {
-      checking.current++;
-    };
-  }, [canRead, source, snapshot.index, current?.revision, conflict]);
   // Enter during a read-only preflight belongs to this exact composer.
   // Drop it on edits, navigation, changes of authority, or a hidden page.
   const [notSent, showNotSent] = useState<string>();
+  const visit = useRef(0);
+  // A retained pane disconnects layout effects while hidden. A delayed
+  // Enter must not be revived when the same editor becomes visible again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each visit owns its read-only checks.
+  useLayoutEffect(() => {
+    const invalidate = () => {
+      visit.current++;
+    };
+    document.addEventListener('visibilitychange', invalidate);
+    return () => {
+      invalidate();
+      document.removeEventListener('visibilitychange', invalidate);
+    };
+  }, [canRead, props.obscured, session, request]);
   const [queuedSend, queueSend] = useState<{
+    visit: number;
     scope: string;
     restoring?: { session: string; text: string };
     request: Tools['request'];
@@ -2467,6 +2472,15 @@ function ChatBody(props: Props) {
     saved?.revision ?? (loadingDefault && openSession && models.remember ? 0 : undefined),
     anchor ? snapshot.index : undefined,
   ]);
+  // Waiting for the directory or a draft may legitimately change readiness.
+  // Once final checks start, every input to the write must stay current.
+  const checking = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: invalidate the in-flight read on a changed selection or authority.
+  useLayoutEffect(() => {
+    return () => {
+      checking.current++;
+    };
+  }, [sendScope, snapshot.index, conflict, expired, ready, savingPermission]);
   // A previous save can finish between two defaults polls. Retain this
   // exact send while the host checks the new file state, including when
   // the previous turn stopped to protect an external edit.
@@ -2516,7 +2530,7 @@ function ChatBody(props: Props) {
     : undefined;
   const invalidSend =
     !canRead ||
-    props.settingsOpen ||
+    props.obscured ||
     !!expired ||
     unavailable ||
     !!conflict ||
@@ -2526,6 +2540,7 @@ function ChatBody(props: Props) {
     composing;
   useEffect(() => {
     if (!queuedSend) return;
+    if (queuedSend.visit !== visit.current) return queueSend(undefined);
     const same = queuedSend.scope === sendScope && queuedSend.request === request;
     if (
       !same &&
@@ -2591,9 +2606,9 @@ function ChatBody(props: Props) {
   ]);
   async function send() {
     showNotSent(undefined);
+    if (invalidSend || document.hidden) return;
     if (
       preparingSend &&
-      !invalidSend &&
       !tooLong &&
       !ime.current &&
       messageText.trim() &&
@@ -2603,6 +2618,7 @@ function ChatBody(props: Props) {
       queueSend(
         (queued) =>
           queued ?? {
+            visit: visit.current,
             scope: sendScope,
             request,
             deadline: Date.now() + 120000,
@@ -2613,17 +2629,12 @@ function ChatBody(props: Props) {
       return;
     }
     if (
-      unavailable ||
-      expired ||
-      !canRead ||
       sending.current ||
-      conflict ||
       !messageText.trim() ||
       annotationsInvalid ||
       tooLong ||
       ime.current ||
       !ready ||
-      savingPermission ||
       buildBlocked ||
       waitingForDraft
     )
@@ -2634,6 +2645,9 @@ function ChatBody(props: Props) {
     input.current?.focus({ preventScroll: true });
     sending.current = true;
     setPhase('sending');
+    const origin = visit.current;
+    const selection = checking.current;
+    const stale = () => origin !== visit.current || selection !== checking.current || document.hidden;
     const draft = saving.current ?? rev;
     let target: Conversation | undefined = current;
     let submission: Submission | undefined;
@@ -2641,11 +2655,11 @@ function ChatBody(props: Props) {
       if (engineeringMode(sendMode) && !inspect && !concurrent) {
         if (previousChange && !queueAtHost) throw new NotSent('PREVIOUS_PENDING');
         const readiness = await checkBuild();
+        if (stale()) return;
         const issue = buildPreflightIssue(readiness, modelOverride, !readiness);
         if (issue) throw new NotSent(issue === 'model' ? 'BUILD_MODEL' : 'BUILD_ENVIRONMENT');
       }
       if (source) {
-        const visit = checking.current;
         const { file, digest, index, line, end } = source;
         try {
           const page = await request<SourcePage>({
@@ -2655,10 +2669,10 @@ function ChatBody(props: Props) {
             index,
             after: line - 1,
           });
-          if (visit !== checking.current || document.hidden) return;
+          if (stale()) return;
           if (!matchesSource(source, line - 1, end, page)) throw Error('CONFLICT');
         } catch (reason) {
-          if (visit !== checking.current) return;
+          if (stale()) return;
           if (reason instanceof Error && ['CONFLICT', 'DENIED'].includes(reason.message)) {
             props.expire(source, session);
             refresh();

@@ -207,6 +207,7 @@ function ProjectView({
     [covered, cover] = useState(document.hidden);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [paneSettings, setPaneSettings] = useState(false);
   const refresh = useCallback(() => {
     advance((i) => i + 1);
   }, []);
@@ -388,6 +389,8 @@ function ProjectView({
   const { select: selectTab, unzoom } = shortcuts;
   const narrow = useNarrow(959);
   const menuOpen = narrow && navOpen;
+  // Settings are modal across the workspace, even when opened by a Worker.
+  const obscured = covered || settingsOpen || paneSettings || menuOpen || !!modal;
   const railHidden = narrow ? !menuOpen : collapsed;
   const hiddenBefore = useRef(railHidden);
   const railFocus = useRef(false);
@@ -1539,7 +1542,7 @@ function ProjectView({
                       projectResults={channel.projectResults}
                       key={editorKey}
                       active={page === 'chat'}
-                      settingsOpen={settingsOpen}
+                      obscured={obscured}
                       build={build}
                       workMode={channel.workMode}
                       onMode={setComposerMode}
@@ -1718,6 +1721,8 @@ function ProjectView({
             render={(group, active) => (
               <InspectorPages
                 visible={active && !covered}
+                obscured={obscured}
+                onPaneSettings={setPaneSettings}
                 group={group}
                 access={access}
                 projects={projectPicker}

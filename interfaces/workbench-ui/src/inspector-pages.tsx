@@ -39,6 +39,8 @@ import { WorkerChat, type WorkerSource } from './worker-chat.js';
 import type { InspectorTab, Place } from './workspace-model.js';
 
 type Context = {
+  obscured: boolean;
+  onPaneSettings: (open: boolean) => void;
   tools: Tools;
   snapshot: Snapshot;
   epoch: number;
@@ -620,6 +622,8 @@ function Pane(props: LivePane) {
 // A second chat shares host receipts and approvals with the main editor.
 // Each tab owns its draft, one-shot approvals, scroll bookmark and model selection.
 function SideChat({
+  obscured,
+  onPaneSettings,
   tools,
   modelSettings,
   group,
@@ -671,6 +675,11 @@ function SideChat({
   const [permissions] = useState(() => new Map<string, Grant>());
   const [model, select] = useState<SessionModel | null>();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (!active || !settingsOpen) return;
+    onPaneSettings(true);
+    return () => onPaneSettings(false);
+  }, [active, settingsOpen, onPaneSettings]);
   const [expired, expire] = useState<Reference>();
   const [timeline, setEvents] = useState<Timeline['events']>([]);
   const branch = useBranchCreation(tools, session);
@@ -755,7 +764,7 @@ function SideChat({
         snapshot={snapshot}
         events={mirror ? events : timeline}
         active={active && !mirror}
-        settingsOpen={settingsOpen}
+        obscured={obscured || settingsOpen}
         direct={channel.models}
         preserveComposer
         recovery={channel.recovery}
