@@ -1,0 +1,15 @@
+# 全链路优化实测记录
+
+[范围与续接](../roadmap/OPTIMIZATION.md) · [风险](../risks/REGISTER.md#r319-全链路优化复核)
+
+## O00 快照与范围
+
+2026-12-29，macOS ARM64，Node.js 24.16.0，pnpm 11.25.0。GitHub、Gitee 和本地 `snapshot/pre-optimize-81acf23` 均解析为 `81acf23ef787de20109848ec02fe8ec15c847158`。创建时两端的 `optimize`、`dev` 和 `main` 均指向此提交。复现时从标签新建本地工作树，保留当前工作目录。
+
+- `pnpm run verify` 在基线通过，149 个测试文件通过、7 个跳过，1,498 项通过、41 项跳过。未把跳过项计入验收。
+- `pnpm run test:web-modules` 通过。Chromium、网关和临时项目实跑，模型和客机为本地替身。同一 Super 从空目录开发、丢失提交响应、三次写回、复用 Worker 续改、HTTP/DOM/SVG 的值从 12 变成 76、恢复和拒绝冲突均通过。跨小时为模拟时钟。
+- `pnpm run test:web-main` 在浏览器的分批执行场景超时。单独观测 WB 的 `overview` 和侧栏 DOM，第二个 Worker 被测试闩锁暂停时为 `running`，`attention` 为 null，解除后为 `completed`，标记清除。旧断言要求在解除前清空全部标记。原失败保留，修复及复验计入 O01。
+- 原有 243 个 Markdown 中只有第八阶段计划没有其他 Markdown 入链。它仍在用，已从首页补链。本次未发现可直接归档的文件。未移动历史评审、验收、协议或快照。
+- `pnpm run audit:scope` 和 JSON 清单纳入 82 个组件、81 个包、631 个源码及协议相关文件、163 份 JSON Schema 和 64 份锁或基线。13 个手写文件超过千行，另有 1 个千行生成文件。这里只统计范围，实际行为逐项验证。`pnpm run check:arch` 与 `pnpm run check:docs` 通过。
+- 本轮没有调用付费模型、真实外部渠道、远程 CI 或三平台安装。完整 Super 的真实模型与真实隔离组合仍待独立取证。
+- `pnpm run check:clean --fresh-store` 在标签提交的独立导出通过。两次完整检查均为 1,498 项通过、41 项跳过，正确拒绝类型错误、跨层 SQLite 导入和注入失败，锁文件不变。另在临时仓库验证清单能拒绝组件重复、遗漏、未知组件以及断开的 Markdown 链接。

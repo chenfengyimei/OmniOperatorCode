@@ -1,0 +1,27 @@
+# 全链路优化与重构
+
+起点为 `snapshot/pre-optimize-81acf23`，工作分支为 `optimize`。范围依据[架构依赖表](../architecture/DEPENDENCIES.md)、[第八阶段](PHASE8.md)和 [ADR-319](../decisions/README.md#adr-319-全链路优化分支与证据)。[逐项验证记录](../acceptance/OPTIMIZATION.md)区分当前实测、历史结果和待测项。各阶段原验收结论保持原样。
+
+## 范围与进度
+
+每个组件有一个主审节点。组合用例跨节点复验同一份事实。发现阻断时先复现并修复，再回到未完成项。记录中的“基线”仅说明该提交当时的结果。
+
+| 编号 | 边界 | 组件 | 必须验证的组合与反例 | 进度 |
+| --- | --- | --- | --- | --- |
+| O00 | 快照与范围 | testing, tests | 双端快照、干净导出、故障探针、引用核对及 Super 基线 | 已建立基线，浏览器失败转 O01 |
+| O01 | 共用工作台 | workbench-client, workbench-ui, web-ui | 多会话与多 Worker 并发、跨页、审批、暂停、失败和恢复，刷新后状态与宿主一致 | 排查中 |
+| O02 | 微内核与协议 | protocols, contracts, core, services, sdk, storage, diagnostics, platform, composition | P01–20 和 K16，重入、租约过期、审计、断电、双请求与恢复，未知写入不重放 | 待复核 |
+| O03 | 隔离与执行 | execution, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk | SB、P15、命令树、网络和凭证撤销、资源耗尽与停止证明，真实隔离单列 | 待复核 |
+| O04 | 长程运行 | rt-contracts, rt-core, rt-session, rt-events, rt-persistence, rt-model, rt-gateway, rt-providers, rt-context, rt-budget, rt-tools, rt-adapters, rt-loop, rt-recovery, rt-worker, rt-sdk, rt-composition | RT、模型流、上下文、排队和引导、工具错误、额度结算、未知用量与中断接续 | 待复核 |
+| O05 | 协调与协作 | ow-contracts, ar-contracts, project-store, owa-core, arcs-core, arcs-sdk, contract-governance, acceptance-governance, owa-adapters, owa-sdk, owa-composition | OW、AR、任务依赖、并发、复用、跨模块接口、超时迟报和人工介入 | 待复核 |
+| O06 | 工程、模型与插件 | md-contracts, ex-contracts, cp-contracts, ex-core, ex-market-contracts, ex-market-core, ex-market-sdk, cp-core, md-core, md-providers, engineering-host, cp-intelligence, git-governance, test-governance, coding-pack | MD、EX、market、CP，插件撤权、候选完整性、多语言测试、部分成功和冲突回滚 | 待复核 |
+| O07 | 产品宿主与渠道 | pd-contracts, product-core, product-delivery, product-store, product-host, product-transport, product-api, product-daemon, product-sdk, omnicode | PD、Webhook、IPC、守护进程、Main 派工到 Worker 和子代理、批次交付、去重、续聊与总结 | 待复核 |
+| O08 | 网关与桌面 | wb-contracts, web-gateway, app-shell | WB、App Host、配对、重连、外壳重启与离线，跨项目和过期游标拒绝 | 待复核 |
+| O09 | 同一个 Super 的完整旅程 | — | 空目录到可运行的前后端与可视化，原会话跨模块续改，故障、复验、写回、撤销、总结与重启 | 待复核 |
+
+## 如何续接
+
+1. 核对当前分支与快照。运行 `pnpm run audit:scope` 核对已纳入 Git 的文件，新增文件先暂存。运行 `node scripts/optimization-audit.mjs --json` 可查看各组件的源码、Schema、锁文件和文档入链。WB 的 TypeScript Schema、版本子入口和跨包消费者另按协议索引走查。
+2. 按节点读入口、调用者、写入权和失败分支。先保留复现或特征测试。千行文件是复核线索，按职责提取可独立测试的模块，生成物回到源定义。只将确认失效、无引用且无历史价值的文档移到本地 `temp/`，保留原目录结构。
+3. 对照同一运行号检查请求、派工、工具、交付、账本和界面。记录受测提交或内容指纹、正反例、场景覆盖、未测项与回退，按节点只双推 `optimize`。未解决的组合失败要回到相关节点。
+4. 收口时重跑完整验证及独立的 Super 浏览器和桌面旅程。分别标明本地替身、真实隔离、真实模型及平台，保留未满足条件。禁止把单测总数当作整条链路的通过证据。

@@ -82,7 +82,7 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | product-api | interfaces/api/ | product-core, pd-contracts | 回环端口及事件流 |
 | product-daemon | services/daemon/ | product-core, pd-contracts, product-store, product-transport, product-api, product-host | 进程监管、认证路由和显式外部渠道网关，webhook-v1 不改变旧根入口 |
 | product-sdk | interfaces/sdk/ | wb-contracts, product-transport, product-core, pd-contracts | 本机用户 SDK，版本化 webhook-v1 仅发送已归一化的外部事件 |
-| wb-contracts | product/web/ | — | WB 1.0.0 至 1.11.0 十二版信封、受限命令及只读投影校验 |
+| wb-contracts | product/web/ | — | WB 版本化信封、受限命令及只读投影校验，版本见[协议映射](../roadmap/phase7/CONTRACTS.md) |
 | workbench-client | interfaces/workbench-client/ | protocols, wb-contracts | Web 与桌面端共用的纯客户端、传输门面、宿主能力适配和事件游标，不持有产品权限 |
 | web-gateway | services/web/ | wb-contracts, product-sdk, product-store | 仅 launcher.ts 调用 exclusive 独占 Web 入口锁与专用构建环境安装锁。同源配对，经 workbench-v1 和 SDK 登记目录。仅 launcher.ts 可载入 directory.ts、desktop.ts、bootstrap.ts 和处理本机重复启动的 reopen.ts。网关包仅前三处可导入 child_process，分别限于系统目录选择、打开本机窗口、固定的专用环境安装与复核。网页不能触发安装或提供程序和路径 |
 | web-ui | interfaces/web/ | wb-contracts, workbench-client, workbench-ui | 浏览器装配、同源签名、配对和平台适配器。 |

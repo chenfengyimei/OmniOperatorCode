@@ -176,7 +176,7 @@ pnpm start --project ../omni-demo
 
 开始修改前请阅读 [AGENTS.md](AGENTS.md)、[系统分层与依赖规则](docs/architecture/DEPENDENCIES.md) 和 [安全模型](docs/architecture/SECURITY.md)。日常检查在本地执行，[跨平台 CI](https://github.com/chenfengyimei/OmniOperatorCode/actions/workflows/ci.yml) 按需手动启动。
 
-[当前路线图](docs/roadmap/PHASE7.md) · [架构决定](docs/decisions/README.md) · [已知风险](docs/risks/REGISTER.md) · [六阶段架构评审](docs/reviews/README.md)
+[当前路线图](docs/roadmap/PHASE8.md) · [全链路优化进度](docs/roadmap/OPTIMIZATION.md) · [架构决定](docs/decisions/README.md) · [已知风险](docs/risks/REGISTER.md) · [六阶段架构评审](docs/reviews/README.md)
 
 <details>
 <summary>按阶段查阅设计、接口与验收记录</summary>
