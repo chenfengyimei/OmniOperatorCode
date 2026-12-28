@@ -157,7 +157,12 @@ export function Turn({
     tools,
     run,
     relevant,
-    !!worker && !run.routed && engineering && (started || run.review || historical),
+    // Other sessions can evict every event belonging to a still-running
+    // job. Keep its transcript mounted until the host reports an outcome.
+    !!worker &&
+      !run.routed &&
+      engineering &&
+      (started || run.state === 'running' || run.review || historical),
   );
   const hasWorker =
     engineering &&

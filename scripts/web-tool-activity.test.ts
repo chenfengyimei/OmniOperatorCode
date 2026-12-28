@@ -6,7 +6,6 @@ import type { WorkerThread } from '@omnioperator/wb-contracts';
 import {
   executionRows,
   mainRows,
-  mergeToolCalls,
   toolEvent,
   type Trace,
 } from '../interfaces/workbench-ui/src/tool-activity-projection.ts';
@@ -107,18 +106,18 @@ test('keeps Main rows at the coordination level', () => {
   assert.equal(rows.filter((row) => row.key.endsWith('-sent')).length, 2);
 });
 
-test('merges live calls only when the persisted prefix matches', () => {
-  const saved = [call('read', 1000, 'src/a.ts')];
-  const matching = [call('read', 1000, 'src/a.ts'), call('edit', 2000, 'src/a.ts')];
-  const mismatch = [call('edit', 1000, 'src/a.ts'), call('test', 2000)];
-  assert.deepEqual(
-    mergeToolCalls(saved, matching).map((row) => row.name),
-    ['read', 'edit'],
-  );
-  assert.deepEqual(
-    mergeToolCalls(saved, mismatch).map((row) => row.name),
-    ['read'],
-  );
+test('only events newer than the saved cursor supplement an overlapping or mismatched prefix', () => {
+  const saved = trace([call('read', 1000, 'src/a.ts')]);
+  const matching = [event('model.read', 12, 1000), event('model.edit', 13, 2000)];
+  const mismatch = [event('model.edit', 11, 1000), event('model.test', 12, 2000)];
+  for (const [events, expected] of [
+    [matching, ['read', 'edit']],
+    [mismatch, ['read']],
+  ] as const)
+    assert.deepEqual(
+      executionRows(saved, events, false, true).rows.map((row) => row.call?.name ?? row.recorded),
+      expected,
+    );
 });
 
 test('shows Worker calls and keeps module attribution by file owner', () => {
@@ -159,4 +158,42 @@ test('recognizes only activity events that can be projected safely', () => {
   assert.equal(toolEvent('terminal.attached'), true);
   assert.equal(toolEvent('model.response'), false);
   assert.equal(toolEvent('unrelated.event'), false);
+});
+
+test('a later live edit is visible even if the event window lost the read and file details', () => {
+  const saved = trace([call('read', 1000, 'src/a.ts')]);
+  const live = event('model.edit', source.cursor + 19, 1200);
+  const partial = executionRows(saved, [live, live], false, true);
+  assert.deepEqual(
+    partial.rows.map((row) => row.key),
+    ['call-0', 'pending-31'],
+  );
+  assert.equal(partial.rows[0]?.ordinal, 1);
+  assert.equal(partial.rows[1]?.ordinal, undefined);
+  assert.match(partial.rows[1]?.title ?? '', /编辑文件/);
+  assert.equal(partial.outcome, undefined);
+  const confirmed = trace([...saved.calls, call('edit', 1199, 'src/b.ts')]);
+  confirmed.source = { ...source, cursor: live.sequence };
+  const projected = executionRows(confirmed, [live], false, true);
+  assert.deepEqual(
+    projected.rows.map((row) => row.key),
+    ['call-0', 'call-1'],
+  );
+  assert.equal(projected.rows[1]?.ordinal, 2);
+  assert.equal(projected.rows[1]?.call?.file, 'src/b.ts');
+});
+
+test('a live event without a transcript is never used as a detail ordinal or assigned to a module', () => {
+  const events = [event('model.test', 70, 3456)];
+  const pending = executionRows(undefined, events, true, true);
+  assert.equal(pending.rows.length, 1);
+  assert.equal(pending.rows[0]?.ordinal, undefined);
+  assert.equal(pending.rows[0]?.call, undefined);
+  assert.equal(executionRows(trace(), events, true, true, team(), team().members[0]).rows.length, 0);
+  assert.equal(executionRows(trace(), events, true, false).rows.length, 0);
+  const foreign = [
+    { ...event('model.edit', 75), run: 'another' },
+    { ...event('model.test', 76), session: 'another' },
+  ];
+  assert.equal(executionRows(trace(), foreign, true, true).rows.length, 0);
 });

@@ -279,21 +279,9 @@ export function mainRows(trace: Trace | undefined, events: Events, en: boolean, 
   };
 }
 
-/**
- * Merge the live model event projection with the persisted call list only when
- * their common prefix is identical. A reconnect can omit old events or return
- * a different run revision. In that case the persisted list is safer than
- * rendering a duplicate or attributing a late call to the wrong step.
- */
-export function mergeToolCalls(saved: readonly Step[], partial: readonly Step[]): Step[] {
-  if (partial.length <= saved.length) return [...saved];
-  const prefixMatches = saved.every((call, index) => {
-    const live = partial[index];
-    return live?.name === call.name && live.at === call.at && live.file === call.file;
-  });
-  return prefixMatches ? [...saved, ...partial.slice(saved.length)] : [...saved];
-}
-
+// WB07 is a bounded notification window. WB12 owns call positions and
+// receipts. A sequence past the read cursor can announce a tool, but cannot
+// supply an ordinal, file or module identity until the next transcript read.
 export function executionRows(
   trace: Trace | undefined,
   events: Events,
@@ -303,13 +291,33 @@ export function executionRows(
   member?: DevelopmentTeam['members'][number],
 ) {
   const rows: ActivityRow[] = [];
-  const partial: Step[] = [];
+  const scoped = team && team.members.length > 1 && member;
+  const pending: ActivityRow[] = [];
+  let through = trace?.source.cursor ?? 0;
   for (const e of events) {
+    if (trace && ((e.run && e.run !== trace.source.run) || (e.session && e.session !== trace.source.session)))
+      continue;
     const name = modelTool(e.kind);
-    if (name) partial.push({ name, at: e.at, file: null });
+    if (name && !scoped && (live || !trace) && e.sequence > through) {
+      through = e.sequence;
+      pending.push({
+        key: 'pending-' + e.sequence,
+        icon: toolCatalog[name][0],
+        title: toolCatalog[name][en ? 2 : 1],
+        recorded: name,
+        at: e.at,
+        detail: live
+          ? en
+            ? 'Waiting for the tool record…'
+            : '正在同步调用详情…'
+          : en
+            ? 'Request recorded. No confirmed result available.'
+            : '已记录调用请求，执行结果未确认。',
+      });
+    }
     if (e.kind === 'model.dispatch')
       rows.push({
-        key: 'work',
+        key: 'work-' + e.sequence,
         icon: 'task',
         at: e.at,
         title: en ? 'Work started' : 'Work 开始执行',
@@ -325,9 +333,7 @@ export function executionRows(
       });
   }
   const saved = trace?.calls ?? [];
-  const scoped = team && team.members.length > 1 && member;
-  const all = mergeToolCalls(saved, partial);
-  const included = all.flatMap((call, i) => {
+  const included = saved.flatMap((call, i) => {
     // A shared integration command without a unique file owner cannot be attributed to a module.
     if (
       scoped &&
@@ -372,6 +378,7 @@ export function executionRows(
         at: null,
         detail: counts([{ name, test }], en),
       });
+  for (const row of pending) rows.push(row);
   const confirmed = counts(operations, en);
   const requested = (en ? 'Requested · ' : '已请求 · ') + counts(calls, en);
   const files = trace?.files.filter((file) => !scoped || scoped.files.includes(file));
@@ -381,7 +388,7 @@ export function executionRows(
       ? files?.length
         ? (en ? 'Changed · ' : '变更文件 · ') + files.join(en ? ', ' : '、')
         : (en ? 'Confirmed · ' : '已确认执行 · ') + confirmed
-      : calls.length
+      : calls.length || pending.length
         ? en
           ? 'Requests only. Execution results are unavailable.'
           : '仅记录了调用请求，未收到可确认的执行结果。'
