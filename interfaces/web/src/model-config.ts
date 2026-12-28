@@ -7,7 +7,7 @@ import type {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { key, NotSent, type Project, type Request, type Timeline, uuid } from './channel.js';
 import { bindWrite, type RecentIntent, verifiedIntent, type WriteBinding } from './intent.js';
-import { windowChoice, windowPresets } from './prompt-size.js';
+import { windowChoice, windowPresets } from '@omnioperator/workbench-client';
 
 type PermissionChange = Extract<WebCommand, { action: 'setSessionPermission' }>;
 type PermissionReceipt = Pick<PermissionChange, 'action' | 'key'> & {

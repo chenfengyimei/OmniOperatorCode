@@ -32,6 +32,7 @@ const browserForms = JSON.stringify(forms, (key, value) => {
 });
 const result = await build({
   root,
+  resolve: { alias: { '@omnioperator/workbench-client': join(root, '../workbench-client/src/index.ts') } },
   publicDir: false,
   envDir: false,
   configFile: false,

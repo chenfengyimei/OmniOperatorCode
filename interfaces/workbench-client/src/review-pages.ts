@@ -11,7 +11,12 @@ type Manifest = {
 
 // Callers must never see an empty placeholder in place of an approved patch.
 // Use the original project binding for every read, including after a switch.
-export async function loadReview<T>(run: string, read: <R>(body: Command) => Promise<R>): Promise<T> {
+export type Digest = (bytes: Uint8Array<ArrayBuffer>) => Promise<ArrayBuffer>;
+export async function loadReview<T>(
+  run: string,
+  read: <R>(body: Command) => Promise<R>,
+  digest: Digest,
+): Promise<T> {
   const request = { action: 'review', run, paged: true } as const;
   const { patchPages, ...review } = await read<Manifest>(request);
   if (review.decision.id !== run) throw Error('CONFLICT');
@@ -31,7 +36,7 @@ export async function loadReview<T>(run: string, read: <R>(body: Command) => Pro
     )
       throw Error('CONFLICT');
     const data = new TextEncoder().encode(JSON.stringify([run, page, part.pieces]));
-    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+    const hash = new Uint8Array(await digest(data));
     if (Array.from(hash, (n) => n.toString(16).padStart(2, '0')).join('') !== ref.digest)
       throw Error('REVIEW');
     for (const [index, text] of part.pieces) {

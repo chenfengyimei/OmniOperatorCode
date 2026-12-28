@@ -1,6 +1,6 @@
 import type { TurnPoint } from '@omnioperator/wb-contracts';
 import type { Project, Request, Run } from './channel.js';
-import { engineeringMode } from './mode-info.ts';
+import { engineeringMode } from '@omnioperator/workbench-client';
 
 const reasons: Record<string, [string, string]> = {
   MODEL_QUOTA: [

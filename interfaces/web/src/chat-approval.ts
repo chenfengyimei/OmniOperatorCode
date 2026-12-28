@@ -1,4 +1,4 @@
-import { engineeringMode } from './mode-info.ts';
+import { engineeringMode } from '@omnioperator/workbench-client';
 import type { ModelConnections, ModelScope, OverviewPage, WebCommand } from '@omnioperator/wb-contracts';
 import type { Page, Project, Request, Run } from './channel.js';
 import { type RecentIntent, verifiedIntent, type WriteBinding } from './intent.ts';

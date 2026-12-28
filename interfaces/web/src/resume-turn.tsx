@@ -2,7 +2,7 @@ import type { TurnPoint } from '@omnioperator/wb-contracts';
 import { useEffect, useMemo, useState } from 'react';
 import type { Run, Tools } from './channel.js';
 import { Text } from './markdown.js';
-import { engineeringMode } from './mode-info.ts';
+import { engineeringMode } from '@omnioperator/workbench-client';
 import { continuation, readPoint, reasonText, referenceStart } from './turn-recovery.js';
 import { Icon } from './ui.js';
 

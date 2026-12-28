@@ -154,7 +154,11 @@ for (const [name, targets] of reachable) {
     continue;
   }
   if (name === 'wb-contracts' || name === 'web-ui') {
-    assert.deepEqual([...targets], name === 'web-ui' ? ['wb-contracts'] : [], '浏览器只许导入 WB 类型');
+    assert.deepEqual(
+      [...targets].sort(),
+      name === 'web-ui' ? ['protocols', 'wb-contracts', 'workbench-client'] : [],
+      '浏览器只允许共享客户端与纯协议',
+    );
     continue;
   }
   if (name === 'protocols') assert.equal(targets.size, 0, '协议包必须独立');

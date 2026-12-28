@@ -8,7 +8,7 @@ import { key, matchesSource, NotSent } from './channel.js';
 import { type Approval, checkedScope } from './chat-approval.js';
 import { useReceiptHeading } from './focus.js';
 import { deliveryHint, type RecentPage, type Ticket, validRecent } from './intent.js';
-import { engineeringMode } from './mode-info.ts';
+import { engineeringMode } from '@omnioperator/workbench-client';
 import { BudgetView } from './privacy.js';
 import { WorkingFolder } from './projects.js';
 import type { useApprovalDecisions, useDelivery, useOperationReceipt } from './receipt.js';

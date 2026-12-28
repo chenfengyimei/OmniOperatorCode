@@ -58,9 +58,12 @@ if (
   !modified('services/daemon/dist/entry.js') ||
   !manifest ||
   stale ||
-  ['scripts/web-build.mjs', 'interfaces/web/index.html', ...sources('interfaces/web/src')].some(
-    (file) => modified(file) > manifest,
-  )
+  [
+    'scripts/web-build.mjs',
+    'interfaces/web/index.html',
+    ...sources('interfaces/web/src'),
+    ...sources('interfaces/workbench-client/src'),
+  ].some((file) => modified(file) > manifest)
 ) {
   const pnpm = process.env.npm_execpath;
   if (!pnpm) throw Error('Run pnpm run web:build in the source checkout first.');

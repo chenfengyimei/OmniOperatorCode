@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Request, Thread } from './channel.js';
 import { checkPage } from './history.js';
 import type { ModelTuning } from './model-config.js';
-import { presetLabel, promptSize, windowIndex, windowPresets } from './prompt-size.js';
+import { presetLabel, promptSize, windowIndex, windowPresets } from '@omnioperator/workbench-client';
 import { format, Icon } from './ui.js';
 
 export function ContextMeter({

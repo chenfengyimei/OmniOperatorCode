@@ -1,4 +1,4 @@
-import { engineeringMode } from './mode-info.ts';
+import { engineeringMode } from '@omnioperator/workbench-client';
 import type { ModelScope } from '@omnioperator/wb-contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Review } from './changes.js';

@@ -1,4 +1,4 @@
-import { engineeringMode } from '../mode-info.ts';
+import { engineeringMode } from '@omnioperator/workbench-client';
 import type { TasksPage, OverviewPage } from '@omnioperator/wb-contracts';
 import type { Request, Run } from '../channel.js';
 import { referenceStart, runState } from '../turn-recovery.ts';

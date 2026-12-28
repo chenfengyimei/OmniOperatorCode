@@ -44,3 +44,9 @@ pnpm exec vitest run tests/unit/app-host.test.ts
 在 6f97be5 基础上，独立 Node 子进程沿用 launcher 的档案锁、目录身份证明、一次性入口和已有实例协议。只有父进程 IPC 能收到临时入口。退出只释放本进程持有的网关，保留独立守护进程和其他入口。撤回此节点时保留 CLI 和 Web 原流程。
 
 在 macOS ARM64 临时档案上运行 `pnpm --filter @omnioperator/web-gateway run build`、`pnpm exec vitest run tests/web/window.test.ts`（11 项）、`pnpm run check:web` 和 `pnpm run check:docs`，均通过。最初的拒绝测试误用已有项目的子目录，改为独立项目后覆盖拒绝授信、确认期间目录替换、令牌二次使用和借用进程退出。未使用真实模型、个人目录或隔离引擎。
+
+## P8-A3 · 共享客户端与 Web 通道
+
+基于 2928b63，将版本协商、能力判定、项目绑定、临时读取重试、变更分页校验、路由和主要会话选择器移至 workbench-client。Web 只为这些方法提供签名传输、摘要和时钟。回退时将适配器和客户端一起回到前一提交，不改变 WB 版本。
+
+macOS ARM64 上两个包的构建、`node scripts/web-build.mjs`、`pnpm run check:docs`、`pnpm run check:web`、宿主和客户端 7 项单测以及 `node scripts/web-patch-pages.test.mjs` 均通过，覆盖 16 MiB 以上差异和未知写入不重发。

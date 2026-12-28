@@ -28,7 +28,7 @@ import {
   rememberSubmission,
 } from '../interfaces/web/src/chat-approval.ts';
 import { bindWrite, type RecentIntent } from '../interfaces/web/src/intent.ts';
-import { activeMode, engineeringMode, modes, textModes } from '../interfaces/web/src/mode-info.ts';
+import { activeMode, engineeringMode, modes, textModes } from '@omnioperator/workbench-client';
 import {
   parseCustomWindow,
   parseWindow,
@@ -38,14 +38,14 @@ import {
   windowIndex,
   windowLabel,
   windowPresets,
-} from '../interfaces/web/src/prompt-size.ts';
+} from '@omnioperator/workbench-client';
 import {
   assignmentText,
   conversationName,
   discussion,
   requestText,
 } from '../interfaces/web/src/request-text.ts';
-import { pairOperations } from '../interfaces/web/src/tool-pairing.ts';
+import { pairOperations } from '@omnioperator/workbench-client';
 import {
   continuation,
   interrupted,

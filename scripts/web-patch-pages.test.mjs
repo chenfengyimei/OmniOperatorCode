@@ -16,7 +16,8 @@ import {
 } from '../product/composition/dist/review.js';
 import { dispatch } from '../product/composition/dist/workbench.js';
 import { inspectPages } from '../interfaces/sdk/dist/review-pages.js';
-import { loadReview } from '../interfaces/web/src/review-pages.ts';
+import { loadReview as readPages } from '@omnioperator/workbench-client';
+const loadReview = (run, read) => readPages(run, read, (data) => crypto.subtle.digest('SHA-256', data));
 
 const tmp = mkdtempSync(join(tmpdir(), 'wb-review-'));
 const project = randomUUID(),

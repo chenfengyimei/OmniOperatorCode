@@ -1,7 +1,7 @@
 import type { BudgetCenter, ModelScope, Preferences } from '@omnioperator/wb-contracts';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { key, type Project, type Request, type Snapshot } from './channel.js';
-import { activeMode, modeInfo, modes, textModes } from './mode-info.js';
+import { activeMode, modeInfo, modes, textModes } from '@omnioperator/workbench-client';
 import {
   type ModelOption,
   type Models,
@@ -12,7 +12,7 @@ import {
 import { permissionDescriptions, permissionLabels } from './permission-picker.js';
 import { AvatarMark, initials, ProfileSettings, type usePersonalProfile } from './personal-profile.js';
 import type { ProfileControls } from './preferences.js';
-import { minimumWindow, parseCustomWindow, presetLabel } from './prompt-size.js';
+import { minimumWindow, parseCustomWindow, presetLabel } from '@omnioperator/workbench-client';
 import { EnvironmentSettings } from './settings-build.js';
 import { describe, Icon, type IconName, useDismissBackdrop } from './ui.js';
 

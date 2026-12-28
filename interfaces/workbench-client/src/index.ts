@@ -158,3 +158,19 @@ export function hostUnavailableResponse(request: AppHostRequest, message?: strin
 }
 
 export type { WebCommand };
+
+export * from './channel.js';
+export * from './mode-info.js';
+export * from './prompt-size.js';
+export * from './tool-pairing.js';
+export {
+  type Location,
+  type Page as RoutePage,
+  type View,
+  home,
+  isPage,
+  locate,
+  pathFor,
+  projectPath,
+} from './routes.js';
+export { loadReview } from './review-pages.js';

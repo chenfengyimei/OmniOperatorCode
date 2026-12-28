@@ -1,4 +1,4 @@
-import { engineeringMode, roleName } from '../mode-info.ts';
+import { engineeringMode, roleName } from '@omnioperator/workbench-client';
 import type { ExecutionPage } from '@omnioperator/wb-contracts';
 import { useState } from 'react';
 import { nextStep, taskName, workStatus } from './progress.js';

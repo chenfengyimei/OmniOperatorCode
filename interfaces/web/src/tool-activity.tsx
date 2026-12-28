@@ -4,7 +4,7 @@ import type { Request, Run, Timeline, Tools } from './channel.js';
 import { assignmentText } from './request-text.js';
 import { useTeam, type workerProgress } from './team-activity.js';
 import { type Step, type StepSource, ToolDetail } from './tool-detail.js';
-import { pairOperations } from './tool-pairing.js';
+import { pairOperations } from '@omnioperator/workbench-client';
 import { Icon, type IconName } from './ui.js';
 
 type Tool = WorkerThread['calls'][number]['name'];

@@ -548,6 +548,9 @@ importers:
       '@omnioperator/wb-contracts':
         specifier: workspace:*
         version: link:../../product/web
+      '@omnioperator/workbench-client':
+        specifier: workspace:*
+        version: link:../workbench-client
       react:
         specifier: 19.2.4
         version: 19.2.4

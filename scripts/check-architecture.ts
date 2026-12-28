@@ -214,7 +214,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       layer.name === 'web-ui' &&
       !spec.startsWith('.') &&
       !(spec === 'react-dom' && portalImport(node)) &&
-      !['react', 'react-dom/client', '@omnioperator/wb-contracts'].includes(spec)
+      !['react', 'react-dom/client', '@omnioperator/wb-contracts', '@omnioperator/workbench-client'].includes(
+        spec,
+      )
     )
       failures.add('[browser] ' + location + ' ' + spec);
     if (

@@ -1,7 +1,7 @@
 import type { OverviewPage } from '@omnioperator/wb-contracts';
 import { useEffect, useId, useState } from 'react';
 import type { Access, Channel, Project } from '../channel.js';
-import { roleName } from '../mode-info.ts';
+import { roleName } from '@omnioperator/workbench-client';
 import type { Page } from '../navigation.js';
 import { projectLabel, WorkingFolder } from '../projects.js';
 import { interrupted, runState } from '../turn-recovery.js';

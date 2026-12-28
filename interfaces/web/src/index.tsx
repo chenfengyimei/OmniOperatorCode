@@ -39,7 +39,7 @@ import { Files, Inbox, type Item, Recovery } from './inspect.js';
 import { InspectorGroupLayout, usePaneFrames } from './inspector-divider.js';
 import { InspectorPages } from './inspector-pages.js';
 import { useInspectorTabs } from './inspector-tabs.js';
-import { activeMode, modeInfo, roleName } from './mode-info.js';
+import { activeMode, modeInfo, roleName } from '@omnioperator/workbench-client';
 import { type ModelTuning, type SessionModel, useModels, useTuning } from './model-config.js';
 import { home, type Location, locate, type Page, pathFor, projectPath, useAddress } from './navigation.js';
 import { usePersonalProfile } from './personal-profile.js';

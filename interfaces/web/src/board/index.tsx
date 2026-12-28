@@ -1,7 +1,7 @@
 import { type ReactNode, useRef, useState } from 'react';
 import type { Access, ChangeAnchor, Channel, Tools } from '../channel.js';
 import { ReviewPane } from '../inspect.js';
-import { engineeringMode } from '../mode-info.ts';
+import { engineeringMode } from '@omnioperator/workbench-client';
 import { ToolObservation } from '../observations.js';
 import type { useDelivery } from '../receipt.js';
 import { interrupted } from '../turn-recovery.js';

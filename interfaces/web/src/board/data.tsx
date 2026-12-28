@@ -7,7 +7,7 @@ import type {
 } from '@omnioperator/wb-contracts';
 import { useEffect, useState } from 'react';
 import type { Project, Request, Snapshot } from '../channel.js';
-import { textModes } from '../mode-info.ts';
+import { textModes } from '@omnioperator/workbench-client';
 import type { Page } from '../navigation.js';
 import { conversationName } from '../request-text.js';
 import { interrupted } from '../turn-recovery.js';

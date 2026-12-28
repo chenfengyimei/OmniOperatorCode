@@ -66,7 +66,13 @@ import {
 } from './intent.js';
 import { Text } from './markdown.js';
 import { MessageQueue } from './message-queue.js';
-import { activeMode, engineeringMode, modes as modeChoices, modeInfo, textModes } from './mode-info.js';
+import {
+  activeMode,
+  engineeringMode,
+  modes as modeChoices,
+  modeInfo,
+  textModes,
+} from '@omnioperator/workbench-client';
 import {
   effortLabel,
   type Models,
