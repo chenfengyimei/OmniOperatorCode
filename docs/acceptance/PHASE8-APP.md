@@ -205,3 +205,9 @@ node scripts/web-sessions.mjs --desktop <独立 App>            通过，折叠�
 ### 未测范围
 
 本轮没有把 Chromium 缩放探针当作 Windows/Linux 原生窗口证据，也未在原生触屏设备或系统高对比度模式下联验。Windows/Linux 的原生窗口缩放、系统字体替换和触控分隔线仍需平台专项记录。
+
+## P8-N06 · 工作台导航焦点外观
+
+2026-12-29 针对工作台顶部视图导航的蓝色矩形焦点框完成专项修正。鼠标或触控点击工作台视图、协作和核查导航时会主动释放按钮焦点，避免选中标签出现重复矩形边框。键盘 Tab、Enter 和辅助技术路径仍保留全局可见焦点提示，当前页继续使用蓝色文字与底部指示线表达选中状态。
+
+验证 `pnpm run web:build`、`pnpm run web:board`、`pnpm run check:web`、`pnpm exec vitest run tests/web/contrast.test.ts tests/web/board.test.ts --maxWorkers=1`、lint、共享 UI 类型检查和架构检查均通过。Web 构建为 `cd1d049685e81bfe2821e86b4522479a15109e38e56568bdb5b97ac044f10220`。包含本修复的独立 App 位于 `dist/OmniOperatorCode-darwin-arm64-ZI0DTn/mac-arm64/OmniOperatorCode.app`，App 冒烟和 Electron 会话回归通过。本节点只改变焦点呈现，不改变导航、会话或调度状态。

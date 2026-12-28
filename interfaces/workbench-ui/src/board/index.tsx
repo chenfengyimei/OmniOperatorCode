@@ -176,6 +176,7 @@ export function Workspace(props: Props & { channel: Channel; access: Access }) {
                 type="button"
                 key={key}
                 onClick={() => c.open(key)}
+                onPointerDown={(event) => event.currentTarget.blur()}
                 aria-current={key === page ? 'page' : undefined}
               >
                 <Icon name={icon} />
@@ -184,11 +185,19 @@ export function Workspace(props: Props & { channel: Channel; access: Access }) {
             ))}
           </nav>
           <div className="wb-utilities">
-            <button type="button" onClick={() => c.open('collaboration')}>
+            <button
+              type="button"
+              onClick={() => c.open('collaboration')}
+              onPointerDown={(event) => event.currentTarget.blur()}
+            >
               <Icon name="arcs" size={15} />
               {en ? 'Collaboration' : '协作'}
             </button>
-            <button type="button" onClick={() => c.open('recovery')}>
+            <button
+              type="button"
+              onClick={() => c.open('recovery')}
+              onPointerDown={(event) => event.currentTarget.blur()}
+            >
               <Icon name="history" size={15} />
               {en ? 'Recovery' : '核查与恢复'}
             </button>
