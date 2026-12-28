@@ -1,20 +1,14 @@
-import type {
-  Conversation,
-  ProductApproval,
-  ProductEvent,
-  ProductProject,
-  ProductRun,
-} from '@omnioperator/pd-contracts';
+import type { Conversation, ProductApproval, ProductProject, ProductRun } from '@omnioperator/pd-contracts';
 import { pending, requireThat } from '@omnioperator/product-core';
-import { digest, type Journal } from '@omnioperator/product-store';
+import type { Journal } from '@omnioperator/product-store';
 import {
-  type ActivityPage,
   boardPages,
   type ExecutionPage,
   type OverviewPage,
   type TasksPage,
   type WebCommand,
 } from '@omnioperator/wb-contracts';
+import { boardActivity } from './board-activity.js';
 import { failedBeforeReceipt, interruptedBuild } from './build-recovery.js';
 import { type CaseView, readCases } from './cases.js';
 import { reviewDelivery, reviewFilesCurrent } from './control.js';
@@ -28,7 +22,6 @@ import type { WebIntent } from './web-intent.js';
 type Query = Extract<WebCommand, { action: keyof typeof boardPages }>;
 type Summary = OverviewPage['items'][number];
 type Task = TasksPage['items'][number];
-type Event = ActivityPage['items'][number];
 type Worker = Task['workers'][number] & { run: string; taskId: string };
 type Row = Pick<Task, 'id' | 'profile' | 'state' | 'generation' | 'revision' | 'run'> & { goalId?: string };
 type Dependency = { run: string; task: string; workstream: string; planId: string; requires: string[] };
@@ -153,149 +146,11 @@ export function board(db: Journal, p: ProductProject, q: Query) {
       ? check.run
       : null;
   };
-  const at = new Map<string, number>(),
-    observed = new Map<string, number>();
-  const end = q.action === 'activity' ? cursor - q.after : cursor;
-  requireThat(end >= 0, 'CONFLICT');
-  const events = end ? db.page(Math.max(0, end - 128), Math.min(128, end)).events.reverse() : [];
-  const eventRows: Event[] = [];
-  let next = end > 128 ? cursor - end + 128 : null;
-  function activity(e: ProductEvent): Event | undefined {
-    if (e.project !== p.id) return;
-    const run = e.run ? runs.get(e.run) : undefined;
-    if (e.run && (!run || (e.session && run.session !== e.session))) return;
-    const session = run?.session ?? e.session ?? null;
-    const item: Event = {
-      sequence: e.sequence,
-      at: e.at,
-      run: run?.id ?? null,
-      session,
-      task: null,
-      mode: run ? conversationMode(db, run) : null,
-      kind: 'run',
-      agent: 'host',
-      state: 'observed',
-      proof: 'missing',
-      reference: null,
-      count: 1,
-    };
-    if (!run) {
-      if (e.kind.startsWith('collaboration.') && e.revision === trust && e.subject === p.id && !session)
-        return {
-          ...item,
-          kind: e.kind === 'collaboration.intervene' ? 'intervention' : 'collaboration',
-          agent: 'user',
-        };
-      const c = session && sessions.get(session);
-      if (
-        !c ||
-        e.subject !== session ||
-        !/^conversation\.(created|archived|open)$/.test(e.kind) ||
-        db.get('title-scope', session) !== digest([p.id, session, trust, c.title])
-      )
-        return;
-      return { ...item, kind: 'conversation', agent: 'user', state: e.kind.slice(13) };
-    }
-    if (!at.has(run.id)) at.set(run.id, e.at);
-    const state = e.kind.split('.')[1] ?? '';
-    if (/^run\.(queued|approval|running|paused|failed|cancelled|review|completed|text)$/.test(e.kind)) {
-      const source = run.mode === 'build' ? recheck(run.id) : null;
-      if (source)
-        return {
-          ...item,
-          kind: 'verification',
-          agent: 'tool',
-          state,
-          reference: source,
-          proof: state === 'failed' ? 'failed' : state === 'review' ? 'unknown' : 'observed',
-        };
-      if (state === 'approval')
-        return { ...item, kind: 'approval', agent: 'approval', state: 'pending', reference: run.id };
-      if (state === 'review' && interruptedBuild(db, run))
-        return { ...item, kind: 'run', state: 'failed', proof: 'failed' };
-      if (state === 'review') return { ...item, kind: 'recovery', state, proof: 'unknown' };
-      if (state === 'completed' && run.mode === 'build') {
-        const outcome = buildResult(db, run);
-        if (outcome === 'empty') return { ...item, agent: 'worker', state: 'failed', proof: 'failed' };
-        if (outcome === 'candidate')
-          return { ...item, kind: 'candidate', agent: 'worker', state, proof: 'observed', reference: run.id };
-      }
-      return {
-        ...item,
-        agent: e.revision === 1 && state === 'queued' ? 'user' : item.mode === 'work' ? 'worker' : 'main',
-        kind:
-          e.revision === 1 && state === 'queued'
-            ? 'request'
-            : run.mode === 'plan' && state === 'completed'
-              ? 'plan'
-              : 'run',
-        state,
-      };
-    }
-    if (/^approval\.(approved|expired|rejected)$/.test(e.kind))
-      return { ...item, kind: 'approval', agent: 'approval', state, reference: run.id };
-    if (/^delivery\.(pending|writing|review|applied|restored|rejected|committed)$/.test(e.kind)) {
-      const t = db.get<{ trust: number; run: string }>('ticket', e.subject);
-      if (t?.trust === trust && t.run === run.id)
-        return {
-          ...item,
-          agent: 'delivery',
-          kind: 'delivery',
-          state,
-          reference: e.subject,
-          proof: ['writing', 'review'].includes(state) ? 'unknown' : 'observed',
-        };
-    }
-    if (e.kind === 'organization.changed') return { ...item, kind: 'organization', agent: 'worker' };
-    if (e.kind === 'tool.observed')
-      return { ...item, kind: 'tool', agent: 'tool', reference: run.id, proof: 'observed' };
-    if (/^(task|assignment|attempt)\.[a-z-]{1,32}$/.test(e.kind)) {
-      const t = tasks.get(e.subject);
-      if (t?.run !== run.id) return;
-      if (!observed.has(t.id)) observed.set(t.id, e.at);
-      return {
-        ...item,
-        task: t.id,
-        state,
-        kind: e.kind.startsWith('task.') ? 'task' : e.kind.startsWith('attempt.') ? 'attempt' : 'assignment',
-        agent: 'worker',
-        reference: t.id,
-      };
-    }
-    return;
-  }
-  for (const e of events) {
-    const item = activity(e);
-    if (!item) continue;
-    if (q.action === 'activity') {
-      if (
-        (q.session && q.session !== item.session) ||
-        (q.run && q.run !== item.run) ||
-        (q.task && q.task !== item.task) ||
-        (q.agent && q.agent !== item.agent && (!item.task || tasks.get(item.task)?.profile !== q.agent)) ||
-        (q.state && item.state !== q.state) ||
-        (q.since !== undefined && item.at < q.since) ||
-        (q.before !== undefined && item.at >= q.before)
-      )
-        continue;
-      const last = eventRows.at(-1);
-      if (
-        last &&
-        item.state === 'text' &&
-        last.state === 'text' &&
-        last.run === item.run &&
-        last.sequence - last.count === item.sequence
-      ) {
-        last.count++;
-        continue;
-      }
-      if (eventRows.length >= 64) {
-        next = cursor - e.sequence;
-        break;
-      }
-    }
-    eventRows.push(item);
-  }
+  const { eventRows, next, at, observed } = boardActivity(
+    db,
+    { trust, cursor, runs, sessions, tasks, recheck },
+    q.action === 'activity' ? q : undefined,
+  );
   if (q.action === 'activity') return boardPages.activity({ ...meta, items: eventRows, next });
   const grouped = Map.groupBy(rows, (t) => t.run);
   const relevant = [...runs.values()]
@@ -390,27 +245,21 @@ export function board(db: Journal, p: ProductProject, q: Query) {
   };
   const pendingIntents = intents.filter(needsIntentCheck);
   const unresolved = new Set(pendingIntents.map((i) => i.reference));
+  // Use the same trusted, newest-first project window for every filter.
+  // The review of an older run remains readable, but cannot create a second
+  // decision just because the newer copy is outside the selected session.
   const eligible = new Set<string>();
+  const latestCandidate = new Map<string, string>();
   if (relevant.some((r) => r.mode === 'build' && r.state === 'completed')) {
     try {
-      for (const item of recentBuilds(db, trust)) eligible.add(item.decision.id);
+      for (const { decision } of recentBuilds(db, trust)) {
+        if (!runs.has(decision.id)) continue;
+        eligible.add(decision.id);
+        if (!latestCandidate.has(decision.candidate)) latestCandidate.set(decision.candidate, decision.id);
+      }
     } catch {
       eligible.clear();
-    }
-  }
-  // Several browser retries can finish with the same candidate tree. Only the
-  // newest copy should occupy the inbox. Older copies remain visible in the
-  // result history, but they no longer ask the user to verify the same files
-  // a second time.
-  const latestCandidate = new Map<string, string>();
-  for (const run of relevant) {
-    if (buildResult(db, run) !== 'candidate') continue;
-    try {
-      const review = recentReviews(db, trust, run.id)[0];
-      const candidate = review?.decision.candidate;
-      if (candidate && !latestCandidate.has(candidate)) latestCandidate.set(candidate, run.id);
-    } catch {
-      // summarize() will expose an unknown result for malformed evidence.
+      latestCandidate.clear();
     }
   }
   function summarize(r: ProductRun): Summary {
@@ -520,14 +369,15 @@ export function board(db: Journal, p: ProductProject, q: Query) {
           usageAfterDelivery(db, trust, r, a, unresolved)
         )
           attention = null;
-        const duplicate = latestCandidate.get(candidate) !== id;
-        if (!duplicate) {
-          if ((ticket && unresolved.has(ticket.id)) || proof === 'unknown') attention = 'inspect';
-          else if (!attention && evidence && candidateFacts(db, id).mismatch) attention = 'failed';
-          else if (!attention && saveInstruction(db, id)?.approved && !ticket) {
-            const status = saveResult(db, r);
-            if (status === 'uncertain') attention = 'inspect';
-            else if (status === 'conflict' || status === 'stopped') attention = 'failed';
+        const newest = latestCandidate.get(candidate);
+        const saving = !ticket && saveInstruction(db, id)?.approved ? saveResult(db, r) : undefined;
+        // A duplicated tree does not settle the earlier write or its ticket.
+        if ((ticket && unresolved.has(ticket.id)) || proof === 'unknown' || saving === 'uncertain')
+          attention = 'inspect';
+        else if (!newest || newest === id) {
+          if (!attention && evidence && candidateFacts(db, id).mismatch) attention = 'failed';
+          else if (!attention && saving) {
+            if (saving === 'conflict' || saving === 'stopped') attention = 'failed';
           } else if (!attention && result.files && ticket?.state !== 'committed') {
             if (proof === 'failed') attention = 'failed';
             else if (proof === 'missing') attention = 'verify';

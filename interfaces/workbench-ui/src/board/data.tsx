@@ -8,6 +8,7 @@ import type {
 import { useEffect, useState } from 'react';
 import type { Project, Request, Snapshot } from '../channel.js';
 import { textModes } from '@omnioperator/workbench-client';
+import type { WorkerLocation } from '../worker-routing.js';
 import type { Page } from '../navigation.js';
 import { conversationName } from '../request-text.js';
 import { interrupted } from '../turn-recovery.js';
@@ -46,7 +47,7 @@ export type Board = {
   overview: OverviewPage | undefined;
   open: (page: Page, source?: Link) => void;
   inspect: (target: Focus) => void;
-  worker?: (target: Link, profile?: string) => void;
+  worker?: (target: WorkerLocation) => void;
   folders: () => void;
   reply?: (target: Link) => void;
   prompt?: ChatLinks['prompt'];
@@ -187,6 +188,13 @@ const labels: Record<string, [string, string]> = {
   queued: ['排队中', 'Queued'],
   reserved: ['已预留', 'Reserved'],
   assigned: ['已分配', 'Assigned'],
+  delegated: ['已派工', 'Delegated'],
+  continuing: ['继续执行', 'Continuing'],
+  started: ['已启动', 'Started'],
+  summarizing: ['正在总结', 'Summarizing'],
+  reported: ['已回报', 'Reported'],
+  guided: ['已补充要求', 'Guidance sent'],
+  repair: ['已安排修正', 'Repair requested'],
   running: ['执行中', 'Running'],
   verifying: ['复验中', 'Verifying'],
   completed: ['已完成', 'Completed'],

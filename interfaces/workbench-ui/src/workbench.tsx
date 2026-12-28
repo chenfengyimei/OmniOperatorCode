@@ -575,9 +575,9 @@ function ProjectView({
           reviews.cursor === snapshot.cursor && { prompt: reviews.prompt, topics: reviews.topics }),
         folders: () => show('projects'),
         ...(channel.workerThread && {
-          worker: ({ session: origin, run: id }: { session: string; run: string }, profile?: string) => {
-            shortcuts.openView('worker', { session: origin, run: id, reviewer: profile === 'reviewer' });
-            navigate({ ...home, session: origin, panel: 'tabs' });
+          worker: (target) => {
+            shortcuts.openView('worker', target);
+            navigate({ ...home, session: target.session, panel: 'tabs' });
           },
         }),
         inspect: ({ run, session, task, tab }) =>
@@ -1335,6 +1335,7 @@ function ProjectView({
                 main={composerMode === 'build'}
                 c={{
                   ...board,
+                  run: threadRun,
                   open: (next, link) => {
                     if (link && (next === 'tree' || next === 'results')) {
                       if (next === 'results' && !reviewIds.includes(link.run))

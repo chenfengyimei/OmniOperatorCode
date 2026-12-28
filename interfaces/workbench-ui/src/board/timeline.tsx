@@ -1,3 +1,4 @@
+import { mainQueryTitle } from '../tool-activity-projection.js';
 import { conversationName } from '../request-text.js';
 import { useState } from 'react';
 import { Icon } from '../ui.js';
@@ -80,7 +81,12 @@ export function ActivityFeed({
     ));
   const row = (e: Activity) => {
     const link = e.run && e.session ? { run: e.run, session: e.session } : undefined;
-    const status = activityState(e);
+    const query = e.agent === 'main' && e.kind === 'organization' ? mainQueryTitle(e.state, en) : undefined;
+    const owner =
+      e.mode === 'build' && e.kind === 'organization' && (e.state === 'guided' || e.state === 'repair')
+        ? e.reference
+        : null;
+    const status = query ? 'observed' : activityState(e);
     const resume = status === 'interrupted';
     const unknown = status === 'unknown';
     const result = ['delivery', 'candidate', 'verification'].includes(e.kind);
@@ -132,7 +138,7 @@ export function ActivityFeed({
           </span>
           <span>
             <strong>
-              {kind}
+              {query ?? kind}
               {e.count > 1 ? ' × ' + e.count : ''}
             </strong>
             <small>
@@ -141,7 +147,7 @@ export function ActivityFeed({
                 ? en
                   ? 'Approval'
                   : '审批'
-                : e.agent === 'main' && (e.mode === 'ask' || e.mode === 'plan')
+                : e.agent === 'main' && !query && (e.mode === 'ask' || e.mode === 'plan')
                   ? 'Chat'
                   : label(e.agent, en)}
               {e.session && ' · ' + title(c, e.session)}
@@ -185,6 +191,11 @@ export function ActivityFeed({
                       : en
                         ? 'Collaboration'
                         : '查看协作'}
+              </button>
+            )}
+            {link && owner && c.worker && (
+              <button type="button" onClick={() => c.worker?.({ ...link, workerId: owner })}>
+                {en ? 'View Worker conversation' : '查看 Worker 会话'} · {owner.slice(0, 8)}
               </button>
             )}
             {link && e.kind === 'tool' && (
@@ -232,6 +243,12 @@ export function ActivityFeed({
           >
             <option value="">{en ? 'All statuses' : '所有状态'}</option>
             {options([
+              'planned',
+              'delegated',
+              'guided',
+              'repair',
+              'reported',
+              'summarizing',
               'queued',
               'pending',
               'running',

@@ -81,6 +81,9 @@ const queries = {
 export function mainQuery(kind: string): kind is keyof typeof queries {
   return Object.hasOwn(queries, kind);
 }
+export function mainQueryTitle(kind: string, en: boolean) {
+  return mainQuery(kind) ? queries[kind][en ? 1 : 0] : undefined;
+}
 export function toolEvent(kind: string) {
   return mainQuery(kind) || !!modelTool(kind) || kind === 'terminal.attached' || kind === 'tool.observed';
 }

@@ -1,3 +1,4 @@
+import { workerLocation } from '../worker-routing.js';
 import { engineeringMode, roleName } from '@omnioperator/workbench-client';
 import type { ExecutionPage } from '@omnioperator/wb-contracts';
 import { useState } from 'react';
@@ -171,8 +172,8 @@ function RequestProgress({ c, w }: { c: Board; w: Work }) {
             <button
               type="button"
               onClick={() =>
-                c.worker && w.mode === 'build' && !w.recheck
-                  ? c.worker(w, w.current?.profile)
+                c.worker && w.mode === 'build' && !!w.workers
+                  ? c.worker(workerLocation(w, w.current?.profile))
                   : c.inspect({
                       run: w.run,
                       session: w.session,
@@ -185,10 +186,14 @@ function RequestProgress({ c, w }: { c: Board; w: Work }) {
               <span>
                 <b>{taskName(w.current.profile, en)}</b>
                 <small>
-                  {c.worker && w.mode === 'build' && !w.recheck
-                    ? en
-                      ? 'View Worker conversation'
-                      : '查看 Worker 会话'
+                  {c.worker && w.mode === 'build' && !!w.workers
+                    ? w.recheck
+                      ? en
+                        ? 'Original Worker conversation'
+                        : '查看原 Worker 会话'
+                      : en
+                        ? 'View Worker conversation'
+                        : '查看 Worker 会话'
                     : en
                       ? 'Work sessions and handoffs'
                       : '查看工作会话与交接记录'}

@@ -273,7 +273,7 @@ export function WorkerLinks({
   state: WorkerThread['state'];
   en: boolean;
   open: (id: string) => void;
-  compare: () => void;
+  compare?: () => void;
 }) {
   const members = team.members.map((member) => workerProgress(team, member, state, en));
   const count = members.filter((step) => step.state === 'completed').length;
@@ -284,10 +284,12 @@ export function WorkerLinks({
         <small>
           {count}/{team.members.length} {en ? 'returned' : '已回报'}
         </small>
-        <button type="button" onClick={compare}>
-          <Icon name="split" size={15} />
-          {en ? 'View side by side' : '并排查看'}
-        </button>
+        {compare && (
+          <button type="button" onClick={compare}>
+            <Icon name="split" size={15} />
+            {en ? 'View side by side' : '并排查看'}
+          </button>
+        )}
       </header>
       <div className="worker-links">
         {members.map(({ member, label, activity }) => {

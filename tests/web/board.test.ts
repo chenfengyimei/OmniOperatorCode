@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
-import { openJournal } from '@omnioperator/product-store';
+import { digest, openJournal } from '@omnioperator/product-store';
 import { boardPages, type WorkbenchRequest } from '@omnioperator/wb-contracts';
 import { test, expect } from 'vitest';
 import { lab, localModel } from '../product/fixture.js';
@@ -267,6 +267,196 @@ test('a historical empty build has the same failed status in the chat, board and
         expect.objectContaining({ run, kind: 'run', state: 'failed', proof: 'failed' }),
       );
       expect(activity.items.some((item) => item.kind === 'candidate')).toBe(false);
+    } finally {
+      await host.close();
+    }
+  }));
+
+test('WB07 correlates Main coordination with the original request and authenticated module owner', () =>
+  lab(async ({ p, root, client, stop }) => {
+    const session = (await p.conversations.create({ title: 'Coordination' })).id;
+    const project = p.id,
+      trust = p.info.revision;
+    const run = randomUUID(),
+      direct = randomUUID(),
+      consult = randomUUID(),
+      workerId = randomUUID(),
+      other = randomUUID();
+    client.close();
+    await stop();
+    const db = openJournal(join(root, 'projects', project, 'product.sqlite'), project);
+    try {
+      db.atomic(() => {
+        for (const id of [run, direct, consult]) {
+          db.put('run', id, {
+            project,
+            session,
+            id,
+            mode: id === consult ? 'ask' : 'build',
+            key: randomUUID(),
+            state: 'failed',
+            reason: 'DENIED',
+            created: db.now(),
+            revision: 4,
+          });
+          db.put('binding', id, {
+            trust,
+            ...(id === direct && { direct: true }),
+            ...(id === consult && { discussion: true }),
+          });
+        }
+        const roster = {
+          project,
+          trust,
+          session,
+          run,
+          members: [{ workerId, module: 'private-name', files: ['private.ts'] }],
+        };
+        db.put('worker-roster', run, { roster, seal: digest(roster) });
+        const event = (kind: string, id = run, subject = id, chat = session) =>
+          db.event({ kind, run: id, subject, session: chat, revision: 2 });
+        for (const kind of ['model.plan', 'model.assigned', 'model.step', 'model.reported', 'main.reporting'])
+          event(kind);
+        for (const kind of ['main.guided', 'message.guided', 'main.repair']) event(kind, run, workerId);
+        for (const kind of [
+          'main.supers',
+          'main.requests',
+          'main.sessions',
+          'main.records',
+          'main.activity',
+          'main.attention',
+          'main.checks',
+        ])
+          event(kind, consult);
+        event('model.dispatch', direct);
+        event('model.plan', direct);
+        event('main.reporting', direct);
+        event('main.guided', run, other);
+        event('main.repair', run, workerId, other);
+        event('main.repair', direct, workerId);
+        event('model.reported', run, other);
+        event('main.activity', consult, other);
+        event('main.unlisted', consult);
+      });
+    } finally {
+      db.close();
+    }
+    const host = await startDaemon(root);
+    try {
+      const call = await bind(root, project, trust);
+      const rows = async (run: string) =>
+        boardPages.activity(await call({ action: 'activity', ...window, session, run })).items;
+      const events = await rows(run);
+      expect(events.map((e) => [e.agent, e.state, e.reference])).toEqual([
+        ['main', 'repair', workerId],
+        ['user', 'guided', workerId],
+        ['main', 'guided', workerId],
+        ['main', 'summarizing', run],
+        ['worker', 'reported', run],
+        ['worker', 'continuing', run],
+        ['main', 'delegated', run],
+        ['main', 'planned', run],
+      ]);
+      expect(events.every((e) => e.proof === 'observed' && !e.task)).toBe(true);
+      const queries = await rows(consult);
+      expect(queries).toHaveLength(7);
+      expect(
+        queries.every((e) => e.agent === 'main' && e.kind === 'organization' && e.reference === consult),
+      ).toBe(true);
+      expect(JSON.stringify([queries, events])).not.toMatch(/private|unlisted/);
+      expect(await rows(direct)).toMatchObject([{ agent: 'worker', state: 'started', reference: direct }]);
+      const guided = boardPages.activity(
+        await call({ action: 'activity', ...window, agent: 'main', state: 'guided' }),
+      );
+      expect(guided.items).toMatchObject([{ session, run, reference: workerId }]);
+    } finally {
+      await host.close();
+    }
+  }));
+
+test('filtering the board does not resurrect an older copy of a candidate or hide an uncertain write', () =>
+  lab(async ({ p, root, client, stop }) => {
+    const project = p.id,
+      trust = p.info.revision;
+    const session = (await p.conversations.create({ title: 'Older' })).id;
+    const other = (await p.conversations.create({ title: 'Newer' })).id;
+    const old = randomUUID(),
+      latest = randomUUID(),
+      lostSave = randomUUID(),
+      unresolved = randomUUID();
+    client.close();
+    await stop();
+    const db = openJournal(join(root, 'projects', project, 'product.sqlite'), project);
+    try {
+      db.atomic(() => {
+        const candidate = digest('same tree');
+        for (const id of [old, unresolved, lostSave, latest]) {
+          db.put('run', id, {
+            project,
+            session: id === latest ? other : session,
+            id,
+            mode: 'build',
+            state: 'completed',
+            answer: 'Verified isolated candidate ' + candidate,
+            key: randomUUID(),
+            created: db.now(),
+            revision: 4,
+          });
+          db.put('binding', id, { trust });
+          const decision = {
+            project,
+            id,
+            candidate,
+            base: digest('base'),
+            state: 'requested',
+            evidence: ['fixture'],
+          };
+          const payload = {
+            decision,
+            tests: [],
+            changes: [
+              { file: 'fixture.ts', from: digest('a'), to: digest('b'), patch: '@@ -1 +1 @@\n-a\n+b\n' },
+            ],
+          };
+          db.put('review', id, { payload, seal: digest(payload) });
+        }
+        db.put('save-request', lostSave, { trust, approved: digest('approval'), job: randomUUID() });
+        const ticket = randomUUID();
+        db.put('ticket', ticket, {
+          project,
+          trust,
+          id: ticket,
+          run: unresolved,
+          kind: 'apply',
+          state: 'pending',
+          expires: db.now() + 60000,
+        });
+        db.put('web-intent', randomUUID(), {
+          trust,
+          state: 'checking',
+          action: 'confirm',
+          reference: ticket,
+        });
+      });
+    } finally {
+      db.close();
+    }
+    const host = await startDaemon(root);
+    try {
+      const call = await bind(root, project, trust);
+      const read = async (filter: { run?: string; session?: string }) =>
+        boardPages.overview(await call({ action: 'overview', ...window, ...filter }));
+      const global = await read({});
+      expect(global.items.find((r) => r.run === latest)?.attention).toBe('inspect');
+      for (const overview of [global, await read({ session }), await read({ run: old })]) {
+        expect(overview.items.find((r) => r.run === old)?.attention).toBeNull();
+      }
+      for (const overview of [global, await read({ session }), await read({ run: unresolved })]) {
+        expect(overview.items.find((r) => r.run === unresolved)?.attention).toBe('inspect');
+      }
+      expect(global.items.find((r) => r.run === lostSave)?.attention).toBe('inspect');
+      expect(global.pending).toBe(3);
+      expect(global.checking).toBe(0);
     } finally {
       await host.close();
     }

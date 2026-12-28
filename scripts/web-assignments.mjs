@@ -215,8 +215,21 @@ try {
     const req = route.request();
     if (req.url() === pathToFileURL(file).href) return route.continue();
     const url = new URL(req.url());
-    if (url.origin !== web.origin || (url.pathname === '/workbench/v1' && 'key' in req.postDataJSON().body)) {
-      errors.push('unexpected write or external request');
+    if (url.origin !== web.origin) {
+      errors.push('external request');
+      return route.abort();
+    }
+    if (url.pathname !== '/workbench/v1') return route.continue();
+    const { body } = req.postDataJSON();
+    if (body.action === 'setLayout') {
+      // Opening a task persists its location, never the request or the answer.
+      const layout = JSON.stringify(body.layout);
+      if ([objective, summary].some((value) => layout.includes(value))) {
+        errors.push('conversation content in layout');
+        return route.abort();
+      }
+    } else if ('key' in body) {
+      errors.push('unexpected write: ' + body.action);
       return route.abort();
     }
     return route.continue();
@@ -236,9 +249,20 @@ try {
     mkdirSync(shots, { recursive: true });
     await page.screenshot({ path: join(shots, 'assignments.png') });
   }
+  const saved = page.waitForResponse((response) => {
+    if (!response.url().endsWith('/workbench/v1')) return false;
+    const { body } = response.request().postDataJSON();
+    return (
+      body.action === 'setLayout' &&
+      body.layout.groups.some((g) =>
+        g.tabs.some((t) => t.page === 'details' && t.session === session && t.run === run),
+      )
+    );
+  });
   await reviewer.getByText('查看前置任务').click();
   const details = page.locator('#inspector .wb-detail:visible');
   await details.locator('.wb-row').filter({ hasText: '实现与自测' }).waitFor();
+  assert.equal((await (await saved).json()).ok, true);
   const text = await page.locator('body').textContent();
   for (const row of [...result.tasks, ...result.allocations]) assert(!text.includes(row.id));
   assert(!text.includes(result.goal.id));

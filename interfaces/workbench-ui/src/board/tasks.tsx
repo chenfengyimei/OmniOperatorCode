@@ -1,3 +1,4 @@
+import { workerLocation } from '../worker-routing.js';
 import { useEffect, useState } from 'react';
 import { Icon } from '../ui.js';
 import {
@@ -75,7 +76,7 @@ export function WorkerLink({ c, t }: { c: Board; t: Task }) {
     <button
       type="button"
       className="outline worker-link"
-      onClick={() => c.worker?.({ session, run: origin ?? run }, origin ? 'developer' : t.profile)}
+      onClick={() => c.worker?.(workerLocation(work, t.profile))}
     >
       <Icon name="chat" size={15} />
       {origin

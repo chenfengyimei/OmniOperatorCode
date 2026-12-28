@@ -685,6 +685,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       approvals = 0,
       submits = 0;
     const stepReads = [];
+    const workerReads = [];
     let lostBudget,
       decisions = 0;
     let lostRoute,
@@ -721,6 +722,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
         return route.abort();
       }
       if (body.action === 'workerStep') stepReads.push(body);
+      if (body.action === 'workerSession') workerReads.push(body);
       if (body.action === 'create' && ++creates === 1) {
         createKey = body.key;
         assert((await route.fetch({ maxRetries: 0 })).ok());
@@ -1612,6 +1614,31 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     assert.equal(await groupJob.turn.locator('.subagent-task').count(), 0);
     await groupJob.turn.locator('.tool-disclosure').click();
     await capture('12-multiple-workers');
+    // One outer developer task covers both modules. Opening that task must
+    // not start a conversation with the first Worker before the user chooses.
+    const priorReads = workerReads.length;
+    const moduleReads = () => workerReads.slice(priorReads).filter((b) => b.run === groupJob.job.id);
+    await page.locator('main > header .chat-tasks').click();
+    const progress = page.locator('#inspector .progress-panel:visible');
+    const grouped = progress.locator('.progress-task').first();
+    await grouped.locator('button.wb-row').click();
+    await button('查看 Worker 会话', grouped).click();
+    const picker = page.locator('#inspector .pane-worker:visible .worker-roster');
+    await picker.locator('button[title="payment.js"]').waitFor();
+    assert.equal(await picker.locator('.worker-link').count(), 2);
+    assert.equal(moduleReads().length, 0);
+    await button('标签页后退', page.locator('#inspector')).click();
+    const verification = progress.locator('.progress-task').last();
+    await verification.locator('button.wb-row').click();
+    await button('查看原 Worker 会话', verification).click();
+    await picker.locator('button[title="auth.js"]').waitFor();
+    assert.equal(moduleReads().length, 0);
+    await picker.locator('button[title="payment.js"]').click();
+    const paymentId = roster.members.find((m) => m.files.includes('payment.js')).workerId;
+    await worker.locator('.worker-identity button[title="' + paymentId + '"]').waitFor();
+    assert.equal(moduleReads().at(-1).workerId, paymentId);
+    assert(moduleReads().every((b) => b.workerId === paymentId && b.session === submitted.session));
+    await button('返回主会话', worker).click();
     for (const [i, member] of roster.members.entries()) {
       const id = member.workerId;
       await groupJob.turn.locator('.worker-links button').nth(i).click();

@@ -289,6 +289,10 @@ const events: Record<keyof typeof queries, string> = {
   list_worker_attention: 'main.attention',
   get_worker_checks: 'main.checks',
 };
+const queryEvents = new Set(Object.values(events));
+export function isMainQueryEvent(kind: string) {
+  return queryEvents.has(kind);
+}
 export function queryEvent(name: string) {
   requireThat(Object.hasOwn(events, name), 'DENIED');
   return events[name as keyof typeof events];

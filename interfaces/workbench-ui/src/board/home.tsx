@@ -1,7 +1,9 @@
+import { workerLocation } from '../worker-routing.js';
 import type { OverviewPage } from '@omnioperator/wb-contracts';
 import { useEffect, useState } from 'react';
 import type { Access, Channel, Project } from '../channel.js';
 import { roleName } from '@omnioperator/workbench-client';
+import { mainQueryTitle } from '../tool-activity-projection.js';
 import type { Page } from '../navigation.js';
 import { projectLabel, WorkingFolder } from '../projects.js';
 import { interrupted, runState } from '../turn-recovery.js';
@@ -33,7 +35,7 @@ export function ChatStatus({ c, main }: { c: Board; main: boolean }) {
   const result = data?.lastResult;
   const tasks = data?.tasks;
   // The latest reply can be complete even though earlier work in the same chat is still open.
-  const observed = work && workStatus(work, tasks, data);
+  const observed = work && workStatus(work, work.tasks, data);
   const outcome = main && observed === 'queued' ? 'working' : observed;
   const proof =
     work?.result?.proof ??
@@ -359,12 +361,7 @@ export function Overview({ c }: { c: Board }) {
                 <button
                   type="button"
                   className="outline worker-link"
-                  onClick={() =>
-                    c.worker?.(
-                      { session: row.session, run: row.recheck ?? row.run },
-                      row.recheck ? 'developer' : row.current?.profile,
-                    )
-                  }
+                  onClick={() => c.worker?.(workerLocation(row, row.current?.profile))}
                 >
                   <Icon name="chat" size={15} />
                   {en ? 'View Worker conversation' : '查看 Worker 会话'}
@@ -642,7 +639,7 @@ export function Team({ c, channel, access }: { c: Board; channel: Channel; acces
                       <p key={e.sequence}>
                         {time(e.at, en)} ·{' '}
                         {activityState(e) === 'interrupted' ? modeLabel(e.mode, en) : label(e.kind, en)} ·{' '}
-                        {label(activityState(e), en)}
+                        {mainQueryTitle(e.state, en) ?? label(activityState(e), en)}
                       </p>
                     ))}
                   </>

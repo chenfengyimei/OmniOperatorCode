@@ -283,8 +283,7 @@ function Pane(props: LivePane) {
     page: isPage(page) ? page : 'board',
     folders,
     ...(props.channel.workerThread && {
-      worker: ({ session, run }: Link, profile?: string) =>
-        visit('worker', { session, run, reviewer: profile === 'reviewer' }),
+      worker: (target) => visit('worker', target),
     }),
     reply: (target) =>
       target.session === main ? props.reply(target.run) : choose(target.session, target.run),

@@ -17,6 +17,7 @@ import {
 import * as engineering from '../product/composition/dist/engineering.js';
 import { checksum } from '../product/composition/dist/link.js';
 import { engineeringSource } from '../product/composition/dist/main.js';
+import { observeTask, observeWorker } from '../product/composition/dist/observed-work.js';
 import { recordReview } from '../product/composition/dist/review.js';
 import { observeMessages } from '../product/composition/dist/worker-thread.js';
 
@@ -264,6 +265,29 @@ export function syntheticExecutor(options) {
           { kind: 'end', finish: 'stop' },
           { kind: 'done' },
         ]);
+      }
+      // The synthetic executor bypasses the outer OWA host. Replay one
+      // developer allocation for the entire team, including a new one on recheck.
+      if (group === options.group) {
+        const taskId = randomUUID();
+        db.atomic(() => {
+          observeTask(db, {
+            id: taskId,
+            run: id,
+            state: 'completed',
+            generation: 1,
+            revision: 4,
+            profile: 'developer',
+          });
+          observeWorker(db, {
+            id: randomUUID(),
+            taskId,
+            run: id,
+            state: 'settled',
+            generation: 1,
+            attempt: 1,
+          });
+        });
       }
       return record(db, id, spec, base, final);
     }

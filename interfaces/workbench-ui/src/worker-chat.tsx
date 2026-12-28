@@ -4,16 +4,17 @@ import type { Board } from './board/data.js';
 import { CopyMessage, MessageTurn } from './message-turn.js';
 import { Text } from './markdown.js';
 import { assignmentText } from './request-text.js';
-import { SubagentActivity, useTeam, WorkerIdentity, workerProgress } from './team-activity.js';
+import { SubagentActivity, useTeam, WorkerIdentity, WorkerLinks, workerProgress } from './team-activity.js';
 import { readWorker, ToolActivity, workerTrace } from './tool-activity.js';
 import { Icon, Status, when } from './ui.js';
+import { workerTarget } from './worker-routing.js';
 
 export type WorkerSource = Pick<WorkerSession, 'session' | 'run' | 'role'> & { workerId?: string };
 export function WorkerChat({
   supported,
   steps,
   teams,
-  workerId,
+  workerId: requested,
   identify,
   openRun,
   editor,
@@ -46,13 +47,28 @@ export function WorkerChat({
     cursor,
   } = board;
   const roleId = initialReviewer ? 'reviewer' : 'developer';
-  const key = JSON.stringify([project, trust, generation, session, run, roleId, workerId]);
   const { team, pending, failed, reload } = useTeam(
     request,
     { project, trust, generation, session, run, cursor },
     teams && !initialReviewer,
   );
-  const member = workerId ? team?.members.find((m) => m.workerId === workerId) : team?.members[0];
+  const target = workerTarget(team?.members ?? [], requested, initialReviewer);
+  const member = target.member;
+  const workerId = member?.workerId;
+  const choose = target.kind === 'choose';
+  const missing = target.kind === 'missing';
+  const [attempt, retry] = useState(0);
+  const key = JSON.stringify([
+    project,
+    trust,
+    generation,
+    session,
+    run,
+    roleId,
+    target.kind,
+    workerId,
+    attempt,
+  ]);
   useEffect(() => {
     if (member && !initialReviewer) identify(member.workerId, member.module);
   }, [member, initialReviewer, identify]);
@@ -62,6 +78,9 @@ export function WorkerChat({
   // remount the editor or adopt a different session during the first send.
   const resolved = view?.key === key ? view.initial : undefined;
   useEffect(() => {
+    // Never resolve a role-only session while the roster is loading. The
+    // host treats an omitted developer id as the first member of the team.
+    if (pending || failed || missing) return;
     const controller = new AbortController();
     const { signal } = controller;
     async function load() {
@@ -69,11 +88,11 @@ export function WorkerChat({
         request,
         { project, trust, generation, run, session, cursor },
         signal,
-        roleId === 'developer',
+        roleId === 'developer' && !choose,
       );
       if (signal.aborted) return;
       let initial = resolved;
-      if (supported && initial === undefined && data[roleId]) {
+      if (!choose && supported && initial === undefined && data[roleId]) {
         const link = await request<WorkerSession>(
           { action: 'workerSession', session, run, role: roleId, ...(workerId && { workerId }) },
           signal,
@@ -99,8 +118,25 @@ export function WorkerChat({
       );
     });
     return () => controller.abort();
-  }, [request, project, trust, generation, session, run, cursor, key, roleId, supported, resolved, workerId]);
-  if (view?.key !== key || pending)
+  }, [
+    request,
+    project,
+    trust,
+    generation,
+    session,
+    run,
+    cursor,
+    key,
+    roleId,
+    supported,
+    resolved,
+    workerId,
+    pending,
+    failed,
+    missing,
+    choose,
+  ]);
+  if (pending || (!failed && !missing && view?.key !== key))
     return (
       <p className="pane-note" role="status">
         {en ? 'Loading conversation…' : '正在读取会话…'}
@@ -112,15 +148,34 @@ export function WorkerChat({
         {en ? 'Reload Worker' : '重新读取 Worker'}
       </button>
     );
-  const thread = view.data;
-  if (!thread || (workerId && !member))
+  const thread = view?.key === key ? view.data : undefined;
+  if (!view || !thread || missing)
     return (
       <div className="contents" role="status">
         <p>{en ? 'This Worker conversation is unavailable.' : '当前请求没有可访问的 Worker 会话。'}</p>
+        <button
+          type="button"
+          onClick={() => {
+            reload();
+            retry((value) => value + 1);
+          }}
+        >
+          {en ? 'Reload Worker' : '重新读取 Worker'}
+        </button>
         <button type="button" onClick={back}>
           {en ? 'Return to main chat' : '返回主会话'}
         </button>
       </div>
+    );
+  if (choose && team)
+    return (
+      <section className="contents">
+        <h3>{en ? 'Choose a Worker conversation' : '选择 Worker 会话'}</h3>
+        <WorkerLinks team={team} state={thread.state} en={en} open={(id) => openRun(run, id)} />
+        <button type="button" className="outline" onClick={back}>
+          {en ? 'Return to main chat' : '返回主会话'}
+        </button>
+      </section>
     );
   const reviewer = initialReviewer;
   const { assignment, report } = (reviewer ? thread.reviewer : thread.developer) ?? {};
