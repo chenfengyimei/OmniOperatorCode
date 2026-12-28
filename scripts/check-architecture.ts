@@ -406,6 +406,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/rt-providers/go-v1' &&
         local(target) === 'runtime/providers/src/go-v1.ts' &&
         ['md-providers', 'product-host', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/rt-contracts/rejection-v1' &&
+        local(target) === 'runtime/contracts/src/rejection-v1.ts' &&
+        ['rt-providers', 'rt-loop', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/rt-contracts/call-limit-v1' &&
         local(target) === 'runtime/contracts/src/call-limit-v1.ts' &&
         (['rt-model', 'rt-loop', 'tests'].includes(layer.name) ||

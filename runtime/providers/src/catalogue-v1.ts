@@ -13,7 +13,7 @@ export {
 import { sessions } from './session.js';
 import { providerHeaders, transport } from './transport.js';
 
-export { providerFailure } from './transport.js';
+export { providerFailure, retryableProviderLimit } from './failures.js';
 export { type ProviderId, type ProviderProtocol, providerDefinition, providers } from './catalogue.js';
 
 function check(value: unknown, code = 'INVALID'): asserts value {

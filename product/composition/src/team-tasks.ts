@@ -7,7 +7,7 @@ import { digest } from '@omnioperator/product-store';
 import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import { bindObjective, rejectedCallSize } from '@omnioperator/rt-gateway/turn-v1';
-import { providerFailure } from '@omnioperator/rt-providers/catalogue-v1';
+import { providerFailure, retryableProviderLimit } from '@omnioperator/rt-providers/catalogue-v1';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
 import { auxiliaryTokens, engineeringTimeouts } from './turn-budget.js';
 
@@ -254,7 +254,7 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
                 throw e;
               }
               const fault = providerFailure(e);
-              const retryable = fault?.rejected && fault.reason === 'MODEL_RATE_LIMIT';
+              const retryable = retryableProviderLimit(e);
               if (retryable && attempt < transientRetries && valid() && !signal.aborted && !inner.aborted) {
                 // No model tool call has been admitted at this point. Release
                 // only this auxiliary hold and retry the identical request.
@@ -275,7 +275,7 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
               }
               if (fault?.rejected) {
                 hold.settle(0);
-                if (fault.reason === 'MODEL_RATE_LIMIT') rejected.add(profile);
+                if (retryable) rejected.add(profile);
               } else if (fault?.reason === 'MODEL_INTERRUPTED' || fault?.reason === 'MODEL_TIMEOUT') {
                 interrupted.add(profile);
               }

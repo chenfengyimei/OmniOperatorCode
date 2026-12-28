@@ -45,6 +45,7 @@ const config = {
       '@omnioperator/engineering-host/inputs-v1': ['./coding/host/src/inputs-v1.ts'],
       '@omnioperator/engineering-host/snapshot-v1': ['./coding/host/src/snapshot-v1.ts'],
       '@omnioperator/engineering-host/workspace-v1': ['./coding/host/src/workspace-v1.ts'],
+      '@omnioperator/rt-contracts/rejection-v1': ['./runtime/contracts/src/rejection-v1.ts'],
       '@omnioperator/rt-contracts/call-limit-v1': ['./runtime/contracts/src/call-limit-v1.ts'],
       '@omnioperator/rt-contracts/inputs-v1': ['./runtime/contracts/src/inputs-v1.ts'],
       '@omnioperator/rt-contracts/tool-fault-v1': ['./runtime/contracts/src/tool-fault-v1.ts'],
@@ -410,6 +411,25 @@ test('only runtime configuration and execution consume the host tool policy', as
   expect(good.status, good.stderr).toBe(0);
   const bad = await check({ ...tree, 'runtime/providers/src/index.ts': use });
   expect(bad.stderr).toContain('[private] runtime/providers');
+});
+
+test('only the provider and run loop share the pre-stream rejection category', async () => {
+  const use = "import '@omnioperator/rt-contracts/rejection-v1';";
+  const tree = {
+    'runtime/contracts/src/rejection-v1.ts': 'export {};',
+    'runtime/providers/src/failures.ts': use,
+    'runtime/loop/src/attempt.ts': use,
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({
+    ...tree,
+    'runtime/sdk/src/index.ts': use,
+    'runtime/gateway/src/index.ts': use,
+    'product/composition/src/team-tasks.ts': use,
+  });
+  for (const dir of ['runtime/sdk', 'runtime/gateway', 'product/composition'])
+    expect(bad.stderr).toContain('[private] ' + dir);
 });
 
 test('only assembly, the run loop and the trusted turn projection handle metered argument rejection', async () => {

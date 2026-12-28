@@ -150,6 +150,8 @@ N03 对静态 JSON 数据启用同层读取。仅允许组件引用本组件 `sr
 
 [ADR-242](../decisions/README.md#adr-242-runtime-工具投影版本与原调用事实) 的 `rt-contracts/facts-v1` 是内部会话诊断资料，仅供 rt-loop、rt-tools、rt-adapters、rt-persistence、rt-composition 和测试。受信只读入口 `rt-composition/facts-v1` 仅供 owa-adapters 和测试，须使用仍有效的原会话或受管 Worker 句柄。普通 SDK、供应商和模型都不能按任意 ID 读取。
 
+[ADR-325](../decisions/README.md#adr-325-供应商拒绝与重发) 的 `rt-contracts/rejection-v1` 仅供 rt-providers、rt-loop 和测试区分流前拒绝的重试条件。产品团队只通过 catalogue-v1 查询是否临时限流，不能创建此类凭证。
+
 `rt-contracts/tool-fault-v1` 仅供 rt-adapters、rt-tools、rt-loop 和测试传递封闭错误码。该关联只在本次调用中有效，跨进程保留原 RT05 和 RT15 字段。
 
 `rt-budget/plan-v1` 仅供 rt-loop、rt-composition、product-host 与测试。受管协作通过 rt-composition/facts-v1 使用同一项只读计算。预算估算不产生授权、调用或计费。

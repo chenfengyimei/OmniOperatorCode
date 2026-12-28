@@ -1,3 +1,4 @@
+import { rateRejection } from '@omnioperator/rt-contracts/rejection-v1';
 import { MeteredCallLimit } from '@omnioperator/rt-contracts/call-limit-v1';
 import { requestSize } from '@omnioperator/rt-context';
 import {
@@ -93,8 +94,8 @@ export async function attempt(
       return { ms, limits: r.limits };
     });
     const ctl = new AbortController();
-    let rejected = false,
-      received = false;
+    let received = false;
+    let rejection: ReturnType<typeof rateRejection>;
     let decision: Decision | undefined, reason: ReturnType<typeof codeOf> | undefined;
     let oversized: MeteredCallLimit | undefined;
     try {
@@ -117,15 +118,15 @@ export async function attempt(
       )
         oversized = e;
       reason = codeOf(e);
-      rejected = !received && reason === 'RATE_LIMIT' && e instanceof RuntimeFault;
+      if (!received) rejection = rateRejection(e);
     }
     const outcome = book.change((d, emit) => {
       const r = get(d, runId),
         a = r.attempts.at(-1);
       ensure(a?.id === id && a.state === 'sent', 'CONFLICT');
       const usage = decision?.usage ?? oversized?.usage;
-      settle(r, id, rejected ? 'rejected' : usage);
-      a.state = decision || rejected || oversized ? 'settled' : 'unknown';
+      settle(r, id, rejection ? 'rejected' : usage);
+      a.state = decision || rejection || oversized ? 'settled' : 'unknown';
       d.audit.push({
         kind: 'model',
         runId,
@@ -152,7 +153,7 @@ export async function attempt(
       }
     });
     if (!outcome) return;
-    const wait = rejected && outcome === 'RATE_LIMIT' ? backoff(limits, n, waited) : 0;
+    const wait = rejection === 'transient' && outcome === 'RATE_LIMIT' ? backoff(limits, n, waited) : 0;
     if (!wait) throw new RuntimeFault(outcome);
     ensure(wait < remaining(get(book.read(), runId), clock.now()), 'TIMEOUT');
     waited += wait;

@@ -1,4 +1,5 @@
 import {
+  RuntimeFault,
   type HistoryEntry,
   type Message,
   type ModelRequest,
@@ -265,7 +266,12 @@ export async function context(input: ContextInput, summarize?: Summarize) {
       return finish(messages, dropped);
     const text = await Promise.resolve()
       .then(() => summarize(structuredClone(sourceMessages)))
-      .catch(() => '');
+      .catch((error: unknown) => {
+        // Summarization is optional, but issuing a decision against the
+        // same refused model would bypass its retry budget.
+        if (error instanceof RuntimeFault && error.code === 'RATE_LIMIT') throw error;
+        return '';
+      });
     if (typeof text !== 'string' || !text.trim() || !text.isWellFormed() || text.length > 16384)
       return finish(messages, dropped);
     const safe = screen(text);

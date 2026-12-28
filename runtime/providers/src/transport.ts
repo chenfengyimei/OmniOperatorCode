@@ -1,3 +1,4 @@
+import { checkError, responseFault } from './failures.js';
 import {
   ensure,
   type Frame,
@@ -18,82 +19,6 @@ export function providerHeaders(protocol: ProviderProtocol, key?: string): Recor
 }
 type Obj = Record<string, unknown>;
 
-// Keep the runtime's closed fault vocabulary. Only the local host can read
-// these categories, never response text, headers or arbitrary provider codes.
-class ProviderFault extends RuntimeFault {
-  readonly hint: string;
-  constructor(code: 'RATE_LIMIT' | 'DENIED' | 'INTERRUPTED' | 'TIMEOUT', hint: string) {
-    super(code);
-    this.hint = hint;
-  }
-}
-export function providerFailure(error: unknown) {
-  if (error instanceof ProviderFault) return { reason: error.hint, rejected: error.code === 'RATE_LIMIT' };
-  if (!(error instanceof RuntimeFault)) return;
-  const reason = {
-    TIMEOUT: 'MODEL_TIMEOUT',
-    ABORTED: 'MODEL_ABORTED',
-    INTERRUPTED: 'MODEL_INTERRUPTED',
-    INVALID: 'MODEL_INVALID',
-    DENIED: 'MODEL_BLOCKED',
-    LIMIT: 'MODEL_LIMIT',
-  }[error.code as string];
-  return reason ? { reason, rejected: false } : undefined;
-}
-function quotaError(error: unknown) {
-  if (!error || typeof error !== 'object') return false;
-  const e = error as Obj;
-  return [e['code'], e['type']].some(
-    (code) =>
-      typeof code === 'string' &&
-      /^(insufficient_quota|insufficient_balance|billing_hard_limit_reached|credit_balance_too_low|quota_exceeded)$/i.test(
-        code,
-      ),
-  );
-}
-async function responseFault(response: Response) {
-  const status = response.status;
-  if (status === 401 || status === 403) return new ProviderFault('DENIED', 'MODEL_AUTH');
-  if (status === 402) return new ProviderFault('DENIED', 'MODEL_QUOTA');
-  if (status === 404) return new ProviderFault('DENIED', 'MODEL_NOT_FOUND');
-  if (status === 408 || status === 504) return new ProviderFault('TIMEOUT', 'MODEL_TIMEOUT');
-  if (status >= 500) return new ProviderFault('INTERRUPTED', 'MODEL_UNAVAILABLE');
-  // A 429 may signal exhausted credit. Inspect only a small, bounded JSON
-  // error. A slow, missing or malformed body cannot trigger a second request.
-  const limited = status === 429;
-  const reader = response.body?.getReader();
-  if (reader) {
-    const timer = setTimeout(() => void reader.cancel().catch(() => {}), 500);
-    try {
-      const decoder = new TextDecoder();
-      let raw = '',
-        bytes = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) {
-          if (quotaError(object(JSON.parse(raw + decoder.decode()))['error']))
-            return new ProviderFault(limited ? 'RATE_LIMIT' : 'DENIED', 'MODEL_QUOTA');
-          break;
-        }
-        bytes += value.byteLength;
-        if (bytes > 8192) break;
-        raw += decoder.decode(value, { stream: true });
-      }
-    } catch {
-      // Fall back to the HTTP status.
-    } finally {
-      clearTimeout(timer);
-      reader.releaseLock();
-    }
-  }
-  return limited
-    ? new ProviderFault('RATE_LIMIT', 'MODEL_RATE_LIMIT')
-    : new ProviderFault('DENIED', 'MODEL_REJECTED');
-}
-function checkError(body: Obj) {
-  if (quotaError(body['error'])) throw new ProviderFault('INTERRUPTED', 'MODEL_QUOTA');
-  ensure(!body['error']);
-}
 function object(x: unknown): Obj {
   ensure(x && typeof x === 'object' && !Array.isArray(x));
   return x as Obj;

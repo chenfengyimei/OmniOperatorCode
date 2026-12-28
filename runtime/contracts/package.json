@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./rejection-v1": {
+      "types": "./src/rejection-v1.ts",
+      "import": "./dist/rejection-v1.js"
+    },
     "./call-limit-v1": {
       "types": "./src/call-limit-v1.ts",
       "import": "./dist/call-limit-v1.js"

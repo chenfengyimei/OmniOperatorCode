@@ -432,7 +432,7 @@ console.log('Two simultaneous OWA workers followed by one dependent worker passe
 
 // Exercise RT's actual HTTP fault classification without a socket. A failed
 // settlement or a partial stream must never cause an accepted call to repeat.
-for (const scenario of ['recover', 'exhausted', 'quota', 'cancel', 'partial', 'settlement']) {
+for (const scenario of ['recover', 'exhausted', 'quota', 'unclassified', 'cancel', 'partial', 'settlement']) {
   const requests = [],
     settled = [],
     reservations = new Set();
@@ -449,6 +449,7 @@ for (const scenario of ['recover', 'exhausted', 'quota', 'cancel', 'partial', 's
           },
         );
       }
+      if (scenario === 'unclassified') return new Response('not JSON', { status: 429 });
       const code = scenario === 'quota' ? 'insufficient_quota' : 'rate_limit_exceeded';
       return Response.json({ error: { code } }, { status: 429 });
     };
