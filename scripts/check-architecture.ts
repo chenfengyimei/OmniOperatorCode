@@ -211,6 +211,12 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
     const location = at(offset);
     checkLibrary(layer, spec, location);
     if (
+      layer.name === 'app-shell' &&
+      ((/^(node:)?child_process$/.test(spec) && local(file) !== 'interfaces/app/src/sidecar.ts') ||
+        (spec.startsWith('@omnioperator/') && spec !== '@omnioperator/protocols/app-host-v1'))
+    )
+      failures.add('[desktop] ' + location + ' ' + spec);
+    if (
       ['web-ui', 'workbench-ui'].includes(layer.name) &&
       !(layer.name === 'web-ui' && spec === '@omnioperator/workbench-ui') &&
       !spec.startsWith('.') &&
@@ -478,7 +484,7 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
           (local(file) === 'product/composition/src/verification.ts' && onlyBinding(node)))) ||
       (spec === '@omnioperator/protocols/app-host-v1' &&
         local(target) === 'protocols/src/app-host.ts' &&
-        ['workbench-client', 'tests'].includes(layer.name)) ||
+        ['workbench-client', 'app-shell', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/protocols/isolation-v3' &&
         local(target) === 'protocols/src/isolation-v3.ts' &&
         ['execution', 'tests'].includes(layer.name)) ||

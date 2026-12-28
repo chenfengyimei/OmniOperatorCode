@@ -56,3 +56,7 @@ macOS ARM64 上两个包的构建、`node scripts/web-build.mjs`、`pnpm run che
 基于 9983460，组件、主题、分屏和设置整体移入 workbench-ui，Web 入口只注入传输与宿主服务。迁移和 Web 切换原子提交，避免出现双实现。回退时一起恢复原目录与构建脚本。
 
 macOS ARM64、Chromium 149.0.7827.55，构建 dca9e55d3ececf50ac44fdef0d6edce6973917fd9b2730208c2aa15e7a154805。两个 UI 包类型检查、`pnpm run check:docs`、`pnpm run check:web`、`pnpm run web:smoke`、`pnpm run test:web-arcs`、`pnpm run web:contrast` 通过。Web 与依赖边界测试首次 422/423，launcher 源码比编译结果新，重建网关后窗口组 11/11，新增浏览器依赖检查通过。`pnpm run web:keyboard` 最初在默认 Super 等待构建，改为用键盘明确选择 Chat 以匹配只读引用旅程，320 和 1400 宽度的中英文四组都通过。仅临时项目、回环模拟模型。
+
+## P8-A6.1 · 桌面壳和原生交互
+
+基于 d393902，见[桌面手册](../specifications/APP.md)。macOS ARM64 上 Electron 45.8.2 与 Chromium 共用 dbf32f3efd7d98c1dcd1664b1d3960d1b608e390a2d71528f5b566274dfb6457。`pnpm run app:smoke` 验证真实窗口选择默认 Super、发送讨论问题、Markdown 回复、系统菜单打开项目管理器、普通网页看到同一回复、窗口刷新仍只有一次本地模型请求。页面无法使用 Node 或读取剪贴板。两个桌面相关单测文件 42 项、`check:arch`、`check:docs`、`format:check`、`lint` 通过。回退可仅停用 Electron 入口，保留 Web 与档案。

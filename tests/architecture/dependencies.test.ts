@@ -904,3 +904,20 @@ test('only the shared host adapter imports the dedicated protocol and stays plat
   expect(bad.stderr).toContain('[platform]');
   expect(bad.stderr).toContain('[browser]');
 });
+
+test('desktop processes use the versioned host entry and only the launcher can fork', async () => {
+  const base = { 'protocols/src/app-host.ts': 'export const version=1;' };
+  const allowed = await check({
+    ...base,
+    'interfaces/app/src/sidecar.ts':
+      "import 'node:child_process'; import '@omnioperator/protocols/app-host-v1';",
+  });
+  expect(allowed.status, allowed.stderr).toBe(0);
+  const denied = await check({
+    ...base,
+    'interfaces/app/src/preload.cts':
+      "import 'node:child_process'; import '@omnioperator/product-sdk/workbench-v1';",
+  });
+  expect(denied.stderr).toContain('[desktop] interfaces/app/src/preload.cts');
+  expect(denied.stderr).toContain('workbench-v1');
+});

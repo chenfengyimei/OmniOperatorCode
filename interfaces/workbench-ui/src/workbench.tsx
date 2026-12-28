@@ -284,7 +284,14 @@ function ProjectView({
     !covered,
   );
   const total = overview.data?.pending ?? snapshot?.pending ?? 0;
-  const { notify } = useHost();
+  const { notify, onProjects } = useHost();
+  useEffect(
+    () =>
+      onProjects?.(() => {
+        if (!document.querySelector('dialog[open]')) show('projects');
+      }),
+    [onProjects],
+  );
   const previousPending = useRef(0);
   useEffect(() => {
     if (notify && total > previousPending.current && !document.hasFocus())

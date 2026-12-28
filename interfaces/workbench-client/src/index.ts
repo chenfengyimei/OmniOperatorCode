@@ -53,7 +53,7 @@ export interface HostTransport {
 }
 
 export type WorkbenchClientOptions = {
-  transport: WorkbenchTransport;
+  transport?: WorkbenchTransport;
   host?: HostTransport;
 };
 
@@ -61,7 +61,7 @@ export type HostEventListener = (event: AppHostEvent) => void;
 
 /** Shared, platform-neutral client facade used by Web and the desktop shell. */
 export class WorkbenchClient {
-  readonly transport: WorkbenchTransport;
+  readonly transport: WorkbenchTransport | undefined;
   readonly host: HostTransport | undefined;
   private readonly listeners = new Set<HostEventListener>();
   private hostSequence = 0;
@@ -72,6 +72,7 @@ export class WorkbenchClient {
   }
 
   request<T>(scope: WorkbenchScope, body: WorkbenchCommand, signal?: AbortSignal) {
+    if (!this.transport) throw new WorkbenchError('UNAVAILABLE');
     return this.transport.request<T>(scope, body, signal);
   }
 
@@ -101,7 +102,9 @@ export class WorkbenchClient {
 
   subscribe(listener: HostEventListener) {
     this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   async observeHost(signal?: AbortSignal) {
@@ -117,7 +120,7 @@ export class WorkbenchClient {
   }
 
   close() {
-    return Promise.all([this.transport.close?.(), this.host?.close?.()]);
+    return Promise.all([this.transport?.close?.(), this.host?.close?.()]);
   }
 }
 
@@ -174,3 +177,44 @@ export {
   projectPath,
 } from './routes.js';
 export { loadReview } from './review-pages.js';
+
+export interface NativeBridge {
+  capabilities(): Promise<AppHostCapabilities>;
+  invoke(request: AppHostRequest): Promise<AppHostResponse>;
+  onEvent(listener: (event: AppHostEvent) => void): () => void;
+}
+
+export async function connectHost(api: NativeBridge, build: string, newId: () => string) {
+  const capabilities = validateAppHostCapabilities(await api.capabilities());
+  if (capabilities.appBuild !== build) throw new WorkbenchError('VERSION');
+  const adapter = browserHostTransport(
+    newId,
+    (request) => api.invoke(request),
+    async () => capabilities,
+    async function* (after, signal) {
+      const queue: AppHostEvent[] = [];
+      let wake: (() => void) | undefined;
+      const stop = api.onEvent((event) => {
+        if (event.sequence > after) queue.push(event);
+        wake?.();
+      });
+      const cancel = () => wake?.();
+      signal?.addEventListener('abort', cancel, { once: true });
+      try {
+        while (!signal?.aborted) {
+          const event = queue.shift();
+          if (event) yield event;
+          else
+            await new Promise<void>((resolve) => {
+              wake = resolve;
+            });
+        }
+      } finally {
+        stop();
+        signal?.removeEventListener('abort', cancel);
+      }
+    },
+  );
+  const client = new WorkbenchClient({ host: adapter });
+  return { capabilities, client };
+}

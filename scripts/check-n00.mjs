@@ -95,7 +95,7 @@ const phaseSix = [
   'omnicode',
 ];
 const phaseSeven = ['wb-contracts', 'web-gateway', 'web-ui'];
-const phaseEight = ['workbench-client', 'workbench-ui'];
+const phaseEight = ['workbench-client', 'workbench-ui', 'app-shell'];
 const names = [
   ...phaseEight,
   ...phaseSeven,
@@ -149,6 +149,10 @@ function visit(name, path = []) {
 }
 for (const name of components.keys()) visit(name);
 for (const [name, targets] of reachable) {
+  if (name === 'app-shell') {
+    assert.deepEqual([...targets], ['protocols']);
+    continue;
+  }
   if (name === 'workbench-client') {
     assert.deepEqual([...targets].sort(), ['protocols', 'wb-contracts']);
     continue;

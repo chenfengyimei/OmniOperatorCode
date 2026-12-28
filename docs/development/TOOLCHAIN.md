@@ -60,3 +60,7 @@ json-schema-to-typescript 保持开发期使用。N03 在临时归档移除 11.9
 ## Agent Runtime 工作区
 
 N19–N32 新增 17 个 rt 工作区包。沿用 Node.js 24.16.0、pnpm 11.25.0、TypeScript 6.0.3、Vitest 4.1.12、Ajv 8.20.0 与 jsonc-parser 3.3.1，没有新增外部依赖版本或原生插件。RT 适配器按类型依赖已绑定 Client。SQLite 和 HTTP 传输使用固定 Node 运行环境。SB 与 RT 共用生成工具，分别校验版本和兼容锁。`test:runtime` 专用配置允许干净检出后直接构建运行时，`test:runtime-integration` 构建实际隔离装配。原 CI 手动入口不变。
+
+## 第八阶段桌面宿主
+
+锁定 Electron 45.8.2，仅作为 app-shell 的开发依赖。沿用 pnpm 的 `--ignore-scripts`，普通安装不下载 Chromium。开发机显式运行 `pnpm run app:setup`，通过锁定包的官方安装器及其校验表下载当前平台二进制。生产包内置固定 Node 24.16.0，禁止将 Electron 内置 Node 当作产品守护进程。升级需要重新验证沙盒预加载、签名与安装包，供应链检查覆盖锁文件及独立运行时。
