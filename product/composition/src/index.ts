@@ -44,6 +44,7 @@ export {
   workerPrompt,
   workerRepairPrompt,
 } from './harness-prompts.js';
+export { fitQueryBatch } from './main-queries.js';
 export { bridgeWindow, developmentWindow, engineeringExpiry, engineeringLeaseMs } from './turn-budget.js';
 export function projectHost(root: string, directory: string, initial: ProductProject, vault?: Vault) {
   verifyRoot(initial, root);

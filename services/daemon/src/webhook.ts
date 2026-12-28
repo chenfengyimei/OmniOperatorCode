@@ -1,14 +1,14 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http';
-import { exchange } from '@omnioperator/product-transport';
 import {
   snapshotWebhookDelivery,
-  webhookRequest,
   type WebhookDelivery,
   type WebhookJson,
   type WebhookRequest,
+  webhookRequest,
 } from '@omnioperator/pd-contracts/webhook-v1';
 import { fault, requireThat } from '@omnioperator/product-core';
+import { exchange } from '@omnioperator/product-transport';
 
 export interface WebhookAdapterInput {
   readonly headers: IncomingHttpHeaders;
@@ -91,11 +91,14 @@ export function createHmacJsonAdapter(options: {
   requireThat(typeof options.secret === 'string' && options.secret.trim().length >= 16, 'DENIED');
   return {
     verify({ headers, body }) {
-      const deliveryId = header(headers, options.deliveryHeader ?? 'x-delivery-id');
+      const deliveryId =
+        options.signatureScope === 'body'
+          ? undefined
+          : header(headers, options.deliveryHeader ?? 'x-delivery-id');
       const signed =
         options.signatureScope === 'body'
           ? body
-          : Buffer.concat([Buffer.from(deliveryId + '\n', 'utf8'), body]);
+          : Buffer.concat([Buffer.from(`${deliveryId}\n`, 'utf8'), body]);
       verifyHmac(
         headers,
         body,
@@ -109,7 +112,13 @@ export function createHmacJsonAdapter(options: {
       const result = snapshotWebhookDelivery({
         kind: options.kind,
         source: options.source,
-        deliveryId,
+        // A body-only MAC does not authenticate the delivery header. Derive
+        // the durable identity from the bytes that were actually signed so a
+        // redelivery with a changed header remains the same event.
+        deliveryId:
+          options.signatureScope === 'body'
+            ? `body-${createHash('sha256').update(body).digest('hex')}`
+            : deliveryId!,
         ...(thread === undefined ? {} : { thread }),
         event,
         receivedAt: Date.now(),
@@ -125,7 +134,9 @@ export function createGitHubWebhookAdapter(options: { source: string; secret: st
   return {
     verify({ headers, body }) {
       verifyHmac(headers, body, options.secret, 'x-hub-signature-256', 'sha256=');
-      const eventName = header(headers, 'x-github-event');
+      // Validate the provider header for protocol completeness, but never use
+      // an unsigned value as durable event identity.
+      header(headers, 'x-github-event');
       const payload = parseJson(body);
       requireThat(payload !== null && typeof payload === 'object' && !Array.isArray(payload), 'INVALID');
       const record = payload as Record<string, WebhookJson>;
@@ -146,15 +157,25 @@ export function createGitHubWebhookAdapter(options: { source: string; secret: st
           : undefined;
       const number = issueRecord?.['number'];
       const title = issueRecord?.['title'];
-      const bodyText = issueRecord?.['body'] ?? commentRecord?.['body'];
+      // Comment hooks carry both the original issue and the new comment. The
+      // actionable text is the comment, so it must take precedence.
+      const bodyText = commentRecord?.['body'] ?? issueRecord?.['body'];
       const sender = record['sender'];
       const senderRecord =
         sender && typeof sender === 'object' && !Array.isArray(sender)
           ? (sender as Record<string, WebhookJson>)
           : undefined;
       const normalized = {
-        name: eventName,
-        providerDeliveryId: header(headers, 'x-github-delivery'),
+        // GitHub signs the JSON body but not its event headers. Infer the
+        // common event names from signed fields to keep replay identity stable
+        // if an unsigned header is changed in transit.
+        name: commentRecord
+          ? 'issue_comment'
+          : record['pull_request']
+            ? 'pull_request'
+            : issueRecord
+              ? 'issues'
+              : 'github',
         ...(typeof record['action'] === 'string' ? { action: record['action'] } : {}),
         ...(typeof repoName === 'string' ? { repository: repoName } : {}),
         ...(typeof number === 'number' ? { number } : {}),
@@ -208,6 +229,7 @@ function respond(response: ServerResponse, status: number, body?: unknown) {
  * the verified envelope through the authenticated local IPC channel.
  */
 export async function startWebhookGateway(options: WebhookGatewayOptions): Promise<WebhookGateway> {
+  const root = options.root;
   const max = options.maxBodyBytes ?? 1024 * 1024;
   requireThat(Number.isSafeInteger(max) && max > 0 && max <= 4 * 1024 * 1024);
   const routes = new Map<string, WebhookRoute>();
@@ -219,7 +241,19 @@ export async function startWebhookGateway(options: WebhookGatewayOptions): Promi
         typeof route.adapter?.verify === 'function',
       'CONFLICT',
     );
-    routes.set(route.path, route);
+    // Copy route metadata and bind the verifier at startup. Callers may keep
+    // and mutate their configuration objects after the gateway is running,
+    // but an active listener must remain pinned to the reviewed project and
+    // verifier.
+    routes.set(
+      route.path,
+      Object.freeze({
+        path: route.path,
+        project: route.project,
+        ...(route.rule ? { rule: route.rule } : {}),
+        adapter: Object.freeze({ verify: route.adapter.verify.bind(route.adapter) }),
+      }),
+    );
   }
   requireThat(routes.size > 0, 'INVALID');
   const server = createServer(
@@ -254,7 +288,7 @@ export async function startWebhookGateway(options: WebhookGatewayOptions): Promi
             method: 'webhook.v1',
             params: { project: route.project, key, ...(route.rule ? { rule: route.rule } : {}), delivery },
           });
-          const receipt = await exchange(options.root, request);
+          const receipt = await exchange(root, request);
           respond(res, 202, receipt);
         } catch (error) {
           const code = fault(error);

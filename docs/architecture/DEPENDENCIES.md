@@ -181,3 +181,5 @@ N03 对静态 JSON 数据启用同层读取。仅允许组件引用本组件 `sr
 [ADR-345](../decisions/README.md#adr-345-工程模型路由和外发结算) 的 `rt-providers/http-v1` 只供 models/providers/src/index.ts 和测试把真实 HTTP 失败归入同一外发分类。MD 不能直接构造流前拒绝凭证，产品宿主、插件及客户端不能访问该入口。
 
 [ADR-346](../decisions/README.md#adr-346-owa-路由身份与冻结事实边界) 的通道路由身份读取只从 `owa-adapters` 根入口提供给 OWA 组合和测试。`owa-adapters/facts-v1` 保持历史冻结声明，不承载新的投递能力。
+
+[ADR-347](../decisions/README.md#adr-347-产品渠道身份和-main-查询窗口) 的 Webhook 身份派生和路由快照仅属于 product-daemon，Main 查询窗口压缩仅属于 product-host 的 `main-queries` 与 `main`。客户端、普通 SDK 和 OWA 不读取这些私有诊断。

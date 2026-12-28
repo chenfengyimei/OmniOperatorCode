@@ -1,9 +1,12 @@
 import { createHmac } from 'node:crypto';
-import { expect, test } from 'vitest';
-import { createWebhookRuntime } from '@omnioperator/product-core/webhook-v1';
 import { snapshotWebhookDelivery, webhookRequest } from '@omnioperator/pd-contracts/webhook-v1';
-import { createGitHubWebhookAdapter, createHmacJsonAdapter } from '@omnioperator/product-daemon/webhook-v1';
-import { startWebhookGateway } from '@omnioperator/product-daemon/webhook-v1';
+import { createWebhookRuntime } from '@omnioperator/product-core/webhook-v1';
+import {
+  createGitHubWebhookAdapter,
+  createHmacJsonAdapter,
+  startWebhookGateway,
+} from '@omnioperator/product-daemon/webhook-v1';
+import { expect, test } from 'vitest';
 import { lab, localModel } from './fixture.js';
 
 const delivery = snapshotWebhookDelivery({
@@ -107,7 +110,88 @@ test('generic and GitHub adapters verify HMAC before normalizing events', async 
         'x-github-event': 'issues',
       },
     }),
-  ).toMatchObject({ kind: 'github', event: { name: 'issues' } });
+  ).toMatchObject({ kind: 'github', event: { name: 'github' } });
+});
+
+test('body-only signatures derive identity from signed bytes instead of an unsigned header', () => {
+  const body = Buffer.from(JSON.stringify({ text: 'same signed event' }));
+  const secret = 'body-secret-123456';
+  const signature = 'sha256=' + createHmac('sha256', secret).update(body).digest('hex');
+  const adapter = createHmacJsonAdapter({
+    kind: 'website',
+    source: 'body-site',
+    secret,
+    signatureScope: 'body',
+  });
+  const first = adapter.verify({
+    body,
+    headers: { 'x-signature-256': signature },
+  });
+  const replay = adapter.verify({
+    body,
+    headers: { 'x-signature-256': signature, 'x-delivery-id': 'unsigned-two' },
+  });
+  expect(replay.deliveryId).toBe(first.deliveryId);
+  expect(first.deliveryId).toMatch(/^body-/);
+});
+
+test('GitHub comment events keep the comment body in the normalized task', () => {
+  const secret = 'github-secret-123456';
+  const payload = Buffer.from(
+    JSON.stringify({
+      action: 'created',
+      repository: { full_name: 'owner/repo' },
+      issue: { number: 7, title: 'Issue title', body: 'issue body' },
+      comment: { body: 'new comment body' },
+      sender: { login: 'contributor' },
+    }),
+  );
+  const signature = 'sha256=' + createHmac('sha256', secret).update(payload).digest('hex');
+  const result = createGitHubWebhookAdapter({ source: 'repo', secret }).verify({
+    body: payload,
+    headers: {
+      'x-hub-signature-256': signature,
+      'x-github-delivery': 'github-delivery',
+      'x-github-event': 'issue_comment',
+    },
+  });
+  expect(result.event).toMatchObject({ body: 'new comment body' });
+});
+
+test('gateway snapshots route ownership when it starts', async () => {
+  await lab(async ({ root, p, client }) => {
+    const model = await localModel(client, p);
+    const secret = 'route-secret-123456';
+    const route = {
+      path: '/hooks/snapshot',
+      project: p.id,
+      adapter: createHmacJsonAdapter({ kind: 'website', source: 'snapshot-site', secret }),
+    };
+    const gateway = await startWebhookGateway({ root, routes: [route] });
+    try {
+      (route as { project: string }).project = 'other-project';
+      const body = JSON.stringify({ text: 'route snapshot' });
+      const deliveryId = 'route-delivery';
+      const signature =
+        'sha256=' +
+        createHmac('sha256', secret)
+          .update(Buffer.concat([Buffer.from(deliveryId + '\n'), Buffer.from(body)]))
+          .digest('hex');
+      const response = await fetch(`http://${gateway.address.host}:${gateway.address.port}/hooks/snapshot`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-signature-256': signature,
+          'x-delivery-id': deliveryId,
+        },
+        body,
+      });
+      expect(response.status).toBe(202);
+    } finally {
+      await gateway.close();
+      model.close();
+    }
+  });
 });
 
 test('gateway durably accepts an event and de-duplicates a redelivery', async () => {

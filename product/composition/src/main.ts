@@ -27,7 +27,21 @@ import { type BuildTarget, pageRequest, plainName, requestBody, targetFiles } fr
 import type { TurnTuning } from './connections.js';
 import { diagnostics } from './diagnostics.js';
 import { sequential } from './dispatch-budget.js';
-import { type MainRecords, type SuperRecords, queryEvent, queryRecords, queryTools } from './main-queries.js';
+import {
+  mainDispatchPrompt,
+  mainReportPrompt,
+  markdownReply,
+  markdownReport,
+  workerContinuationPrompt,
+} from './harness-prompts.js';
+import {
+  fitQueryBatch,
+  type MainRecords,
+  queryEvent,
+  queryRecords,
+  queryTools,
+  type SuperRecords,
+} from './main-queries.js';
 import {
   attachHistory,
   fileOutline,
@@ -41,13 +55,6 @@ import { delegationTool, parseDelegate } from './subagent.js';
 import { auxiliaryTokens, engineeringTimeouts } from './turn-budget.js';
 import { checkKey, checkReceipt, proposedCheck } from './worker-repair.js';
 import type { ObserveWorker } from './worker-thread.js';
-import {
-  mainDispatchPrompt,
-  mainReportPrompt,
-  markdownReply,
-  markdownReport,
-  workerContinuationPrompt,
-} from './harness-prompts.js';
 
 // A single closed Markdown JSON fence is presentation, not part of the
 // contract. Keep the original inner bytes (including duplicate keys) for
@@ -1345,14 +1352,19 @@ function createMain(projectId: string, reservation = 16384) {
                   current.queried?.(kind);
                   messages.push({ role: 'tool', callId: call.id, content });
                 }
-                const next = { ...request, messages };
-                const size = promptParts(next);
-                if (
-                  messages.length >= 1024 ||
-                  size.system + size.tools + size.messages + size.output > current.context.tuning.window
-                ) {
-                  available = false;
-                } else request = next;
+                const fitted = fitQueryBatch(
+                  request,
+                  result.message,
+                  calls,
+                  calls.map(
+                    (call) =>
+                      messages.findLast((m) => m.role === 'tool' && m.callId === call.id)?.content ?? '',
+                  ),
+                  current.context.tuning.window,
+                );
+                requireThat(fitted.fits, 'BUDGET');
+                request = fitted.request;
+                if (messages.length >= 1024 || fitted.omitted) available = false;
               }
             }
             if (current.context) {
