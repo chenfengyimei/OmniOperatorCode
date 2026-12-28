@@ -3,7 +3,6 @@ import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import { buildReviewRequiresInspection } from './build-recovery.js';
 import { pendingBudget } from './dispatch-budget.js';
-import { promptParts } from './model-context.js';
 import { sessionFamily } from './session-mode.js';
 import { readSteps, reportedMembers } from './team-records.js';
 import { roster } from './worker-directory.js';
@@ -318,120 +317,6 @@ export const queryTools = Object.entries(queries).map(([name, description]) => {
     }),
   };
 });
-
-type QueryRequest = Parameters<import('@omnioperator/rt-gateway').ModelSource['stream']>[0];
-type QueryCall = NonNullable<NonNullable<QueryRequest['messages'][number]['calls']>>[number];
-
-/**
- * Keep query results visible when a Main turn reaches its context boundary.
- * Query pages are intentionally small, but a single Worker record can still
- * contain enough activity to overflow the remaining window. Preserve the
- * first page row and pagination facts, then state exactly what was omitted.
- */
-function compactQueryContent(call: QueryCall, content: string, maxBytes = 8192) {
-  try {
-    const value = JSON.parse(content) as unknown;
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      const record = value as Record<string, unknown>;
-      const rows = record['records'];
-      if (Array.isArray(rows)) {
-        const kept: unknown[] = [];
-        for (const row of rows) {
-          const candidate = { ...record, records: [...kept, row] };
-          if (Buffer.byteLength(JSON.stringify(candidate)) > maxBytes) break;
-          kept.push(row);
-        }
-        return JSON.stringify({
-          ...record,
-          records: kept,
-          ...(kept.length < rows.length && {
-            omitted: rows.length - kept.length,
-            omissionReason: 'context_window',
-          }),
-        });
-      }
-    }
-  } catch {
-    // The query result is untrusted model input. Fall through to a bounded
-    // diagnostic instead of attempting to repair arbitrary JSON.
-  }
-  return JSON.stringify({
-    callId: call.id,
-    query: call.name,
-    omitted: true,
-    omissionReason: 'context_window',
-    message: 'The query result was too large for the selected Main context window.',
-  });
-}
-
-/**
- * Add one completed Main query batch without silently discarding it when the
- * next prompt exceeds the selected window. Older complete query turns may be
- * removed only after their replacement has an explicit omission marker.
- */
-export function fitQueryBatch(
-  request: QueryRequest,
-  assistant: QueryRequest['messages'][number],
-  calls: readonly QueryCall[],
-  contents: readonly string[],
-  window: number,
-) {
-  requireThat(calls.length === contents.length, 'INVALID');
-  const full = [
-    ...request.messages,
-    assistant,
-    ...calls.map((call, index) => ({
-      role: 'tool' as const,
-      callId: call.id,
-      content: contents[index] ?? '',
-    })),
-  ];
-  const fits = (messages: QueryRequest['messages']) => {
-    const parts = promptParts({ ...request, messages });
-    return parts.system + parts.tools + parts.messages + parts.output <= window;
-  };
-  if (fits(full)) return { request: { ...request, messages: full }, omitted: false, fits: true };
-
-  const compact = calls.map((call, index) => ({
-    role: 'tool' as const,
-    callId: call.id,
-    content: compactQueryContent(call, contents[index] ?? ''),
-  }));
-  const messages = [...request.messages, assistant, ...compact];
-  let currentStart = request.messages.length;
-  // Previous query turns are always assistant-call/tool pairs. Remove them
-  // oldest first, never the current assistant call or a user message.
-  while (!fits(messages)) {
-    let remove = -1;
-    for (let i = 0; i + 1 < currentStart; i++) {
-      const first = messages[i];
-      const second = messages[i + 1];
-      if (
-        first?.role === 'assistant' &&
-        first.calls?.length === 1 &&
-        second?.role === 'tool' &&
-        second.callId === first.calls[0]?.id
-      ) {
-        remove = i;
-        break;
-      }
-    }
-    if (remove < 0) break;
-    messages.splice(remove, 2);
-    currentStart -= 2;
-  }
-  if (fits(messages)) return { request: { ...request, messages }, omitted: true, fits: true };
-
-  // A tiny marker gives the caller a deterministic, user-visible failure
-  // reason if even the compact batch cannot fit beside the current question.
-  const marker = JSON.stringify({ omitted: true, omissionReason: 'context_window' });
-  const minimal = [
-    ...request.messages,
-    assistant,
-    ...calls.map((call) => ({ role: 'tool' as const, callId: call.id, content: marker })),
-  ];
-  return { request: { ...request, messages: minimal }, omitted: true, fits: fits(minimal) };
-}
 
 // Read from the same snapshot as the approval, even if the Worker has
 // advanced since then. Missing history must never trigger a live lookup.

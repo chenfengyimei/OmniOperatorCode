@@ -7,9 +7,14 @@ import {
   type WorkspaceItem,
 } from '@omnioperator/pd-contracts';
 import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
+import type {
+  WebhookDelivery,
+  WebhookSessionRequest,
+  WebhookSubmission,
+} from '@omnioperator/pd-contracts/webhook-v1';
 import type { LocalRequest } from '@omnioperator/product-core';
 import { params, pending, requireThat } from '@omnioperator/product-core';
-import { openJournal } from '@omnioperator/product-store';
+import { digest, openJournal } from '@omnioperator/product-store';
 import { buildReviewRequiresInspection, checkpointFilter, checkpointHasRecovery } from './build-recovery.js';
 import { connections, type Vault } from './connections.js';
 import { ensureSettled, operate } from './control.js';
@@ -20,18 +25,10 @@ import { closeNtfs } from './ntfs.js';
 import { recentReviews } from './review.js';
 import { coordinator } from './runs.js';
 import { clearProofs } from './verification.js';
-import { inventory, publishIndex, readItem, verifyRoot } from './workspace.js';
-import { digest } from '@omnioperator/product-store';
 import { projectWebhooks, webhookRequestKey } from './webhook.js';
-import type {
-  WebhookDelivery,
-  WebhookSessionRequest,
-  WebhookSubmission,
-} from '@omnioperator/pd-contracts/webhook-v1';
+import { inventory, publishIndex, readItem, verifyRoot } from './workspace.js';
 
 export { globalModels, importLegacyModels } from './global-models.js';
-export { installationPath, reservedInstallation } from './profile.js';
-export { disjointRoots, identify, verifyRoot } from './workspace.js';
 export {
   mainCoordinatePrompt,
   mainDispatchPrompt,
@@ -44,8 +41,10 @@ export {
   workerPrompt,
   workerRepairPrompt,
 } from './harness-prompts.js';
-export { fitQueryBatch } from './main-queries.js';
+export { fitQueryBatch } from './main-query-context.js';
+export { installationPath, reservedInstallation } from './profile.js';
 export { bridgeWindow, developmentWindow, engineeringExpiry, engineeringLeaseMs } from './turn-budget.js';
+export { disjointRoots, identify, verifyRoot } from './workspace.js';
 export function projectHost(root: string, directory: string, initial: ProductProject, vault?: Vault) {
   verifyRoot(initial, root);
   const id = initial.id;

@@ -1,0 +1,152 @@
+// The real Main gateway and provider adapter with an in-process SSE response.
+// No network, credentials, workspace changes or Worker runtime.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { consult } from '../product/composition/dist/main.js';
+import { promptParts } from '../product/composition/dist/model-context.js';
+
+const query = (id, name, args) => ({
+  id,
+  type: 'function',
+  function: { name, arguments: JSON.stringify(args) },
+});
+const owner = { workerId: 'frontend', run: 'work' };
+const peer = { workerId: 'backend', run: 'work' };
+const records = [owner, peer].map((row) => ({ ...row, checkLog: [], activityLog: [] }));
+async function ask(snapshot, batches, firstUsage = 96, failure = () => {}) {
+  const sent = [],
+    events = [],
+    charged = [],
+    replies = [],
+    requests = [];
+  let available = 16384;
+  const original = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    const calls = batches[sent.length];
+    const used = sent.length ? 96 : firstUsage;
+    sent.push(JSON.parse(init.body));
+    const delta = calls
+      ? { tool_calls: calls.map((call, index) => ({ index, ...call })) }
+      : { content: '已核对记录' };
+    const frames = [
+      { choices: [{ index: 0, delta, finish_reason: null }] },
+      { choices: [{ index: 0, delta: {}, finish_reason: calls ? 'tool_calls' : 'stop' }] },
+      { choices: [], usage: { prompt_tokens: used - 32, completion_tokens: 32, total_tokens: used } },
+    ];
+    return new Response(
+      frames.map((frame) => 'data: ' + JSON.stringify(frame) + '\n\n').join('') + 'data: [DONE]\n\n',
+      { headers: { 'content-type': 'text/event-stream' } },
+    );
+  };
+  const tuning = { window: 32768 };
+  try {
+    const reply = await consult(randomUUID(), randomUUID(), '检查各模块是否仍有问题', {
+      settings: { provider: 'local', endpoint: 'http://127.0.0.1:1/v1', model: 'fixture', rate: 1 },
+      tuning,
+      session: randomUUID(),
+      workerContext: '',
+      discussion: true,
+      records: snapshot,
+      credential: () => {
+        throw Error('local only');
+      },
+      signal: new AbortController().signal,
+      queried: (event) => events.push(event),
+      started() {},
+      usage(n) {
+        charged.push(n);
+        available -= n;
+      },
+      delta: (text) => replies.push(text),
+      failure(...args) {
+        failure(...args);
+        assert.equal(sent.length, 1);
+        assert.deepEqual(charged, [firstUsage]);
+      },
+      reserveQuery: () => available,
+      context: {
+        tuning,
+        history: [],
+        remaining: () => available,
+        measure(request, _removed, input) {
+          if (input !== undefined) return;
+          const size = Object.values(promptParts(request)).reduce((a, b) => a + b);
+          requests.push({ size, available });
+        },
+      },
+    });
+    assert.equal(reply, '已核对记录');
+    assert.deepEqual(replies, [reply]);
+    assert.equal(charged.length, sent.length);
+    assert.equal(requests.length, sent.length);
+    assert(requests.every((r) => r.size <= r.available));
+    return { sent, events };
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+test('identical empty pages of different Workers still allow further investigation', async () => {
+  const { sent, events } = await ask(records, [
+    [query('same', 'get_worker_checks', owner), query('second', 'get_worker_checks', peer)],
+    [query('same', 'get_worker_activity', peer)],
+    [query('again', 'get_worker_checks', { run: 'work', offset: 0, workerId: 'frontend' })],
+  ]);
+  assert.deepEqual(events, ['main.checks', 'main.checks', 'main.activity', 'main.checks']);
+  assert.equal(sent.length, 4);
+  assert(sent.slice(0, 3).every((r) => r.tools?.length === 7));
+  assert(!sent[3].tools);
+  assert.deepEqual(
+    sent[3].messages.filter((m) => m.role === 'tool').map((m) => m.tool_call_id),
+    ['same', 'second', 'same', 'again'],
+  );
+});
+
+test('Main can answer from an abbreviated query when its remaining project hold is smaller than its window', async () => {
+  const rows = Array.from({ length: 5 }, (_, i) => ({
+    ...owner,
+    run: 'run-' + i,
+    module: '数据',
+    state: 'running',
+    activity: Array.from({ length: 6 }, (_, ordinal) => ({
+      ordinal,
+      name: 'test',
+      returned: true,
+      exit: 0,
+    })),
+  }));
+  const { sent } = await ask(
+    rows,
+    [[query('first', 'get_worker_records', { workerId: owner.workerId })]],
+    12000,
+  );
+  assert.equal(sent.length, 2);
+  assert(!sent[1].tools);
+  const page = JSON.parse(sent[1].messages.at(-1).content);
+  assert.equal(page.omissionReason, 'context_window');
+  assert.equal(page.records[0].run, 'run-0');
+  assert.equal(page.records.length + page.omitted, 5);
+});
+
+test('insufficient remaining hold reports BUDGET without sending or billing another request', async () => {
+  const failures = [];
+  await assert.rejects(
+    ask(records, [[query('low', 'get_worker_checks', owner)]], 16380, (...args) => failures.push(args)),
+    /MODEL/,
+  );
+  assert.deepEqual(failures, [['BUDGET', false]]);
+});
+
+test('a malformed read cannot disclose a record or make a new tool available', async () => {
+  const { sent, events } = await ask(records, [
+    [query('bad', 'get_worker_records', { ...owner, path: 'other' })],
+  ]);
+  assert.equal(sent.length, 2);
+  assert(!sent[1].tools);
+  assert.deepEqual(events, ['model.step']);
+  const result = sent[1].messages.at(-1);
+  assert.equal(result.tool_call_id, 'bad');
+  assert.match(result.content, /No record returned/);
+  assert(!result.content.includes('frontend'));
+});

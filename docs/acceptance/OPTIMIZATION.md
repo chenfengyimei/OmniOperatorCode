@@ -394,3 +394,11 @@
 
 - 本地和桥接的 WB07 事件只有操作类别，WB12 才有真实调用顺序和文件。两项回归先复现了前缀被挤出、事件无文件时无法显示新调用，以及记录未到时把事件位置当作详情序号。现按宿主游标显示新增通知，缺少详情时可展开查看同步状态。读回后由原始记录接替，错运行、错会话和无法归属的多人事件不进入明细。活跃开发轮次不再因短事件窗口滚动而卸载调用记录。
 - 工具投影 7 项、UI 和根类型检查、Biome、`check:web`、`web:board`、`web:smoke`、`node --experimental-test-module-mocks scripts/web-main-ui.test.mjs` 和 `test:web-modules` 通过。浏览器实测主会话与 Worker 轨迹隔离、逐次详情、同一个 Super 的多模块续改和恢复。仅使用本机回环模型和合成执行端。
+
+## O07 Main 并行查询与答复
+
+基于 `24ec3db`，见 [ADR-356](../decisions/README.md#adr-356-main-并行查询与答复预算)。macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。
+
+- 改前 Worker 的空结果相同会阻断下一次调查。剩余额度 4,384、小于 32,768 的模型窗口时，已取得的五条记录导致答复请求发不出去。并行批次未能整体移除，1,025 条消息仍被标为可发送，单条消息还可能误删无关工具或丢掉能放下的首行。四个装箱反例、两个网关反例先失败。追加仅剩 4 的反例时发现宿主还会丢失预算错误类别。
+- 改后 `tests/product/query-context.test.ts` 7 项、`node --test scripts/web-main-queries.test.mjs` 4 项通过。真实 OWA、RT 网关与进程内 SSE 测试覆盖并行、乱序、跨批次重用 ID、相同页重复读取、部分额度、没有余量和越权参数。没有可用额度时只发送一次、只结算一次，回传 BUDGET。只在测试中替换网络。
+- 宿主构建、根类型、改动文件 Biome、`check:web`、`node scripts/product-report.test.mjs`、`test:web-main`、`test:web-modules` 均通过。产品与 Web 测试 501 项通过，9 项平台用例跳过。同一个 Super 的浏览器旅程覆盖丢失回执、三次保存、原 Worker 续改、HTTP/DOM/SVG 从 12 到 76、一次总结、重启与撤销。浏览器使用回环模型与合成执行端，未验证实网模型、真实隔离或其他平台。
