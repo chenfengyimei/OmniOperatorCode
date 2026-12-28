@@ -5,6 +5,7 @@ import { key, type Request } from './channel.js';
 import { bindWrite, recoverIntent } from './intent.js';
 import type { StepSource } from './tool-detail.js';
 import { Icon } from './ui.js';
+import { activityStatusLabel, projectActivityStatus } from '@omnioperator/workbench-client';
 
 export type Member = DevelopmentTeam['members'][number];
 type Task = DevelopmentTeam['steps'][number];
@@ -146,7 +147,13 @@ export function workerProgress(
         ? 'failed'
         : 'assigned');
   const label = workerStates[state][en ? 1 : 0];
-  return { member, task, state, label };
+  return {
+    member,
+    task,
+    state,
+    label,
+    activity: projectActivityStatus({ source: 'worker', state }),
+  };
 }
 export function SubagentActivity({
   team,
@@ -166,12 +173,21 @@ export function SubagentActivity({
     <section className="subagent-activity" aria-label={en ? 'Subagents' : '子代理'}>
       {tasks.map((task) => (
         <div key={task.id} className="subagent-task">
-          <details>
+          <details
+            data-activity-state={projectActivityStatus({ source: 'subagent', state: task.state }).state}
+          >
             <summary>
               <span>
                 {en ? 'Subagent' : '子代理'} · {task.title}
               </span>{' '}
-              <small>{states[task.state][en ? 1 : 0]}</small>
+              <small
+                title={activityStatusLabel(
+                  projectActivityStatus({ source: 'subagent', state: task.state }),
+                  en,
+                )}
+              >
+                {states[task.state][en ? 1 : 0]}
+              </small>
             </summary>
             <div className="subagent-report">
               <small>
@@ -274,7 +290,7 @@ export function WorkerLinks({
         </button>
       </header>
       <div className="worker-links">
-        {members.map(({ member, label }) => {
+        {members.map(({ member, label, activity }) => {
           return (
             <button
               type="button"
@@ -293,7 +309,7 @@ export function WorkerLinks({
               <Icon name="chat" size={15} />
               <span>{member.module}</span>
               <code>{member.workerId.slice(0, 8)}</code>
-              <small>{label}</small>
+              <small title={activityStatusLabel(activity, en)}>{label}</small>
               <Icon name="arrow" size={13} />
             </button>
           );

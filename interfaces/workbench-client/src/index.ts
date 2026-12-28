@@ -163,6 +163,7 @@ export function hostUnavailableResponse(request: AppHostRequest, message?: strin
 export type { WebCommand };
 
 export * from './channel.js';
+export * from './activity-status.js';
 export * from './mode-info.js';
 export * from './prompt-size.js';
 export * from './tool-pairing.js';

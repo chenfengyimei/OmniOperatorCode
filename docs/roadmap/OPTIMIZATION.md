@@ -9,7 +9,7 @@
 | 编号 | 边界 | 组件 | 必须验证的组合与反例 | 进度 |
 | --- | --- | --- | --- | --- |
 | O00 | 快照与范围 | testing, tests | 双端快照、干净导出、故障探针、引用核对及 Super 基线 | 已建立基线，浏览器失败转 O01 |
-| O01 | 共用工作台 | workbench-client, workbench-ui, web-ui | 多会话与多 Worker 并发、跨页、审批、暂停、失败和恢复，刷新后状态与宿主一致 | [活动与复用已复验](../acceptance/OPTIMIZATION.md#o01-会话目录活动状态与复用)，[延迟发送已复验](../acceptance/OPTIMIZATION.md#o01-延迟检查与发送)，[共用会话已拆分](../acceptance/OPTIMIZATION.md#o01-共用会话拆分)，外层工作台、设置和检查面板待复核 |
+| O01 | 共用工作台 | workbench-client, workbench-ui, web-ui | 多会话与多 Worker 并发、跨页、审批、暂停、失败和恢复，刷新后状态与宿主一致 | [O01-A 状态与 Needs You 已实现](../acceptance/OPTIMIZATION.md#o01-a-状态与-needs-you-投影)，[活动与复用已复验](../acceptance/OPTIMIZATION.md#o01-会话目录活动状态与复用)，[延迟发送已复验](../acceptance/OPTIMIZATION.md#o01-延迟检查与发送)，[共用会话已拆分](../acceptance/OPTIMIZATION.md#o01-共用会话拆分)，O01-B 至 O01-E 待实施 |
 | O02 | 微内核与协议 | protocols, contracts, core, services, sdk, storage, diagnostics, platform, composition | P01–20 和 K16，重入、租约过期、审计、断电、双请求与恢复，未知写入不重放 | [消息确认与恢复已修正](../acceptance/OPTIMIZATION.md#o02-持久消息与恢复)，[授权与执行本机回归通过](../acceptance/OPTIMIZATION.md#o02-授权派工和结算)，容器组合转 O03 |
 | O03 | 隔离与执行 | execution, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk | SB、P15、命令树、网络和凭证撤销、资源耗尽与停止证明，真实隔离单列 | [启动前拒绝和回收已修正](../acceptance/OPTIMIZATION.md#o03-启动前拒绝与回收)，专用 Linux 容器待测 |
 | O04 | 长程运行 | rt-contracts, rt-core, rt-session, rt-events, rt-persistence, rt-model, rt-gateway, rt-providers, rt-context, rt-budget, rt-tools, rt-adapters, rt-loop, rt-recovery, rt-worker, rt-sdk, rt-composition | RT、模型流、上下文、排队和引导、工具错误、额度结算、未知用量与中断接续 | [模型拒绝与重发已复验](../acceptance/OPTIMIZATION.md#o04-模型拒绝与计量)，[并发与工作目录已复验](../acceptance/OPTIMIZATION.md#o04-与-o05-受管并发与-main-响应)，[供应商目录已拆分](../acceptance/OPTIMIZATION.md#o04-供应商目录)，[模型私有回传已修正](../acceptance/OPTIMIZATION.md#o04-模型工具批次的私有回传)，[长会话摘要已复验](../acceptance/OPTIMIZATION.md#o04-长会话增量摘要)，[模型中断接续已复验](../acceptance/OPTIMIZATION.md#o04-模型结算时进程中断)，产品历史转 O07 |
@@ -25,3 +25,17 @@
 2. 按节点读入口、调用者、写入权和失败分支。先保留复现或特征测试。千行文件是复核线索，按职责提取可独立测试的模块，生成物回到源定义。只将确认失效、无引用且无历史价值的文档移到本地 `temp/`，保留原目录结构。
 3. 对照同一运行号检查请求、派工、工具、交付、账本和界面。记录受测提交或内容指纹、正反例、场景覆盖、未测项与回退，按节点只双推 `optimize`。未解决的组合失败要回到相关节点。
 4. 收口时重跑完整验证及独立的 Super 浏览器和桌面旅程。分别标明本地替身、真实隔离、真实模型及平台，保留未满足条件。禁止把单测总数当作整条链路的通过证据。
+
+## O01 工作台取长补短子节点
+
+Orca 报告只作为交互参考，现有 WB、PD、OWA、Runtime 和结算协议继续是唯一事实来源。下列子节点只做工作台投影和组合验收，不另建会话、任务或授权状态机。
+
+| 子节点 | 目标 | 保留的现有能力 | 验收重点 |
+| --- | --- | --- | --- |
+| O01-A 状态与 Needs You | 统一 Main、Worker、Subagent 的 Working、Needs You、Done、Failed、Idle 只读徽标，带来源会话、Worker、运行号和下一步 | `session-directory`、`team-activity`、`receipt`、现有失败分类与审批门禁 | 状态映射、介入原因、刷新/重开不伪造成功、键盘和窄屏 |
+| O01-B 消息与工具链 | 保持 Markdown、资源预览、时间/复制和工具逐次展开，补齐实时到完成折叠的统一投影 | `conversation`、`worker-chat`、`tool-activity`、Main/Worker 轨迹分流 | 主会话只显示调度、Worker 显示自身和 Subagent、失败分类和隐私 |
+| O01-C 派工可见性 | 将已有 Run、Task、Dispatch、Worker、Message、Decision Gate 事实投影到工作台 | OWA/PD/RT 查询与 `mainRecords`，不复制记录 | 四元组关联、迟到回报、并发/依赖、Main 最终总结只引用已核对结果 |
+| O01-D Diff 与反馈 | 统一文件树、总增删、基准、行级反馈和批量回 Worker | `change-tree`、`changes`、approval、writeback、undo | 大文件、未跟踪文件、图片、冲突、未知效果不伪造成功 |
+| O01-E 工作区恢复 | 统一 Tab/Pane/焦点/选中会话的项目级恢复，区分界面恢复与执行结果 | `workspace-layout`、`pane-layout`、项目设置 | 刷新、重启、切项目和离线恢复，不能把布局恢复当任务成功 |
+
+每个子节点单独提交和双仓推送。先实现 O01-A，再按 A→E 顺序推进。只有跨协议缺口才修改 WB 契约，并同步 ADR、兼容迁移和允许/拒绝测试。

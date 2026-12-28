@@ -252,7 +252,7 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
 .shell .sessions p,.shell .sessions>button:not(.nav){padding-left:7px}
 .shell .sessions .session-signal{flex:none;margin-left:auto;line-height:0}
 .shell .sessions .session-signal svg{color:var(--brand)}
-.shell .sessions .session-signal:is([data-state=interrupted],[data-state=needsCheck]) svg{color:var(--warn)}
+.shell .sessions .session-signal:is([data-state=interrupted],[data-state=needsCheck],[data-state=needs-user]) svg{color:var(--warn)}
 .shell .sessions .session-signal[data-state=checkFailed] svg{color:var(--red)}
 .shell .rail .nav:is(.active,.selected){background:var(--rail-active);color:var(--text);font-weight:500}
 .shell.conversation-view .rail:has(.sessions .active) .links .selected{background:transparent}
@@ -432,6 +432,9 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
 }
 .shell .sessions .session-signal:is([data-state=approval],[data-state=waiting],[data-state=intervention],[data-state=unknown]) svg{color:var(--warn)}
 .shell .sessions .session-signal[data-state=running] svg{color:var(--brand)}
+.shell .sessions .session-signal[data-state=working] svg{color:var(--brand)}
+.shell .sessions .session-signal[data-state=done] svg{color:var(--green)}
+.shell .sessions .session-signal[data-state=failed] svg{color:var(--red)}
 .shell .sessions .session-signal[data-state=acceptance] svg{color:var(--green)}
 
 .wb-navigation{display:flex;gap:6px 14px;flex-wrap:wrap;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}

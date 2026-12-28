@@ -7,6 +7,7 @@ import { type SessionFilter, sessionActivity } from './session-activity.js';
 import { useSessionDrag } from './session-drag.js';
 import { RailMenu, SessionOptions } from './sidebar.js';
 import { Icon, Modal } from './ui.js';
+import { activityStatusLabel, type ActivityStatus } from '@omnioperator/workbench-client';
 
 type Directory = ReturnType<typeof useSessionDirectory>;
 type Props = {
@@ -56,8 +57,16 @@ export function SessionTree({
   const hidden = rows?.workers.filter((row) => row.recycled) ?? [];
   const available = !covered && tools.allow('chat') && !receipt.busy;
   const drag = useSessionDrag(sessions, workers, edit, !available || older);
-  const { group, counts, visibleList, byId, running, attention, workerSignal, workerRunning } =
-    sessionActivity(rows, fallback, recent, signals, older, filter);
+  const {
+    group,
+    counts,
+    visibleList,
+    byId,
+    attention,
+    workerSignal,
+    status: sessionStatus,
+    workerStatus,
+  } = sessionActivity(rows, fallback, recent, signals, older, filter);
   const title = (row: Conversation) => conversationName(row, en);
   const selected = merge && supers.find((row) => row.id === merge.other);
   const unnamed = en ? 'Ungrouped' : '未分组';
@@ -72,8 +81,13 @@ export function SessionTree({
     const id = w.workerId ?? w.run;
     const name = workerTitle(w);
     const short = w.lifetime === 'short';
-    const indicator = workerSignal(w);
-    const status = indicator ?? (workerRunning(w) ? (en ? 'Running' : '执行中') : undefined);
+    const signal = workerSignal(w);
+    const activity = workerStatus.get(w.id) ?? ({ state: 'idle', source: 'worker' } as ActivityStatus);
+    const status = activityStatusLabel(activity, en);
+    // Keep the rail quiet after a completed turn. The full Done state remains
+    // available to the board and details views, while the sidebar highlights
+    // only active, failed or user-actionable work.
+    const showStatus = ['working', 'needs-user', 'failed'].includes(activity.state);
     return (
       <div key={w.id} className="session-row worker-row" data-tree-id={w.id} data-drop={drag.marker(w.id)}>
         <button
@@ -91,14 +105,31 @@ export function SessionTree({
           <span>{name}</span>
           {short && <Icon name="history" size={12} />}
           <code>{id.slice(0, 8)}</code>
-          {status && (
+          {showStatus && (
             <span
               className="session-signal"
-              data-state={indicator ? 'approval' : 'running'}
-              title={status}
-              aria-hidden="true"
+              data-state={
+                activity.state === 'needs-user'
+                  ? 'approval'
+                  : activity.state === 'working'
+                    ? 'running'
+                    : activity.state
+              }
+              data-activity-state={activity.state}
+              title={signal ?? activity.reason ?? status}
             >
-              <Icon name={indicator ? 'bell' : 'pulse'} size={13} />
+              <Icon
+                name={
+                  activity.state === 'needs-user'
+                    ? 'bell'
+                    : activity.state === 'working'
+                      ? 'pulse'
+                      : activity.state === 'done'
+                        ? 'check'
+                        : 'history'
+                }
+                size={13}
+              />
             </span>
           )}
         </button>
@@ -207,10 +238,12 @@ export function SessionTree({
       {visibleList.map((s) => {
         const row = byId.get(s.id);
         const children = older ? undefined : group.get(s.id);
-        const indicator =
+        const activity = sessionStatus.get(s.id) ?? ({ state: 'idle', source: 'main' } as ActivityStatus);
+        const status = activityStatusLabel(activity, en);
+        const signal =
           signals.get(s.id) ??
           (attention.has(s.id) ? (en ? 'Worker needs attention' : 'Worker 需要处理') : undefined);
-        const status = indicator ?? (running.has(s.id) ? (en ? 'Running' : '执行中') : undefined);
+        const showStatus = ['working', 'needs-user', 'failed'].includes(activity.state);
         const other = row?.family === 'super' && !older ? supers.find((o) => o.id !== row.id) : undefined;
         const toggle =
           (row?.collapsed
@@ -250,14 +283,31 @@ export function SessionTree({
                 ) : (
                   s.parent && <Icon name="branch" size={14} />
                 )}
-                {status && (
+                {showStatus && (
                   <span
                     className="session-signal"
-                    data-state={indicator ? 'approval' : 'running'}
-                    title={status}
-                    aria-hidden="true"
+                    data-state={
+                      activity.state === 'needs-user'
+                        ? 'approval'
+                        : activity.state === 'working'
+                          ? 'running'
+                          : activity.state
+                    }
+                    data-activity-state={activity.state}
+                    title={signal ?? activity.reason ?? status}
                   >
-                    <Icon name={indicator ? 'bell' : 'pulse'} size={14} />
+                    <Icon
+                      name={
+                        activity.state === 'needs-user'
+                          ? 'bell'
+                          : activity.state === 'working'
+                            ? 'pulse'
+                            : activity.state === 'done'
+                              ? 'check'
+                              : 'history'
+                      }
+                      size={14}
+                    />
                   </span>
                 )}
               </button>

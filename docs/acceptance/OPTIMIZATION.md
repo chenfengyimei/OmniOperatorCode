@@ -14,6 +14,15 @@
 - 本轮没有调用付费模型、真实外部渠道、远程 CI 或三平台安装。完整 Super 的真实模型与真实隔离组合仍待独立取证。
 - `pnpm run check:clean --fresh-store` 在标签提交的独立导出通过。两次完整检查均为 1,498 项通过、41 项跳过，正确拒绝类型错误、跨层 SQLite 导入和注入失败，锁文件不变。另在临时仓库验证清单能拒绝组件重复、遗漏、未知组件以及断开的 Markdown 链接。
 
+## O01-A 状态与 Needs You 投影
+
+本节点在 `optimize` 分支把已有宿主状态投影收敛到 `workbench-client` 的纯函数 `projectActivityStatus`。它只读取既有的 run、task、Worker 和 intervention 结果，不持久化新状态，也不建立第二套生命周期。状态统一为 `working`、`needs-user`、`done`、`failed`、`idle`，用户信号优先于执行中状态。侧栏会话、Worker 列表、团队 Worker 回报和 Subagent 展开项共用同一语义，父 Super 的状态只做显示聚合。
+
+- 旧的 `running`、审批信号、失败和完成记录仍由宿主提供。目录、概览和协议 Schema 没有新增字段，未知状态继续显示为 `idle`，不会伪造成功。
+- `pnpm exec vitest run tests/web/activity-status.test.ts` 通过 2 项，覆盖用户决定优先级、队列/完成/失败/复验映射和空闲默认值。
+- `pnpm run test:web` 通过 21 个测试文件、400 项。另运行 `pnpm run check:web`、`pnpm --filter @omnioperator/web-ui run typecheck` 和 `pnpm run check:arch`，均通过。已有网关故障注入日志和 Vite 包大小警告仍按基线说明处理。
+- 本节点只在本机 macOS ARM64、合成/回环模型和测试宿主取证。真实供应商、三平台桌面、整日长程运行和真实 Subagent 工具执行仍未在此节点取证。
+
 ## O08 工作台版本映射和网关拆分
 
 基于 `d54eede`，同 O00 环境，工作台构建 `8cd947d2b6baaa72189ac22a18a846008713058e2101f23229861cc666b5bb2d`。见 [ADR-320](../decisions/README.md#adr-320-工作台版本与网关响应)。
@@ -313,6 +322,15 @@
 
 - 适配器现在显式计算并验证 `durableDeliveryId`。body-only 仍使用签名正文摘要，delivery-body 仍使用受认证的投递头。没有改变协议字段、HMAC 输入、去重键或路由快照。
 - `pnpm --filter @omnioperator/product-daemon run typecheck`、Webhook 8 项回归和 Biome lint 通过。完整 verify 需在该节点提交后继续执行。
+
+## 全仓验证基线复验
+
+基于 `a94594a`，在 O07/O08/O09 组合修复和类型、兼容入口修复后运行仓库规定的完整 `pnpm run verify`。
+
+- 文档、协议、Sandbox、Runtime、OWA、ARCS、领域、工程、格式、lint、架构和全仓类型检查通过。Phase 4 公共声明与兼容锁恢复后再次通过。
+- 全量构建与 Vitest 通过 166 个测试文件、1,715 项，41 项按环境跳过。运行时、隔离、OWA、工程、产品和 Web 回归均包含在同一基线中。Runtime/OWA/工程/产品 Smoke、桥接、App 候选更新和 Web Picker 通过。
+- `pnpm run verify` 中记录的桌面网关 `VERSION`、`CONFLICT` 日志来自既有故障注入测试，测试随后完成并通过。Vite 的大包提示仍为非阻断警告，本轮没有借重构扩大资源加载范围。
+- 这只是当前 macOS ARM64、本地 Node 24.16.0、合成/回环模型和测试隔离环境的基线。真实 DeepSeek 自主规划、Windows/Linux 原生桌面、签名安装包、第三方渠道、真实供应商网络和整日长程运行仍未取证。
 
 ## O08 App 恢复冒烟选择器
 
