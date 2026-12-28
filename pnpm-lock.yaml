@@ -559,6 +559,15 @@ importers:
         specifier: 19.2.3
         version: 19.2.3(@types/react@19.2.14)
 
+  interfaces/workbench-client:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      '@omnioperator/wb-contracts':
+        specifier: workspace:*
+        version: link:../../product/web
+
   kernel/composition:
     dependencies:
       '@omnioperator/contracts':

@@ -19,6 +19,10 @@
     "./isolation-v2": {
       "types": "./src/isolation-v2.ts",
       "import": "./dist/isolation-v2.js"
+    },
+    "./app-host-v1": {
+      "types": "./src/app-host.ts",
+      "import": "./dist/app-host.js"
     }
   },
   "scripts": {

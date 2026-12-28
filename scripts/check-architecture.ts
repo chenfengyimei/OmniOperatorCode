@@ -472,6 +472,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         (layer.name === 'tests' ||
           local(file) === 'product/composition/src/engineering.ts' ||
           (local(file) === 'product/composition/src/verification.ts' && onlyBinding(node)))) ||
+      (spec === '@omnioperator/protocols/app-host-v1' &&
+        local(target) === 'protocols/src/app-host.ts' &&
+        ['workbench-client', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/protocols/isolation-v3' &&
         local(target) === 'protocols/src/isolation-v3.ts' &&
         ['execution', 'tests'].includes(layer.name)) ||
