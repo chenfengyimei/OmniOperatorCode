@@ -179,6 +179,50 @@ test('summary request metered separately, persisted and rebuilt; input projectio
   }
 });
 
+test('a reopened long session extends its last metered summary without replaying the first prompt', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'rt-summary-next-'));
+  const seen: ModelRequest[] = [];
+  let summaries = 0;
+  const cfg = host(
+    'rolling',
+    mock((request) => {
+      seen.push(request);
+      return request.messages[0]?.content.startsWith('Summarize')
+        ? answer('facts ' + ++summaries)
+        : answer('ack');
+    }),
+  );
+  cfg.config.limits = { ...limits, window: 1200, output: 128 };
+  cfg.summarize = true;
+  try {
+    for (let i = 0; i < 4; i++) {
+      const rt = createRuntime({ directory });
+      try {
+        const s = (await rt.createAgent(cfg)).openSession('session');
+        const text = String.fromCharCode(65 + i).repeat(480);
+        const job = await s.inspect(s.submit(text, 'turn-' + i));
+        expect(job.state).toBe('completed');
+        expect(job.usage.tokens).toBe(i ? 24 : 12);
+        expect(summaries).toBe(i);
+        const latest = seen.at(-1)?.messages;
+        expect(latest?.at(-1)?.content).toBe(text);
+        if (i) expect(latest?.[1]?.content).toContain('facts ' + i);
+        if (i > 1) {
+          const request = seen.at(-2)?.messages;
+          expect(request?.[1]?.content).toContain('facts ' + (i - 1));
+          expect(request?.[2]?.content).toBe(String.fromCharCode(64 + i).repeat(480));
+          expect(JSON.stringify(request)).not.toContain('A'.repeat(480));
+        }
+      } finally {
+        await rt.close();
+      }
+    }
+    expect(seen).toHaveLength(7);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('an optional summary cannot consume the reservation for the current answer', async () => {
   const seen: ModelRequest[] = [];
   const cfg = host(

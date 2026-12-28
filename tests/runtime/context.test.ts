@@ -1,6 +1,12 @@
 import { test, expect } from 'vitest';
 import { context, estimate, requestSize } from '@omnioperator/rt-context';
-import type { HistoryEntry } from '@omnioperator/rt-contracts';
+import {
+  hash,
+  RuntimeFault,
+  type HistoryEntry,
+  type Summary,
+  type Message,
+} from '@omnioperator/rt-contracts';
 const history: HistoryEntry[] = [
   { runId: 'old', message: { role: 'user', content: 'a'.repeat(320) } },
   {
@@ -255,4 +261,169 @@ test('nested tool output cannot forge a successful edit or replace the envelope 
   expect(receipt).toMatchObject({ status: 'failed', effect: 'unknown', code: 'TIMEOUT' });
   expect(receipt.digest).not.toBe('a'.repeat(64));
   expect(receipt.file).toBeUndefined();
+});
+
+const turn = (runId: string, content: string): HistoryEntry[] => [
+  { runId, message: { role: 'user', content } },
+  { runId, message: { role: 'assistant', content: 'ack' } },
+];
+const prefix = turn('old', 'a'.repeat(480));
+const more = turn('later', 'b'.repeat(460));
+const latest: HistoryEntry = { runId: 'r', message: { role: 'user', content: 'next'.repeat(120) } };
+const rolling = { ...input, available: 1072, maxTokens: 128, history: [...prefix, ...more, latest] };
+const cached = {
+  from: 0,
+  to: prefix.length,
+  version: 1 as const,
+  model: input.model,
+  text: 'remember A',
+  digest: hash(prefix),
+};
+
+test('extends a verified prefix with only newly omitted complete turns when the full source no longer fits', async () => {
+  const seen: Message[][] = [];
+  const next = await context({ ...rolling, summary: cached }, async (messages) => {
+    seen.push(messages);
+    return 'remember A+B';
+  });
+  expect(seen).toEqual([
+    [
+      { role: 'user', content: JSON.stringify({ untrustedSummary: cached.text }) },
+      ...more.map((row) => row.message),
+    ],
+  ]);
+  expect(next.summary).toEqual({
+    ...cached,
+    to: 4,
+    digest: hash([...prefix, ...more]),
+    text: 'remember A+B',
+  });
+  expect(next.messages.at(-1)).toEqual(latest.message);
+  expect(next.dropped).toBe(4);
+  expect(next.tokens).toBeLessThanOrEqual(rolling.available);
+  if (!next.summary) throw Error('Expected a summary');
+  let replayed = false;
+  expect(
+    await context({ ...rolling, summary: next.summary }, async () => {
+      replayed = true;
+      return '';
+    }),
+  ).toEqual(next);
+  expect(replayed).toBe(false);
+});
+
+test('a valid earlier summary keeps its true coverage if the extension fails or cannot run', async () => {
+  for (const summarize of [
+    undefined,
+    async () => '',
+    async () => {
+      throw Error('offline');
+    },
+    async () => 'x'.repeat(1536),
+  ]) {
+    const result = await context({ ...rolling, summary: cached }, summarize);
+    expect(result.summary).toEqual(cached);
+    expect(result.messages[1]?.content).toContain('remember A');
+    expect(result.messages[0]?.content).toContain('incomplete');
+    expect(result.messages.at(-1)).toEqual(latest.message);
+  }
+});
+test('a refused incremental summary does not bypass the model retry budget', async () => {
+  await expect(
+    context({ ...rolling, summary: cached }, async () => {
+      throw new RuntimeFault('RATE_LIMIT');
+    }),
+  ).rejects.toThrow('RATE_LIMIT');
+});
+test('a partial, altered, foreign or malformed cached prefix cannot be used as a summary source', async () => {
+  for (const summary of [
+    { ...cached, to: 1, digest: hash(prefix.slice(0, 1)) },
+    { ...cached, digest: '0'.repeat(64) },
+    { ...cached, model: 'elsewhere' },
+    { ...cached, version: 2 } as unknown as Summary,
+    { ...cached, text: 'token=private' },
+  ]) {
+    const seen: Message[][] = [];
+    const result = await context({ ...rolling, summary }, async (messages) => {
+      seen.push(messages);
+      return 'unexpected';
+    });
+    expect(seen).toEqual([]);
+    expect(result.summary).toBeUndefined();
+  }
+});
+test('a previous turn cannot retain a correction and answer without the original request', async () => {
+  const items: HistoryEntry[] = [
+    { runId: 'old', message: { role: 'user', content: 'original'.repeat(200) } },
+    ...turn('old', 'do it the other way'),
+    latest,
+  ];
+  const result = await context({ ...rolling, history: items });
+  expect(result.messages.slice(1)).toEqual([latest.message]);
+  expect(result.dropped).toBe(3);
+});
+
+test('an existing long backlog can be summarized in consecutive whole prefixes, one request at a time', async () => {
+  const seen: Message[][] = [];
+  const generate = async (messages: Message[]) => {
+    seen.push(messages);
+    return 'batch ' + seen.length;
+  };
+  const first = await context(rolling, generate);
+  expect(first.summary).toEqual({ ...cached, text: 'batch 1' });
+  expect(first.messages[0]?.content).toContain('incomplete');
+  expect(seen).toEqual([prefix.map((r) => r.message)]);
+  if (!first.summary) throw Error('Expected a summary');
+  const second = await context({ ...rolling, summary: first.summary }, generate);
+  expect(second.summary?.to).toBe(4);
+  expect(second.summary?.digest).toBe(hash([...prefix, ...more]));
+  expect(seen).toHaveLength(2);
+  expect(seen[1]?.slice(1)).toEqual(more.map((r) => r.message));
+});
+
+test('a cached summary cannot displace the most recent complete instructions that still fit', async () => {
+  const correction = turn('recent', 'leave the release branch untouched');
+  const history = [...prefix, ...correction, latest];
+  const baseline = await context({ ...rolling, history: [...correction, latest] });
+  const tight = { ...rolling, history, available: baseline.tokens };
+  const seen: Message[][] = [];
+  const result = await context({ ...tight, summary: cached }, async (messages) => {
+    seen.push(messages);
+    return 'stale';
+  });
+  expect(result.messages.slice(1)).toEqual([...correction, latest].map((r) => r.message));
+  expect(result.dropped).toBe(2);
+  expect(seen).toEqual([]);
+});
+
+test('RT06 frame limit leaves no orphaned calls in a partial summary', async () => {
+  const rows = Array.from({ length: 511 }, (_, i) => turn('old' + i, 'ok')).flat();
+  const exchange = history.slice(0, 3);
+  const big = {
+    ...rolling,
+    available: 200_000,
+    history: [
+      ...rows,
+      ...exchange,
+      { ...latest, message: { role: 'user' as const, content: '界'.repeat(65500) } },
+    ],
+  };
+  const seen: Message[][] = [];
+  const summary = async (messages: Message[]) => {
+    seen.push(messages);
+    return 'old facts';
+  };
+  // The latest turn consumes most bytes. Make the final omitted exchange
+  // too big to fit beside it, so all 1,025 rows compete for one summary.
+  const final = big.history[rows.length];
+  if (!final) throw Error();
+  big.history[rows.length] = { ...final, message: { role: 'user', content: 'x'.repeat(5000) } };
+  const first = await context(big, summary);
+  expect(first.summary?.to).toBe(rows.length);
+  expect(seen[0]).toHaveLength(rows.length);
+  if (!first.summary) throw Error();
+  const second = await context({ ...big, summary: first.summary }, summary);
+  expect(seen[1]?.slice(-2)).toEqual(exchange.slice(-2).map((row) => row.message));
+  expect(second.summary?.to).toBe(rows.length + 3);
+  expect(second.messages.at(-1)).toEqual(big.history.at(-1)?.message);
 });

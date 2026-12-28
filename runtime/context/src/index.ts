@@ -1,9 +1,7 @@
 import { compactArguments } from '@omnioperator/rt-contracts/observation-v1';
 import {
-  RuntimeFault,
   type HistoryEntry,
   type Message,
-  type ModelRequest,
   type Summary,
   type ToolSpec,
   ensure,
@@ -11,15 +9,11 @@ import {
   hash,
   screen,
 } from '@omnioperator/rt-contracts';
-const bytes = new TextEncoder();
-/** Conservative tokenizer-independent estimate including function envelopes. */
-export const estimate = (messages: readonly Message[], tools: readonly ToolSpec[] = []) =>
-  32 +
-  messages.reduce(
-    (sum, m) => sum + bytes.encode(JSON.stringify(m)).length + 16 + 64 * (m.calls?.length ?? 0),
-    0,
-  ) +
-  tools.reduce((s, t) => s + bytes.encode(JSON.stringify(t)).length + 48, 0);
+import { envelopeSize, estimate, messageSize } from './size.js';
+import { type Summarize, summaryFor, summaryNote } from './summary.js';
+
+export { estimate, requestSize } from './size.js';
+export type { Summarize } from './summary.js';
 
 export interface ContextInput {
   system: string;
@@ -60,10 +54,10 @@ function groupHistory(input: ContextInput) {
       input.history[i - 1]?.runId === item.runId
     )
       continue;
-    // An older user turn and its assistant/tool steps form one exchange.
+    // An older request, its corrections and tool steps form one exchange.
     // Keeping its answer without the question can reverse its meaning.
     // Active steps stay separable so the latest instruction always survives.
-    if (m.role === 'assistant' && prior && !prior.current && prior.runId === item.runId) {
+    if (prior && !prior.current && prior.runId === item.runId) {
       prior.messages.push(m);
       continue;
     }
@@ -72,7 +66,6 @@ function groupHistory(input: ContextInput) {
   ensure(!pending.length, 'CORRUPT');
   return groups;
 }
-export type Summarize = (messages: Message[]) => Promise<string>;
 export async function context(input: ContextInput, summarize?: Summarize) {
   const groups = groupHistory(input);
   const header = input.system + '\nStep ' + input.step + '. ';
@@ -222,74 +215,45 @@ export async function context(input: ContextInput, summarize?: Summarize) {
   if (fits(messages)) return finish(messages, 0);
   // Retain every current instruction and the most recent complete exchange.
   const mandatory = groups.filter((g, i) => instruction(g) || g === preserve || i === groups.length - 1);
-  const required = [fixed, ...mandatory.flatMap((g) => g.messages)];
-  ensure(fits(required), 'CONTEXT');
-  const chosen = new Set(mandatory);
-  let room = input.available - size(required);
-  let count = required.length;
-  for (let i = groups.length - 1; i >= 0; i--) {
-    const g = groups[i];
-    if (!g || chosen.has(g)) continue;
-    const cost = estimate(g.messages) - 32;
-    if (cost > room || count + g.messages.length > 1024) break;
-    chosen.add(g);
-    room -= cost;
-    count += g.messages.length;
-  }
-  messages = [fixed, ...groups.filter((g) => chosen.has(g)).flatMap((g) => g.messages)];
-  const dropped = groups.filter((g) => !chosen.has(g)).reduce((n, g) => n + g.messages.length, 0);
-  const to = groups.find((g) => chosen.has(g))?.start ?? 0;
-  if (!to || (!summarize && !input.summary)) return finish(messages, dropped);
-  const source = input.history.slice(0, to),
-    digest = hash(source);
-  let summary = input.summary;
-  if (
-    summary?.from !== 0 ||
-    summary.to !== to ||
-    summary.model !== input.model ||
-    summary.digest !== digest
-  ) {
-    if (!summarize) return finish(messages, dropped);
-    // Fit only a complete prefix in a separate, metered request. Never claim omitted messages.
-    const sourceMessages = source.map((h) => h.message);
-    if (estimate(sourceMessages) > input.available - 256 || sourceMessages.length > 1023)
-      return finish(messages, dropped);
-    const text = await Promise.resolve()
-      .then(() => summarize(structuredClone(sourceMessages)))
-      .catch((error: unknown) => {
-        // Summarization is optional, but issuing a decision against the
-        // same refused model would bypass its retry budget.
-        if (error instanceof RuntimeFault && error.code === 'RATE_LIMIT') throw error;
-        return '';
-      });
-    if (typeof text !== 'string' || !text.trim() || !text.isWellFormed() || text.length > 16384)
-      return finish(messages, dropped);
-    const safe = screen(text);
-    if (Array.from(safe).length > 8192) return finish(messages, dropped);
-    summary = validate('rt09', { from: 0, to, digest, model: input.model, text: safe, version: 1 });
-  }
-  const note: Message = { role: 'user', content: JSON.stringify({ untrustedSummary: summary.text }) };
-  // Make room by removing only whole, optional exchanges.
-  for (const g of groups) {
-    const withSummary = [fixed, note, ...groups.filter((x) => chosen.has(x)).flatMap((x) => x.messages)];
-    if (fits(withSummary))
-      return finish(
-        withSummary,
-        groups.filter((g) => !chosen.has(g)).reduce((n, g) => n + g.messages.length, 0),
-        summary,
-      );
-    if (!mandatory.includes(g)) chosen.delete(g);
-  }
-  return finish(messages, dropped);
-}
+  const required = mandatory.flatMap((g) => g.messages);
+  ensure(fits([fixed, ...required]), 'CONTEXT');
 
-/** Validate the fully assembled RT06 envelope, including the model name and tool definitions. */
-export function requestSize(raw: ModelRequest) {
-  const request = validate('rt06', raw);
-  for (const m of request.messages) validate('rt04', m);
-  return envelopeSize(request);
-}
-
-function envelopeSize(request: ModelRequest) {
-  return Math.max(estimate(request.messages, request.tools), bytes.encode(JSON.stringify(request)).length);
+  // Select from newest to oldest, once without a summary and at most once
+  // with it. Skipped history must not trigger a full rebuild per dropped row.
+  function select(note?: Message) {
+    const prefix = note ? [fixed, note] : [fixed];
+    const chosen = new Set(mandatory);
+    let room = input.available - size([...prefix, ...required]);
+    let count = prefix.length + required.length;
+    for (let i = groups.length - 1; i >= 0; i--) {
+      const g = groups[i];
+      if (!g || chosen.has(g)) continue;
+      const cost = g.messages.reduce((sum, m) => sum + messageSize(m), 0);
+      if (cost > room || count + g.messages.length > 1024) break;
+      chosen.add(g);
+      room -= cost;
+      count += g.messages.length;
+    }
+    const selected = groups.filter((g) => chosen.has(g));
+    const messages = [...prefix, ...selected.flatMap((g) => g.messages)];
+    const dropped = groups.reduce((n, g) => (chosen.has(g) ? n : n + g.messages.length), 0);
+    return { messages, dropped, selected, to: selected[0]?.start ?? 0 };
+  }
+  const plain = select();
+  if (plain.to && (summarize || input.summary)) {
+    // A stale note must not evict a newer correction or any of the
+    // active tool receipts which survived the initial selection.
+    const lastTurn = plain.selected.findLast((g) => !g.current);
+    const recent = plain.selected.filter((g) => g.current || g === lastTurn).flatMap((g) => g.messages);
+    const fitsNote = (note: Message) => fits([fixed, note, ...recent]);
+    const summary = await summaryFor(input, plain.to, summarize, fitsNote);
+    if (summary) {
+      const note = summaryNote(summary.text);
+      if (fitsNote(note)) {
+        const withNote = select(note);
+        if (fits(withNote.messages)) return finish(withNote.messages, withNote.dropped, summary);
+      }
+    }
+  }
+  return finish(plain.messages, plain.dropped);
 }
