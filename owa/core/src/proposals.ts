@@ -144,49 +144,6 @@ export function processRequests(
     return true;
   });
 }
-/** Limit automatic repairs to a positively settled execution with no physical effects. */
-export function repair(db: Unit, s: Dispatch, t: Task) {
-  if (!t.assignment || t.state !== 'replanning' || !db.get('continuous', t.goalId) || s.reg.reasons(t).length)
-    return;
-  const a = db.need<Allocation>('allocation', t.assignment);
-  const meter = db.need<{ unknown?: boolean }>('meter', a.id);
-  const ops = db.need<{ result?: { effect: string } }[]>('receipts', a.id);
-  const output = db.need<WorkerOutput>('output', a.id);
-  const repeats = db.get<string[]>('repairs', t.id) ?? [];
-  const result = fingerprint(output);
-  const possible =
-    (!meter.unknown &&
-      a.state === 'settled' &&
-      ops.every((o) => o.result?.effect === 'none') &&
-      !repeats.includes(result) &&
-      s.capacity.replan === 0) ||
-    repeats.length < s.capacity.replan;
-  db.command(db.owner, fingerprint(['repair', a.id]), ['repair', t.id, t.revision], (emit) => {
-    if (!possible) {
-      const ref = validate('ow18', {
-        id: db.id(),
-        taskId: t.id,
-        kind: 'human',
-        initiator: db.owner,
-        reason: 'verification',
-        state: 'requested',
-        depth: 1,
-        deadline: a.contract.deadline,
-      });
-      db.put('intervention', ref.id, ref);
-      emit('InterventionRequested', ref.id);
-      return false;
-    }
-    db.put('repairs', t.id, [...repeats, result]);
-    const updated = move(move(t, 'planned', db.now()), 'ready', db.now());
-    delete updated.assignment;
-    updated.objective =
-      t.objective.slice(0, 8000) + '\nIndependent verification failed. Recheck the acceptance criteria.';
-    s.reg.save(updated, emit);
-    emit('RepairScheduled', t.id);
-    return true;
-  });
-}
 /** Detect actual combined waits. Pure relationship cycles never enter this graph. */
 export function waitCycle(tasks: Task[], dependencies: Dependency[], resourceOwners: Map<string, string>) {
   const edges = new Map<string, string[]>();

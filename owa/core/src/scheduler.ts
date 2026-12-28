@@ -14,7 +14,7 @@ import {
 } from '@omnioperator/ow-contracts';
 import { strictJson, ensure, move } from './graph.js';
 import { registry, type Unit } from './registry.js';
-import { resolveCapacity, type OwaCapacity } from './capacity.js';
+import { canAttempt, resolveCapacity, type OwaCapacity } from './capacity.js';
 export function fingerprint(input: unknown) {
   const d = digest('owa.v1', input);
   ensure(d.ok);
@@ -81,7 +81,7 @@ export function order(items: Task[], goals: Goal[], now: number, last?: string) 
         a.id.localeCompare(b.id),
     );
 }
-interface Meter {
+export interface Meter {
   id: string;
   goalId: string;
   cap: Budget;
@@ -190,7 +190,7 @@ export function scheduler(
       g = reg.getGoal(t.goalId),
       reasons = [...reg.reasons(t), ...info.reasons];
     const active = pending();
-    if (capacity.attempts > 0 && t.generation >= capacity.attempts) reasons.push('attempt-limit');
+    if (!canAttempt(capacity, t.generation)) reasons.push('attempt-limit');
     if (active.some((a) => a.contract.workspace === profile.workspace)) reasons.push('workspace');
     if (active.some((a) => a.taskId === t.id)) reasons.push('owner');
     if (

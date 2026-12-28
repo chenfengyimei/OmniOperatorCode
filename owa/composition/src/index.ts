@@ -497,7 +497,18 @@ export function openProject(options: Options, detach = () => {}) {
             }
           }
         const tasks = reg.listTasks();
-        for (const t of tasks) if (!work && t.state === 'replanning') repair(db, s, t);
+        if (!work) {
+          for (const t of tasks) {
+            if (t.state !== 'replanning') continue;
+            try {
+              repair(db, s, t);
+            } catch {
+              // A missing receipt on one task cannot turn into a retry or
+              // prevent independent tasks from reaching reserve().
+              alert(t.id, 'repair');
+            }
+          }
+        }
         work?.finish(s, proof.valid);
         const holds = new Map<string, string>();
         for (const a of s.pending())

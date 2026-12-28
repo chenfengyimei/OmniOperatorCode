@@ -81,3 +81,9 @@ export function resolveCapacity(input?: Partial<OwaCapacity>): OwaCapacity {
 }
 
 export const limits = DEFAULT_CAPACITY;
+
+// Generation counts actual dispatches. A replan or takeover also needs
+// another dispatch and must not abandon the current owner at the limit.
+export function canAttempt(capacity: Pick<OwaCapacity, 'attempts'>, generation: number) {
+  return capacity.attempts === 0 || generation < capacity.attempts;
+}
