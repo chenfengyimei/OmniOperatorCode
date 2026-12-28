@@ -77,6 +77,8 @@ export function sidecar(path: string | undefined, lost: () => void, invalidated:
   const child = spawn(execPath, path ? [entry, path] : [entry], {
     env,
     cwd: app.getPath('userData'),
+    shell: false,
+    detached: false,
     windowsHide: true,
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
   });

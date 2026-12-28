@@ -111,3 +111,22 @@ pnpm run app:smoke                                               通过
 浏览器和 Electron 旅程都覆盖预算提额、六个并行模块、主会话与 Worker 会话、工具链和变更回执、离线缓存、重连恢复、重启后复用历史及已有 Web 网关接续。`app:smoke` 使用本机回环模型，报告 `requests: 2`、`webFollowUp: true`、`borrowedGateway: true`。这些结果证明本机装配链路可运行，不代表付费模型、真实隔离、Windows/Linux 真机安装、正式签名或发行服务已经验收。
 
 本轮静态检查 `biome lint`、`format:check`、`check:docs`、`check:arch`、`check:owa` 和 `git diff --check` 均通过。回退时同时移除产品层的容量传递和对应回归，保留原有 OWA 默认容量与历史记录。
+
+## P8-A7.3 · 安装、首次启动与无终端流程修复
+
+本节点修复了首个桌面版本的用户流程缺口。Windows NSIS 从一键安装改为标准向导，默认当前用户安装，同时允许选择其他磁盘和目录，完成页启动应用并创建桌面、开始菜单快捷方式。macOS DMG 明确放置应用程序文件夹入口。桌面开发启动和 App sidecar 均显式关闭 shell、隐藏控制台并保持子进程由 App 管理，用户不需要打开或保留终端窗口。
+
+首次冷启动会在用户档案之外创建带固定标记的默认工作区，自动登记并授信后直接打开工作台。已有可信项目仍按历史顺序恢复，用户从工作台添加其他目录时继续使用系统选择器和明确授信。默认目录若被用户占用，不会自动信任其中的文件，而是选择隔离的默认目录名。默认工作区没有项目删除入口。
+
+### 本地验证
+
+```text
+pnpm --filter @omnioperator/web-gateway run typecheck       通过
+pnpm --filter @omnioperator/web-gateway run build           通过
+pnpm --filter @omnioperator/app-shell run typecheck         通过
+pnpm run app:smoke                                           通过（requests: 2，重连、离线、重启、借用网关均通过）
+git diff --check                                            通过
+临时 OMNICODE_HOME 冷启动 app-entry                       通过，收到 ready，无 choose/confirm，默认目录已创建并授信
+```
+
+本轮未在原生 Windows 安装器或另一台 macOS 设备上点击完整向导。交叉打包和正式签名、公证仍按 A7.1 的平台边界单独取证。新的安装器配置将在下一个候选包中生效，已发布的 v1.0.0 不被覆盖。

@@ -191,8 +191,32 @@ try {
       notarize: false,
       hardenedRuntime: signed,
     },
+    // Keep the macOS image familiar. The application is copied to Applications
+    // with one drag, so users do not need to remember the mounted image later.
+    dmg: {
+      title: name,
+      window: { width: 640, height: 420 },
+      contents: [
+        { x: 170, y: 210, type: 'file' },
+        { x: 470, y: 210, type: 'link', path: '/Applications' },
+      ],
+    },
     win: { icon, signAndEditExecutable: local || signed },
-    nsis: { oneClick: true, perMachine: false, deleteAppDataOnUninstall: false },
+    // A normal assisted installer is required for a first-class Windows
+    // install. It lets a user keep the safe per-user default or choose another
+    // drive, creates both common launch entries and starts the app once the
+    // wizard finishes. Upgrades keep the existing installation directory.
+    nsis: {
+      oneClick: false,
+      perMachine: false,
+      allowToChangeInstallationDirectory: true,
+      createDesktopShortcut: true,
+      createStartMenuShortcut: true,
+      shortcutName: name,
+      runAfterFinish: true,
+      installerLanguages: ['en_US', 'zh_CN'],
+      deleteAppDataOnUninstall: false,
+    },
     linux: { syncDesktopName: true, category: 'Development', icon, executableName: 'omnioperator-code' },
     async afterPack(ctx) {
       const kit = includedKit(ctx);
