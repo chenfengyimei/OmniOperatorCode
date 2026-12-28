@@ -44,15 +44,30 @@ export function createModelHost(raw: ModelPolicy, now: () => number, journal?: U
   const entries = new Map<string, CatalogRecord>();
   const id = (provider: string, model: string) => provider + '/' + model;
   const healthy = new Set<string>();
-  let open = true;
+  let open = true,
+    writing = false,
+    uncertain = false;
   requireRule(!journal || journal.project === policy.project, 'DENIED');
   let checkpoint = journal?.read();
   let ledger: Reservation[] = [];
   function persist(next: Reservation[]) {
     if (journal) {
-      const text = JSON.stringify({ format: 1, project: policy.project, rows: next });
-      journal.replace(checkpoint, text);
-      checkpoint = text;
+      requireRule(!uncertain, 'UNKNOWN');
+      requireRule(!writing, 'CONFLICT');
+      writing = true;
+      try {
+        const text = JSON.stringify({ format: 1, project: policy.project, rows: next });
+        journal.replace(checkpoint, text);
+        checkpoint = text;
+      } catch (error) {
+        // Replacement may have succeeded despite losing its receipt.
+        // The next host must read back the journal before another attempt.
+        open = false;
+        uncertain = true;
+        throw error;
+      } finally {
+        writing = false;
+      }
     }
     ledger = next;
   }
@@ -79,7 +94,10 @@ export function createModelHost(raw: ModelPolicy, now: () => number, journal?: U
       persist(ledger.map((r) => (r.state === 'reserved' ? { ...r, state: 'unknown' } : r)));
   }
   function allowed() {
-    requireRule(open && policy.state === 'active' && now() < policy.expires);
+    const time = now();
+    requireRule(
+      open && policy.state === 'active' && Number.isSafeInteger(time) && time >= 0 && time < policy.expires,
+    );
   }
   function registerProvider(record: CatalogRecord) {
     allowed();
@@ -98,10 +116,31 @@ export function createModelHost(raw: ModelPolicy, now: () => number, journal?: U
         ? !p.credentialRef
         : !!p.credentialRef && m.privacy !== 'local' && price.input > 0 && price.output > 0,
     );
-    const k = id(p.id, m.model),
-      old = entries.get(k);
-    requireRule(!old || p.revision > old.provider.revision, 'STALE');
-    for (const e of entries.values()) requireRule(e.price.currency === price.currency, 'CURRENCY');
+    const k = id(p.id, m.model);
+    // An endpoint and its credential belong to the provider, not just one
+    // model. Validate the entire update before evicting any old routes.
+    const stale: string[] = [];
+    for (const [key, e] of entries) {
+      requireRule(e.price.currency === price.currency, 'CURRENCY');
+      const old = e.provider;
+      if (old.id !== p.id) continue;
+      if (p.revision > old.revision) stale.push(key);
+      else
+        requireRule(
+          p.revision === old.revision &&
+            key !== k &&
+            p.protocol === old.protocol &&
+            p.endpoint === old.endpoint &&
+            p.local === old.local &&
+            p.enabled === old.enabled &&
+            p.credentialRef === old.credentialRef,
+          'STALE',
+        );
+    }
+    for (const key of stale) {
+      entries.delete(key);
+      healthy.delete(key);
+    }
     entries.set(k, { provider: p, model: m, price });
     if (p.enabled) healthy.add(k);
     else healthy.delete(k);
@@ -110,6 +149,8 @@ export function createModelHost(raw: ModelPolicy, now: () => number, journal?: U
     allowed();
     const profile = validate('md04', raw);
     requireRule(Number.isSafeInteger(inputTokens) && inputTokens >= 0 && profile.project === policy.project);
+    const room = ledger.reduce((n, row) => n - row.cost, policy.maxCost);
+    let first: CatalogRecord | undefined;
     for (const provider of profile.providers)
       for (const model of profile.models) {
         const k = id(provider, model),
@@ -123,26 +164,31 @@ export function createModelHost(raw: ModelPolicy, now: () => number, journal?: U
         )
           continue;
         const maximum = Math.max(e.price.input, e.price.cached, e.price.cacheWrite);
-        if (
-          estimateUsage(
-            { input: inputTokens, output: profile.maxOutput, cached: 0, cacheWrite: 0, reasoning: 0 },
-            { ...e.price, input: maximum },
-          ) > policy.maxCost
-        )
-          continue;
-        const seal = digest('md.binding', [policy, profile, e]);
-        requireRule(seal.ok, 'INVALID');
-        return validate('md11', {
-          profile: profile.id,
-          provider,
-          model,
-          revision: e.provider.revision,
-          priceVersion: e.price.version,
-          binding: seal.value,
-          reason: 'first verified match in profile order',
-        });
+        const cost = estimateUsage(
+          { input: inputTokens, output: profile.maxOutput, cached: 0, cacheWrite: 0, reasoning: 0 },
+          { ...e.price, input: maximum },
+        );
+        if (cost > policy.maxCost) continue;
+        first ??= e;
+        if (cost <= room) return quote(profile, e);
       }
-    throw Error('UNAVAILABLE');
+    // Bindings can outlive a temporary hold. If no alternative is currently
+    // affordable, keep the preferred quote. Only begin() authorizes spending.
+    requireRule(first, 'UNAVAILABLE');
+    return quote(profile, first);
+  }
+  function quote(profile: ModelProfile, e: CatalogRecord) {
+    const seal = digest('md.binding', [policy, profile, e]);
+    requireRule(seal.ok, 'INVALID');
+    return validate('md11', {
+      profile: profile.id,
+      provider: e.provider.id,
+      model: e.model.model,
+      revision: e.provider.revision,
+      priceVersion: e.price.version,
+      binding: seal.value,
+      reason: 'first verified match in profile order',
+    });
   }
   function createBinding(profile: ModelProfile, inputTokens: number) {
     const captured = validate('md04', profile),
@@ -159,7 +205,12 @@ export function createModelHost(raw: ModelPolicy, now: () => number, journal?: U
       begin(input: number, output: number, tools: boolean) {
         allowed();
         requireRule(
-          Number.isSafeInteger(input) && input >= 0 && Number.isSafeInteger(output) && output > 0,
+          !writing &&
+            typeof tools === 'boolean' &&
+            Number.isSafeInteger(input) &&
+            input >= 0 &&
+            Number.isSafeInteger(output) &&
+            output > 0,
           'INVALID',
         );
         requireRule(
@@ -167,7 +218,7 @@ export function createModelHost(raw: ModelPolicy, now: () => number, journal?: U
             healthy.has(k) &&
             output <= captured.maxOutput &&
             input + output <= entry.model.context &&
-            (!tools || entry.model.features.includes('tools')),
+            (!tools || (captured.role !== 'main' && entry.model.features.includes('tools'))),
         );
         const id = String(ledger.length + 1);
         const price = entry.price;
@@ -205,9 +256,13 @@ export function createModelHost(raw: ModelPolicy, now: () => number, journal?: U
     setHealth(provider: string, model: string, ok: boolean) {
       allowed();
       const k = id(provider, model);
-      requireRule(entries.has(k));
+      const entry = entries.get(k);
+      requireRule(entry && typeof ok === 'boolean' && (!ok || entry.provider.enabled));
       if (ok) healthy.add(k);
-      else healthy.delete(k);
+      else if (healthy.delete(k)) {
+        // Re-enabling this model must not revive previously issued handles.
+        entries.set(k, { ...entry });
+      }
     },
     getHealth(provider: string, model: string) {
       allowed();

@@ -12,6 +12,10 @@
       "types": "./src/catalogue-v1.ts",
       "import": "./dist/catalogue-v1.js"
     },
+    "./http-v1": {
+      "types": "./src/http-v1.ts",
+      "import": "./dist/http-v1.js"
+    },
     "./go-v1": {
       "types": "./src/go-v1.ts",
       "import": "./dist/go-v1.js"

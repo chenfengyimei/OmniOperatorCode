@@ -1,4 +1,5 @@
 import { chat, go } from '@omnioperator/rt-providers';
+import { modelHttpFault, rejectedBeforeStream } from '@omnioperator/rt-providers/http-v1';
 import { goSession } from '@omnioperator/rt-providers/go-v1';
 import {
   ensure,
@@ -33,15 +34,13 @@ function payload(request: ModelRequest, anthropic: boolean) {
   );
   const input: Json[] = [];
   let system: string | undefined;
-  const pending = new Set<string>();
-  for (const [index, m] of request.messages.entries()) {
+  // RT06 has already checked system placement and complete tool batches.
+  for (const m of request.messages) {
     if (m.role === 'system') {
-      ensure(index === 0);
       system = m.content;
       continue;
     }
     if (m.role === 'tool') {
-      ensure(m.callId && pending.delete(m.callId));
       if (anthropic) {
         const prev = input.at(-1);
         const block = { type: 'tool_result', tool_use_id: m.callId, content: m.content };
@@ -50,19 +49,15 @@ function payload(request: ModelRequest, anthropic: boolean) {
       } else input.push({ type: 'function_call_output', call_id: m.callId, output: m.content });
       continue;
     }
-    ensure(!pending.size);
     const blocks: Json[] = m.content ? [{ type: 'text', text: m.content }] : [];
     if (!anthropic && m.content) input.push({ role: m.role, content: m.content });
     for (const c of m.calls ?? []) {
-      ensure(m.role === 'assistant' && !pending.has(c.id));
-      pending.add(c.id);
       if (anthropic)
         blocks.push({ type: 'tool_use', id: c.id, name: c.name, input: object(JSON.parse(c.arguments)) });
       else input.push({ type: 'function_call', call_id: c.id, name: c.name, arguments: c.arguments });
     }
     if (anthropic) input.push({ role: m.role, content: blocks });
   }
-  ensure(!pending.size);
   return {
     model: request.model,
     stream: true,
@@ -125,24 +120,17 @@ export function bindProvider(binding: Binding, access: Access): ModelSource {
         : url.protocol === 'https:' && !!p.credentialRef),
     'DENIED',
   );
-  function key() {
-    binding.check();
-    const value = credential(p.credentialRef ?? '');
-    ensure(/^[\x21-\x7e]{8,512}$/.test(value), 'DENIED');
-    return value;
+  function chatSource(key: string) {
+    return p.endpoint === go.base && m.model === go.model
+      ? goSession({ project, agent, session }, () => key)
+      : chat({
+          model: m.model,
+          base: p.endpoint,
+          local: p.local,
+          ...(!p.local ? { credential: () => key } : {}),
+          timeoutMs: 30000,
+        });
   }
-  const source =
-    p.protocol !== 'chat'
-      ? undefined
-      : p.endpoint === go.base && m.model === go.model
-        ? goSession({ project, agent, session }, key)
-        : chat({
-            model: m.model,
-            base: p.endpoint,
-            local: p.local,
-            ...(!p.local ? { credential: key } : {}),
-            timeoutMs: 30000,
-          });
   const anthropic = p.protocol === 'messages';
   url.pathname = url.pathname.replace(/\/$/, '') + (anthropic ? '/messages' : '/responses');
   return Object.freeze({
@@ -151,30 +139,63 @@ export function bindProvider(binding: Binding, access: Access): ModelSource {
       binding.check();
       const req = validate('rt06', raw);
       ensure(!signal.aborted, 'ABORTED');
-      ensure(req.model === m.model && req.maxTokens <= m.maxOutput && allow(structuredClone(req)), 'DENIED');
-      assertSafe(JSON.stringify(req));
+      ensure(req.model === m.model && req.maxTokens <= m.maxOutput, 'DENIED');
+      const encoded = JSON.stringify(req);
+      assertSafe(encoded);
+      const authorize = () => {
+        ensure(allow(structuredClone(req)) === true, 'DENIED');
+        binding.check();
+        ensure(!signal.aborted, 'ABORTED');
+      };
+      authorize();
+      // Invalid payloads are local errors, not billable attempts.
+      let body: string | undefined;
+      try {
+        if (p.protocol === 'chat') {
+          for (const tool of req.tools) object(JSON.parse(tool.parameters));
+        } else body = JSON.stringify(payload(req, anthropic));
+      } catch {
+        throw new RuntimeFault('INVALID');
+      }
       const timer = AbortSignal.timeout(30000);
       const charge = binding.begin(
-        new TextEncoder().encode(JSON.stringify(req)).length + 128,
+        new TextEncoder().encode(encoded).length + 128,
         req.maxTokens,
         req.tools.length > 0,
       );
       let metered = false,
+        dispatched = false,
+        received = false,
         cacheWrite = 0;
       const account = (frame: import('@omnioperator/rt-contracts').Frame) => {
+        received = true;
         if (frame.kind === 'usage' && frame.usage) {
           ensure(!metered);
           charge({ ...frame.usage, cacheWrite });
           metered = true;
         }
+        binding.check();
+        ensure(!signal.aborted, 'ABORTED');
       };
       try {
-        if (source) {
+        // Reservation storage and credential retrieval can invalidate the
+        // binding. Never share a resolved key between concurrent requests.
+        binding.check();
+        ensure(!signal.aborted, 'ABORTED');
+        let key = '';
+        if (!p.local) {
+          key = credential(p.credentialRef ?? '');
+          ensure(typeof key === 'string' && /^[\x21-\x7e]{8,512}$/.test(key), 'DENIED');
+        }
+        authorize();
+        if (p.protocol === 'chat') {
+          const source = chatSource(key);
+          dispatched = true;
           for await (const frame of source.stream(req, signal)) {
-            binding.check();
             account(frame);
             yield frame;
           }
+          binding.check();
           return;
         }
         const headers: Record<string, string> = {
@@ -183,25 +204,31 @@ export function bindProvider(binding: Binding, access: Access): ModelSource {
         };
         if (anthropic) headers['anthropic-version'] = '2023-06-01';
         if (!p.local) {
-          if (anthropic) headers['x-api-key'] = key();
-          else headers['authorization'] = 'Bearer ' + key();
+          if (anthropic) headers['x-api-key'] = key;
+          else headers['authorization'] = 'Bearer ' + key;
         }
+        ensure(body);
+        dispatched = true;
         const response = await fetch(url, {
           method: 'POST',
           headers,
           redirect: 'error',
           signal: AbortSignal.any([signal, timer]),
-          body: JSON.stringify(payload(req, anthropic)),
+          body,
         });
+        if (!response.ok) {
+          try {
+            throw await modelHttpFault(response);
+          } finally {
+            await response.body?.cancel().catch(() => {});
+          }
+        }
         if (
-          !response.ok ||
           !response.body ||
-          !response.headers.get('content-type')?.startsWith('text/event-stream')
+          response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'text/event-stream'
         ) {
           await response.body?.cancel().catch(() => {});
-          throw new RuntimeFault(
-            response.status === 429 ? 'RATE_LIMIT' : response.status >= 500 ? 'INTERRUPTED' : 'DENIED',
-          );
+          throw new RuntimeFault('INVALID');
         }
         const stream = sse(response.body);
         for await (const f of anthropic
@@ -209,12 +236,17 @@ export function bindProvider(binding: Binding, access: Access): ModelSource {
               cacheWrite = n;
             })
           : responses(stream)) {
-          binding.check();
           account(f);
           yield f;
         }
+        binding.check();
       } catch (e) {
+        if (!dispatched || (!received && rejectedBeforeStream(e))) {
+          metered = true;
+          charge({ input: 0, output: 0, cached: 0, reasoning: 0, cacheWrite: 0 });
+        }
         if (signal.aborted) throw new RuntimeFault('ABORTED');
+        if (!dispatched) throw new RuntimeFault('DENIED');
         if (e instanceof RuntimeFault) throw e;
         throw new RuntimeFault('INTERRUPTED');
       } finally {

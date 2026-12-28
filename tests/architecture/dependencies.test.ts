@@ -23,6 +23,7 @@ const config = {
       '@omnioperator/product-sdk/model-v1': ['./interfaces/sdk/src/model-v1.ts'],
       '@omnioperator/rt-gateway/turn-v1': ['./runtime/gateway/src/turn-v1.ts'],
       '@omnioperator/rt-gateway/observation-v1': ['./runtime/gateway/src/observation-v1.ts'],
+      '@omnioperator/rt-providers/http-v1': ['./runtime/providers/src/http-v1.ts'],
       '@omnioperator/rt-providers/catalogue-v1': ['./runtime/providers/src/catalogue-v1.ts'],
       '@omnioperator/owa-composition/control-v1': ['./owa/composition/src/control-v1.ts'],
       '@omnioperator/owa-composition/work-v2': ['./owa/composition/src/work-v2.ts'],
@@ -756,6 +757,27 @@ test('only the designated product adapters can open native workers and processes
   expect(bad.status).not.toBe(0);
   for (const file of ['workbench.ts', 'ntfs.ts', 'bridge.ts'])
     expect(bad.stderr).toContain('[product-native] product/composition/src/' + file);
+});
+
+test('only the MD transport can classify provider HTTP errors outside RT', async () => {
+  const use = "import '@omnioperator/rt-providers/http-v1';";
+  const files = {
+    'runtime/providers/src/http-v1.ts': 'export {};',
+    'models/providers/src/index.ts': use,
+  };
+  expect((await check(files)).status).toBe(0);
+  const bad = await check({
+    ...files,
+    'models/providers/src/events.ts': use,
+    'product/composition/src/main.ts': use,
+    'runtime/sdk/src/index.ts': use,
+  });
+  for (const file of [
+    'models/providers/src/events.ts',
+    'product/composition/src/main.ts',
+    'runtime/sdk/src/index.ts',
+  ])
+    expect(bad.stderr).toContain('[private] ' + file);
 });
 
 test('only the product host can bind providers from the fixed directory', async () => {

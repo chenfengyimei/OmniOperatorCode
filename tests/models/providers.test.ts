@@ -2,10 +2,11 @@ import { openEngineeringLedger } from '@omnioperator/engineering-host';
 import { withTempDirectory } from '@omnioperator/testing';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { test, expect } from 'vitest';
+import { test, expect, vi } from 'vitest';
 import type { Provider, ModelProfile, ModelPolicy } from '@omnioperator/md-contracts';
 import { createModelHost, assemble, bindProvider } from '@omnioperator/md-providers';
 import { estimateUsage, reserve, settle } from '@omnioperator/md-core';
+import { rateRejection } from '@omnioperator/rt-contracts/rejection-v1';
 import type { ModelRequest } from '@omnioperator/rt-contracts';
 const policy: ModelPolicy = {
   project: 'demo',
@@ -248,4 +249,235 @@ test('model holds survive a crash without resetting the shared request limit', a
       }
     }
   });
+});
+
+const endpoint = 'http://127.0.0.1:12345/v1';
+const signal = new AbortController().signal;
+
+function sibling(entry: ReturnType<ReturnType<typeof create>['createBinding']>['entry'], model: string) {
+  return {
+    provider: { ...entry.provider },
+    model: { ...entry.model, model },
+    price: { ...entry.price, model },
+  };
+}
+
+test('a provider revision covers its entire catalogue, including credentials and disabled routes', () => {
+  const host = create('chat', endpoint);
+  const old = host.createBinding(profile, 10);
+  const same = sibling(old.entry, 'second');
+  const mixed = sibling(old.entry, 'third');
+  mixed.provider.endpoint += '/changed';
+  expect(() => host.registerProvider(mixed)).toThrow('STALE');
+  host.registerProvider(same);
+  old.check();
+  const updated = sibling(old.entry, 'second');
+  updated.provider.endpoint += '/new';
+  updated.provider.revision++;
+  host.registerProvider(updated);
+  expect(() => old.check()).toThrow('STALE');
+  expect(host.listModels().map((m) => m.model)).toEqual(['second']);
+  expect(() => host.registerProvider(old.entry)).toThrow('STALE');
+  const disabled = sibling(updated, 'second');
+  disabled.provider.enabled = false;
+  disabled.provider.revision++;
+  host.registerProvider(disabled);
+  expect(() => host.setHealth('demo', 'second', true)).toThrow();
+  expect(host.getHealth('demo', 'second')).toBe(false);
+});
+
+test('a recovered model needs a fresh binding and invalid health or time cannot grant access', () => {
+  const host = create('chat', endpoint);
+  const old = host.createBinding(profile, 10);
+  host.setHealth('demo', 'demo', false);
+  host.setHealth('demo', 'demo', true);
+  expect(() => old.check()).toThrow('STALE');
+  expect(() => old.begin(1, 1, false)).toThrow();
+  host.createBinding(profile, 10).check();
+  expect(() => host.setHealth('demo', 'demo', 'true' as unknown as boolean)).toThrow();
+  for (const time of [-1, 1.5, Number.NaN, '0' as unknown as number]) {
+    const bad = createModelHost(policy, () => time);
+    expect(() => bad.registerProvider(old.entry)).toThrow('DENIED');
+  }
+});
+
+test('model selection accounts for unknown holds when a cheaper approved model still fits', () => {
+  const host = create('chat', endpoint);
+  const first = host.createBinding(profile, 100);
+  const other = sibling(first.entry, 'economy');
+  other.price.input = other.price.output = 1;
+  host.registerProvider(other);
+  const choices = { ...profile, models: ['demo', 'economy'] };
+  expect(host.resolveProfile(choices, 2500).model).toBe('demo');
+  first.begin(7400, 100, false)();
+  const second = host.createBinding(choices, 2500);
+  expect(second.route.model).toBe('economy');
+  second.begin(2500, 100, false)();
+  expect(host.getUsage().map((v) => v.state)).toEqual(['unknown', 'unknown']);
+});
+
+test('a reservation written before a journal failure cannot be overwritten by the old host', () => {
+  let checkpoint: string | undefined;
+  let writes = 0;
+  const journal = {
+    project: policy.project,
+    read: () => checkpoint,
+    replace: (_previous: string | undefined, next: string) => {
+      checkpoint = next;
+      if (++writes === 1) throw Error('LOST');
+    },
+  };
+  const host = create('chat', endpoint, journal);
+  const old = host.createBinding(profile, 10);
+  expect(() => old.begin(100, 100, false)).toThrow('LOST');
+  expect(() => old.begin(500, 100, false)).toThrow();
+  expect(writes).toBe(1);
+  const restarted = create('chat', endpoint, journal);
+  expect(restarted.getUsage()).toEqual([{ id: '1', state: 'unknown', tokens: 200, cost: 300 }]);
+});
+
+for (const protocol of ['chat', 'responses', 'messages'] as const) {
+  test(
+    protocol + ' rechecks external disclosure, provider and cancellation before first dispatch',
+    async () => {
+      const post = vi.fn(async () => new Response('', { status: 500 }));
+      vi.stubGlobal('fetch', post);
+      try {
+        for (const stage of ['allow', 'credential', 'journal', 'cancel', 'badKey'] as const) {
+          const host = createModelHost(policy, () => 1, {
+            project: policy.project,
+            read: () => undefined,
+            replace: () => {
+              if (stage === 'journal') host.setHealth('demo', 'demo', false);
+            },
+          });
+          const entry = create(protocol, endpoint).createBinding(profile, 10).entry;
+          host.registerProvider({
+            ...entry,
+            provider: {
+              ...entry.provider,
+              endpoint: 'https://fixture.invalid',
+              local: false,
+              credentialRef: 'test',
+            },
+            model: { ...entry.model, privacy: 'approved' },
+          });
+          const ctl = new AbortController();
+          const binding = host.createBinding({ ...profile, external: true }, 10);
+          const source = bindProvider(binding, {
+            ...access,
+            allow: () => (stage === 'allow' ? (Promise.resolve(false) as unknown as boolean) : true),
+            credential: () => {
+              if (stage === 'credential') host.setHealth('demo', 'demo', false);
+              if (stage === 'cancel') ctl.abort();
+              return stage === 'badKey' ? (987654321 as unknown as string) : 'fixture-only';
+            },
+          });
+          await expect(assemble(source, request, ctl.signal)).rejects.toThrow();
+          expect(post, stage).not.toHaveBeenCalled();
+          expect(host.getUsage().every((r) => !r.cost && !r.tokens && r.state === 'settled')).toBe(true);
+        }
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+  test(protocol + ' distinguishes pre-stream quota from an interrupted transmission', async () => {
+    const post = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ error: { code: 'insufficient_quota' } }, { status: 429 }))
+      .mockRejectedValueOnce(Error('lost'));
+    vi.stubGlobal('fetch', post);
+    try {
+      const host = create(protocol, endpoint);
+      const source = bindProvider(host.createBinding(profile, 10), access);
+      const outcome = await assemble(source, request, signal).catch((e: unknown) => rateRejection(e));
+      expect(outcome).toBe('quota');
+      expect(host.getUsage()[0]).toEqual({ id: '1', tokens: 0, cost: 0, state: 'settled' });
+      await expect(assemble(source, request, signal)).rejects.toThrow('INTERRUPTED');
+      expect(host.getUsage()[1]?.state).toBe('unknown');
+      expect(post).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+}
+
+test('a lost settlement receipt fences every subsequent write until the host reopens', () => {
+  let checkpoint: string | undefined;
+  let writes = 0;
+  const journal = {
+    project: policy.project,
+    read: () => checkpoint,
+    replace: (_previous: string | undefined, next: string) => {
+      checkpoint = next;
+      if (++writes === 3) throw Error('LOST');
+    },
+  };
+  const host = create('chat', endpoint, journal);
+  const b = host.createBinding(profile, 10);
+  const first = b.begin(400, 200, true);
+  const second = b.begin(500, 100, true);
+  const usage = { input: 25, output: 5, cached: 0, reasoning: 0, cacheWrite: 0 };
+  expect(() => first(usage)).toThrow('LOST');
+  expect(() => second(usage)).toThrow();
+  expect(writes).toBe(3);
+  const restarted = create('chat', endpoint, journal);
+  expect(restarted.getUsage()).toEqual([
+    { id: '1', state: 'settled', tokens: 30, cost: 35 },
+    { id: '2', state: 'unknown', tokens: 600, cost: 700 },
+  ]);
+});
+
+test('unclassified and explicit transient rate rejections keep distinct retry decisions and no usage', async () => {
+  const post = vi
+    .fn()
+    .mockResolvedValueOnce(new Response('unrecognized', { status: 429 }))
+    .mockResolvedValueOnce(Response.json({ error: { code: 'rate_limit_exceeded' } }, { status: 429 }));
+  vi.stubGlobal('fetch', post);
+  try {
+    const h = create('responses', endpoint);
+    const s = bindProvider(h.createBinding(profile, 1), access);
+    for (const expected of ['unclassified', 'transient'])
+      expect(await assemble(s, request, signal).catch(rateRejection)).toBe(expected);
+    expect(h.getUsage().map((row) => [row.state, row.tokens, row.cost])).toEqual([
+      ['settled', 0, 0],
+      ['settled', 0, 0],
+    ]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('a disabled provider never hands the consumer its last tool decision, even after recovery', async () => {
+  const h = create('responses', endpoint);
+  const s = bindProvider(h.createBinding(profile, 1), access);
+  const post = vi.fn(async () => {
+    h.setHealth('demo', 'demo', false);
+    h.setHealth('demo', 'demo', true);
+    return new Response(
+      events('responses', false)
+        .map((v) => 'data: ' + JSON.stringify(v) + '\n\n')
+        .join(''),
+      {
+        headers: { 'content-type': 'text/event-stream' },
+      },
+    );
+  });
+  vi.stubGlobal('fetch', post);
+  try {
+    await expect(assemble(s, request, signal)).rejects.toThrow();
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(h.getUsage()[0]?.state).toBe('unknown');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('a Main binding cannot acquire engineering tools from a developer model', () => {
+  const h = create('responses', endpoint);
+  const b = h.createBinding({ ...profile, role: 'main', required: [] }, 1);
+  expect(() => b.begin(10, 10, true)).toThrow('DENIED');
+  expect(h.getUsage()).toEqual([]);
+  b.begin(10, 10, false)();
 });

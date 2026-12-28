@@ -413,6 +413,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/rt-providers/catalogue-v1' &&
         local(target) === 'runtime/providers/src/catalogue-v1.ts' &&
         ['product-host', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/rt-providers/http-v1' &&
+        local(target) === 'runtime/providers/src/http-v1.ts' &&
+        (local(file) === 'models/providers/src/index.ts' || layer.name === 'tests')) ||
       (spec === '@omnioperator/rt-providers/go-v1' &&
         local(target) === 'runtime/providers/src/go-v1.ts' &&
         ['md-providers', 'product-host', 'tests'].includes(layer.name)) ||
