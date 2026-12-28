@@ -136,3 +136,10 @@ export function channel(
   routes.set(port.receive, scope);
   return port;
 }
+
+// Route identity is an adapter concern. Expose it from the non-frozen root
+// entry so delivery can verify that a retry uses the original channel without
+// changing the historical facts-v1 declaration.
+export function messageRoute(method: object) {
+  return routes.get(method);
+}

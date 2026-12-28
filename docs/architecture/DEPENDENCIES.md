@@ -177,3 +177,7 @@ N03 对静态 JSON 数据启用同层读取。仅允许组件引用本组件 `sr
 [ADR-281](../decisions/README.md#adr-281-连续执行与模块证据的接口归属) 的 `rt-budget/windows-v1` 只允许 rt-loop 与测试导入。工程观察 `engineering-host/observations-v2` 只允许 coding-pack 的 project-v2 与测试导入。`coding-pack/project-v2` 和 `owa-composition/module-v1` 只允许 product/composition/src/engineering.ts 与测试导入。既有层间依赖方向保持不变。
 
 [ADR-331](../decisions/README.md#adr-331-项目记录与外部帧分别核对) 的 `protocols/record-v1` 只供 infrastructure/project-store/src/sqlite.ts、owa/contracts/src/record-v1.ts、owa/core/src/scheduler.ts 和测试使用。该入口不解码外部消息，不改变公开 P01 编码与指纹限制。ow-contracts/record-v1 只允许 owa-core、owa-composition 和测试导入，复用 OW 原入口和权威 Schema。
+
+[ADR-345](../decisions/README.md#adr-345-工程模型路由和外发结算) 的 `rt-providers/http-v1` 只供 models/providers/src/index.ts 和测试把真实 HTTP 失败归入同一外发分类。MD 不能直接构造流前拒绝凭证，产品宿主、插件及客户端不能访问该入口。
+
+[ADR-346](../decisions/README.md#adr-346-owa-路由身份与冻结事实边界) 的通道路由身份读取只从 `owa-adapters` 根入口提供给 OWA 组合和测试。`owa-adapters/facts-v1` 保持历史冻结声明，不承载新的投递能力。

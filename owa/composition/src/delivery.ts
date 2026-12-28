@@ -2,8 +2,7 @@ import type { Store } from '@omnioperator/project-store';
 import type { Notice } from '@omnioperator/ow-contracts';
 import { ensure, fingerprint } from '@omnioperator/owa-core';
 import { validate } from '@omnioperator/protocols';
-import { messageRoute } from '@omnioperator/owa-adapters/facts-v1';
-import type { channel } from '@omnioperator/owa-adapters';
+import { messageRoute, type channel } from '@omnioperator/owa-adapters';
 import { invalidNotice, type Outbox } from './notice-state.js';
 
 type Port = ReturnType<typeof channel>;
