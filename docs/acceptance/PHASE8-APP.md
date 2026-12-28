@@ -4,7 +4,7 @@
 
 ## P8-A1 · `app-host.v1` 与共享客户端基础
 
-状态：已完成协议骨架与纯客户端基础，尚未开始 Electron 打包。
+状态：已完成协议骨架、纯客户端基础和首个桌面版本发布准备。
 
 ### 交付
 
@@ -24,10 +24,9 @@ pnpm exec vitest run tests/unit/app-host.test.ts
 
 结果：通过。验证环境为 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。
 
-### 未测范围
+### 历史未测范围
 
-- Electron 主进程、Preload、安装包和三平台原生能力尚未实现。
-- 真实 Web/App 双端联动、断网恢复和签名更新尚未验收。
+本节保留 A1 当时的阶段边界。Electron 主进程、Preload、安装包、双端联动和断网恢复已在 A2–A7 节完成对应验证。正式平台签名、公证和真机安装仍按 A7.1、A7.2 的范围单独保留。
 
 ### 回退
 
@@ -86,6 +85,12 @@ macOS ARM64、Electron 45.8.2，`pnpm run app:smoke` 曾复现正常停止时末
 基于 fd40e8a。原生菜单使用[手动更新流程](../specifications/APP.md#检查更新与回退)。固定 HTTPS 目录和签名公钥，安装前同时复核新旧两份文件。更新记录独立于项目状态和权限。可移除更新源后重新签名构建，保留原有 Web 入口。
 
 在 macOS ARM64 上执行桌面构建、lint、架构、文档、格式和 `node --test scripts/app-candidate.test.mjs scripts/app-updates.test.mjs`。14 项通过，含取消、重复、签名与平台不匹配、降级、篡改、分块、读断、错误大小、回退文件损坏、启动中断、恢复和目录替换。下载测试使用进程内测试响应和一次性密钥。开发版和打包版窗口冒烟通过，打包版额外核对原生检查更新菜单与未配置时的提示。未连接发行服务，未执行系统级版本替换。
+
+## v1.0.0 · GitHub 首个桌面版本
+
+2026-12-28。基于提交 `2dddd67e1b46221ab16b05808d30f46624712386` 打包并上传 GitHub Release `v1.0.0`。Release 包含 macOS Apple Silicon DMG、Windows x64 NSIS 安装器和 Linux x64 AppImage，以及 `SHA256SUMS.txt` 和每个平台的工件清单。
+
+三份工件均通过 `scripts/app-verify.mjs` 的平台、版本、摘要和 Ed25519 清单校验，内置 Node `24.16.0`、Electron `45.8.2`，共享 Web 构建指纹为 `6880de9be296f0994ccfc155ee1502fa2395e3d754de1944bb931c75502d52be`。当前 Release 使用 `local-test` 清单签名，适合首个公开安装包和完整性核对，不等同于 Apple 公证、Windows Authenticode、Linux 发行签名或三平台真机安装验收。未使用付费模型，App smoke 使用本机回环模型。
 
 ### A7.2 后续补验 · 预算容量传递与双端完整旅程
 
