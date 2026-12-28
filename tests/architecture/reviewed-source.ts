@@ -6,7 +6,10 @@ import { readFileSync } from 'node:fs';
 // independent check on every byte outside the reviewed maintenance changes.
 // Only exact, zero-context replacement hunks are accepted. No fuzzy matching,
 // external patch command, source writes or automatic baseline updates.
-const changes = [['ADR-322', '30aad6328f622916b3cfe580a66ef45ca9fef0a1defe0e8fa8f82b301962e3a0']] as const;
+const changes = [
+  ['ADR-322', '30aad6328f622916b3cfe580a66ef45ca9fef0a1defe0e8fa8f82b301962e3a0'],
+  ['ADR-323', '07ee6be06890da5cda28da99b31e9da64fd844416cd96ff6027e22617b05bd00'],
+] as const;
 
 export function originalLines(current: string, diff: string) {
   const lines = current.split('\n');

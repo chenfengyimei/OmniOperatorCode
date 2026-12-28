@@ -253,3 +253,84 @@ it('K16 never treats a mock adapter’s own isolation claim as authorization', a
     unwrap(await host.close());
   }
 });
+
+it.each(['identity', 'grant'] as const)(
+  'P03/P04 retain the original %s budget through admission and approval',
+  async (short) => {
+    const { api, host, backend, clock, approval, grants, client } = await setup();
+    try {
+      const submitter = await testClient(api, f.Subject, short === 'identity' ? 1100 : 5000);
+      const grant = unwrap(await api.grant(grants, invokeGrant(true, short === 'grant' ? 1100 : 5000)));
+      // The wall clock stalls for most of the original lifetime, including
+      // time spent probing the backend before transaction A.
+      clock.advance(0, 80);
+      const probe = backend.probe.bind(backend);
+      backend.probe = async () => {
+        clock.advance(0, 10);
+        backend.probe = probe;
+        return probe();
+      };
+      const op = unwrap(await submitter.submit(grant.id, f.Request));
+      const ticket = unwrap(api.approval(approval, op.approvalId ?? ''));
+      clock.advance(0, 10);
+      expect(status(await api.decide(approval, ticket.id, ticket.fingerprint, true))).toBe('STALE');
+      await nextTurn();
+      expect(unwrap(await client.get(op.id))).toMatchObject({
+        phase: 'settled',
+        cleanup: 'clear',
+        receipt: { code: 'TIMEOUT', effect: 'none' },
+      });
+      expect(ticket.until).toBe(1010);
+      expect(backend.calls.create).toBe(0);
+      expect(backend.calls.execute).toBe(0);
+    } finally {
+      unwrap(await host.close());
+    }
+  },
+);
+
+it('P03/P07 an approval within the original lifetime can still run once', async () => {
+  const { api, host, backend, clock, approval, grant, client } = await setup();
+  try {
+    const submitter = await testClient(api, f.Subject, 1100);
+    clock.advance(0, 90);
+    const op = unwrap(await submitter.submit(grant.id, f.Request));
+    const ticket = unwrap(api.approval(approval, op.approvalId ?? ''));
+    clock.advance(0, 9);
+    unwrap(await api.decide(approval, ticket.id, ticket.fingerprint, true));
+    await nextTurn();
+    expect(unwrap(await client.get(op.id)).receipt).toMatchObject({ reason: 'succeeded', effect: 'applied' });
+    expect(unwrap(await client.submit(grant.id, f.Request)).id).toBe(op.id);
+    expect(backend.calls.execute).toBe(1);
+  } finally {
+    unwrap(await host.close());
+  }
+});
+
+it('P03/P07 a renewed handle cannot extend a queued operation past its original binding', async () => {
+  const { api, host, backend, clock, grants, client } = await setup();
+  const gate = Promise.withResolvers<void>();
+  try {
+    const grant = unwrap(await api.grant(grants, invokeGrant()));
+    const short = await testClient(api, f.Subject, 1100);
+    backend.gate = gate.promise;
+    unwrap(await client.submit(grant.id, { ...f.Request, key: 'occupant' }));
+    await nextTurn();
+    expect(backend.calls.execute).toBe(1);
+    clock.advance(0, 90);
+    const queued = unwrap(await short.submit(grant.id, f.Request));
+    const renewed = await testClient(api, f.Subject, 5000);
+    expect(unwrap(await renewed.submit(grant.id, f.Request)).id).toBe(queued.id);
+    await nextTurn();
+    clock.advance(0, 10);
+    await nextTurn();
+    gate.resolve();
+    await nextTurn();
+    expect(backend.calls.execute).toBe(1);
+    expect(unwrap(await renewed.get(queued.id)).receipt).toMatchObject({ code: 'TIMEOUT', effect: 'none' });
+    expect(unwrap(host.health())).toMatchObject({ active: 0, blocked: 0, admitting: true });
+  } finally {
+    gate.resolve();
+    unwrap(await host.close());
+  }
+});

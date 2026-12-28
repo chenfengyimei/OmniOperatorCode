@@ -1,0 +1,13 @@
+diff --git a/kernel/core/src/execution.ts b/kernel/core/src/execution.ts
+index 98bea24242ac54beeb45f738dbe569436589569f..bd00b6301a95f12b2c0d53090e7372499e61e5f0 100644
+--- a/kernel/core/src/execution.ts
++++ b/kernel/core/src/execution.ts
+@@ -114 +114,7 @@ export class Engine implements P.Execution {
+-      return this.journal.admit(t, b, g, r, this.#verify(t, r, probe).cap.definition);
++      // A delayed probe or a slow wall clock must not reset the monotonic
++      // lifetime fixed when the handle and grant were issued. Persist the
++      // tighter bound once for approval, queueing, leases and recovery.
++      const { wall, mono } = this.auth.expiry(t, h, g);
++      const expiresAt = Math.min(wall, t.now + (mono - t.mono));
++      requireThat(expiresAt > t.now, 'DENIED');
++      return this.journal.admit(t, { ...b, expiresAt }, g, r, this.#verify(t, r, probe).cap.definition);

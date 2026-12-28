@@ -40,3 +40,17 @@
 - 修正后复核旧格式收件记录、两次重启、补发确认、已确认重复响应、两轮计时、发送撤权、恢复时额度先减后增，以及 OWA 与 ARCS 丢失发送响应和丢失确认的组合。SQLite 中只保留一条原始消费记录，首次时间未改。独立内核驱动以 Mock 执行一次、无残留关闭。
 - 第一次扩展回归的 N17 源码检查按预期拒绝 K11 差异。增加逐行差异与历史指纹双重检查，原始补丁用 `git diff --full-index -U0 microkernel -- kernel/services/src/messaging.ts` 比对一致。未登记行、行号漂移、已登记内容被更换均有反例。
 - `pnpm run check:protocols`、全工作区构建、根类型检查、格式、lint、依赖表通过。`pnpm exec vitest run tests/security tests/integration tests/resilience tests/contracts tests/platform tests/architecture tests/owa/communication.test.ts` 387 项通过、4 项跳过。真实隔离专用环境和其他平台未计入。P03、P04 和 P07 的组合仍需复核。
+
+## O02 授权、派工和结算
+
+基于 `0cc7297`，同 O00 环境，见 [ADR-323](../decisions/README.md#adr-323-原授权期限贯穿受理与排队)。按[微内核模块清单](../specifications/KERNEL_BASELINE.md#按模块核查)复验生产装配，契约、授权、恢复和平台按不同场景计数。
+
+| 组件 | 本机证据与结果 |
+| --- | --- |
+| protocols、contracts、sdk | P01–P20 Schema、往返及语义测试，K15 绑定与声明、注入权限、未知版本和越权反例均通过。历史源码及公开声明单独核验。 |
+| core、composition | K01–K06、K16 启动与关闭交错、观察订阅释放、重复受理、版本冲突、撤权、延迟探测、原审批与排队截止。新加 4 个组合场景，修复前 3 个失败。时钟不同步时旧审批误获同意，原授权到期在错误时点拒绝，同目标排队项实际执行两次而预期仅第一项执行。修正后原期限前 1 毫秒可执行一次，到界拒绝且无新派工。 |
+| services、diagnostics | K07–K14 配置校验、审计故障、诊断脱敏、任务重试、消息确认、插件代次与并发卸载、占用及停止证明。未决写入保留原回执，迟到证据不导致重放。 |
+| storage、platform | 内存和 SQLite 事务、重启高水位、身份和硬链接、并发锁、八处中断及双重启、协调账本跨数据库互斥。 |
+| K16 与执行端 | macOS 有限原生执行实测 I13、I14，核实一次物理效果、撤权、取消、超时、租约、关闭、策略过期和数据库跨配置恢复。 |
+
+`pnpm run test:integration` 48 项通过、4 项跳过。另跑 O02 的安全、集成、恢复、契约、平台、架构和 OWA 消息联合命令，391 项通过、4 项跳过，包含前述集成用例。独立 Mock 驱动执行一次、关闭无残留。协议、类型、格式、lint、架构及声明检查通过。四个跳过项是专用容器及其网关用例，仍列入 O03。未把 macOS 子集计作完整容器隔离或三端真机。

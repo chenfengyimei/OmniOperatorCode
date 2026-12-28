@@ -111,7 +111,13 @@ export class Engine implements P.Execution {
       const g = this.auth.check(t, b, grantId, invoke(r));
       const existing = this.journal.existing(t, b, r);
       if (existing) return existing;
-      return this.journal.admit(t, b, g, r, this.#verify(t, r, probe).cap.definition);
+      // A delayed probe or a slow wall clock must not reset the monotonic
+      // lifetime fixed when the handle and grant were issued. Persist the
+      // tighter bound once for approval, queueing, leases and recovery.
+      const { wall, mono } = this.auth.expiry(t, h, g);
+      const expiresAt = Math.min(wall, t.now + (mono - t.mono));
+      requireThat(expiresAt > t.now, 'DENIED');
+      return this.journal.admit(t, { ...b, expiresAt }, g, r, this.#verify(t, r, probe).cap.definition);
     });
   }
   async get(h: P.Handle, id: string) {
