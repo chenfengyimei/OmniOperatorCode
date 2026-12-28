@@ -45,6 +45,8 @@ const config = {
       '@omnioperator/engineering-host/inputs-v1': ['./coding/host/src/inputs-v1.ts'],
       '@omnioperator/engineering-host/snapshot-v1': ['./coding/host/src/snapshot-v1.ts'],
       '@omnioperator/engineering-host/workspace-v1': ['./coding/host/src/workspace-v1.ts'],
+      '@omnioperator/rt-composition/dispatch-v1': ['./runtime/composition/src/dispatch-v1.ts'],
+      '@omnioperator/owa-adapters/dispatch-v1': ['./owa/adapters/src/dispatch-v1.ts'],
       '@omnioperator/rt-contracts/rejection-v1': ['./runtime/contracts/src/rejection-v1.ts'],
       '@omnioperator/rt-contracts/call-limit-v1': ['./runtime/contracts/src/call-limit-v1.ts'],
       '@omnioperator/rt-contracts/inputs-v1': ['./runtime/contracts/src/inputs-v1.ts'],
@@ -411,6 +413,27 @@ test('only runtime configuration and execution consume the host tool policy', as
   expect(good.status, good.stderr).toBe(0);
   const bad = await check({ ...tree, 'runtime/providers/src/index.ts': use });
   expect(bad.stderr).toContain('[private] runtime/providers');
+});
+
+test('only trusted project and adapter assembly can bind worker limits or open Main', async () => {
+  const project = "import '@omnioperator/owa-adapters/dispatch-v1';";
+  const adapter = "import '@omnioperator/rt-composition/dispatch-v1';";
+  const tree = {
+    'runtime/composition/src/dispatch-v1.ts': 'export {};',
+    'owa/adapters/src/dispatch-v1.ts': 'export {};',
+    'owa/adapters/src/index.ts': adapter,
+    'owa/composition/src/index.ts': project,
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({
+    ...tree,
+    'owa/adapters/src/facts-v1.ts': adapter,
+    'owa/composition/src/intervention.ts': project,
+    'product/composition/src/main.ts': project,
+  });
+  for (const dir of ['owa/adapters', 'owa/composition', 'product/composition'])
+    expect(bad.stderr).toContain('[private] ' + dir);
 });
 
 test('only the provider and run loop share the pre-stream rejection category', async () => {

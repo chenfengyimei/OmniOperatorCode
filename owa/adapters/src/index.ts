@@ -4,7 +4,8 @@ import { hash, ensure } from '@omnioperator/rt-contracts';
 import type { Budget, ExecutionContract } from '@omnioperator/ow-contracts';
 import type { Client } from '@omnioperator/sdk';
 import type { Subject } from '@omnioperator/protocols';
-import { capacities } from './capacity.js';
+import { capacities, workerLimits } from './capacity.js';
+import { dispatchFor } from '@omnioperator/rt-composition/dispatch-v1';
 export { bindKernel } from '@omnioperator/rt-adapters';
 export type { HostConfig };
 export interface MainRequest {
@@ -19,6 +20,7 @@ export function runtimeAdapter(
   resolve: (id: string, profile: string, workspace: string) => HostConfig,
 ) {
   const host = createManagedRuntime(options);
+  const dispatch = dispatchFor(host);
   function open(c: ExecutionContract, profile: string) {
     const input = resolve(c.assignmentId, profile, c.workspace);
     ensure(input.config.definition.model === c.model, 'DENIED');
@@ -53,7 +55,7 @@ export function runtimeAdapter(
       input = resolve(r.id, 'main', workspace);
     const { definition, limits } = input.config;
     ensure(!input.bindings.length && !definition.tools.length, 'DENIED');
-    const handle = host.openDormant(
+    const handle = dispatch.openMain(
       { ...input, id: r.id },
       {
         assignmentId: r.id,
@@ -87,6 +89,7 @@ export function runtimeAdapter(
       await handle.drain();
     }
   }
+  workerLimits.set(open, dispatch.bindWorkers);
   return Object.freeze({ open, main, close: host.close });
 }
 export type RuntimeAdapter = ReturnType<typeof runtimeAdapter>;

@@ -382,6 +382,12 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/owa-composition/control-v1' &&
         local(target) === 'owa/composition/src/control-v1.ts' &&
         (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
+      (spec === '@omnioperator/rt-composition/dispatch-v1' &&
+        local(target) === 'runtime/composition/src/dispatch-v1.ts' &&
+        (layer.name === 'tests' || local(file) === 'owa/adapters/src/index.ts')) ||
+      (spec === '@omnioperator/owa-adapters/dispatch-v1' &&
+        local(target) === 'owa/adapters/src/dispatch-v1.ts' &&
+        (layer.name === 'tests' || local(file) === 'owa/composition/src/index.ts')) ||
       (spec === '@omnioperator/rt-composition/managed-v1' &&
         local(target) === 'runtime/composition/src/managed-v1.ts' &&
         ['owa-adapters', 'tests'].includes(layer.name)) ||

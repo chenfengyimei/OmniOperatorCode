@@ -237,3 +237,61 @@ it('managed parallel reads fence an exclusive write until the original missing r
     await host.close();
   }
 });
+
+it('draining before release frees settled workspaces but never abandons unresolved attempts', async () => {
+  const host = createManagedRuntime({ memory: true, maxWorkers: 1 });
+  const config = {
+    id: 'w',
+    identity: owner,
+    config: { definition, price, limits },
+    bindings: [],
+    gateway: gateway(mock(), { binding: 'v1', allow: () => true }),
+  };
+  const start = (assignmentId: string) =>
+    host.openDormant(config, {
+      ...assignment,
+      assignmentId,
+      deadline: Date.now() + 60000,
+    });
+  try {
+    const first = start('first');
+    first.activate();
+    expect((await first.idle())?.state).toBe('completed');
+    await first.drain();
+    await first.release();
+    const paused = start('paused');
+    paused.activate();
+    paused.pause();
+    expect((await paused.idle())?.state).toBe('paused');
+    await paused.drain();
+    await expect(paused.release()).rejects.toThrow('CONFLICT');
+    expect(() => start('other').activate()).toThrow('CONFLICT');
+  } finally {
+    await host.close();
+  }
+});
+
+it('a drained dormant handle cannot release a later owner under the same assignment id', async () => {
+  const host = createManagedRuntime({ memory: true });
+  const input = {
+    id: 'worker',
+    identity: owner,
+    config: { definition, price, limits },
+    bindings: [],
+    gateway: gateway(mock(), { binding: 'safe', allow: () => true }),
+  };
+  try {
+    const raw = { ...assignment, deadline: Date.now() + 60000 };
+    const stale = host.openDormant(input, raw);
+    await stale.drain();
+    const active = host.openDormant(input, raw);
+    active.activate();
+    active.pause();
+    expect((await active.idle())?.state).toBe('paused');
+    await stale.release();
+    const other = host.openDormant(input, { ...raw, assignmentId: 'other' });
+    expect(() => other.activate()).toThrow('CONFLICT');
+  } finally {
+    await host.close();
+  }
+});

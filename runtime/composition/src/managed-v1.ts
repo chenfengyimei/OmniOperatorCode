@@ -1,5 +1,7 @@
 import { assignedObjective } from '@omnioperator/rt-gateway/turn-v1';
 import { readers } from './fact-binding.js';
+import { limits, mainInputs } from './dispatch-binding.js';
+import { WorkerSlots } from './worker-slots.js';
 import { randomUUID } from 'node:crypto';
 import {
   hash,
@@ -24,12 +26,13 @@ import { mark, status, wall } from './shared.js';
 /** Only activate may adopt an older generation. Opening a handle has no external effects. */
 export function createManagedRuntime(options: RuntimeConfig) {
   const clock = options.clock ?? wall,
-    max = options.maxWorkers ?? 2;
-  ensure(Number.isSafeInteger(max) && max > 0 && max <= 64);
+    slots = new WorkerSlots(options.maxWorkers);
   const store = options.memory ? memory() : sqlite(options.directory);
-  const occupied = new Map<string, string>(),
+  // Identity of the claim also fences late release from an older handle
+  // for the same persisted assignment.
+  const occupied = new Map<string, { id: string }>(),
     owners = new Map<string, string>();
-  const handles = new Map<string, { busy(): boolean; drain(): Promise<void> }>();
+  const handles = new Map<string, { drain(): Promise<void> }>();
   let closing: Promise<void> | undefined;
   try {
     for (const { id } of store.list()) {
@@ -40,7 +43,7 @@ export function createManagedRuntime(options: RuntimeConfig) {
       owners.set(a.assignmentId, id);
       if (d.runs.some((r) => !terminal(r.view.state))) {
         ensure(!occupied.has(a.workspaceBinding), 'CORRUPT');
-        occupied.set(a.workspaceBinding, id);
+        occupied.set(a.workspaceBinding, { id });
       }
     }
   } catch (e) {
@@ -49,11 +52,22 @@ export function createManagedRuntime(options: RuntimeConfig) {
   }
   function openDormant(input: HostConfig, raw: Assignment) {
     ensure(!closing, 'CLOSED');
+    const main = mainInputs.delete(input);
     const a = validate('rt14', raw),
       { assignmentId: key, workspaceBinding: workspace } = a;
     const { id: agentId, gateway } = input,
       owner = validate('rt01', input.identity),
       host = configure(input.config);
+    if (main)
+      ensure(
+        !host.definition.tools.length &&
+          !input.bindings.length &&
+          !a.allowedCapabilities.length &&
+          !a.budget.tools &&
+          a.budget.steps === 1 &&
+          a.outputContract === 'text',
+        'DENIED',
+      );
     check('Id', agentId);
     assertSafe(a.objective);
     assertSafe(a.acceptanceCriteria);
@@ -115,23 +129,28 @@ export function createManagedRuntime(options: RuntimeConfig) {
       reconstruct(found);
     }
     const feed = new Feed((after, n) => store.events(id, after, n));
+    const slot = main ? undefined : slots.slot();
+    let claim = occupied.get(workspace);
     let book: Book | undefined,
       runner: Runner | undefined,
       closed = false,
+      releasable = false,
       stopped: Promise<void> | undefined;
-    function observe() {
-      ensure(!closed && !closing, 'CLOSED');
+    function current() {
       const d = store.read(id);
       return d?.runs.length ? status(d, run) : undefined;
     }
-    const busy = () =>
-      !!runner &&
-      !closed &&
-      !['paused', 'completed', 'failed', 'cancelled', 'waiting-approval', 'waiting-review'].includes(
-        observe()?.state ?? '',
+    function observe() {
+      ensure(!closed && !closing, 'CLOSED');
+      return current();
+    }
+    function canRelease() {
+      const r = current();
+      return (
+        !r ||
+        (terminal(r.state) &&
+          r.operations.every((o) => o.state === 'settled' && o.result && o.result.effect !== 'unknown'))
       );
-    function capacity() {
-      ensure([...handles.values()].filter((h) => h.busy()).length < max, 'LIMIT');
     }
     function active() {
       ensure(runner && !closed && !closing, 'CLOSED');
@@ -143,41 +162,53 @@ export function createManagedRuntime(options: RuntimeConfig) {
       const old = observe();
       if (old && terminal(old.state)) return run;
       ensure(old || clock.now() < a.deadline, 'TIMEOUT');
-      ensure(!occupied.has(workspace) || occupied.get(workspace) === id, 'CONFLICT');
-      capacity();
-      const session = found
-        ? adopt(store, id, binding, catalog, config.definition.tools, clock.now())
-        : { id, agentId, owner, revision: 0, generation: 1 };
-      if (!found) store.create(fresh(session, binding, a));
-      occupied.set(workspace, id);
-      owners.set(key, id);
-      book = new Book(store, session, clock.now, () => feed.notify());
-      runner = new Runner({
-        book,
-        feed,
-        clock,
-        gateway,
-        config,
-        catalog,
-        id: randomUUID,
-        checkpoint: mark,
-        summarize,
-      });
-      if (old) runner.wake();
-      else runner.submit(initial, key);
-      return run;
+      ensure(!occupied.has(workspace) || occupied.get(workspace)?.id === id, 'CONFLICT');
+      if (!old) slot?.admit();
+      try {
+        const session = found
+          ? adopt(store, id, binding, catalog, config.definition.tools, clock.now())
+          : { id, agentId, owner, revision: 0, generation: 1 };
+        if (!found) store.create(fresh(session, binding, a));
+        claim = { id };
+        occupied.set(workspace, claim);
+        owners.set(key, id);
+        book = new Book(store, session, clock.now, () => feed.notify());
+        runner = new Runner({
+          book,
+          feed,
+          clock,
+          gateway,
+          config,
+          catalog,
+          id: randomUUID,
+          checkpoint: mark,
+          ...(slot && { slot }),
+          summarize,
+        });
+        if (old) runner.wake();
+        else runner.submit(initial, key);
+        return run;
+      } catch (error) {
+        slot?.release();
+        throw error;
+      }
     }
     function drain() {
+      if (stopped) return stopped;
       closed = true;
-      stopped ??= (runner?.close() ?? Promise.resolve()).finally(() => {
-        feed.close();
-        handles.delete(key);
-        book = undefined;
-        runner = undefined;
-      });
+      stopped = (runner?.close() ?? Promise.resolve())
+        .then(() => {
+          releasable = canRelease();
+        })
+        .finally(() => {
+          feed.close();
+          handles.delete(key);
+          book = undefined;
+          runner = undefined;
+        });
       return stopped;
     }
-    handles.set(key, { busy, drain });
+    handles.set(key, { drain });
     const handle = Object.freeze({
       id,
       run,
@@ -189,10 +220,7 @@ export function createManagedRuntime(options: RuntimeConfig) {
           if ('event' in item) return fn(item.event);
         }),
       pause: () => active().control(run, 'pause'),
-      resume: () => {
-        if (!busy()) capacity();
-        active().control(run, 'resume');
-      },
+      resume: () => active().control(run, 'resume'),
       cancel: () => active().control(run, 'cancel'),
       idle: async () => {
         if (runner) await runner.idle();
@@ -223,14 +251,10 @@ export function createManagedRuntime(options: RuntimeConfig) {
       },
       drain,
       async release() {
-        if (stopped) return stopped;
-        const r = observe();
-        ensure(
-          (!runner && !r) || (r && terminal(r.state) && r.operations.every((o) => o.state === 'settled')),
-          'CONFLICT',
-        );
+        if (!stopped) ensure(canRelease(), 'CONFLICT');
         await drain();
-        if (occupied.get(workspace) === id) occupied.delete(workspace);
+        ensure(releasable, 'CONFLICT');
+        if (claim?.id === id && occupied.get(workspace) === claim) occupied.delete(workspace);
       },
     });
     readers.set(handle, (requested) => {
@@ -242,7 +266,7 @@ export function createManagedRuntime(options: RuntimeConfig) {
     });
     return handle;
   }
-  return Object.freeze({
+  const api = Object.freeze({
     openDormant,
     close() {
       closing ??= Promise.all([...handles.values()].map((h) => h.drain()))
@@ -251,5 +275,10 @@ export function createManagedRuntime(options: RuntimeConfig) {
       return closing;
     },
   });
+  limits.set(api, (requested) => {
+    ensure(!closing && !handles.size, 'CONFLICT');
+    return slots.bind(requested);
+  });
+  return api;
 }
 export type ManagedWorker = ReturnType<ReturnType<typeof createManagedRuntime>['openDormant']>;

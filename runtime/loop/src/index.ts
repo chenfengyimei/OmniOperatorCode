@@ -32,6 +32,10 @@ export interface Options extends Dependencies {
   feed: Feed;
   checkpoint: (d: Journal, r: RunRecord, emit: Emit) => Checkpoint;
   summarize?: boolean;
+  slot?: {
+    take(wake: () => void): boolean;
+    release(): void;
+  };
 }
 export class Runner {
   readonly #o: Options;
@@ -127,10 +131,30 @@ export class Runner {
     this.#timer?.();
     this.#active?.abort();
     await this.#busy;
+    this.#o.slot?.release();
     this.#timer?.();
     ensure(!this.#fault, 'CORRUPT');
   }
   async #drive() {
+    const { slot, book, clock } = this.#o;
+    if (!slot) return this.#advance();
+    const r = head(book.read());
+    // Wakeups (including automatic approval polling) must go through the
+    // same gate as first activation. Cleanup cannot wait behind model calls.
+    if (r && !r.cancel && r.view.state !== 'paused' && !(r.pause && !r.pending)) {
+      const left = (r.pending ? Math.min(r.deadline, r.stepDeadline) : r.deadline) - clock.now();
+      if (left > 0 && !slot.take(() => this.wake())) {
+        this.#timer = clock.after(Math.min(left, 2147483647), () => this.wake());
+        return;
+      }
+    }
+    try {
+      await this.#advance();
+    } finally {
+      slot.release();
+    }
+  }
+  async #advance() {
     const { book, clock } = this.#o;
     while (!this.#closed) {
       const current = head(book.read());

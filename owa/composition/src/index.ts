@@ -1,3 +1,4 @@
+import { bindWorkerLimit } from '@omnioperator/owa-adapters/dispatch-v1';
 import { withReceiptPages } from './receipt-pages.js';
 import { bindControls, controls } from './control-store.js';
 import { results, workSources, workStore } from './work-store.js';
@@ -255,12 +256,14 @@ export function openProject(options: Options, detach = () => {}) {
       if (work && !work.allowed(t, budget)) reasons.push('capabilities');
       return { policies, relations, contracts, budget, reasons };
     }
+    const requested = options.concurrency ?? capacity.workers;
+    ensure(Number.isSafeInteger(requested) && requested > 0 && requested <= capacity.workers);
     const s = scheduler(
         db,
         profiles,
         budget,
         gate,
-        options.concurrency,
+        bindWorkerLimit(rt, requested),
         work?.prepare,
         (a) => {
           if (a.contract.relations.length)

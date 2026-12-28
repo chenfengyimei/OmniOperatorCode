@@ -1,0 +1,8 @@
+import type { RuntimeAdapter } from './index.js';
+import { workerLimits } from './capacity.js';
+
+// A host may wrap main() to collect diagnostics. Bind the actual Worker
+// opener so a wrapper cannot accidentally disconnect its runtime limit.
+export function bindWorkerLimit(runtime: RuntimeAdapter, requested: number) {
+  return workerLimits.get(runtime.open)?.(requested) ?? requested;
+}
