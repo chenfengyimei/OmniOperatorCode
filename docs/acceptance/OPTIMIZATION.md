@@ -255,3 +255,12 @@
 - 改前 body-only 通用签名把未签名的 `x-delivery-id` 当成持久身份，GitHub 评论事件优先保存 issue 正文，启动后的可变路由对象可改变项目归属。Main 查询结果超窗时只设置关闭查询标记，当前 assistant/tool 批次没有写回，最终回答看不到刚取得的状态。
 - 修正后 body-only 身份由签名正文的 SHA-256 派生，同一正文更换投递头仍复用同一键。GitHub 的评论正文优先，常见事件名从正文结构得出，未知结构使用稳定 `github` 标签。网关复制并冻结路由元数据并绑定验证函数。Main 查询批次先完整接入，必要时保留首行、分页字段和 `context_window` 省略原因，无法连标记放下时明确返回 BUDGET。
 - `tests/product/webhook.test.ts` 8 项通过，新增 `tests/product/query-context.test.ts` 3 项通过，product-daemon 与 product-host 构建通过。冻结协议、架构依赖和根类型未改变。尚未联测真实 GitHub、第三方 Webhook、外部模型或长时重放。
+
+## O07 守护进程生命周期与迟到回包
+
+基于 `956211d` 工作树的后续修复，见 [ADR-348](../decisions/README.md#adr-348-守护进程子宿主生命周期与迟到回包)。本次以实际子宿主和故障注入复核产品 IPC 的释放、断线和重启边界。
+
+- 改前向仍存活的子宿主注入 `EPERM` 后，`daemon.status.hosts` 从 2 错降为 1。原路由已删除，但旧进程仍占用数据库，下一次请求可能重复启动宿主。超时后的迟到回包也没有明确的断线围栏。
+- 修正后，已启动进程的 `error` 不再释放项目槽位，只有真实 `exit` 才移除宿主。`disconnect` 会立即拒绝在途请求为 `REVIEW`，禁止新调用，并忽略迟到消息。重新打开项目仍按原运行键复用持久记录，异文继续返回 `CONFLICT`，不会发起第二次模型请求。
+- `pnpm --filter @omnioperator/product-daemon run build` 通过。`node scripts/product-host-fault.mjs` 通过，覆盖加速 IPC 超时、迟到回包、EPERM、EPIPE、已受理后断线、两次真实强停和相邻项目不受影响。`pnpm exec vitest run tests/product/integration.test.ts tests/product/recovery.test.ts tests/product/contracts.test.ts` 为 43 项通过。两处改动通过 Biome 检查和 `git diff --check`。
+- 本次仅使用本机子进程、回环模型和故障注入，未联测真实供应商、第三方渠道或其他平台。主机派工到 Worker、子代理续聊和完整跨层旅程仍是 O07/O09 的后续组合项。

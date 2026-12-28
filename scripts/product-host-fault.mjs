@@ -84,8 +84,37 @@ try {
       return false;
     };
     assert.equal((await stable.get()).title, 'independent');
+    // Fire the real pending-request timeout at once in this test process
+    // and hold its reply until a different request is waiting.
+    const timer = globalThis.setTimeout;
+    let delayed;
+    try {
+      globalThis.setTimeout = (fn, ms, ...args) => timer(fn, ms === 12500 ? 0 : ms, ...args);
+      peer.send = (message) => {
+        delayed = message;
+        return true;
+      };
+      await assert.rejects(stable.get(), { message: 'REVIEW' });
+    } finally {
+      globalThis.setTimeout = timer;
+    }
+    assert(delayed?.id);
+    peer.send = (message, callback) => {
+      assert.notEqual(message.id, delayed.id);
+      peer.emit('message', { id: delayed.id, result: { title: 'late' } });
+      return send.call(peer, message, callback);
+    };
+    assert.equal((await stable.get()).title, 'independent');
   } finally {
     peer.send = send;
+  }
+  // ChildProcess also emits error for an unsuccessful signal or IPC write.
+  // A live process still owns its project and cannot be replaced on error.
+  for (const code of ['EPERM', 'EPIPE']) {
+    peer.emit('error', Object.assign(Error('private child detail'), { code }));
+    assert.equal((await client.call('daemon.status', {})).hosts, 2);
+    assert.equal((await b.inspect()).generation, bGeneration);
+    assert(!(await doctor()).some((d) => d.component.startsWith('last-host-exit-')));
   }
   assert.equal((await stable.get()).title, 'independent');
   const conversation = await a.conversations.create({ title: 'interrupted' });
@@ -102,7 +131,18 @@ try {
     key: 'local',
     revision: 0,
   });
-  const run = await conversation.submit({ text: 'synthetic crash', mode: 'ask', requestKey: 'once' });
+  const input = { text: 'synthetic crash', mode: 'ask', requestKey: 'once' };
+  // Simulate a lost channel immediately before the already committed reply
+  // reaches the parent. The delayed reply must not revive that channel.
+  let run;
+  children.get(a.id).prependOnceListener('message', (reply) => {
+    run = reply.result;
+    children.get(a.id).emit('disconnect');
+  });
+  await assert.rejects(conversation.submit(input), { message: 'REVIEW' });
+  assert(run?.id);
+  await assert.rejects(conversation.get(), { message: 'UNAVAILABLE' });
+  assert.equal((await client.call('daemon.status', {})).hosts, 2);
   for (let i = 0; i < 200 && !count; i++) await delay(20);
   assert.equal(count, 1);
   for (const generation of [2, 3]) {
@@ -119,6 +159,9 @@ try {
     assert.equal((await stable.get()).title, 'independent');
     const current = await client.projects.open({ path: join(dir, 'A') });
     assert.equal((await current.inspect()).generation, generation);
+    const recovered = await current.conversations.open(conversation.id);
+    assert.equal((await recovered.submit(input)).id, run.id);
+    await assert.rejects(recovered.submit({ ...input, text: 'different' }), { message: 'CONFLICT' });
     assert.equal((await current.run(run.id).status()).state, 'review');
     const usage = await client.call('usage.get', { project: a.id });
     assert.equal(usage.requests, 1);
@@ -126,7 +169,7 @@ try {
     assert.equal(count, 1);
   }
   console.log(
-    'Host fault OK · two actual child exits, adjacent project uninterrupted, one model request held for review',
+    'Host fault OK · timeout, late replies, live errors, disconnect, two real exits, one model request held for review',
   );
 } finally {
   childProcess.fork = fork;
@@ -135,5 +178,7 @@ try {
   server.close();
   client?.close();
   await daemon?.close();
+  // Even a regression which forgets a live host must not orphan a test child.
+  for (const child of children.values()) if (child.connected) child.disconnect();
   rmSync(dir, { force: true, recursive: true, maxRetries: 5 });
 }

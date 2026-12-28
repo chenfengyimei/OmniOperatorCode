@@ -68,17 +68,22 @@ function launch(root: string, project: ProductProject, onExit: () => void, secre
     stderrTail = append(stderrTail, chunk);
   });
   const pending = new Map<string, { ok: (v: unknown) => void; no: (e: Error) => void }>();
-  let done = false;
+  let done = false,
+    disconnected = false;
+  function disconnect() {
+    if (disconnected) return;
+    disconnected = true;
+    // A lost channel says nothing about commands already accepted. Fence
+    // late replies immediately, but keep this project's slot until exit.
+    for (const p of pending.values()) p.no(Error('REVIEW'));
+    pending.clear();
+  }
+  child.once('disconnect', disconnect);
   const ended = new Promise<void>((resolve) => {
     function exit() {
       if (done) return;
       done = true;
-      // Keep the stable product fault in the rejected request. Detailed
-      // process diagnostics are exposed through `diagnostics()` as bounded
-      // counters and exit metadata, never as an exception message that would
-      // be reclassified as FAILED or leak child output.
-      for (const p of pending.values()) p.no(Error('REVIEW'));
-      pending.clear();
+      disconnect();
       onExit();
       resolve();
     }
@@ -87,7 +92,13 @@ function launch(root: string, project: ProductProject, onExit: () => void, secre
       exitSignal = signal;
       exit();
     });
-    child.once('error', (error) => {
+    child.on('error', (error) => {
+      // Node also emits error for a failed kill or send. After successful
+      // spawn, only exit proves that the process released the project.
+      if (child.pid !== undefined) {
+        if (!child.connected) disconnect();
+        return;
+      }
       spawnError = true;
       spawnCode =
         error instanceof Error &&
@@ -108,7 +119,7 @@ function launch(root: string, project: ProductProject, onExit: () => void, secre
   });
   return {
     ask(r: LocalRequest) {
-      requireThat(!done && child.connected && pending.size < 64, 'UNAVAILABLE');
+      requireThat(!disconnected && child.connected && pending.size < 64, 'UNAVAILABLE');
       const id = randomUUID();
       return new Promise<unknown>((ok, no) => {
         const timer = setTimeout(
