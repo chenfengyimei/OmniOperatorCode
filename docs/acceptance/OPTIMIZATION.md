@@ -299,6 +299,14 @@
 - Webhook 测试显式等待适配器允许的同步/异步联合返回值，错误路径也经过 Promise 断言。产品公开实现没有放宽类型或错误边界。
 - 根 `pnpm run typecheck`、`pnpm exec vitest run tests/product/query-context.test.ts tests/product/webhook.test.ts` 通过。该修复只触及测试装配，未改变生产协议或持久化格式。
 
+## O05/O07 OWA 公共入口兼容锁恢复
+
+基于 `f1cb468` 后的兼容修复，见 [ADR-351](../decisions/README.md#adr-351-owa-路由身份保持冻结根入口)。完整 `pnpm run verify` 首次在 Phase 4 公共 API 检查处发现 `owa/adapters/src/index.ts` 的根导出指纹漂移。该问题来自此前路由身份修复的内部辅助函数被放到了冻结根入口。
+
+- `messageRoute` 已移动到 `@omnioperator/owa-adapters/channel-binding` 专用子入口，`channel()` 仍绑定同一私有 `WeakMap`。OWA composition 的通信和交付只从该子入口读取身份，根 `owa-adapters` 的公开声明恢复到 `public-1.0.0` 基线。
+- `node scripts/check-phase4.mjs`、`pnpm run check:owa`、OWA 189 项、通信 6 项和 `owa:smoke` 通过。已有 Web Main 组合也重新通过，未改变 P09 数据、授权、去重或恢复语义。
+- 这是兼容边界修复，未把新子入口伪装成历史快照。真实外部渠道、真实模型和三平台仍按未取证范围处理。
+
 ## O08 App 恢复冒烟选择器
 
 基于 `9bc8058` 工作树的后续测试修复，见 [ADR-349](../decisions/README.md#adr-349-app-冒烟测试会话选择器)。本次先复现桌面恢复脚本的失败，再核对页面真实 DOM 和工作台会话目录。

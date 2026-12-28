@@ -1757,3 +1757,11 @@ CP12 固定参数按文件路径运行 `node --test`。客机先执行原有检�
 - **决定**　`runTeam` 在私有团队边界内保留有限的稳定分类，返回给父级的只有 `MODEL_*` 枚举，不保存供应商正文、响应头或原始错误。不可重试的 provider fault、输出长度拒绝和超时/中断分别进入 `failures`，未知分类收敛为 `MODEL_UNAVAILABLE`。开发 Worker 和 Subagent 统一将分类映射为短中文摘要。已知临时限流继续使用既有两次零用量重试，超时和中断保持未知用量，不自动重发。
 - **范围与回退**　仅影响 `product/composition` 的团队执行、Subagent 摘要和确定性回归脚本，不改变 OWA、RT、PD、Web 协议或持久化格式。回退会恢复泛化摘要，但可能再次隐藏根因。原始模型响应始终不进入产品记录，重试、核查和授权边界沿用现有状态机。
 - **验证**　`pnpm --filter @omnioperator/product-host run build`、`node scripts/web-team.test.mjs`。回归覆盖认证失败、超时、连接不可用、未知用量中断和 Subagent 输出限制，核对父 Worker 只能看到稳定分类。
+
+## ADR-351 OWA 路由身份保持冻结根入口
+
+2026-12-28。前期 OWA 投递修复需要给消息端口绑定稳定的路由身份，临时把 `messageRoute` 作为 `owa-adapters` 根导出。Phase 4 公共 API 基线因此发生指纹漂移，完整 `verify` 在兼容检查处停止。
+
+- **决定**　路由身份读取只从专用 `@omnioperator/owa-adapters/channel-binding` 子入口提供。根 `owa-adapters` 继续保留 Phase 4 冻结的公开声明，`channel()` 仍在内部绑定同一 `WeakMap`。OWA composition 的投递和通信实现只依赖该专用适配器入口，不能把内部恢复元数据扩散到 SDK 或根门面。
+- **范围与回退**　只调整 OWA adapter 的导出面和两个内部消费者，不改变 P09 消息、交付状态、授权、去重或持久化格式。回退到根导出会再次破坏 `public-1.0.0` 指纹。新入口需继续经过架构允许表和 Phase 4 公共 API 检查。
+- **验证**　`node scripts/check-phase4.mjs`、`pnpm run check:owa`、`pnpm run test:owa`、`pnpm run test:communication`、`pnpm run owa:smoke` 和 `pnpm run test:web-main` 通过。

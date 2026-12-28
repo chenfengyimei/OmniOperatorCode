@@ -370,6 +370,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/owa-adapters/facts-v1' &&
         local(target) === 'owa/adapters/src/facts-v1.ts' &&
         ['owa-composition', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/owa-adapters/channel-binding' &&
+        local(target) === 'owa/adapters/src/channel-binding.ts' &&
+        ['owa-composition', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/owa-composition/module-v1' &&
         local(target) === 'owa/composition/src/module-v1.ts' &&
         (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||

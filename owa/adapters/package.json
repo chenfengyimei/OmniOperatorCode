@@ -12,6 +12,10 @@
       "types": "./src/facts-v1.ts",
       "import": "./dist/facts-v1.js"
     },
+    "./channel-binding": {
+      "types": "./src/channel-binding.ts",
+      "import": "./dist/channel-binding.js"
+    },
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"
