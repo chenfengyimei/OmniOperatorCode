@@ -495,7 +495,7 @@ try {
         fault = '';
         checks.push('hard-cycle+diamond+missing', 'watermark+duplicate+foreign-run+stalled-page-refused');
       }
-      await click('协作', tab.locator('.rail'));
+      await click('协作', tab.locator('.wb-utilities'));
       await click('高级协作设置');
     }
     await click('关系图');

@@ -155,7 +155,7 @@ try {
     if (!kit) {
       await page.locator('.wb-tabs').waitFor();
       assert.match(page.url(), /\/board\/new$/);
-      assert.equal(await page.locator('.rail .links .nav').count(), 8);
+      assert.equal(await page.locator('.rail .links .nav').count(), 1);
       if (mode !== 'work') await click('新建会话');
     }
   };
@@ -177,7 +177,7 @@ try {
     await click('Refresh');
     await page.getByText(/工作台未同步/).waitFor();
     assert.equal(page.url(), original);
-    assert.equal(await page.locator('.rail .links .nav').count(), 8);
+    assert.equal(await page.locator('.rail .links .nav').count(), 1);
     assert.equal(await page.getByRole('button', { name: /兼容界面|Classic view/i }).count(), 0);
     await page.unroute(endpoint, failOverview);
     await click('刷新数据');
@@ -298,7 +298,8 @@ try {
       .first()
       .click();
     await page.getByText('已核对合成示例，两数相加。', { exact: true }).waitFor();
-    await page.locator('.rail .links').getByText('项目状态', { exact: true }).click();
+    await click('打开设置');
+    await click('当前项目');
     await page.locator('.connection-summary').waitFor();
     assert.equal(await page.getByRole('button', { name: /兼容界面|Classic view/i }).count(), 0);
     await click('核查与恢复');
@@ -629,7 +630,7 @@ try {
 
     for (let cycle = 0; cycle < 2; cycle++) {
       await ready('work');
-      if (!kit) await click('项目状态');
+      if (!kit) await page.locator('.wb-navigation').waitFor();
       await click('核查与恢复');
       const original = page.locator('button[data-intent="' + droppedKey + '"]');
       await original.first().waitFor();

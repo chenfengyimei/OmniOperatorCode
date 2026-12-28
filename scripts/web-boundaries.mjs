@@ -368,7 +368,11 @@ try {
   assert.equal(info.operations.length, 0);
   inspect(await tab.content());
   delayScope = motion;
-  await button(kit ? '环境与用量' : '项目状态').click();
+  if (kit) await button('环境与用量').click();
+  else {
+    await button('打开设置').click();
+    await button('当前项目').click();
+  }
   const summary = tab.locator('.support summary');
   let diagnostic;
   if (motion) {

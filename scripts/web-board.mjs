@@ -84,7 +84,14 @@ const checkLayout = async (width) => {
   assert.deepEqual(overflow, [], width + 'px layout');
 };
 const button = (name, container = page) => container.getByRole('button', { name, exact: true }).first();
-const nav = (name) => button(name, page.locator('.rail .links')).click();
+const nav = async (name) => {
+  if (name === '工作台' || name === 'Workbench') return button(name, page.locator('.rail .links')).click();
+  if (name.startsWith('待我处理')) return button('待处理事项 1', page.locator('main > header')).click();
+  if (await page.locator('.wb-tabs').isVisible()) return button(name, page.locator('.wb-tabs')).click();
+  await page.keyboard.press('Control+k');
+  await page.locator('dialog[open] input[data-search]').fill(name);
+  await button(name, page.locator('dialog[open]')).click();
+};
 async function launch() {
   const grant = web.prepareLaunch(project.id, () => rmSync(file, { force: true }));
   writeFileSync(file, launchDocument(web.origin, grant.token), { flag: 'wx', mode: 0o600 });
@@ -669,16 +676,17 @@ try {
   await page.locator('html[data-theme=dark]').waitFor();
   accessibility.push({ width: 1280, theme: 'dark', ...(await checkBoardOverview(page)) });
   await capture('dark');
-  await nav('项目状态');
+  await button('打开设置').click();
   await button('English').click();
+  await button('Close settings').click();
   await nav('Workbench');
   await page.getByTestId('workbench-overview').waitFor();
   await checkLayout(640);
   await capture('english');
   await checkLayout(1280);
-  await nav('Project status');
-  await button('简体中文').click();
-  await button('English').waitFor();
+  await button('Open settings').click();
+  await button('中文').click();
+  await button('关闭设置').click();
   await button('Theme').click();
   await page.locator('html[data-theme=light]').waitFor();
   // Delivery fixture starts only after the actual host, cursors and tree have been exercised.
@@ -850,11 +858,15 @@ try {
   await checkPane('results');
   await button('更多选项', pane).click();
   await button('返回快捷入口', inspector).click();
-  await inspector.locator('.inspector-recommendation').filter({ hasText: '本地连接' }).click();
-  await pane.locator('.support').waitFor();
-  await checkPane('health');
-  await capture('inspector-health');
-  await button('返回快捷入口', inspector).click();
+  assert.equal(
+    await inspector.locator('.inspector-recommendation').filter({ hasText: '本地连接' }).count(),
+    0,
+  );
+  await button('打开设置').click();
+  await button('当前项目').click();
+  await page.locator('.settings-dialog .support').waitFor();
+  await capture('settings-diagnostics');
+  await button('关闭设置').click();
   await workspaceSearch.fill('项目索引');
   await workspaceSearch.press('Enter');
   await pane.locator('.turn').first().waitFor();

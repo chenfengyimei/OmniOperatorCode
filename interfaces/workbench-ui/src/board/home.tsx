@@ -1,5 +1,5 @@
 import type { OverviewPage } from '@omnioperator/wb-contracts';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Access, Channel, Project } from '../channel.js';
 import { roleName } from '@omnioperator/workbench-client';
 import type { Page } from '../navigation.js';
@@ -24,49 +24,6 @@ import { resultStatus, taskName, workStatus } from './progress.js';
 import { Decision } from './tasks.js';
 import { ActivityFeed } from './timeline.js';
 
-// Decorative project mark. Its connectors carry no task or progress semantics.
-function ProjectArt() {
-  const unique = useId();
-  return (
-    <svg className="wb-art" aria-hidden="true" viewBox="0 0 310 176" fill="none">
-      <defs>
-        <linearGradient id={unique} x2="1" y2="1">
-          <stop stopColor="#96b4ff" />
-          <stop offset="1" stopColor="#2255db" />
-        </linearGradient>
-      </defs>
-      <g stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round">
-        <path
-          opacity=".38"
-          strokeDasharray="4 5"
-          d="M4 78 119 10l184 103-109 63zM14 145l206-120M68 175l217-125M31 34l215 124"
-        />
-        <path d="m155 93-55 32H62m93-32 67-38h36M155 93l73 40h42M155 93 81 51H49" opacity=".7" />
-        {[
-          [48, 51],
-          [62, 125],
-          [258, 55],
-          [270, 133],
-        ].map(([x, y]) => (
-          <g key={x} transform={'translate(' + x + ' ' + y + ')'}>
-            <circle r="9" fill="var(--bg)" />
-            <circle r="3.5" fill="currentColor" />
-          </g>
-        ))}
-        <path d="m97 113 58-33 58 33-58 33z" fill="currentColor" fillOpacity=".12" />
-        <path d="m97 98 58-33 58 33-58 33z" fill="var(--bg)" />
-        <path d="m97 77 58-33 58 33v9l-58 33-58-33Z" fill="#315acf" />
-        <path d="m97 77 58-33 58 33-58 33Z" fill={'url(#' + unique + ')'} />
-        <path
-          d="m131 80 9-15h17l-13 22h-17zm46-5-9 15h-17l13-22h17z"
-          transform="rotate(-3 155 77)"
-          stroke="none"
-          fill="white"
-        />
-      </g>
-    </svg>
-  );
-}
 export function ChatStatus({ c, main }: { c: Board; main: boolean }) {
   const { en, session } = c;
   const { data } = usePage(c, { action: 'overview', session });
@@ -180,9 +137,15 @@ function Metric({
 export function Overview({ c }: { c: Board }) {
   const { overview: d, en, snapshot: s, open } = c;
   const more = usePage(c, { action: 'overview' }, !!d && d.total > 16);
+  const pending = usePage(c, { action: 'overview', scope: 'attention' }, !!d?.pending);
   if (!d) return <Wait en={en} error={undefined} />;
-  const w = d.items[0],
-    t = d.tasks;
+  const activeRun = (row: Work) => row.tasks.running > 0 || row.state === 'running' || row.state === 'queued';
+  const current = d.items.find(activeRun);
+  const w = current ?? d.items[0];
+  const assignments = d.items.filter((row) => row.workers || row.tasks.total);
+  const live = assignments.filter((row) => activeRun(row) || row.attention || row.tasks.blocked);
+  const highlights = (live.length ? live : assignments).slice(0, 4);
+  const t = d.tasks;
   const session = w?.session ?? s.items.find((x) => x.state === 'open')?.id;
   const start = () => open('chat', { session: session ?? '', run: w && interrupted(w) ? w.run : '' });
   const active = !!d.pending;
@@ -198,7 +161,7 @@ export function Overview({ c }: { c: Board }) {
         <div>
           <div className="wrap wb-kicker">
             <Icon name="target" size={17} />
-            {en ? 'Current goal' : '当前目标'}{' '}
+            {current ? (en ? 'In progress' : '正在进行') : w ? (en ? 'Latest request' : '最近请求') : c.name}{' '}
             {w && <Badge state={workStatus(w, undefined, c.overview)} en={en} />}
           </div>
           <h1>{session ? title(c, session) : en ? 'What would you like to build?' : '今天想完成什么？'}</h1>
@@ -248,25 +211,77 @@ export function Overview({ c }: { c: Board }) {
             </button>
           )}
         </div>
-        <ProjectArt />
+        {!!t.total && (
+          <aside className="wb-completion">
+            <div className="bar">
+              <b>{en ? 'Project progress' : '项目进度'}</b>
+              <strong>{Math.floor((100 * t.completed) / t.total)}%</strong>
+            </div>
+            <progress aria-label={en ? 'Completed tasks' : '已完成任务'} max={t.total} value={t.completed} />
+            <small>
+              {en ? 'Completed' : '已完成'} {t.completed} / {t.total}
+            </small>
+          </aside>
+        )}
       </section>
+      {active && (
+        <section className="wb-respond" aria-label={en ? 'Needs your attention' : '需要你介入'}>
+          <header>
+            <Icon name="bell" />
+            <b>
+              {en ? 'Needs your attention' : '需要你介入'} · {d.pending}
+            </b>
+            <span className="spacer" />
+            <button type="button" onClick={() => open('approval')}>
+              {en ? 'Open inbox' : '前往处理'}
+              <Icon name="arrow" size={14} />
+            </button>
+          </header>
+          {pending.data?.items.slice(0, 3).map((item) => (
+            <Decision c={c} key={item.run} w={item} />
+          ))}
+          {!!d.checking && (
+            <button type="button" className="wb-row" onClick={() => open('recovery')}>
+              {en ? 'Check original requests' : '核查原操作'} · {d.checking}
+            </button>
+          )}
+          {d.interventions.slice(0, 2).map((id) => (
+            <button
+              type="button"
+              key={id}
+              className="wb-row"
+              onClick={() => open('intervention', { session: id, run: '' })}
+            >
+              {en ? 'Adjust assignment' : '调整协助安排'} · {title(c, id)}
+            </button>
+          ))}
+        </section>
+      )}
       <section className="wb-metrics">
         <Metric
           icon="pulse"
-          name={en ? 'Active requests' : '进行中的请求'}
-          detail={d.running ? d.running + (en ? ' active' : ' 个进行中') : en ? 'Idle' : '空闲'}
+          name={en ? 'Workflow' : '流程状态'}
+          detail={
+            d.running
+              ? d.running + (en ? ' active' : ' 个进行中')
+              : t.running
+                ? en
+                  ? 'In progress'
+                  : '执行中'
+                : t.waiting || t.blocked || active
+                  ? en
+                    ? 'Waiting'
+                    : '等待中'
+                  : en
+                    ? 'Idle'
+                    : '空闲'
+          }
           go={() => open('execution')}
         />
         <Metric
           icon="task"
-          name={en ? 'Task progress' : '任务进度'}
-          detail={
-            t.total
-              ? t.completed + ' / ' + t.total + (en ? ' completed' : ' 已完成')
-              : en
-                ? 'No tasks'
-                : '暂无任务'
-          }
+          name={en ? 'Running tasks' : '执行中任务'}
+          detail={t.total ? String(t.running) : en ? 'No tasks' : '暂无任务'}
           go={() => open('tree')}
         />
         <Metric
@@ -277,9 +292,6 @@ export function Overview({ c }: { c: Board }) {
         />
         {!!t.total && (
           <div className="wb-progress">
-            <span>
-              {en ? 'Running' : '执行中'} <b>{t.running}</b>
-            </span>
             <span>
               {en ? 'Blocked or waiting' : '受阻或等待协作'} <b>{t.blocked}</b>
             </span>
@@ -292,6 +304,86 @@ export function Overview({ c }: { c: Board }) {
           </div>
         )}
       </section>
+      {w && highlights.length > 0 && (
+        <section className="wb-card wb-assignments">
+          <header className="wrap">
+            <h2>{en ? 'Assignments' : '调度与分工'}</h2>
+
+            <span className="spacer" />
+            <button type="button" onClick={() => open('agents')}>
+              {en ? 'All roles' : '全部分工'}
+              <Icon name="arrow" size={14} />
+            </button>
+          </header>
+          {highlights.map((row) => (
+            <div className="wb-assignment" key={row.run}>
+              <button
+                type="button"
+                className="wb-row"
+                onClick={() =>
+                  c.inspect({
+                    session: row.session,
+                    run: row.run,
+                    ...(row.current && { task: row.current.task }),
+                  })
+                }
+              >
+                <span>
+                  <b>
+                    {title(c, row.session)} ·{' '}
+                    {row.current ? taskName(row.current.profile, en) : roleName(row.mode, en)}
+                  </b>
+                  <small>
+                    {row.attention
+                      ? attention(row, en)
+                      : row.block
+                        ? label(row.block, en)
+                        : modeLabel(row.mode, en)}
+                    {row.tasks.total > 0 && (
+                      <>
+                        {' '}
+                        · {en ? 'Completed' : '已完成'} {row.tasks.completed} / {row.tasks.total}
+                      </>
+                    )}
+                    {row.workers > 0 && (
+                      <>
+                        {' '}
+                        · {row.workers} {en ? 'assignments' : '次派工'}
+                      </>
+                    )}
+                  </small>
+                </span>
+                <Badge state={workStatus(row, undefined, d)} en={en} />
+              </button>
+              {c.worker && row.mode === 'build' && !!row.workers && (
+                <button
+                  type="button"
+                  className="outline worker-link"
+                  onClick={() =>
+                    c.worker?.(
+                      { session: row.session, run: row.recheck ?? row.run },
+                      row.recheck ? 'developer' : row.current?.profile,
+                    )
+                  }
+                >
+                  <Icon name="chat" size={15} />
+                  {en ? 'View Worker conversation' : '查看 Worker 会话'}
+                </button>
+              )}
+            </div>
+          ))}
+          <footer>
+            <button type="button" onClick={() => open('execution', w)}>
+              <Icon name="branch" />
+              {en ? 'Trace workflow' : '查看流程'}
+            </button>
+            <button type="button" className="outline" onClick={() => open('chat', w)}>
+              <Icon name="chat" />
+              {en ? 'Open source chat' : '回到会话补充要求'}
+            </button>
+          </footer>
+        </section>
+      )}
       <section className="wb-grid">
         <div className="wb-card">
           <header>
@@ -337,7 +429,7 @@ export function Overview({ c }: { c: Board }) {
                 : '构建产生的文件差异和测试证据会显示在这里。'}
             </p>
           )}
-          <h3>{en ? 'Project setup' : '项目准备'}</h3>
+          <h3>{en ? 'Project tools' : '项目工具'}</h3>
           <button type="button" className="wb-row" onClick={() => open('files')}>
             <Icon name="folder" />
             <span>
@@ -354,13 +446,11 @@ export function Overview({ c }: { c: Board }) {
             </span>
             <Icon name="arrow" size={15} />
           </button>
-          <button type="button" className="wb-row" onClick={() => open('health')}>
-            <Icon name="shield" />
+          <button type="button" className="wb-row" onClick={() => open('intervention')}>
+            <Icon name="branch" />
             <span>
-              <b>{en ? 'Model & environment' : '模型与环境'}</b>
-              <small>
-                {s.model?.model ?? (en ? 'Model not configured · check setup' : '未配置模型，查看准备条件')}
-              </small>
+              <b>{en ? 'Adjust assignments' : '动态介入'}</b>
+              <small>{en ? 'Coordinate the next Super task' : '调整下一次 Super 任务的协助安排'}</small>
             </span>
             <Icon name="arrow" size={15} />
           </button>
@@ -567,9 +657,9 @@ export function Team({ c, channel, access }: { c: Board; channel: Channel; acces
 export function Subnav({ c }: { c: Board }) {
   const { page, en } = c;
   const group: [Page, string, string][] =
-    page === 'health' || page === 'recovery'
+    page === 'recovery'
       ? [
-          ['health', '环境与用量', 'Environment'],
+          ['board', '返回工作台', 'Workbench'],
           ['recovery', '核查与恢复', 'Recovery'],
         ]
       : page === 'collaboration' || page === 'intervention'
@@ -626,7 +716,7 @@ export function InterruptedTurns({ c }: { c: Board }) {
           {en ? 'Notifications' : '通知'} · {d.total}
         </h2>
         <span className="spacer" />
-        <button type="button" onClick={() => c.open('health')}>
+        <button type="button" onClick={() => c.open('recovery')}>
           {en ? 'View details' : '查看详情'}
         </button>
       </header>

@@ -37,7 +37,6 @@ const labels: Record<Destination, [IconName, string, string]> = {
   settings: ['key', '模型与供应商', 'Models & providers'],
   chat: ['chat', '新对话', 'New chat'],
   worker: ['chat', 'Worker 会话', 'Worker conversation'],
-  health: ['shield', '本地连接', 'Local connection'],
   tree: ['task', '项目任务', 'Project tasks'],
   results: ['box', '项目变更', 'Project changes'],
   details: ['box', '请求详情', 'Request details'],
@@ -915,7 +914,7 @@ export function InspectorStart({
               <span>
                 <b>{en ? 'Workbench overview' : '工作台总览'}</b>
                 <small>
-                  {en ? 'Project health, progress and recent activity' : '项目状态、进度与最近活动'}
+                  {en ? 'Project health, progress and recent activity' : '项目调度、进度与最近活动'}
                 </small>
               </span>
               <Icon name="arrow" size={15} />
@@ -936,20 +935,6 @@ export function InspectorStart({
               <Icon name="arrow" size={15} />
             </button>
           ))}
-          {!needle && (
-            <button
-              type="button"
-              className="inspector-recommendation muted-recommendation"
-              onClick={() => visit('health')}
-            >
-              <Icon name="shield" size={17} />
-              <span>
-                <b>{en ? 'Local connection' : '本地连接'}</b>
-                <small>{en ? 'Check access and runtime status' : '查看访问权限与运行状态'}</small>
-              </span>
-              <Icon name="arrow" size={15} />
-            </button>
-          )}
         </section>
       )}
     </div>

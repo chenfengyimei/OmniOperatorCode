@@ -433,7 +433,7 @@ async function previewRaces(p, read) {
     await keyboardOpen();
     await confirm.and(page.locator(':enabled')).waitFor();
     await page.evaluate(() => {
-      location.hash = location.hash.replace('/c/', '/health/');
+      location.hash = location.hash.replace('/c/', '/board/');
     });
     await page.locator('dialog').waitFor({ state: 'detached' });
     await page.evaluate(() => history.back());

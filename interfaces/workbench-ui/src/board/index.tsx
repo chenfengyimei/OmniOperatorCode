@@ -169,19 +169,31 @@ export function Workspace(props: Props & { channel: Channel; access: Access }) {
   return (
     <div className="wb-content">
       {page !== 'team' && (
-        <nav className="wb-tabs" aria-label={en ? 'Workbench views' : '工作台视图'}>
-          {sections.map(([key, icon, zh, eng]) => (
-            <button
-              type="button"
-              key={key}
-              onClick={() => c.open(key)}
-              aria-current={key === page ? 'page' : undefined}
-            >
-              <Icon name={icon} />
-              {en ? eng : zh}
+        <div className="wb-navigation">
+          <nav className="wb-tabs" aria-label={en ? 'Workbench views' : '工作台视图'}>
+            {sections.map(([key, icon, zh, eng]) => (
+              <button
+                type="button"
+                key={key}
+                onClick={() => c.open(key)}
+                aria-current={key === page ? 'page' : undefined}
+              >
+                <Icon name={icon} />
+                {en ? eng : zh}
+              </button>
+            ))}
+          </nav>
+          <div className="wb-utilities">
+            <button type="button" onClick={() => c.open('collaboration')}>
+              <Icon name="arcs" size={15} />
+              {en ? 'Collaboration' : '协作'}
             </button>
-          ))}
-        </nav>
+            <button type="button" onClick={() => c.open('recovery')}>
+              <Icon name="history" size={15} />
+              {en ? 'Recovery' : '核查与恢复'}
+            </button>
+          </div>
+        </div>
       )}
       {page === 'board' && <Overview c={c} />}
       {page === 'team' && <Team c={c} channel={channel} access={access} />}

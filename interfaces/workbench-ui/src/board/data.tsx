@@ -67,24 +67,9 @@ export const destinations: [Page, IconName, string, string][] = [
   ['approval', 'bell', '待我处理', 'My inbox'],
   ['results', 'code', '代码与成果', 'Code & results'],
   ['collaboration', 'arcs', '协作', 'Collaboration'],
-  ['health', 'shield', '项目状态', 'Project status'],
 ];
 export function parent(page: Page): Page {
-  switch (page) {
-    case 'execution':
-    case 'agents':
-      return 'tree';
-    case 'files':
-      return 'results';
-    case 'intervention':
-      return 'collaboration';
-    case 'recovery':
-      return 'health';
-    case 'team':
-      return 'board';
-    default:
-      return page;
-  }
+  return page === 'chat' ? 'chat' : 'board';
 }
 export function usePage<T extends Filter>(
   ctx: Pick<Board, 'request' | 'epoch' | 'cursor' | 'project' | 'generation'>,

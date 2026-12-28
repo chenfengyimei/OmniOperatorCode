@@ -155,7 +155,7 @@ try {
   else await tab.getByRole('button', { name: /^浏览项目源码/ }).click();
   await click('扫描');
   await pending();
-  if (!kit) await click('项目状态');
+  if (!kit) await click('工作台');
   await click('核查与恢复');
   if (!kit) await click('工作台');
   if (kit) await click('项目源码');

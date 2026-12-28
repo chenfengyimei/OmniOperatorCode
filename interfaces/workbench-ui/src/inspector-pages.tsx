@@ -25,7 +25,6 @@ import { type GroupTabs, InspectorStart, placeLabel } from './inspector-tabs.js'
 import { type Models, type ModelTuning, type SessionModel, useModels, useTuning } from './model-config.js';
 import { isPage, type Page } from './navigation.js';
 import type { ProfileControls } from './preferences.js';
-import { Health } from './privacy.js';
 import {
   useBranchCreation,
   type useChatCommands,
@@ -523,28 +522,6 @@ function Pane(props: LivePane) {
             providers={() => visit('settings')}
             refresh={tools.refresh}
           />
-        );
-      case 'health':
-        return (
-          <section className="contents">
-            <div className="wrap">
-              <b>{tools.project.name}</b>
-              <span className="spacer" />
-              <button type="button" onClick={() => visit('files')}>
-                <Icon name="folder" />
-                {en ? 'Browse files' : '浏览文件'}
-              </button>
-            </div>
-            <Health tools={tools} epoch={epoch} snapshot={snapshot} synced={props.synced} />
-            <div className="wrap">
-              <button type="button" className="outline" onClick={() => visit('settings')}>
-                {en ? 'Models & providers' : '模型与供应商'}
-              </button>
-              <button type="button" className="outline" onClick={() => visit('environment')}>
-                {en ? 'Build environment' : '构建环境'}
-              </button>
-            </div>
-          </section>
         );
       case 'results':
         return <Results c={c} tools={tools} delivery={delivery} attach={attach} actions={props.actions} />;

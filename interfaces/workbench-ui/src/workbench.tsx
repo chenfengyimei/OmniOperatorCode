@@ -32,7 +32,7 @@ import { type ModelTuning, type SessionModel, useModels, useTuning } from './mod
 import { home, type Location, locate, type Page, pathFor, projectPath, useAddress } from './navigation.js';
 import { usePersonalProfile } from './personal-profile.js';
 import { usePreferences } from './preferences.js';
-import { Health } from './privacy.js';
+import { Diagnostics } from './privacy.js';
 import { Projects } from './projects.js';
 import { useBranchCreation, useChatCommands, useDelivery, useOperationReceipt } from './receipt.js';
 import { conversationName } from './request-text.js';
@@ -481,6 +481,10 @@ function ProjectView({
       snapshot={snapshot}
       en={en}
       route={go}
+      settings={() => {
+        show('');
+        openSettings('project');
+      }}
       update={updateProjects}
       select={(next) => {
         if (!embedded) show('');
@@ -910,17 +914,21 @@ function ProjectView({
     if (!inspectorOpen || panel !== 'tabs') showInspector();
     drawer(false);
   }
-  const button = ([target, icon, zh, eng]: (typeof commandsList)[number]) => (
+  const button = ([target, icon, zh, eng]: (typeof commandsList)[number], rail = false) => (
     <button
       key={target}
       type="button"
-      aria-current={parent(page) === target ? 'page' : undefined}
-      className={'nav ' + (parent(page) === target ? 'selected' : '')}
+      aria-current={(rail ? parent(page) : page) === target ? 'page' : undefined}
+      className={'nav ' + ((rail ? parent(page) : page) === target ? 'selected' : '')}
       onClick={() => route(target)}
     >
       <Icon name={icon} />
       {en ? eng : zh}
-      {target === 'approval' && total > 0 && <b className="badge">{total}</b>}
+      {(target === 'approval' || rail) && total > 0 && (
+        <b className="badge" aria-hidden={rail || undefined}>
+          {total}
+        </b>
+      )}
     </button>
   );
   const newConversation = () => {
@@ -989,6 +997,57 @@ function ProjectView({
   function renderSettings(editor: ModelTuning, section: SettingsSection, close: () => void) {
     return (
       <SettingsOverlay
+        connection={
+          snapshot && (
+            <div className="settings-section">
+              <h2>{en ? 'Local connection' : '本机连接'}</h2>
+              <div className="settings-card project-connection">
+                <p className="connection-summary" data-scope={access.mode}>
+                  {project.name} ·{' '}
+                  {synced >= snapshot.cursor ? (en ? 'Up to date' : '已同步') : en ? 'Syncing…' : '正在同步…'}
+                </p>
+                <details className="connection-settings">
+                  <summary>{en ? 'Connection settings' : '连接管理'}</summary>
+                  <p>
+                    {channel.direct
+                      ? en
+                        ? 'This browser reconnects at the local address while the launcher runs. Disconnect to stop automatic access.'
+                        : '启动器运行期间，用这个浏览器再次打开本机地址会自动连接。主动断开可停用自动连接。'
+                      : en
+                        ? 'Disconnect to end access in this window.'
+                        : '可在此结束本窗口的访问。'}
+                  </p>
+                  <Confirm
+                    label={en ? 'Disconnect this window' : '断开此窗口'}
+                    title={en ? 'End access in this window?' : '要断开此窗口吗？'}
+                    run={() => channel.lock().catch(error)}
+                  >
+                    <p>
+                      {en
+                        ? 'Unsaved edits may be lost. Running tasks and other windows will continue. You will need to confirm access again.'
+                        : '未保存的输入可能丢失。正在执行的任务和其他窗口不受影响。再次连接时需要重新确认。'}
+                    </p>
+                  </Confirm>
+                </details>
+
+                <Diagnostics tools={controls} epoch={epoch} snapshot={snapshot} synced={synced} />
+                <button
+                  type="button"
+                  className="outline"
+                  onClick={() => {
+                    close();
+                    route('recovery');
+                  }}
+                >
+                  <Icon name="history" />
+                  {en ? 'Recovery' : '核查与恢复'}
+                </button>
+              </div>
+            </div>
+          )
+        }
+        compact={compact}
+        density={() => density(!compact)}
         tuning={editor}
         personal={personal}
         project={project}
@@ -1072,12 +1131,12 @@ function ProjectView({
           </button>
         </header>
         <div className="bar actions">
-          <button type="button" className="new" onClick={() => openChat('')}>
+          <button type="button" className="new" onClick={newConversation}>
             <Icon name="compose" size={16} />
             {en ? 'New conversation' : '新建会话'}
           </button>
         </div>
-        <div className="links">{destinations.map(button)}</div>
+        <div className="links">{button(['board', 'board', '工作台', 'Workbench'], true)}</div>
         <div className="bar label">
           <b>{older ? (en ? 'Archived' : '已归档') : en ? 'Project' : '项目'}</b>
           <button type="button" onClick={() => archive(!older)}>
@@ -1382,7 +1441,7 @@ function ProjectView({
               </button>
             </div>
           )}
-          {board && ['files', 'health', 'recovery', 'collaboration', 'intervention'].includes(page) && (
+          {board && ['files', 'recovery', 'collaboration', 'intervention'].includes(page) && (
             <Subnav c={board} />
           )}
           {problem && (
@@ -1660,78 +1719,13 @@ function ProjectView({
                   session={session}
                 />
               )}
-              {page === 'health' && (
-                <section className="contents">
-                  <h2>{en ? 'Local connection' : '当前连接'}</h2>
-                  <Health tools={controls} epoch={epoch} snapshot={snapshot} synced={synced} />
-                  <p className="connection-summary" data-scope={access.mode}>
-                    {project.name} ·{' '}
-                    {synced >= snapshot.cursor
-                      ? en
-                        ? 'Up to date'
-                        : '已同步'
-                      : en
-                        ? 'Syncing…'
-                        : '正在同步…'}
-                  </p>
-                  {access.mode === 'chat' && (
-                    <p>
-                      {en
-                        ? 'This tab can chat. Run the local launcher again to open the full workbench.'
-                        : '本页仅可对话。重新运行本机启动命令即可打开完整工作台。'}
-                    </p>
-                  )}
-                  <p>
-                    {en
-                      ? 'Manage credentials, environment setup, backups and publication in the local CLI.'
-                      : '凭证管理、环境配置、备份与公网发布请使用本机入口。'}
-                  </p>
-                  <footer>
-                    <button type="button" className="outline" onClick={language}>
-                      {en ? '简体中文' : 'English'}
-                    </button>
-                    <button
-                      type="button"
-                      className="outline"
-                      onClick={() =>
-                        preferences.enabled
-                          ? void preferences.change({ compact: !compact })
-                          : density(!compact)
-                      }
-                    >
-                      {compact ? '舒适 / Regular' : '紧凑 / Compact'}
-                    </button>
-                  </footer>
-                  <details className="connection-settings">
-                    <summary>{en ? 'Connection settings' : '连接管理'}</summary>
-                    <p>
-                      {channel.direct
-                        ? en
-                          ? 'This browser reconnects at the local address while the launcher runs. Disconnect to stop automatic access.'
-                          : '启动器运行期间，用这个浏览器再次打开本机地址会自动连接。主动断开可停用自动连接。'
-                        : en
-                          ? 'Disconnect to end access in this window.'
-                          : '可在此结束本窗口的访问。'}
-                    </p>
-                    <Confirm
-                      label={en ? 'Disconnect this window' : '断开此窗口'}
-                      title={en ? 'End access in this window?' : '要断开此窗口吗？'}
-                      run={() => channel.lock().catch(error)}
-                    >
-                      <p>
-                        {en
-                          ? 'Unsaved edits may be lost. Running tasks and other windows will continue. You will need to confirm access again.'
-                          : '未保存的输入可能丢失。正在执行的任务和其他窗口不受影响。再次连接时需要重新确认。'}
-                      </p>
-                    </Confirm>
-                  </details>
-                </section>
-              )}
             </div>
           )}
           {board && (
             <nav className="wb-bottom" aria-label={en ? 'Quick navigation' : '底部导航'}>
-              {destinations.slice(0, 5).map(button)}
+              {destinations
+                .filter(([p]) => ['board', 'chat', 'approval'].includes(p))
+                .map((row) => button(row))}
             </nav>
           )}
         </main>
@@ -1823,7 +1817,7 @@ function ProjectView({
               />
               {commandsList
                 .filter((n) => n.join(' ').toLowerCase().includes(query.toLowerCase()))
-                .map(button)}
+                .map((row) => button(row))}
               {snapshot && (
                 <ConversationMatches tools={controls} query={query} items={snapshot.items} open={openChat} />
               )}

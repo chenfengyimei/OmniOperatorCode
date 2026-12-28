@@ -258,11 +258,11 @@ export function decodeDesk(layout: Layout) {
       if (panel.id === g.active) selected = tab.id;
       tab.name = panel.name ?? '';
       tab.query = panel.query ?? '';
-      if (panel.shortcuts) tab.shortcuts = panel.shortcuts;
+      if (panel.shortcuts) tab.shortcuts = panel.shortcuts.filter((v) => v !== 'health');
       if (primary || panel.kind === 'start') return tab;
       const p: Place = {
         id: ++sequence,
-        page: panel.page,
+        page: panel.page === 'health' ? 'environment' : panel.page,
         ...(panel.bookmark && { bookmark: panel.bookmark }),
         ...(panel.scroll !== undefined && { scroll: panel.scroll }),
         ...(panel.reviewPoint && { reviewPoint: panel.reviewPoint }),

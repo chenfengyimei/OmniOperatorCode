@@ -200,7 +200,7 @@ try {
   await tab.locator('.model-scope code').filter({ hasText: 'https://opencode.ai' }).waitFor();
   await tab.locator('pre').filter({ hasText: secret }).waitFor();
   const inboxTab = tab
-    .locator('.rail button')
+    .locator(kit ? '.rail button' : '.wb-metrics button')
     .filter({ hasText: kit ? '审批中心' : '待我处理' })
     .first();
   if (!kit) {
@@ -214,7 +214,11 @@ try {
   await tab.getByText(kit ? '暂无待审批操作' : '当前没有需要你处理的操作。', { exact: true }).waitFor();
   assert.equal((await p.approvals()).length, 0);
   checks.push('prompt+origin+disclosure-rejected');
-  await btn(kit ? '环境与用量' : '项目状态').click();
+  if (kit) await btn('环境与用量').click();
+  else {
+    await btn('打开设置').click();
+    await btn('当前项目').click();
+  }
   const envPanel = tab.locator('.environment');
   await envPanel.getByText(/Super 和 Work 需要隔离环境|尚未配置构建环境/).waitFor();
   const envFile = join(root, 'projects', p.id, 'environment.json');
@@ -278,6 +282,10 @@ try {
     assert(!json.includes(s));
   await download.delete();
   checks.push('local-download-exact-preview+allowlisted-counters-only');
+  if (!kit) {
+    await btn('关闭设置').click();
+    await btn('工作台').click();
+  }
   if (mixed) {
     const { compete } = await import('./web-clients.mjs');
     checks.push(await compete({ kit, root, path, p, c, client, tab, btn }));
@@ -287,7 +295,9 @@ try {
   const [a] = await p.approvals();
   // Wait for the independent native submission to reach the current page
   // before opening its dialog. The view may be showing an earlier snapshot.
-  await inboxTab.locator('.badge').filter({ hasText: /^1$/ }).waitFor();
+  await (kit ? inboxTab.locator('.badge') : tab.locator('.rail .links .badge'))
+    .filter({ hasText: /^1$/ })
+    .waitFor();
   // Move only the wall clock, before loading the approval. Advancing the
   // entire scheduler also fires unrelated transport and lifecycle timers.
   await tab.clock.setSystemTime(a.expires - 3000);

@@ -13,7 +13,6 @@ const paths = {
   approval: 'inbox',
   collaboration: 'arcs',
   recovery: 'recovery',
-  health: 'health',
   intervention: 'intervention',
 } as const;
 export type Page = keyof typeof paths;

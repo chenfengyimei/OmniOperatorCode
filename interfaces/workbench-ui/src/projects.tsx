@@ -12,6 +12,7 @@ type Props = {
   en: boolean;
   edited: () => boolean;
   route: (page: Page) => void;
+  settings: () => void;
   update: (list: Project[]) => void;
   select: (next: Project) => void;
 };
@@ -82,6 +83,7 @@ export function Projects({
   en,
   edited,
   route,
+  settings,
   update,
   select,
 }: Props) {
@@ -238,9 +240,9 @@ export function Projects({
             {en ? 'Approvals' : '待审批'}
             <small>{snapshot ? format(snapshot.pending) : '…'}</small>
           </button>
-          <button type="button" disabled={!!busy} onClick={() => route('health')}>
+          <button type="button" disabled={!!busy} onClick={settings}>
             <Icon name="shield" />
-            {en ? 'Environment' : '环境与用量'}
+            {en ? 'Project settings' : '项目设置'}
             <small>
               {!snapshot
                 ? '…'

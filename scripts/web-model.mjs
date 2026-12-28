@@ -1100,7 +1100,7 @@ try {
   // the separate project views and their deep links from the workbench.
   const workbench = page.locator('.rail .links').getByRole('button', { name: '工作台', exact: true });
   await workbench.click();
-  await page.locator('.rail .nav').filter({ hasText: '活动流' }).click();
+  await page.locator('.wb-tabs button').filter({ hasText: '活动流' }).click();
   const event = page
     .locator('.wb-event')
     .filter({ hasText: '配额不足的提问' })
@@ -1114,12 +1114,12 @@ try {
   await detail.getByText('回到会话继续').click();
   await resume.getByText(/供应商额度不足/).waitFor();
   assert.equal(received.length, 12);
-  const inbox = page.locator('.rail .nav').filter({ hasText: '待我处理' });
+  const inbox = page.locator('.wb-metrics button').filter({ hasText: '待我处理' });
   await workbench.click();
   await inbox.click();
   const interruptions = page.locator('.wb-interruptions');
   await interruptions.getByRole('heading', { name: '通知 · 3', exact: true }).waitFor();
-  assert.equal(await inbox.locator('.badge').count(), 0);
+  assert.equal(await page.locator('.rail .links .badge').count(), 0);
   assert.equal(await interruptions.getByText('回到会话继续').count(), 2);
   assert.equal(await interruptions.getByText(/用量未确认/).count(), 1);
   assert.equal(await page.getByText('暂无待审批操作').count(), 0);
@@ -1254,7 +1254,7 @@ try {
   assert((await field.inputValue()).includes('长时间没有响应的请求'));
   assert((await field.inputValue()).includes('已完成第一步。'));
   assert.equal(received.length, 15);
-  assert.equal(await inbox.locator('.badge').count(), 0);
+  assert.equal(await page.locator('.rail .links .badge').count(), 0);
   stage = 'independent side chat and return to the original draft';
   {
     await page.setViewportSize({ width: 1440, height: 850 });

@@ -181,9 +181,9 @@ async function journey(width, en) {
       }
       // Both the menu and the desktop rail precede the current page.
       // Do not require Tab to wrap through the browser's own controls.
-      if (width === 320) await press(button('Menu'), 'menu', true);
+      if (kit && width === 320) await press(button('Menu'), 'menu', true);
       await press(
-        page.locator('.links').getByRole('button', { name, exact: true }),
+        page.locator(kit ? '.links' : '.wb-utilities').getByRole('button', { name, exact: true }),
         'navigate',
         width !== 320,
       );

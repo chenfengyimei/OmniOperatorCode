@@ -152,6 +152,9 @@ export function ProfileMenu({
 }
 
 type SettingsProps = {
+  connection: ReactNode;
+  compact: boolean;
+  density: () => void;
   personal: Personal;
   project: Project;
   en: boolean;
@@ -1818,6 +1821,9 @@ function UsageSettings({
 }
 
 function SettingsPage({
+  connection,
+  compact,
+  density,
   tuning,
   personal,
   project,
@@ -1939,6 +1945,7 @@ function SettingsPage({
               project={project}
             />
           )}
+          {section === 'project' && connection}
           {section === 'environment' && (
             <EnvironmentSettings
               en={en}
@@ -2017,6 +2024,9 @@ function SettingsPage({
                   </>
                 ) : (
                   <div className="wrap">
+                    <button type="button" className="outline" onClick={density}>
+                      {compact ? (en ? 'Regular' : '舒适') : en ? 'Compact' : '紧凑'}
+                    </button>
                     <button type="button" className="outline" onClick={theme}>
                       {en ? 'Change theme' : '切换主题'}
                     </button>
@@ -2096,6 +2106,7 @@ export function SettingsOverlay({ close, ...props }: SettingsProps & { close: ()
       className="settings-dialog"
       aria-label={props.en ? 'Settings' : '设置'}
       onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         close();
       }}

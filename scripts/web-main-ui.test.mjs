@@ -1035,11 +1035,11 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await savedBadge.waitFor();
     await capture('05-applied');
     await button('工作台', page.locator('.rail .links')).click();
-    const inbox = page.locator('.rail .nav').filter({ hasText: '待我处理' });
+    const inbox = page.locator('.wb-metrics button').filter({ hasText: '待我处理' });
     await inbox.click();
     const notification = page.locator('.wb-interruptions button.wb-row').filter({ hasText: '用量未确认' });
     await notification.waitFor();
-    assert.equal(await inbox.locator('.badge').count(), 0);
+    assert.equal(await page.locator('.rail .links .badge').count(), 0);
     await capture('05-usage');
     await notification.click();
     await reply.waitFor();

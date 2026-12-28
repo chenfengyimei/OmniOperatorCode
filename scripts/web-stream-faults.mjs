@@ -233,7 +233,11 @@ try {
     await stop();
     await start();
     assert.deepEqual(await check(5), locked);
-    await button(kit ? '环境与用量' : '项目状态').click();
+    if (kit) await button('环境与用量').click();
+    else {
+      await button('打开设置').click();
+      await button('当前项目').click();
+    }
     await tab.getByText('未知用量仍占额度，请按原请求核查。').waitFor();
     assert(!/late-result-/.test((await tab.locator('body').textContent()) ?? ''));
   }

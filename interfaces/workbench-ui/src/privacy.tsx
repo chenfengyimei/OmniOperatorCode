@@ -102,7 +102,7 @@ function counts(snapshot: Snapshot, synced: number) {
   );
 }
 
-export function Health({
+export function Diagnostics({
   tools,
   epoch,
   snapshot,
