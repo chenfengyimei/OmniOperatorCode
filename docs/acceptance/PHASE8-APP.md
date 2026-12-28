@@ -80,3 +80,9 @@ macOS ARM64、Electron 45.8.2，`pnpm run app:smoke` 曾复现正常停止时末
 | linux-x64 | 387315beda43d3654e56d64b5e83b70e750ba90744d1235b5cb80e909c5f14e3 | AppImage 交叉打包与清单校验 |
 
 `node scripts/app-smoke.mjs <可执行文件>` 先关闭测试守护进程并从 PATH 移除开发工具，重启后确认包内 Node 版本、独立守护进程和真实网关。Super 讨论、Markdown、项目菜单、浏览器共用会话、刷新与断开重连通过，回环模型请求共一次。`node --test scripts/app-candidate.test.mjs` 5 项及产品清单 34 项拒绝检查通过。未测试付费模型、隔离执行、正式签名公证或其他平台实际安装。回退到 A6 可停用候选打包和安装入口。
+
+## P8-A7.2 · 更新、签名和回退
+
+基于 fd40e8a。原生菜单使用[手动更新流程](../specifications/APP.md#检查更新与回退)。固定 HTTPS 目录和签名公钥，安装前同时复核新旧两份文件。更新记录独立于项目状态和权限。可移除更新源后重新签名构建，保留原有 Web 入口。
+
+在 macOS ARM64 上执行桌面构建、lint、架构、文档、格式和 `node --test scripts/app-candidate.test.mjs scripts/app-updates.test.mjs`。14 项通过，含取消、重复、签名与平台不匹配、降级、篡改、分块、读断、错误大小、回退文件损坏、启动中断、恢复和目录替换。下载测试使用进程内测试响应和一次性密钥。开发版和打包版窗口冒烟通过，打包版额外核对原生检查更新菜单与未配置时的提示。未连接发行服务，未执行系统级版本替换。

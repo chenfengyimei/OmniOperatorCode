@@ -23,6 +23,7 @@ import {
   fileDigest,
   keyPin,
   readCandidate,
+  updateFeed,
   checkFile,
 } from '../interfaces/app/src/candidate.ts';
 import { verifyPackagedKit } from './product-integrity.mjs';
@@ -36,6 +37,7 @@ assert(supported.includes(target));
 assert.equal(process.versions.node, '24.16.0');
 const [os, cpu] = target.split('-');
 const signed = !!values.sign;
+const feed = signed && process.env.OMNI_UPDATE_FEED ? updateFeed(process.env.OMNI_UPDATE_FEED) : undefined;
 const mac = os === 'darwin',
   win = os === 'win32';
 assert(!mac || process.platform === 'darwin', 'macOS candidates require a Mac');
@@ -95,11 +97,15 @@ try {
     logLevel: 'warn',
     ssr: { noExternal: ['@omnioperator/protocols'] },
     build: {
-      ssr: join(shell, 'dist/main.js'),
+      ssr: true,
       emptyOutDir: false,
       outDir: app,
       target: 'node24',
-      rolldownOptions: { external: ['electron', /^node:/], output: { entryFileNames: 'main.js' } },
+      rolldownOptions: {
+        input: { main: join(shell, 'dist/main.js'), installer: join(shell, 'dist/installer.js') },
+        external: ['electron', /^node:/],
+        output: { entryFileNames: '[name].js', chunkFileNames: '[name]-[hash].js' },
+      },
     },
   });
   assert(
@@ -119,6 +125,9 @@ try {
     type: 'module',
     main: 'bootstrap.mjs',
     desktopName: 'omnioperator-code.desktop',
+    ...(feed && {
+      updates: { feed, publicKey, version, platform: target, kit: pin, web: result.web, electron },
+    }),
   };
   writeFileSync(join(app, 'package.json'), JSON.stringify(metadata));
   copyFileSync('pnpm-lock.yaml', join(app, 'pnpm-lock.yaml'));
@@ -134,8 +143,14 @@ try {
   await import('./main.js');
 } catch {
   console.error('Cannot initialize application',stage);
-  dialog.showErrorBox('OmniOperatorCode','安装文件不完整或已损坏。请重新安装经过验证的候选包。');
-  app.exit(1);
+  app.whenReady().then(async()=>{
+    try {
+      const {recoverDamagedInstallation} = await import('./installer.js');
+      await recoverDamagedInstallation();
+    } catch {
+      dialog.showErrorBox('OmniOperatorCode','工作台文件已损坏。请重新安装经过验证的候选包。');
+    } finally { app.exit(1); }
+  });
 }
 `,
   );

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { dataDirectory, nativeUpdates } from './installer.js';
 import { historyCache } from './cache.js';
 import { offlineURL, serveCache } from './offline.js';
 import { mkdirSync } from 'node:fs';
@@ -19,9 +20,7 @@ import { capabilities, focus, handleHostRequest } from './host.js';
 import { sidecar, webBuild, type Launch } from './sidecar.js';
 
 const title = 'OmniOperatorCode';
-const data = process.env['OMNICODE_HOME']
-  ? join(process.env['OMNICODE_HOME'], 'desktop')
-  : join(app.getPath('appData'), 'OmniOperatorCode Desktop');
+const data = dataDirectory();
 mkdirSync(data, { recursive: true, mode: 0o700 });
 app.setPath('userData', data);
 app.setPath('sessionData', data);
@@ -33,6 +32,7 @@ app.enableSandbox();
 const history = historyCache(data, webBuild);
 
 let window: BrowserWindow | undefined;
+const updates = nativeUpdates(() => window);
 let service: ReturnType<typeof sidecar> | undefined;
 let launch: Launch | undefined;
 let quitting = false,
@@ -158,6 +158,7 @@ async function display(grant?: Launch) {
   current.once('ready-to-show', () => focus(current));
   if (grant) await current.loadFile(grant.file);
   else await current.loadURL(offlineURL);
+  updates.displayed(!!grant);
 }
 
 async function start(directory?: string) {
@@ -187,6 +188,7 @@ async function start(directory?: string) {
     service = undefined;
     if (quitting) return;
     const code = error instanceof Error ? error.message : 'UNAVAILABLE';
+    if (code !== 'CANCELLED') await updates.failed();
     if (code !== 'CANCELLED')
       console.error(
         'Desktop startup failed',
@@ -241,6 +243,8 @@ function installMenu() {
       },
     },
     { type: 'separator' },
+    ...updates.menu(),
+    { type: 'separator' },
     { label: '退出', role: 'quit', accelerator: 'CmdOrCtrl+Q' },
   ];
   Menu.setApplicationMenu(
@@ -283,6 +287,7 @@ else {
   app.on('before-quit', (event) => {
     if (quitting) return;
     quitting = true;
+    updates.stop();
     tray?.destroy();
     const child = service;
     if (child) {
@@ -294,13 +299,18 @@ else {
     .whenReady()
     .then(() => {
       ipcMain.handle('app-host.capabilities', (event) => capabilities(webBuild, String(sender(event).id)));
-      ipcMain.handle('app-host.request', (event, raw) =>
-        handleHostRequest(raw, sender(event), !!launch, history, () => void reopen()),
-      );
+      ipcMain.handle('app-host.request', (event, raw) => {
+        const result = handleHostRequest(raw, sender(event), !!launch, history, () => void reopen());
+        // Acknowledged layout/history data requires a working, paired WB session.
+        if (launch && result.ok && raw.capability === 'cache' && raw.action === 'remember') updates.healthy();
+        return result;
+      });
+      updates.begin();
       installMenu();
       return start();
     })
-    .catch(() => {
+    .catch(async () => {
+      await updates.failed();
       console.error('Desktop initialization failed');
       dialog.showErrorBox(title, '无法初始化桌面工作台，请检查安装文件与本机档案权限。');
       app.quit();

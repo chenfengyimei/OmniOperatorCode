@@ -76,3 +76,31 @@ export async function checkFile(file: string, m: Candidate) {
   if (!stat.isFile() || stat.nlink !== 1 || stat.size !== m.bytes || (await fileDigest(file)) !== m.sha256)
     throw Error('INTEGRITY');
 }
+
+// This base comes from the signed application, never from the page or manifest.
+export function updateFeed(raw: string) {
+  const url = new URL(raw);
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.hash ||
+    url.search ||
+    url.href !== raw ||
+    !raw.endsWith('/') ||
+    raw.includes('?') ||
+    raw.includes('#')
+  )
+    throw Error('SOURCE');
+  return url.href;
+}
+
+export function newer(value: string, installed: string) {
+  if (!version.test(value) || !version.test(installed)) throw Error('VERSION');
+  const other = installed.split('.');
+  for (const [i, part] of value.split('.').entries()) {
+    const diff = Number(part) - Number(other[i]);
+    if (diff !== 0) return diff > 0;
+  }
+  return false;
+}

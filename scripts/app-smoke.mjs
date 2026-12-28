@@ -112,6 +112,29 @@ try {
       '24.16.0',
     );
   }
+  const updates = await app.evaluate(async ({ Menu, dialog }) => {
+    const items = Menu.getApplicationMenu().items.flatMap((group) => group.submenu?.items ?? []);
+    const get = (label) => items.find((row) => row.label === label);
+    const original = dialog.showMessageBox;
+    let description;
+    try {
+      dialog.showMessageBox = async ({ detail }) => {
+        description = detail;
+        return { response: 0 };
+      };
+      get('检查更新…').click();
+      return {
+        description,
+        rollback: get('回退到上一版本…').enabled,
+        install: get('安装已下载的更新…').enabled,
+      };
+    } finally {
+      dialog.showMessageBox = original;
+    }
+  });
+  assert.equal(updates.rollback, false);
+  assert.equal(updates.install, false);
+  assert.match(updates.description, /未配置受信更新源/);
   const meta = JSON.parse(readFileSync(join(root, 'web.json'), 'utf8'));
   const host = await page.evaluate(async () => {
     const result = await window.omniHost.invoke({
