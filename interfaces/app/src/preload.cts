@@ -23,7 +23,11 @@ const api = Object.freeze({
   },
 });
 
-if (process.isMainFrame && location.protocol === 'http:' && location.hostname === '127.0.0.1')
+if (
+  process.isMainFrame &&
+  ((location.protocol === 'http:' && location.hostname === '127.0.0.1') ||
+    location.href === 'omni-cache://local/')
+)
   contextBridge.exposeInMainWorld('omniHost', api);
 
 export type OmniHostApi = typeof api;

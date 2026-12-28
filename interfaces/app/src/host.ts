@@ -24,6 +24,7 @@ export function capabilities(appBuild: string, windowId: string): AppHostCapabil
       'tray',
       'external-link',
       'diagnostics',
+      'cache',
       ...(Notification.isSupported() ? ['notifications' as const] : []),
     ],
   };
@@ -36,7 +37,13 @@ export function focus(window: BrowserWindow) {
   window.show();
   window.focus();
 }
-export function handleHostRequest(raw: unknown, window: BrowserWindow, online: boolean): AppHostResponse {
+export function handleHostRequest(
+  raw: unknown,
+  window: BrowserWindow,
+  online: boolean,
+  cache: ReturnType<typeof import('./cache.js').historyCache>,
+  reconnect: () => void,
+): AppHostResponse {
   let request: AppHostRequest;
   const base = { protocol: 'app-host.v1', version: '1.0.0' } as const;
   try {
@@ -52,7 +59,23 @@ export function handleHostRequest(raw: unknown, window: BrowserWindow, online: b
   const header = { ...base, id: request.id };
   const ok = (value: unknown): AppHostResponse => ({ ...header, ok: true, value });
   switch (request.capability) {
+    case 'cache':
+      if (request.action === 'clear') {
+        cache.clear();
+        return ok({ cleared: true });
+      }
+      if (!online && request.action === 'read') return ok(cache.get());
+      if (online && request.action === 'remember') {
+        cache.remember(request.args['view']);
+        return ok({ saved: true });
+      }
+      break;
     case 'window':
+      if (request.action === 'reconnect') {
+        if (online) break;
+        setImmediate(reconnect);
+        return ok({ starting: true });
+      }
       if (request.action === 'focus') focus(window);
       if (request.action === 'minimize') window.minimize();
       if (request.action === 'maximize') {

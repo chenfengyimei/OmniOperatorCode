@@ -1,5 +1,10 @@
-import { mountWorkbench } from '@omnioperator/workbench-ui';
-import { connectHost, type NativeBridge } from '@omnioperator/workbench-client';
+import { mountOffline, mountWorkbench } from '@omnioperator/workbench-ui';
+import {
+  observeHistory,
+  type OfflineProject,
+  connectHost,
+  type NativeBridge,
+} from '@omnioperator/workbench-client';
 import { BrowserPending } from './browser-access.ts';
 import { start, manualPairing, nativePairing } from './channel.js';
 
@@ -12,6 +17,23 @@ async function mount(root: HTMLElement) {
       document.querySelector<HTMLMetaElement>('meta[name=workbench]')?.content ?? '',
       () => crypto.randomUUID(),
     ));
+  if (location.protocol === 'omni-cache:') {
+    if (!host) throw Error('DENIED');
+    const data = await host.client.hostInvoke<{
+      view: OfflineProject | null;
+      saved: number;
+      persistent: boolean;
+    }>('cache', 'read');
+    mountOffline(root, {
+      ...data,
+      platform: host.capabilities.platform,
+      build: host.capabilities.appBuild,
+      reconnect: async () => {
+        await host.client.hostInvoke('window', 'reconnect');
+      },
+    });
+    return;
+  }
   if (host) {
     const controller = new AbortController();
     window.addEventListener('pagehide', () => controller.abort(), { once: true });
@@ -25,7 +47,22 @@ async function mount(root: HTMLElement) {
             open();
         }),
     }),
-    start,
+    start: async (onLock, confirm) => {
+      if (!host) return start(onLock, confirm);
+      const cache = {
+        async remember(view: OfflineProject) {
+          await host.client.hostInvoke('cache', 'remember', { view });
+        },
+        async clear() {
+          await host.client.hostInvoke('cache', 'clear');
+        },
+      };
+      const channel = await start((reason) => {
+        if (reason === 'LOCKED' || reason === 'VERSION') void cache.clear().catch(() => {});
+        onLock(reason);
+      }, confirm);
+      return observeHistory(channel, cache);
+    },
     manualPairing,
     nativePairing,
     watchPending: (error, retry) => (error instanceof BrowserPending ? error.watch(retry) : undefined),

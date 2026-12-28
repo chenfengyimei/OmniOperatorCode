@@ -60,3 +60,9 @@ macOS ARM64、Chromium 149.0.7827.55，构建 dca9e55d3ececf50ac44fdef0d6edce697
 ## P8-A6.1 · 桌面壳和原生交互
 
 基于 d393902，见[桌面手册](../specifications/APP.md)。macOS ARM64 上 Electron 45.8.2 与 Chromium 共用 dbf32f3efd7d98c1dcd1664b1d3960d1b608e390a2d71528f5b566274dfb6457。`pnpm run app:smoke` 验证真实窗口选择默认 Super、发送讨论问题、Markdown 回复、系统菜单打开项目管理器、普通网页看到同一回复、窗口刷新仍只有一次本地模型请求。页面无法使用 Node 或读取剪贴板。两个桌面相关单测文件 42 项、`check:arch`、`check:docs`、`format:check`、`lint` 通过。回退可仅停用 Electron 入口，保留 Web 与档案。
+
+## P8-A6.2 · 只读离线与重连
+
+基于 fafcf2b。离线页复用工作台构建与 Markdown 组件，只允许读取受限缓存和诊断，不能连接项目或形成待发队列。撤权清理和网关停止分开。详见[范围和失效规则](../specifications/APP.md#连接中断)。回退时关闭缓存能力并清除离线副本，产品历史保持原样。
+
+macOS ARM64、Electron 45.8.2，`pnpm run app:smoke` 曾复现正常停止时末次 401 误清历史，增加就绪后停止信号，并修正取消选择误发此信号。重跑时真实停止临时网关、读取历史、查看布局、重新配对并看到原会话，模型调用共一次。构建 6880de9be296f0994ccfc155ee1502fa2395e3d754de1944bb931c75502d52be。协议、架构、格式、静态分析与缓存、协议、窗口、表单 21 项短测通过。测试使用内存，不声称系统密钥库持久化已验。

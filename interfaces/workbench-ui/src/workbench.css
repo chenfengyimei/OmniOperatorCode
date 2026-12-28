@@ -948,3 +948,16 @@ dialog:has(.project-manager){max-width:min(546px,94%);padding-bottom:14px}
 .open-workers>small{display:block;margin:0 10px 5px;color:var(--muted);font-size:11px}
 .open-workers .nav code{margin-left:auto;color:var(--muted);font-size:10.5px}
 .open-workers .nav[aria-pressed=true]{background:var(--tint);color:var(--brand)}
+
+.offline-workspace{display:grid;grid-template-columns:232px 1fr;height:100dvh}
+.offline-workspace aside{padding:18px 12px;background:var(--nav);border-right:1px solid var(--line);overflow:auto}
+.offline-workspace aside h3,.offline-workspace details{margin:24px 4px 8px}
+.offline-workspace details p{font-size:12px;color:var(--muted);margin:8px 0}
+.offline-workspace main{min-width:0;overflow:auto}
+.offline-workspace header{padding:10px 20px;border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0}
+.offline-state{color:var(--warn);background:var(--warnbg);border-radius:10px;padding:3px 10px}
+.offline-workspace main section{max-width:780px;margin:0 auto;padding:24px}
+.offline-workspace article{display:grid;gap:14px;margin-bottom:42px;overflow-wrap:anywhere}
+.offline-question{max-width:88%;white-space:pre-wrap;background:var(--tint);color:var(--text);padding:12px 16px;justify-self:end;border-radius:18px}
+.offline-empty{text-align:center;margin-top:16vh;display:grid;gap:16px;justify-items:center}
+@media(max-width:700px){.offline-workspace{grid-template-columns:1fr;grid-template-rows:auto 1fr}.offline-workspace aside{max-height:28vh}.offline-workspace header{padding:8px}}

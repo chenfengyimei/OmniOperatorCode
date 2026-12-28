@@ -128,7 +128,7 @@ function exact(value: Record<string, unknown>, ...fields: string[]) {
 function allowed(capability: string, action: string, args: Record<string, unknown>) {
   switch (capability) {
     case 'window':
-      return ['focus', 'maximize', 'minimize', 'close'].includes(action) && exact(args);
+      return ['focus', 'maximize', 'minimize', 'close', 'reconnect'].includes(action) && exact(args);
     case 'notifications':
       return (
         action === 'show' &&
@@ -140,7 +140,11 @@ function allowed(capability: string, action: string, args: Record<string, unknow
     case 'diagnostics':
       return action === 'status' && exact(args);
     case 'cache':
-      return action === 'clear' && exact(args);
+      if (action === 'remember' && exact(args, 'view')) {
+        validateOfflineProject(args['view']);
+        return true;
+      }
+      return ['clear', 'read'].includes(action) && exact(args);
     default:
       // Pickers and external navigation are native interactions only.
       return false;
@@ -232,4 +236,63 @@ export function appHostError(code: AppHostFaultCode, message?: string, retryable
     ...(message === undefined ? {} : { message }),
     retryable: code !== 'UNKNOWN' && retryable,
   } as const;
+}
+
+// Render-only history. No WB commands, credentials, raw tools, paths, file
+// bodies, approvals, pending drafts or navigation URLs belong in this schema.
+export type OfflineThread = {
+  id: string;
+  title: string;
+  turns: { id: string; created: number; input: string; answer: string }[];
+};
+export type OfflineProject = {
+  project: string;
+  name: string;
+  trust: number;
+  generation: number;
+  groups: string[][];
+  threads: OfflineThread[];
+};
+export function validateOfflineProject(value: unknown): OfflineProject {
+  requireValid(
+    object(value) &&
+      validJson(value) &&
+      exact(value, 'project', 'name', 'trust', 'generation', 'groups', 'threads'),
+  );
+  const key = (v: unknown) => typeof v === 'string' && id.test(v);
+  const label = (v: unknown) => typeof v === 'string' && v.length <= 256;
+  const positive = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
+  requireValid(
+    key(value['project']) &&
+      label(value['name']) &&
+      positive(value['trust']) &&
+      positive(value['generation']),
+  );
+  const groups = value['groups'],
+    threads = value['threads'];
+  requireValid(
+    Array.isArray(groups) &&
+      groups.length <= 8 &&
+      groups.every((group) => Array.isArray(group) && group.length <= 32 && group.every(key)),
+  );
+  requireValid(Array.isArray(threads) && threads.length <= 12);
+  for (const thread of threads) {
+    requireValid(
+      object(thread) && exact(thread, 'id', 'title', 'turns') && key(thread['id']) && label(thread['title']),
+    );
+    const turns = thread['turns'];
+    requireValid(Array.isArray(turns) && turns.length <= 32);
+    for (const turn of turns) {
+      requireValid(
+        object(turn) &&
+          exact(turn, 'id', 'created', 'input', 'answer') &&
+          key(turn['id']) &&
+          positive(turn['created']),
+      );
+      for (const field of ['input', 'answer'])
+        requireValid(typeof turn[field] === 'string' && turn[field].length <= 16384);
+    }
+  }
+  requireValid(JSON.stringify(value).length <= 1024 * 1024);
+  return structuredClone(value) as OfflineProject;
 }

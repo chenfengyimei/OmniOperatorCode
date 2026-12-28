@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { historyCache } from './cache.js';
+import { offlineURL, serveCache } from './offline.js';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -24,6 +27,7 @@ app.setPath('userData', data);
 app.setPath('sessionData', data);
 app.setName(title);
 app.enableSandbox();
+const history = historyCache(data, webBuild);
 
 let window: BrowserWindow | undefined;
 let service: ReturnType<typeof sidecar> | undefined;
@@ -33,7 +37,7 @@ let quitting = false,
   sequence = 0;
 let tray: Tray | undefined;
 function trustedPage(raw: string) {
-  if (!launch) return false;
+  if (!launch) return raw === offlineURL;
   const url = new URL(raw);
   return (
     url.origin === launch.origin &&
@@ -82,9 +86,10 @@ function external(raw: string) {
   }
 }
 
-async function display(grant: Launch) {
+async function display(grant?: Launch) {
   launch = grant;
-  const doc = pathToFileURL(grant.file).href;
+  const doc = grant ? pathToFileURL(grant.file).href : offlineURL;
+  const previous = window;
   const current = new BrowserWindow({
     title,
     width: 1440,
@@ -100,13 +105,15 @@ async function display(grant: Launch) {
       sandbox: true,
       webSecurity: true,
       webviewTag: false,
-      partition: 'omni-' + grant.instance,
+      partition: 'omni-' + randomUUID(),
       devTools: !app.isPackaged,
     },
   });
   window = current;
+  previous?.destroy();
   const contents = current.webContents;
   const session = contents.session;
+  if (!grant) serveCache(session);
   session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
   session.setPermissionCheckHandler(() => false);
   session.on('will-download', (event) => event.preventDefault());
@@ -115,7 +122,9 @@ async function display(grant: Launch) {
     const allowed =
       launch === grant &&
       (details.url === doc ||
-        (url.origin === grant.origin &&
+        (!grant && details.url.startsWith(offlineURL + 'assets/')) ||
+        (grant !== undefined &&
+          url.origin === grant.origin &&
           !url.username &&
           !url.password &&
           (details.resourceType !== 'mainFrame' || trustedPage(details.url))));
@@ -123,12 +132,12 @@ async function display(grant: Launch) {
   });
   contents.on('will-attach-webview', (event) => event.preventDefault());
   contents.on('will-navigate', (event, raw) => {
-    if (contents.getURL() === doc && raw === grant.origin + '/launch') return;
+    if (grant && contents.getURL() === doc && raw === grant.origin + '/launch') return;
     event.preventDefault();
   });
   contents.on('will-redirect', (event) => event.preventDefault());
   contents.setWindowOpenHandler(({ url }) => {
-    if (trustedPage(contents.getURL()) && current.isFocused()) external(url);
+    if (grant && trustedPage(contents.getURL()) && current.isFocused()) external(url);
     return { action: 'deny' };
   });
   contents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
@@ -144,7 +153,8 @@ async function display(grant: Launch) {
     if (window === current) window = undefined;
   });
   current.once('ready-to-show', () => focus(current));
-  await current.loadFile(grant.file);
+  if (grant) await current.loadFile(grant.file);
+  else await current.loadURL(offlineURL);
 }
 
 async function start(directory?: string) {
@@ -158,8 +168,12 @@ async function start(directory?: string) {
         send('offline');
         launch = undefined;
         service = undefined;
+        void display().catch(() => dialog.showErrorBox(title, '离线工作台加载失败。'));
       },
-      () => send('locked'),
+      () => {
+        history.clear();
+        send('locked');
+      },
     );
     service = child;
     const grant = await child.ready;
@@ -170,6 +184,10 @@ async function start(directory?: string) {
     service = undefined;
     if (quitting) return;
     const code = error instanceof Error ? error.message : 'UNAVAILABLE';
+    if (code === 'UNAVAILABLE' || code === 'CONFLICT') {
+      await display();
+      return;
+    }
     if (code !== 'CANCELLED')
       dialog.showErrorBox(
         '无法打开工作台',
@@ -195,7 +213,6 @@ async function reopen(path?: string) {
   const old = service;
   service = undefined;
   launch = undefined;
-  window?.destroy();
   await old?.close();
   await start(path);
 }
@@ -208,6 +225,13 @@ function installMenu() {
     { label: '显示工作台', accelerator: 'CmdOrCtrl+Shift+O', click: show },
     { label: '打开项目…', accelerator: 'CmdOrCtrl+O', click: () => void pick() },
     { label: '重新连接', accelerator: 'CmdOrCtrl+Shift+R', click: () => void reopen() },
+    {
+      label: '清除离线记录',
+      click: () => {
+        history.clear();
+        if (!launch) window?.webContents.reload();
+      },
+    },
     { type: 'separator' },
     { label: '退出', role: 'quit', accelerator: 'CmdOrCtrl+Q' },
   ];
@@ -260,7 +284,9 @@ else {
   });
   void app.whenReady().then(() => {
     ipcMain.handle('app-host.capabilities', (event) => capabilities(webBuild, String(sender(event).id)));
-    ipcMain.handle('app-host.request', (event, raw) => handleHostRequest(raw, sender(event), !!service));
+    ipcMain.handle('app-host.request', (event, raw) =>
+      handleHostRequest(raw, sender(event), !!launch, history, () => void reopen()),
+    );
     installMenu();
     void start();
   });

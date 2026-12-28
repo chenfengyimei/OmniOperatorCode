@@ -70,6 +70,7 @@ async function run() {
   if (process.versions.node !== '24.16.0') throw Error('VERSION');
   const directory = process.argv[2] || (await recent());
   if (!directory || typeof directory !== 'string') throw Error('CANCELLED');
+  let presented = false;
   let monitor: NodeJS.Timeout | undefined;
   try {
     await launchWeb({
@@ -81,11 +82,17 @@ async function run() {
       native: {
         signal,
         confirm: async (path) => (await ask('confirm', path)) === true,
+        // Notify the shell before close revokes page grants. A local shutdown
+        // can otherwise be confused with an explicit project revocation.
+        stopping: () => {
+          if (presented && process.connected && !signal.aborted) send({ type: 'stopping' });
+        },
         invalidate: () => {
           if (process.connected && !signal.aborted) send({ type: 'invalidated' });
         },
         present(grant) {
           send({ type: 'ready', ...grant });
+          presented = true;
           if (grant.owned) return;
           // Do not probe a recycled loopback port, or stop another owner's gateway.
           monitor = setInterval(() => {

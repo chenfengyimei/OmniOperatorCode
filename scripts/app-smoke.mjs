@@ -2,7 +2,15 @@
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, realpathSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
+import {
+  writeFileSync,
+  existsSync,
+  mkdtempSync,
+  realpathSync,
+  mkdirSync,
+  rmSync,
+  readFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -158,6 +166,25 @@ try {
   await page.reload();
   await page.getByText(answer, { exact: true }).waitFor();
   assert.equal(requests, 1);
+  await browser.close();
+  browser = undefined;
+  reader.disconnect();
+  const offline = app.waitForEvent('window', { timeout: 12000 });
+  writeFileSync(join(root, 'web-stop-' + meta.instance), 'stop', { mode: 0o600, flag: 'wx' });
+  page = await offline;
+  await page.getByText('离线只读', { exact: true }).waitFor({ timeout: 6500 });
+  await page.getByText(answer, { exact: true }).waitFor({ timeout: 4500 });
+  assert.equal(await page.locator('textarea,.composer').count(), 0);
+  assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
+  await page.screenshot({ path: resolve('dist/app-offline.png') });
+  const online = app.waitForEvent('window', { timeout: 12000 });
+  await page.getByRole('button', { name: '重新连接' }).click();
+  page = await online;
+  await page.locator('main .composer textarea').waitFor({ timeout: 12000 });
+  if (!(await page.getByText(answer, { exact: true }).isVisible()))
+    await page.locator('.rail .session-trigger, .rail .session').first().click();
+  await page.getByText(answer, { exact: true }).waitFor({ timeout: 6000 });
+  assert.equal(requests, 1);
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify({
@@ -169,6 +196,8 @@ try {
       requests,
       markdown: true,
       web: true,
+      offline: true,
+      reconnect: true,
       reload: true,
       provider: 'local',
     }),

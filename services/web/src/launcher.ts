@@ -134,6 +134,7 @@ type Native = {
   confirm(path: string): Promise<boolean>;
   present(grant: { file: string; origin: string; instance: string; build: string; owned: boolean }): void;
   invalidate(): void;
+  stopping(): void;
 };
 
 type Options = {
@@ -520,6 +521,7 @@ export async function launchWeb(options: Options) {
       process.off('SIGTERM', end);
       native?.signal.removeEventListener('abort', end);
       rl?.close();
+      native?.stopping();
       await web.close();
       requests?.close();
       rmSync(stop, { force: true });

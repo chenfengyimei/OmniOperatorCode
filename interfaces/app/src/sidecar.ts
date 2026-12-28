@@ -88,6 +88,11 @@ export function sidecar(path: string | undefined, lost: () => void, invalidated:
       if (closed) return;
       try {
         if (value.type === 'invalidated') return invalidated();
+        if (value.type === 'stopping' && active) {
+          active = false;
+          lost();
+          return;
+        }
         if (active) return;
         if (value.type === 'failure') throw Error(value.code);
         if (value.type === 'ready') {

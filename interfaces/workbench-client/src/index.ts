@@ -218,3 +218,4 @@ export async function connectHost(api: NativeBridge, build: string, newId: () =>
   const client = new WorkbenchClient({ host: adapter });
   return { capabilities, client };
 }
+export { observeHistory, type OfflineProject } from './offline.js';
