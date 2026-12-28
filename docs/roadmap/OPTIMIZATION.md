@@ -16,7 +16,7 @@
 | O05 | 协调与协作 | ow-contracts, ar-contracts, project-store, owa-core, arcs-core, arcs-sdk, contract-governance, acceptance-governance, owa-adapters, owa-sdk, owa-composition | OW、AR、任务依赖、并发、复用、跨模块接口、超时迟报和人工介入 | 待复核 |
 | O06 | 工程、模型与插件 | md-contracts, ex-contracts, cp-contracts, ex-core, ex-market-contracts, ex-market-core, ex-market-sdk, cp-core, md-core, md-providers, engineering-host, cp-intelligence, git-governance, test-governance, coding-pack | MD、EX、market、CP，插件撤权、候选完整性、多语言测试、部分成功和冲突回滚 | 待复核 |
 | O07 | 产品宿主与渠道 | pd-contracts, product-core, product-delivery, product-store, product-host, product-transport, product-api, product-daemon, product-sdk, omnicode | PD、Webhook、IPC、守护进程、Main 派工到 Worker 和子代理、批次交付、去重、续聊与总结 | 待复核 |
-| O08 | 网关与桌面 | wb-contracts, web-gateway, app-shell | WB、App Host、配对、重连、外壳重启与离线，跨项目和过期游标拒绝 | 待复核 |
+| O08 | 网关与桌面 | wb-contracts, web-gateway, app-shell | WB、App Host、配对、重连、外壳重启与离线，跨项目和过期游标拒绝 | 已复核版本映射与响应，外壳待复核 |
 | O09 | 同一个 Super 的完整旅程 | — | 空目录到可运行的前后端与可视化，原会话跨模块续改，故障、复验、写回、撤销、总结与重启 | 待复核 |
 
 ## 如何续接

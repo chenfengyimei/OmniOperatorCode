@@ -4,6 +4,9 @@ import {
   clearPreview,
   descriptions,
   type Envelope,
+  latestWebVersion,
+  webMinor,
+  webVersions,
   envelope,
   modelScope,
   personalProfile,
@@ -20,6 +23,7 @@ import {
   toolTrace37,
   workerThread,
 } from '@omnioperator/wb-contracts';
+import { negotiate } from '@omnioperator/workbench-client';
 import { decode, pairing } from '@omnioperator/web-gateway';
 import { expect, test } from 'vitest';
 
@@ -61,6 +65,24 @@ function command(body: unknown) {
     body,
   };
 }
+test('WB advertises only registered wire versions, and the shared client chooses the newest supported one', () => {
+  expect(Object.isFrozen(webVersions)).toBe(true);
+  expect(webVersions.at(-1)).toBe(latestWebVersion);
+  expect(negotiate(webVersions)).toBe(latestWebVersion);
+  for (const [minor, version] of webVersions.entries()) {
+    const input = { ...command({ action: 'open' }), version };
+    expect(webMinor(version)).toBe(minor);
+    expect(envelope(input)).toEqual(input);
+    if (minor < 8) expect(() => negotiate([version])).toThrow('VERSION');
+    else expect(negotiate(['2.0.0', '1.8.0', version])).toBe(version);
+  }
+  for (const version of ['1.08.0', '1.9', '1.9.1', '1.8.0 ', '1.999.0', '2.0.0', '__proto__']) {
+    expect(() => webMinor(version)).toThrow('INVALID');
+    expect(() => envelope({ ...command({ action: 'open' }), version })).toThrow('INVALID');
+    expect(() => negotiate([version])).toThrow('VERSION');
+  }
+});
+
 test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {

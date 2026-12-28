@@ -1,4 +1,4 @@
-import type { Layout, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
+import type { Envelope, latestWebVersion, Layout, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
 import { loadReview, type Digest } from './review-pages.js';
 export type Project = { id: string; name: string; trust: number };
 export type Access = { mode: string; projects: Project[]; waiting: false };
@@ -121,44 +121,15 @@ export type Tools = {
   lang: boolean;
 };
 
+// Keep the browser free of the host schema compiler. Bumping the catalogue
+// requires explicitly reviewing the client ceiling, checked by TypeScript.
+const clientVersion: typeof latestWebVersion = '1.40.0';
+const supported = Array.from(
+  { length: Number(clientVersion.split('.')[1]) - 7 },
+  (_, i) => ('1.' + (8 + i) + '.0') as Envelope['version'],
+).reverse();
 export function negotiate(versions: readonly unknown[]) {
-  const negotiated = (
-    [
-      '1.40.0',
-      '1.39.0',
-      '1.38.0',
-      '1.37.0',
-      '1.36.0',
-      '1.35.0',
-      '1.34.0',
-      '1.33.0',
-      '1.32.0',
-      '1.31.0',
-      '1.30.0',
-      '1.29.0',
-      '1.28.0',
-      '1.27.0',
-      '1.26.0',
-      '1.25.0',
-      '1.24.0',
-      '1.23.0',
-      '1.22.0',
-      '1.21.0',
-      '1.20.0',
-      '1.19.0',
-      '1.18.0',
-      '1.17.0',
-      '1.16.0',
-      '1.15.0',
-      '1.14.0',
-      '1.13.0',
-      '1.12.0',
-      '1.11.0',
-      '1.10.0',
-      '1.9.0',
-      '1.8.0',
-    ] as const
-  ).find((v) => versions.includes(v));
+  const negotiated = supported.find((v) => versions.includes(v));
   if (!negotiated) throw Error('VERSION');
   return negotiated;
 }

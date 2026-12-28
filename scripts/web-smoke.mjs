@@ -305,7 +305,7 @@ try {
     await click('核查与恢复');
     await page.getByText('介入、交接与验收事实', { exact: true }).click();
     await page.getByText('近期没有交接或验收记录。', { exact: true }).waitFor();
-    await page.locator('.rail .sessions button').first().click();
+    await page.locator('.rail .sessions button[data-session="' + sessions[0].id + '"]').click();
     await page.getByText('已核对合成示例，两数相加。', { exact: true }).waitFor();
     checks.push('overview+chat-activity+source+recovery');
   }
@@ -382,7 +382,7 @@ try {
   }
   if (kit) await click('Chat');
   else {
-    await page.locator('.rail .sessions button').first().click();
+    await page.locator('.rail .sessions button[data-session="' + sessions[0].id + '"]').click();
     await page.locator('.composer[data-draft-ready=true]').waitFor();
     await page.locator('.composer .permission-trigger:disabled').waitFor();
     await page.locator('.composer .model-picker-trigger:disabled').waitFor();

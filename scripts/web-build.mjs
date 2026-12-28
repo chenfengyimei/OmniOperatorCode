@@ -5,14 +5,17 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import { candidateLimits, catalogue } from '../product/web/src/schema.ts';
+import { candidateLimits, catalogue, latestWebVersion } from '../product/web/src/schema.ts';
 
 const root = fileURLToPath(new URL('../interfaces/web/', import.meta.url));
 const require = createRequire(join(root, '../workbench-ui/package.json'));
 const outDir = join(root, '../cli/dist/web');
 const hash = (b) => createHash('sha256').update(b).digest('hex');
 const protocol = hash(
-  readFileSync(join(root, '../../product/web/1.40.0.lock.json'), 'utf8').replaceAll('\r\n', '\n'),
+  readFileSync(join(root, '../../product/web/' + latestWebVersion + '.lock.json'), 'utf8').replaceAll(
+    '\r\n',
+    '\n',
+  ),
 );
 const forms = catalogue
   .filter((c) => c.action.startsWith('ar.'))

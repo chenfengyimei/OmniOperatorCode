@@ -13,3 +13,12 @@
 - `pnpm run audit:scope` 和 JSON 清单纳入 82 个组件、81 个包、631 个源码及协议相关文件、163 份 JSON Schema 和 64 份锁或基线。13 个手写文件超过千行，另有 1 个千行生成文件。这里只统计范围，实际行为逐项验证。`pnpm run check:arch` 与 `pnpm run check:docs` 通过。
 - 本轮没有调用付费模型、真实外部渠道、远程 CI 或三平台安装。完整 Super 的真实模型与真实隔离组合仍待独立取证。
 - `pnpm run check:clean --fresh-store` 在标签提交的独立导出通过。两次完整检查均为 1,498 项通过、41 项跳过，正确拒绝类型错误、跨层 SQLite 导入和注入失败，锁文件不变。另在临时仓库验证清单能拒绝组件重复、遗漏、未知组件以及断开的 Markdown 链接。
+
+## O08 工作台版本映射和网关拆分
+
+基于 `d54eede`，同 O00 环境，工作台构建 `8cd947d2b6baaa72189ac22a18a846008713058e2101f23229861cc666b5bb2d`。见 [ADR-320](../decisions/README.md#adr-320-工作台版本与网关响应)。
+
+- 重构前 `pnpm exec vitest run tests/web/contracts.test.ts tests/web/direct.test.ts tests/web/host.test.ts` 通过 244 项。拆出响应投影后 `gateway.ts` 从 1,247 行减至 695 行，网关版本判断只接受有登记的完整版本。
+- `pnpm run generate` 后锁及生成类型无差异，`check:protocols`、`test:contracts` 253 项、`check:web` 和根类型检查通过。复核公开版本、畸形版号、未知版本、配对、重放拒绝和项目隔离。
+- `pnpm run test:web` 首次执行时源码启动器检测到文件更新，输出“正在构建本机工作台”，超出测试等待时间。构建完成后保持原超时，`pnpm exec vitest run tests/web tests/unit/workbench-client.test.ts` 399 项全部通过。
+- `web:smoke` 首轮点击筛选栏首个按钮导致原会话正文不可见。改为选择宿主已核对的会话 ID 后 Chromium 12 个检查点通过。`test:web-arcs` 浏览器 1 项通过，另外 4 项未选。没有运行正式平台包或实网模型。

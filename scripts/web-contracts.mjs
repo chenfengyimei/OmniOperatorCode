@@ -146,6 +146,8 @@ const {
   sessionDirectorySchema,
   mergedHistorySchema,
   currentCatalogue,
+  protocolCatalogues,
+  latestWebVersion: latest,
   clearPreviewSchema,
   eighth,
   eighthIPC,
@@ -206,7 +208,7 @@ const {
   wire,
 } = await import('../product/web/src/schema.ts');
 
-const latest = '1.40.0';
+const checked = [];
 await check('1.0.0', original, originalRequest, originalIPC);
 await check('1.1.0', second, secondRequest, secondIPC);
 await check('1.2.0', third, thirdRequest, thirdIPC);
@@ -248,7 +250,11 @@ await check('1.37.0', catalogue37, wire('1.37.0', catalogue37), local(catalogue3
 await check('1.38.0', catalogue38, wire('1.38.0', catalogue38), local(catalogue38));
 await check('1.39.0', catalogue39, wire('1.39.0', catalogue39), local(catalogue39));
 await check(latest, currentCatalogue, requestSchema, ipcSchema);
+assert.deepEqual(checked, Object.keys(protocolCatalogues));
 async function check(version, catalogue, requestSchema, ipcSchema) {
+  assert.equal(version, '1.' + checked.length + '.0');
+  assert.equal(protocolCatalogues[version], catalogue);
+  checked.push(version);
   assert.equal(new Set(catalogue.map((c) => c.protocol)).size, 20);
   assert.equal(new Set(catalogue.map((c) => c.action)).size, catalogue.length);
   // Every compiled path must be identical to a restriction of the pinned

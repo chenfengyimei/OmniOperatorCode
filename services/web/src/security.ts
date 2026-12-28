@@ -1,18 +1,11 @@
 import { createPublicKey, type KeyObject, randomBytes, randomInt, randomUUID, verify } from 'node:crypto';
-import { type Envelope, envelope, inspectionPrefix } from '@omnioperator/wb-contracts';
+import { type Envelope, envelope, inspectionPrefix, webMinor } from '@omnioperator/wb-contracts';
 
 export function ensure(ok: unknown, code = 'DENIED'): asserts ok {
   if (!ok) throw Error(code);
 }
 export type Scope = { id: string; name: string; trust: number };
 export type Mode = 'read' | 'chat' | 'approval' | 'collab' | 'delivery' | 'git' | 'work';
-const isCurrentVersion = (version: Envelope['version']) =>
-  version === '1.35.0' ||
-  version === '1.36.0' ||
-  version === '1.37.0' ||
-  version === '1.38.0' ||
-  version === '1.39.0' ||
-  version === '1.40.0';
 // Internal to the gateway. A second copy cannot tell the caller whether
 // the first copy of this write reached the project host.
 export class RepeatedWrite extends Error {}
@@ -100,34 +93,6 @@ function authenticate(
       ),
   );
 }
-const supportsSetup = (e: Envelope) =>
-  e.version === '1.11.0' ||
-  e.version === '1.12.0' ||
-  e.version === '1.13.0' ||
-  e.version === '1.14.0' ||
-  e.version === '1.15.0' ||
-  e.version === '1.16.0' ||
-  e.version === '1.17.0' ||
-  e.version === '1.18.0' ||
-  e.version === '1.19.0' ||
-  e.version === '1.20.0' ||
-  e.version === '1.21.0' ||
-  e.version === '1.22.0' ||
-  e.version === '1.23.0' ||
-  e.version === '1.24.0' ||
-  e.version === '1.25.0' ||
-  e.version === '1.26.0' ||
-  e.version === '1.27.0' ||
-  e.version === '1.28.0' ||
-  e.version === '1.29.0' ||
-  e.version === '1.30.0' ||
-  e.version === '1.31.0' ||
-  e.version === '1.32.0' ||
-  e.version === '1.33.0' ||
-  e.version === '1.34.0' ||
-  isCurrentVersion(e.version);
-const supportsModels = (e: Envelope) => e.version === '1.9.0' || e.version === '1.10.0' || supportsSetup(e);
-const sequenced = (e: Envelope) => e.version === '1.8.0' || supportsModels(e);
 function reserve(p: Page, e: Envelope, value: string | undefined, navigation?: string) {
   const direct = p.direct;
   if (value === undefined) {
@@ -135,7 +100,7 @@ function reserve(p: Page, e: Envelope, value: string | undefined, navigation?: s
   } else {
     // A manual grant (including manual work) or a legacy refresh cannot
     // opt in. The initial claim must be signed by the private launch page.
-    ensure(direct?.sequenced && sequenced(e));
+    ensure(direct?.sequenced && webMinor(e.version) >= 8);
     const sequence = Number(value);
     ensure(Number.isSafeInteger(sequence) && sequence > 0 && String(sequence) === value);
     if (!p.claimed) ensure(e.body.action === 'claim' && sequence === 1);
@@ -308,24 +273,19 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     entry: Entry = {},
   ) {
     checkClock();
+    const minor = webMinor(e.version);
     ensure(e.build === build && e.instance === instance, 'VERSION');
     const { launch: proof, reload, sequence, browser, challenge: nonce, navigation, leave } = entry;
     if (navigation !== undefined)
       ensure(
         !notice &&
-          (e.version === '1.36.0' ||
-            e.version === '1.37.0' ||
-            e.version === '1.38.0' ||
-            e.version === '1.39.0' ||
-            e.version === '1.40.0') &&
+          minor >= 36 &&
           navigationId.test(navigation) &&
           (sequence !== undefined ||
             (browser !== undefined && nonce !== undefined && e.body.action === 'pair')),
       );
     if (browser !== undefined || nonce !== undefined) {
-      ensure(
-        !notice && supportsSetup(e) && proof === undefined && reload === undefined && leave === undefined,
-      );
+      ensure(!notice && minor >= 11 && proof === undefined && reload === undefined && leave === undefined);
       ensure(browser && /^04[0-9a-f]{128}$/.test(browser));
       ensure(
         (e.body.action === 'pair' && nonce && /^[0-9a-f]{64}$/.test(nonce) && sequence === undefined) ||
@@ -336,7 +296,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       ensure(
         leave === '1' &&
           e.body.action === 'lock' &&
-          supportsSetup(e) &&
+          minor >= 11 &&
           reload === undefined &&
           proof === undefined &&
           sequence === undefined,
@@ -349,7 +309,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.body.action !== 'pair' &&
           /^[1-9]\d{0,15}$/.test(sequence),
       );
-    const guardedClear = e.version === '1.6.0' || e.version === '1.7.0' || sequenced(e);
+    const guardedClear = minor >= 6;
     if (proof !== undefined)
       ensure(!reload && e.body.action === 'pair' && guardedClear && /^[a-f0-9]{64}$/.test(proof));
     if (reload !== undefined)
@@ -413,7 +373,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
         const scopes = directScope(proof, true);
         page.mode = 'work';
         page.scopes = scopes;
-        page.direct = { started: 0, sequenced: sequenced(e) };
+        page.direct = { started: 0, sequenced: minor >= 8 };
         launches.delete(proof);
       } else if (registered) {
         page.mode = 'work';
@@ -429,7 +389,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       } else if (previous) {
         const old = current(previous.id);
         ensure(old?.direct?.transfer && old.claimed && old.mode, 'LOCKED');
-        ensure(!old.direct.sequence || sequenced(e), 'VERSION');
+        ensure(!old.direct.sequence || minor >= 8, 'VERSION');
         // Rotate the page key, never the project, host generation or deadlines.
         page.mode = old.mode;
         page.scopes = old.scopes;
@@ -463,15 +423,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     // A page can release only its own entry, including the unclaimed WB 1.2 challenge.
     // The signature and instance checks must precede this, even on pagehide.
     if (e.body.action === 'lock') {
-      ensure(
-        (p.claimed && p.mode) ||
-          e.version === '1.2.0' ||
-          e.version === '1.3.0' ||
-          e.version === '1.4.0' ||
-          e.version === '1.5.0' ||
-          guardedClear,
-        'LOCKED',
-      );
+      ensure((p.claimed && p.mode) || minor >= 2, 'LOCKED');
       if (reload) {
         ensure(p.direct && p.claimed, 'DENIED');
         p.direct.transfer = { entry: reload, until: now() + 10000 };
@@ -540,120 +492,31 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       (e.body.mode === 'build' || e.body.mode === 'work') &&
       inspectionPrefix(e.body.text)
     ) {
-      ensure(
-        e.version === '1.19.0' ||
-          e.version === '1.20.0' ||
-          e.version === '1.21.0' ||
-          e.version === '1.22.0' ||
-          e.version === '1.23.0' ||
-          e.version === '1.24.0' ||
-          e.version === '1.25.0' ||
-          e.version === '1.26.0' ||
-          e.version === '1.27.0' ||
-          e.version === '1.28.0' ||
-          e.version === '1.29.0' ||
-          e.version === '1.30.0' ||
-          e.version === '1.31.0' ||
-          e.version === '1.32.0' ||
-          e.version === '1.33.0' ||
-          e.version === '1.34.0' ||
-          isCurrentVersion(e.version),
-        'VERSION',
-      );
+      ensure(minor >= 19, 'VERSION');
       ensure(p.direct?.sequence && p.mode === 'work' && e.body.action === 'submit' && !e.body.anchor);
     }
     if (
       ['budgetCenter', 'setBudgetPolicy', 'decideBudget'].includes(e.body.action) ||
       'budgetPrompt' in e.body
     ) {
-      ensure(
-        (e.version === '1.27.0' ||
-          e.version === '1.28.0' ||
-          e.version === '1.29.0' ||
-          e.version === '1.30.0' ||
-          e.version === '1.31.0' ||
-          e.version === '1.32.0' ||
-          e.version === '1.33.0' ||
-          e.version === '1.34.0' ||
-          isCurrentVersion(e.version)) &&
-          p.direct?.sequence &&
-          p.mode === 'work',
-      );
+      ensure(minor >= 27 && p.direct?.sequence && p.mode === 'work');
       if ('budgetPrompt' in e.body)
         ensure(e.body.family === 'super' && e.body.mode === 'build' && e.body.saveToProject !== undefined);
     }
-    if (e.body.action === 'moveMessage')
-      ensure(
-        (e.version === '1.26.0' ||
-          e.version === '1.27.0' ||
-          e.version === '1.28.0' ||
-          e.version === '1.29.0' ||
-          e.version === '1.30.0' ||
-          e.version === '1.31.0' ||
-          e.version === '1.32.0' ||
-          e.version === '1.33.0' ||
-          e.version === '1.34.0' ||
-          isCurrentVersion(e.version)) &&
-          p.direct?.sequence &&
-          p.mode === 'work',
-      );
-    if (
-      (e.version === '1.26.0' ||
-        e.version === '1.27.0' ||
-        e.version === '1.28.0' ||
-        e.version === '1.29.0' ||
-        e.version === '1.30.0' ||
-        e.version === '1.31.0' ||
-        e.version === '1.32.0' ||
-        e.version === '1.33.0' ||
-        e.version === '1.34.0' ||
-        isCurrentVersion(e.version)) &&
-      (e.body.action === 'submit' || e.body.action === 'feedback')
-    ) {
+    if (e.body.action === 'moveMessage') ensure(minor >= 26 && p.direct?.sequence && p.mode === 'work');
+    if (minor >= 26 && (e.body.action === 'submit' || e.body.action === 'feedback')) {
       if (e.body.family === 'super') ensure(e.body.mode === 'build' || e.body.mode === 'ask');
       if (e.body.family === 'direct') ensure(e.body.mode !== 'build');
       if (e.body.action === 'submit' && e.body.followUp)
         ensure(e.body.mode === 'work' && e.body.followUp.mode !== 'auto');
     }
     if (e.body.action === 'routeMessage' || 'followUp' in e.body) {
-      ensure(
-        (e.version === '1.25.0' ||
-          e.version === '1.26.0' ||
-          e.version === '1.27.0' ||
-          e.version === '1.28.0' ||
-          e.version === '1.29.0' ||
-          e.version === '1.30.0' ||
-          e.version === '1.31.0' ||
-          e.version === '1.32.0' ||
-          e.version === '1.33.0' ||
-          e.version === '1.34.0' ||
-          isCurrentVersion(e.version)) &&
-          p.direct?.sequence &&
-          p.mode === 'work',
-      );
+      ensure(minor >= 25 && p.direct?.sequence && p.mode === 'work');
       if (e.body.action === 'submit') ensure(e.body.saveToProject !== undefined && !e.body.anchor);
     }
     if (e.body.action === 'retrySubagent') ensure(p.mode === 'work' && p.direct?.sequence);
     if ('saveToProject' in e.body) {
-      ensure(
-        (e.version === '1.21.0' ||
-          e.version === '1.22.0' ||
-          e.version === '1.23.0' ||
-          e.version === '1.24.0' ||
-          e.version === '1.25.0' ||
-          e.version === '1.26.0' ||
-          e.version === '1.27.0' ||
-          e.version === '1.28.0' ||
-          e.version === '1.29.0' ||
-          e.version === '1.30.0' ||
-          e.version === '1.31.0' ||
-          e.version === '1.32.0' ||
-          e.version === '1.33.0' ||
-          e.version === '1.34.0' ||
-          isCurrentVersion(e.version)) &&
-          p.direct?.sequence &&
-          p.mode === 'work',
-      );
+      ensure(minor >= 21 && p.direct?.sequence && p.mode === 'work');
       ensure(
         e.body.action === 'decide'
           ? e.body.decision === 'approve' && e.body.automatic === undefined
@@ -662,59 +525,8 @@ export function pairing(build: string, now: () => number, notice?: (code: string
               !inspectionPrefix(e.body.text),
       );
     }
-    if (e.body.action === 'buildDefaults' || e.body.action === 'prepareBuild')
-      ensure(
-        e.version === '1.12.0' ||
-          e.version === '1.13.0' ||
-          e.version === '1.14.0' ||
-          e.version === '1.15.0' ||
-          e.version === '1.16.0' ||
-          e.version === '1.17.0' ||
-          e.version === '1.18.0' ||
-          e.version === '1.19.0' ||
-          e.version === '1.20.0' ||
-          e.version === '1.21.0' ||
-          e.version === '1.22.0' ||
-          e.version === '1.23.0' ||
-          e.version === '1.24.0' ||
-          e.version === '1.25.0' ||
-          e.version === '1.26.0' ||
-          e.version === '1.27.0' ||
-          e.version === '1.28.0' ||
-          e.version === '1.29.0' ||
-          e.version === '1.30.0' ||
-          e.version === '1.31.0' ||
-          e.version === '1.32.0' ||
-          e.version === '1.33.0' ||
-          e.version === '1.34.0' ||
-          isCurrentVersion(e.version),
-      );
-    if (e.body.action === 'personalProfile' || e.body.action === 'setPersonalProfile')
-      ensure(
-        e.version === '1.13.0' ||
-          e.version === '1.14.0' ||
-          e.version === '1.15.0' ||
-          e.version === '1.16.0' ||
-          e.version === '1.17.0' ||
-          e.version === '1.18.0' ||
-          e.version === '1.19.0' ||
-          e.version === '1.20.0' ||
-          e.version === '1.21.0' ||
-          e.version === '1.22.0' ||
-          e.version === '1.23.0' ||
-          e.version === '1.24.0' ||
-          e.version === '1.25.0' ||
-          e.version === '1.26.0' ||
-          e.version === '1.27.0' ||
-          e.version === '1.28.0' ||
-          e.version === '1.29.0' ||
-          e.version === '1.30.0' ||
-          e.version === '1.31.0' ||
-          e.version === '1.32.0' ||
-          e.version === '1.33.0' ||
-          e.version === '1.34.0' ||
-          isCurrentVersion(e.version),
-      );
+    if (e.body.action === 'buildDefaults' || e.body.action === 'prepareBuild') ensure(minor >= 12);
+    if (e.body.action === 'personalProfile' || e.body.action === 'setPersonalProfile') ensure(minor >= 13);
     if (
       [
         'turnPreview',
@@ -732,36 +544,14 @@ export function pairing(build: string, now: () => number, notice?: (code: string
         'setLayout',
       ].includes(e.body.action)
     )
-      ensure(p.direct?.sequence && p.mode === 'work' && supportsSetup(e));
+      ensure(p.direct?.sequence && p.mode === 'work' && minor >= 11);
     if (
       e.body.action === 'setSessionPermission' ||
       'includePermission' in e.body ||
       'automatic' in e.body ||
       ((e.body.action === 'submit' || e.body.action === 'feedback') && e.body.binding?.initialPermission)
     )
-      ensure(
-        p.direct?.sequence &&
-          p.mode === 'work' &&
-          (e.version === '1.17.0' ||
-            e.version === '1.18.0' ||
-            e.version === '1.19.0' ||
-            e.version === '1.20.0' ||
-            e.version === '1.21.0' ||
-            e.version === '1.22.0' ||
-            e.version === '1.23.0' ||
-            e.version === '1.24.0' ||
-            e.version === '1.25.0' ||
-            e.version === '1.26.0' ||
-            e.version === '1.27.0' ||
-            e.version === '1.28.0' ||
-            e.version === '1.29.0' ||
-            e.version === '1.30.0' ||
-            e.version === '1.31.0' ||
-            e.version === '1.32.0' ||
-            e.version === '1.33.0' ||
-            e.version === '1.34.0' ||
-            isCurrentVersion(e.version)),
-      );
+      ensure(p.direct?.sequence && p.mode === 'work' && minor >= 17);
     if (
       e.body.action === 'modelConfigure' ||
       e.body.action === 'modelDefault' ||
@@ -770,7 +560,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       e.body.action === 'modelDiscover' ||
       'binding' in e.body
     )
-      ensure(p.direct?.sequence && p.mode === 'work' && supportsModels(e));
+      ensure(p.direct?.sequence && p.mode === 'work' && minor >= 9);
     if ('key' in e.body) {
       const action = e.body.action;
       if (p.guardedClear && action === 'change') ensure(e.body.state !== 'clear', 'VERSION');
@@ -800,7 +590,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       e.body.action === 'showDirectory'
     ) {
       const action = e.body.action;
-      ensure((e.version === '1.7.0' || sequenced(e)) && p.direct && p.mode === 'work');
+      ensure(minor >= 7 && p.direct && p.mode === 'work');
       ensure(action !== 'addLocalProject' || p.scopes.length < 16, 'BUDGET');
       const check = () => {
         ensure(current(id) === p && !p.direct?.transfer && p.opened.get(scope.id) === gen, 'LOCKED');

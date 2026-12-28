@@ -1909,7 +1909,53 @@ export const currentCatalogue = [
   ),
   command40('mergedHistory', { session, after, watermark: nat }),
 ];
-export const requestSchema = wire('1.40.0', currentCatalogue);
+// Each public wire version has a pinned command catalogue. Only these exact
+// keys can be negotiated, accepted or used for capability checks.
+export const latestWebVersion = '1.40.0';
+export const protocolCatalogues = Object.freeze({
+  '1.0.0': original,
+  '1.1.0': second,
+  '1.2.0': third,
+  '1.3.0': fourth,
+  '1.4.0': fifth,
+  '1.5.0': sixth,
+  '1.6.0': seventh,
+  '1.7.0': eighth,
+  '1.8.0': ninth,
+  '1.9.0': tenth,
+  '1.10.0': eleventh,
+  '1.11.0': twelfth,
+  '1.12.0': thirteenth,
+  '1.13.0': fourteenth,
+  '1.14.0': fifteenth,
+  '1.15.0': sixteenth,
+  '1.16.0': seventeenth,
+  '1.17.0': eighteenth,
+  '1.18.0': nineteenth,
+  '1.19.0': twentieth,
+  '1.20.0': twentyFirst,
+  '1.21.0': twentySecond,
+  '1.22.0': twentyThird,
+  '1.23.0': twentyFourth,
+  '1.24.0': twentyFifth,
+  '1.25.0': twentySixth,
+  '1.26.0': twentySeventh,
+  '1.27.0': twentyEighth,
+  '1.28.0': twentyNinth,
+  '1.29.0': thirtieth,
+  '1.30.0': thirtyFirst,
+  '1.31.0': thirtySecond,
+  '1.32.0': thirtyThird,
+  '1.33.0': thirtyFourth,
+  '1.34.0': catalogue,
+  '1.35.0': latestCatalogue,
+  '1.36.0': catalogue36,
+  '1.37.0': catalogue37,
+  '1.38.0': catalogue38,
+  '1.39.0': catalogue39,
+  [latestWebVersion]: currentCatalogue,
+});
+export const requestSchema = wire(latestWebVersion, currentCatalogue);
 export const ipcSchema = local(currentCatalogue);
 export const replySchema = {
   oneOf: [
