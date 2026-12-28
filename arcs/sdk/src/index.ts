@@ -17,7 +17,8 @@ import {
   transition,
 } from '@omnioperator/ar-contracts';
 import { checkWaits, selectDependencies } from './dependencies.js';
-import { graph, assert, stamp, compatibility, stages } from '@omnioperator/arcs-core';
+import { changeView, evaluateContract, terminal } from './governance.js';
+import { graph, assert, stamp, stages } from '@omnioperator/arcs-core';
 export { levels, templates, compatibility } from '@omnioperator/arcs-core';
 export interface Governance {
   evaluate?(candidate: Agreement, checks: Validation[]): Validation['result'];
@@ -34,7 +35,7 @@ export function bindArcs(db: Store, actor: string, governance: Governance = {}) 
   const active = (r: Relationship) => r.state === 'active' && r.from <= now() && now() < r.until;
   const member = (id: string) => actor === owner || subject(id).owner === actor;
   const view = (r: Relationship) => member(r.source) || member(r.target);
-  const changes = () => db.list<Change>('ar.change');
+  const changes = () => db.list<Change>('ar.change').map((c) => changeView(db, c));
   function getContract(id: string, version?: string) {
     const c = version
       ? db.need<ContractVersion>('ar.version', id + '/' + version)
@@ -104,7 +105,7 @@ export function bindArcs(db: Store, actor: string, governance: Governance = {}) 
         const pending = db
           .list<Obligation>('ar.obligation')
           .some((o) => o.relationship === id && o.state === 'open');
-        if (pending || (governance.canClose && !governance.canClose(r))) return r;
+        if (pending || (governance.canClose && governance.canClose(structuredClone(r)) !== true)) return r;
       }
       step(to);
       if (to === 'active') checkWaits(db, rel, active, id);
@@ -149,28 +150,19 @@ export function bindArcs(db: Store, actor: string, governance: Governance = {}) 
     return graph([...ids], (n) => neighbors(n, 'down', false), 32, 1024);
   }
   function validateContract(a: Agreement) {
-    const base = db.get<ContractVersion>('ar.current', a.id);
-    const built = compatibility(a, base?.agreement);
-    const checks = [built, ...(governance.check?.(structuredClone(a)) ?? [])];
-    const decision = governance.evaluate?.(structuredClone(a), structuredClone(checks));
-    const unknown =
-      a.checks.some((v) => !checks.some((x) => x.validator === v)) ||
-      checks.some((r) => r.result === 'unknown');
-    const result = checks.some((r) => r.result === 'breaking')
-      ? 'breaking'
-      : unknown
-        ? 'unknown'
-        : (decision ?? 'compatible');
-    return validate('ar13', { ...built, result });
+    const candidate = validate('ar05', a);
+    const base = db.get<ContractVersion>('ar.current', candidate.id);
+    assert(
+      candidate.participants.some(member) && (!base || base.agreement.participants.some(member)),
+      'DENIED',
+    );
+    return evaluateContract(candidate, base?.agreement, governance);
   }
   function proposeChange(key: string, input: Agreement, until: number) {
     return db.command(actor, key, ['ar.change', input, until], (emit) => {
       const a = validate('ar05', input),
         base = db.get<ContractVersion>('ar.current', a.id);
-      assert(
-        a.participants.some(member) && (!base || base.agreement.participants.some(member)) && until > now(),
-        'DENIED',
-      );
+      assert(until > now(), 'DENIED');
       const result = validateContract(a).result;
       const candidate = validate('ar06', {
         contract: a.id,
@@ -192,16 +184,15 @@ export function bindArcs(db: Store, actor: string, governance: Governance = {}) 
         until,
       });
       db.put('ar.change', change.id, change);
-      for (const target of change.impact)
-        db.put('ar.pending', change.id + '/' + target, { change: change.id, target });
       emit('ContractChangeProposed', change.id);
       return change;
     });
   }
   function current(id: string, fingerprint: string) {
     const c = db.need<Change>('ar.change', id);
-    assert(c.fingerprint === fingerprint && c.state === 'proposed' && c.until > now(), 'EXPIRED');
+    assert(c.fingerprint === fingerprint && c.until > now(), 'EXPIRED');
     assert(db.get<ContractVersion>('ar.current', c.candidate.contract)?.digest === c.base, 'STALE');
+    assert(changeView(db, c).state === 'proposed', 'CONFLICT');
     const g = impact(c.candidate.agreement);
     assert(g.complete && stamp(g.subjects.sort()) === stamp(c.impact), 'IMPACT_CHANGED');
     return c;
@@ -215,6 +206,10 @@ export function bindArcs(db: Store, actor: string, governance: Governance = {}) 
       assert(!db.get('ar.opinion', name), 'VOTED');
       db.put('ar.opinion', name, opinion);
       emit('OpinionSubmitted', c.id);
+      if (opinion.decision === 'reject') {
+        terminal(db, c, 'rejected');
+        emit('ChangeRejected', c.id);
+      }
       return opinion;
     });
   }
@@ -245,6 +240,19 @@ export function bindArcs(db: Store, actor: string, governance: Governance = {}) 
       }
       const name = a.id + '/' + v.version;
       assert(!db.get('ar.version', name), 'IMMUTABLE');
+      for (const other of db.list<Change>('ar.change')) {
+        if (
+          other.id === c.id ||
+          other.state !== 'proposed' ||
+          other.candidate.contract !== v.contract ||
+          other.base !== c.base
+        )
+          continue;
+        const expired = changeView(db, other).state === 'expired';
+        terminal(db, other, expired ? 'expired' : 'rejected');
+        emit(expired ? 'ChangeExpired' : 'ChangeSuperseded', other.id);
+      }
+      assert(c.until > now(), 'EXPIRED');
       db.put('ar.version', name, v);
       db.put('ar.current', a.id, v);
       db.put('ar.change', id, { ...c, state: transition('ChangeState', c.state, 'published') });
@@ -298,7 +306,13 @@ export function bindArcs(db: Store, actor: string, governance: Governance = {}) 
   function getDependencies(id: string, final = false) {
     assert(member(id), 'DENIED');
     const rows = db.list<Dependency>('ar.dep').filter((d) => d.consumer === id);
-    return selectDependencies(rows, rel, active, final);
+    return selectDependencies(
+      rows,
+      rel,
+      active,
+      final,
+      (object) => db.get<ContractVersion>('ar.current', object)?.version,
+    );
   }
   function synchronize(key: string, input: Omit<Sync, 'id' | 'state'>) {
     return db.command(actor, key, ['ar.sync', input], (emit) => {
@@ -368,14 +382,19 @@ export function bindArcs(db: Store, actor: string, governance: Governance = {}) 
       const g = db.need<Group>('ar.group', input.group);
       assert(g.revision === revision, 'STALE');
       const v = validate('ar12', { ...input, accepted: false });
-      const contracts = g.contracts.map((x) => getContract(x));
-      v.accepted = !!(
+      const versions = new Map(g.contracts.map((id) => [id, getContract(id).version]));
+      const required = new Set(versions.values());
+      v.accepted =
         v.inputs.length === g.members.length &&
         v.evidence.length >= g.members.length &&
-        contracts.every((c) => v.versions.includes(c.version)) &&
-        g.members.every((m) => getDependencies(m, true).every((d) => d.ready)) &&
-        governance.verify?.(structuredClone(v), g)
-      );
+        (!required.size ||
+          (v.versions.length === required.size && v.versions.every((version) => required.has(version)))) &&
+        g.members.every((m) =>
+          getDependencies(m, true).every(
+            (d) => d.ready && (!versions.has(d.object) || versions.get(d.object) === d.version),
+          ),
+        ) &&
+        governance.verify?.(structuredClone(v), structuredClone(g)) === true;
       db.put('ar.integration', db.id(), v);
       emit(v.accepted ? 'IntegrationAccepted' : 'IntegrationRejected', g.id, revision);
       return v;

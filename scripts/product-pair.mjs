@@ -173,6 +173,7 @@ function stale(m) {
     ['owa/adapters', 'owa-adapters', 'facts-v1'],
     ['arcs/sdk', 'arcs-sdk', 'index'],
     ['arcs/sdk', 'arcs-sdk', 'dependencies'],
+    ['arcs/sdk', 'arcs-sdk', 'governance'],
     ['owa/composition', 'owa-composition', 'relationships'],
     ['owa/composition', 'owa-composition', 'notice-state'],
     ['owa/composition', 'owa-composition', 'delivery'],

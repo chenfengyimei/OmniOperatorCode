@@ -228,27 +228,20 @@ export function openProject(options: Options, detach = () => {}) {
         const dep = s.reg.getTask(ref);
         if (dep.state === 'completed' && !proof.valid(dep)) reasons.push('evidence');
       }
+      const published = new Map<string, Change['candidate']>();
       for (const id of t.contracts) {
         try {
           const v = arcs.getContract(id);
           ensure(v.agreement.participants.includes(t.workstream), 'DENIED');
+          published.set(id, v);
           contracts.push(v.digest);
         } catch {
           reasons.push('contract');
         }
       }
       const relations = [
-        ...new Set([...contractEdges(db, t, reasons), ...dependencyEdges(arcs, t, reasons)]),
+        ...new Set([...contractEdges(db, t, reasons), ...dependencyEdges(arcs, t, published, reasons)]),
       ];
-      for (const c of db.list<Change>('ar.change'))
-        if (
-          c.state === 'proposed' &&
-          c.result !== 'compatible' &&
-          c.until <= now() &&
-          c.impact.includes(t.workstream) &&
-          t.contracts.includes(c.candidate.contract)
-        )
-          reasons.push('negotiation');
       const budget = { ...perRun, tokens };
       if (work && !work.allowed(t, budget)) reasons.push('capabilities');
       return { policies, relations, contracts, budget, reasons };

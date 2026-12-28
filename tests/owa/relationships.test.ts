@@ -126,3 +126,50 @@ it.each(['closed', 'suspended'] as const)(
     }
   },
 );
+it('an expired incompatible proposal cannot prevent work using the current published agreement', async () => {
+  const { p, a, run, advance, released } = setup();
+  try {
+    const next = a.proposeChange('future', { ...agreement, version: '2.0.0', events: [] }, 1500);
+    expect(next.result).toBe('breaking');
+    advance();
+    await run(['api']);
+    expect(p.allocations().map((x) => x.contract.contracts)).toEqual([[released.digest]]);
+    await until(() => p.observe(p.allocations()[0]?.id ?? '')?.state === 'completed');
+    await p.tick();
+    expect(p.connect().listTasks()[0]?.state).toBe('completed');
+    expect(() => a.publishVersion('late', next.id, next.fingerprint)).toThrow('EXPIRED');
+  } finally {
+    await p.close();
+  }
+});
+it('new work waits for the approved dependency version and resumes on its reviewed replacement', async () => {
+  const { p, a, run, activate } = setup();
+  try {
+    const first = activate('old', ['api']);
+    const dep = {
+      relationship: first.id,
+      provider: 'a',
+      consumer: 'b',
+      object: 'api',
+      version: '1.0.0',
+      mode: 'hard' as const,
+      readiness: 'accepted' as const,
+      required: 'verified' as const,
+      alternatives: [],
+    };
+    a.dependency('old-dep', dep);
+    const update = a.proposeChange('upgrade', { ...agreement, version: '1.1.0' }, 9000);
+    const released = a.publishVersion('approve-upgrade', update.id, update.fingerprint);
+    const c = await run(['api']);
+    expect(p.allocations()).toEqual([]);
+    expect(c.explainTask(c.listTasks()[0]?.id ?? '')).toContain('dependency');
+    a.closeRelationship('close', first.id, first.revision);
+    const second = activate('new', ['api']);
+    a.dependency('new-dep', { ...dep, relationship: second.id, version: '1.1.0' });
+    await p.tick();
+    expect(p.allocations().map((row) => row.contract.contracts)).toEqual([[released.digest]]);
+    expect(p.allocations()[0]?.contract.relations).toEqual([second.id]);
+  } finally {
+    await p.close();
+  }
+});

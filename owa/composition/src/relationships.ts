@@ -1,4 +1,4 @@
-import type { Relationship, Dependency } from '@omnioperator/ar-contracts';
+import type { Relationship, Dependency, ContractVersion } from '@omnioperator/ar-contracts';
 import type { Task } from '@omnioperator/ow-contracts';
 import type { Store } from '@omnioperator/project-store';
 import type { bindArcs } from '@omnioperator/arcs-sdk';
@@ -40,9 +40,17 @@ export function contractEdges(db: Store, t: Task, reasons: string[]) {
   return current.map((r) => r.id);
 }
 
-export function dependencyEdges(arcs: ReturnType<typeof bindArcs>, t: Task, reasons: string[]) {
+export function dependencyEdges(
+  arcs: ReturnType<typeof bindArcs>,
+  t: Task,
+  published: ReadonlyMap<string, ContractVersion>,
+  reasons: string[],
+) {
   const edges = arcs.getDependencies(t.workstream);
-  if (edges.some((d) => !d.ready)) reasons.push('dependency');
+  if (
+    edges.some((d) => !d.ready || (published.has(d.object) && published.get(d.object)?.version !== d.version))
+  )
+    reasons.push('dependency');
   return edges.map((d) => d.relationship);
 }
 

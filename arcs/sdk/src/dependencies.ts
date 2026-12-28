@@ -19,7 +19,13 @@ export function checkWaits(db: Store, rel: Relation, active: Active, id: string)
   assert(back.complete && !back.subjects.includes(dependency.consumer), 'DEADLOCK');
 }
 
-export function selectDependencies(rows: Dependency[], rel: Relation, active: Active, final: boolean) {
+export function selectDependencies(
+  rows: Dependency[],
+  rel: Relation,
+  active: Active,
+  final: boolean,
+  published: (object: string) => string | undefined,
+) {
   const edges = rows.map((d) => {
     const r = rel(d.relationship);
     return { d, r, live: active(r) };
@@ -40,7 +46,8 @@ export function selectDependencies(rows: Dependency[], rel: Relation, active: Ac
             r.obligations.every((item) => other.obligations.includes(item)) &&
             x.provider === d.provider &&
             x.object === d.object &&
-            x.version === d.version &&
+            (x.version === d.version ||
+              (r.contracts.includes(d.object) && x.version === published(d.object))) &&
             x.mode === d.mode &&
             x.required === d.required &&
             x.alternatives.length === d.alternatives.length &&
