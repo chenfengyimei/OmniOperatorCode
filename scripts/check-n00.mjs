@@ -78,6 +78,9 @@ const phaseFive = [
   'ex-contracts',
   'cp-contracts',
   'ex-core',
+  'ex-market-contracts',
+  'ex-market-core',
+  'ex-market-sdk',
   'cp-core',
   'md-core',
   'md-providers',
@@ -256,7 +259,10 @@ for (const [name, targets] of reachable) {
           '组装端不能直接触达底层',
         );
       if (name === 'cp-intelligence') assert(['cp-core', 'cp-contracts', 'protocols'].includes(target));
-      if (name.endsWith('-contracts')) assert.equal(target, 'protocols');
+      if (name.endsWith('-contracts')) {
+        if (name === 'ex-market-contracts') assert(['protocols', 'ex-contracts'].includes(target));
+        else assert.equal(target, 'protocols');
+      }
       if (name.endsWith('-core'))
         assert(
           target === 'protocols' || (phaseFive.includes(target) && target.endsWith('-contracts')),

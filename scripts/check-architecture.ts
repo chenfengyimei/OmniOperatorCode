@@ -22,7 +22,8 @@ const owner = (file: string) => layers.find((layer) => local(file).startsWith(la
 const pure = new Set(['core', 'services', 'contracts', 'protocols', 'sdk']);
 for (const { name } of layers) {
   if (/^(?:owa-|arcs-|ow-|ar-)|-governance$/.test(name) && name !== 'owa-composition') pure.add(name);
-  if (/^(md|ex|cp)-(core|contracts)$/.test(name)) pure.add(name);
+  if (/^(md|ex|cp)-(core|contracts)$/.test(name) || /^ex-market-(core|contracts|sdk)$/.test(name))
+    pure.add(name);
   if (name.startsWith('rt-') && !['rt-providers', 'rt-persistence', 'rt-composition'].includes(name))
     pure.add(name);
   if (name.startsWith('sb-') && name !== 'sb-providers') pure.add(name);

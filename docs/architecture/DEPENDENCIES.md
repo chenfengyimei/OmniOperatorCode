@@ -62,6 +62,9 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | ex-contracts | extensions/contracts/ | protocols | 扩展协议 |
 | cp-contracts | coding/contracts/ | protocols | 工程协议 |
 | ex-core | extensions/core/ | ex-contracts, protocols | 受信扩展生命周期和连接控制 |
+| ex-market-contracts | extensions/market-contracts/ | ex-contracts, protocols | 插件市场版本化元数据、发布和安装计划协议 |
+| ex-market-core | extensions/market-core/ | ex-contracts, ex-market-contracts, protocols | 纯逻辑市场目录、审核、撤销和安装门禁 |
+| ex-market-sdk | extensions/market-sdk/ | ex-contracts, ex-market-contracts, protocols | Super 可调用的插件清单和发布请求构造器 |
 | cp-core | coding/core/ | cp-contracts, protocols | 工程授权、观察、补丁和候选 |
 | md-core | models/core/ | md-contracts, protocols | 匹配与计价 |
 | md-providers | models/providers/ | md-core, md-contracts, rt-contracts, rt-providers, rt-model, protocols | 模型传输与 RT 适配 |
@@ -86,7 +89,7 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | app-shell | interfaces/app/ | protocols | 只通过 app-host-v1 公开宿主能力，固定 Node 入口管理本机网关。仅 sidecar.ts 可以创建子进程。 |
 | workbench-ui | interfaces/workbench-ui/ | wb-contracts, workbench-client | 共享工作台和主题。界面依赖 React、react-dom/client，react-dom 仅允许具名导入 createPortal 以保留跨面板编辑器 |
 | omnicode | interfaces/cli/ | web-gateway, product-core, pd-contracts, product-sdk | 命令与终端视图，本机 operator-v1 子入口只允许该层和测试使用，HTTP 不能访问 |
-| tests | tests/ | workbench-client, wb-contracts, web-gateway, product-delivery, pd-contracts, product-core, product-store, product-host, product-transport, product-api, product-daemon, product-sdk, omnicode, protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution, composition, testing, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk, rt-contracts, rt-core, rt-session, rt-events, rt-persistence, rt-model, rt-gateway, rt-providers, rt-context, rt-budget, rt-tools, rt-adapters, rt-loop, rt-recovery, rt-worker, rt-sdk, rt-composition, ow-contracts, ar-contracts, project-store, owa-core, arcs-core, arcs-sdk, contract-governance, acceptance-governance, owa-adapters, owa-sdk, owa-composition, md-contracts, ex-contracts, cp-contracts, ex-core, cp-core, md-core, md-providers, engineering-host, cp-intelligence, git-governance, test-governance, coding-pack | 黑盒契约及白盒专项测试，无生产消费者 |
+| tests | tests/ | workbench-client, wb-contracts, web-gateway, product-delivery, pd-contracts, product-core, product-store, product-host, product-transport, product-api, product-daemon, product-sdk, omnicode, protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution, composition, testing, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk, rt-contracts, rt-core, rt-session, rt-events, rt-persistence, rt-model, rt-gateway, rt-providers, rt-context, rt-budget, rt-tools, rt-adapters, rt-loop, rt-recovery, rt-worker, rt-sdk, rt-composition, ow-contracts, ar-contracts, project-store, owa-core, arcs-core, arcs-sdk, contract-governance, acceptance-governance, owa-adapters, owa-sdk, owa-composition, md-contracts, ex-contracts, cp-contracts, ex-core, cp-core, md-core, md-providers, engineering-host, cp-intelligence, git-governance, test-governance, coding-pack, ex-market-contracts, ex-market-core, ex-market-sdk | 黑盒契约及白盒专项测试，无生产消费者 |
 
 `core` 所需的持久化、计时、授权事实查询及审计能力由构造时注入。外部适配器只向微内核提供 `protocols` 中的契约。K16 仅经 execution 间接到达 Sandbox，不能直接依赖任何 sb 包。`contracts` 将公开端口组合成仅供内核使用的局部接口，不重新定义公开数据。SDK 接收已绑定调用方的接口，实际调用服务的箭头不构成源代码依赖。
 

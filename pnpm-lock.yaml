@@ -62,6 +62,15 @@ importers:
       '@omnioperator/ex-core':
         specifier: workspace:*
         version: link:extensions/core
+      '@omnioperator/ex-market-contracts':
+        specifier: workspace:*
+        version: link:extensions/market-contracts
+      '@omnioperator/ex-market-core':
+        specifier: workspace:*
+        version: link:extensions/market-core
+      '@omnioperator/ex-market-sdk':
+        specifier: workspace:*
+        version: link:extensions/market-sdk
       '@omnioperator/execution':
         specifier: workspace:*
         version: link:infrastructure/execution
@@ -455,6 +464,42 @@ importers:
       '@omnioperator/ex-contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+
+  extensions/market-contracts:
+    dependencies:
+      '@omnioperator/ex-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+
+  extensions/market-core:
+    dependencies:
+      '@omnioperator/ex-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/ex-market-contracts':
+        specifier: workspace:*
+        version: link:../market-contracts
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+
+  extensions/market-sdk:
+    dependencies:
+      '@omnioperator/ex-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/ex-market-contracts':
+        specifier: workspace:*
+        version: link:../market-contracts
       '@omnioperator/protocols':
         specifier: workspace:*
         version: link:../../protocols
