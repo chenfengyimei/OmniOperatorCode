@@ -187,6 +187,12 @@ function stale(m) {
     ['sandbox/providers', 'sb-providers', 'input-limits'],
     ['runtime/budget', 'rt-budget', 'index'],
     ['runtime/providers', 'rt-providers', 'catalogue-v1'],
+    ['runtime/providers', 'rt-providers', 'catalogue'],
+    ...['definition', 'official', 'china', 'aggregators', 'cloud', 'compatible'].map((section) => [
+      'runtime/providers',
+      'rt-providers',
+      'catalogue/' + section,
+    ]),
     ['sandbox/providers', 'sb-providers', 'container'],
     ['owa/composition', 'owa-composition', 'module-progress'],
     ['owa/composition', 'owa-composition', 'progress'],

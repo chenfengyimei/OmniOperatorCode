@@ -3,7 +3,21 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync as read, writeFileSync as write } from 'node:fs';
 import { compile } from 'json-schema-to-typescript';
-import { providers } from '../runtime/providers/src/catalogue.ts';
+import { registerHooks } from 'node:module';
+
+// Generation has to work in a clean checkout without a prior build. Restrict
+// Node's source resolution to the local catalogue and remove it before WB.
+const providerRoot = new URL('../runtime/providers/src/', import.meta.url).href;
+const catalogueLoader = registerHooks({
+  resolve(specifier, context, next) {
+    if (context.parentURL?.startsWith(providerRoot) && /^\.\/(?:catalogue\/)?[a-z-]+\.js$/.test(specifier))
+      return next(specifier.slice(0, -3) + '.ts', context);
+    return next(specifier, context);
+  },
+});
+const { providers } = await import('../runtime/providers/src/catalogue.ts').finally(() =>
+  catalogueLoader.deregister(),
+);
 
 // Derive the public identifiers and allowed origins from the reviewed host
 // catalogue. The web schema and UI have no runtime dependency on providers.
