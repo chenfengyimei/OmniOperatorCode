@@ -1,4 +1,4 @@
-import { validate, type McpService } from '@omnioperator/ex-contracts';
+import { type McpService, validate } from '@omnioperator/ex-contracts';
 import { signature, type Transport } from './mcp.js';
 
 export interface HttpPort {
@@ -64,7 +64,7 @@ export function httpTransport(raw: McpService, port: HttpPort): Transport {
     rpc?: Readonly<Record<string, unknown>>,
   ) {
     const action = rpc ? String(rpc['method']) : 'close';
-    check(!signal.aborted && port.allow(service.target, endpoint, action, signature(rpc ?? {})));
+    check(!signal.aborted && port.allow(service.target, endpoint, action, signature(rpc ?? {})) === true);
     const headers: Record<string, string> = { Accept: 'application/json, text/event-stream' };
     if (initialized) headers['MCP-Protocol-Version'] = service.protocol;
     if (token) headers['Mcp-Session-Id'] = token;
@@ -94,7 +94,9 @@ export function httpTransport(raw: McpService, port: HttpPort): Transport {
       const type = r.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
       check(type === 'application/json' || type === 'text/event-stream');
       const value = await read(r, type === 'text/event-stream');
-      check(!closed && !signal.aborted && port.allow(service.target, endpoint, action, signature(rpc)));
+      check(
+        !closed && !signal.aborted && port.allow(service.target, endpoint, action, signature(rpc)) === true,
+      );
       if (!initialized) {
         token = next ?? undefined;
         initialized = true;

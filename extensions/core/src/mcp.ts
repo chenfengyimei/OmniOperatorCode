@@ -1,5 +1,6 @@
+import { type McpService, validate } from '@omnioperator/ex-contracts';
 import { digest } from '@omnioperator/protocols';
-import { validate, type McpService } from '@omnioperator/ex-contracts';
+import { operations } from './mcp-operations.js';
 
 export interface Transport {
   readonly generation: number;
@@ -43,7 +44,7 @@ export function createConnection(
   let next = 0,
     state: 'new' | 'starting' | 'ready' | 'closed' = 'new';
   const tools = new Map<string, string>(),
-    inFlight = new Map<string, Promise<string>>();
+    intents = operations();
   const pending = new Set<Promise<unknown>>();
   function check(d: Decision) {
     assert(
@@ -51,11 +52,11 @@ export function createConnection(
         config.target === transport.target &&
         config.generation === transport.generation &&
         config.transport === transport.kind &&
-        options.valid({ ...d }),
+        options.valid({ ...d }) === true,
       'DENIED',
     );
   }
-  async function rpc(method: string, params: Content, notify = false) {
+  async function rpc(method: string, params: Content, notify = false, permitted?: () => boolean) {
     const d = {
       id: config.id,
       generation: config.generation,
@@ -65,12 +66,15 @@ export function createConnection(
     };
     check(d);
     const id = ++next;
-    assert(id <= 4096, 'LIMIT');
+    assert(Number.isSafeInteger(id), 'LIMIT');
     const signal = AbortSignal.any([life.signal, options.timeout(config.timeoutMs)]);
     assert(!signal.aborted, 'ABORTED');
+    let sent = false;
     const task = Promise.resolve().then(() => {
       check(d);
+      if (permitted) assert(permitted(), 'DENIED');
       assert(!signal.aborted, 'ABORTED');
+      sent = true;
       return transport.exchange(
         { jsonrpc: '2.0', ...(notify ? {} : { id }), method, params: structuredClone(params) },
         signal,
@@ -88,6 +92,7 @@ export function createConnection(
       });
       const value = await Promise.race([task, cancelled]);
       check(d);
+      if (permitted) assert(permitted(), 'DENIED');
       if (notify) {
         assert(value === undefined);
         return {};
@@ -97,6 +102,7 @@ export function createConnection(
       signature(reply);
       return json(reply['result']);
     } catch {
+      if (!sent) throw Error(signal.aborted ? 'ABORTED' : 'DENIED');
       throw Error('UNKNOWN');
     } finally {
       off();
@@ -112,7 +118,7 @@ export function createConnection(
       .then(() => transport.close())
       .then(async () => {
         await Promise.allSettled([...pending]);
-        inFlight.clear();
+        intents.clear();
       });
     return closure;
   }
@@ -128,16 +134,27 @@ export function createConnection(
         });
         assert(init['protocolVersion'] === config.protocol && json(init['capabilities'])['tools'], 'VERSION');
         await rpc('notifications/initialized', {}, true);
-        const desc = await rpc('tools/list', {});
-        const items = desc['tools'];
-        assert(Array.isArray(items) && !desc['nextCursor'] && items.length <= 128, 'LIMIT');
-        for (const item of items) {
-          const tool = json(item),
-            name = tool['name'];
-          assert(typeof name === 'string' && json(tool['inputSchema'])['type'] === 'object');
-          if (!config.tools.includes(name)) continue;
-          assert(!tools.has(name), 'CONFLICT');
-          tools.set(name, signature(tool));
+        const cursors = new Set<string>();
+        let params: Content = {};
+        for (;;) {
+          const desc = await rpc('tools/list', params);
+          const items = desc['tools'];
+          assert(Array.isArray(items));
+          for (const item of items) {
+            const tool = json(item),
+              name = tool['name'];
+            assert(typeof name === 'string' && json(tool['inputSchema'])['type'] === 'object');
+            if (!config.tools.includes(name)) continue;
+            assert(!tools.has(name), 'CONFLICT');
+            tools.set(name, signature(tool));
+          }
+          const cursor = desc['nextCursor'];
+          if (cursor === undefined) break;
+          // Each list response is individually frame-bounded. Prevent a
+          // broken server from cycling or keeping initialization open forever.
+          assert(typeof cursor === 'string' && cursor && !cursors.has(cursor) && cursors.size < 255, 'LIMIT');
+          cursors.add(cursor);
+          params = { cursor };
         }
         assert(!life.signal.aborted, 'DENIED');
         state = 'ready';
@@ -148,9 +165,12 @@ export function createConnection(
       }
     },
     async invoke(key: string, name: string, raw: Content) {
-      const args = structuredClone(raw),
-        s = tools.get(name);
-      assert(state === 'ready' && s && options.accept(name, s, structuredClone(args)), 'DENIED');
+      assert(typeof key === 'string' && /^[a-zA-Z0-9_.-]{1,128}$/.test(key), 'CONFLICT');
+      const s = tools.get(name);
+      assert(s && state === 'ready', 'DENIED');
+      const args = structuredClone(json(raw));
+      const permitted = () => state === 'ready' && options.accept(name, s, structuredClone(args)) === true;
+      assert(permitted(), 'DENIED');
       const fingerprint = signature([name, s, args]);
       check({
         id: config.id,
@@ -159,13 +179,8 @@ export function createConnection(
         method: 'tools/call',
         input: signature({ name, arguments: args }),
       });
-      const request = key + '/' + fingerprint;
-      if (inFlight.has(request)) return inFlight.get(request) as Promise<string>;
-      assert(
-        /^[a-zA-Z0-9_.-]{1,128}$/.test(key) && ![...inFlight.keys()].some((k) => k.startsWith(key + '/')),
-        'CONFLICT',
-      );
-      const work = rpc('tools/call', { name, arguments: args }).then((r) => {
+      return intents.run(key, fingerprint, async () => {
+        const r = await rpc('tools/call', { name, arguments: args }, false, permitted);
         const content = r['content'];
         assert(!r['isError'] && Array.isArray(content) && content.length === 1, 'UNKNOWN');
         const first = json(content[0]),
@@ -178,8 +193,6 @@ export function createConnection(
         );
         return text;
       });
-      inFlight.set(request, work);
-      return work;
     },
     close,
   };

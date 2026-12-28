@@ -1,7 +1,8 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { test, expect } from 'vitest';
 import { createConnection, httpTransport, signature } from '@omnioperator/ex-core';
+import { expect, test } from 'vitest';
+
 const service = {
   id: 'mcp',
   transport: 'http' as const,
@@ -12,7 +13,7 @@ const service = {
   timeoutMs: 2500,
 };
 const desc = { name: 'echo', inputSchema: { type: 'object' } };
-for (const change of ['none', 'session', 'redirect', 'truncated'])
+for (const change of ['none', 'paging', 'session', 'redirect', 'truncated'])
   test('streamable HTTP on loopback: ' + change, async () => {
     const seen: string[] = [];
     let valid = true;
@@ -31,7 +32,7 @@ for (const change of ['none', 'session', 'redirect', 'truncated'])
       }
       let data = '';
       for await (const c of req) data += c;
-      const { id, method } = JSON.parse(data);
+      const { id, method, params } = JSON.parse(data);
       seen.push(method);
       const reply = (result: unknown) => JSON.stringify({ id, jsonrpc: '2.0', result });
       if (method === 'initialize') {
@@ -48,7 +49,10 @@ for (const change of ['none', 'session', 'redirect', 'truncated'])
         if (!listing && change === 'session') res.setHeader('Mcp-Session-Id', 'other');
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(': ping\r\n\r\ndata: ');
-        res.write(reply(listing ? { tools: [desc] } : { content: [{ type: 'text', text: 'ok' }] }));
+        const firstPage = change === 'paging' && listing && seen.length === 3;
+        if (change === 'paging' && listing && !firstPage && params.cursor !== 'next-group') valid = false;
+        const page = firstPage ? { tools: [], nextCursor: 'next-group' } : { tools: [desc] };
+        res.write(reply(listing ? page : { content: [{ type: 'text', text: 'ok' }] }));
         res.end(!listing && change === 'truncated' ? '' : '\r\n\r\n');
       }
     });
@@ -72,15 +76,17 @@ for (const change of ['none', 'session', 'redirect', 'truncated'])
         accept: (_name, d) => d === signature(desc),
       });
       await session.start();
-      if (change === 'none') expect(await session.invoke('operation', 'echo', {})).toBe('ok');
+      const success = change === 'none' || change === 'paging';
+      if (success) expect(await session.invoke('operation', 'echo', {})).toBe('ok');
       else await expect(session.invoke('operation', 'echo', {})).rejects.toThrow('UNKNOWN');
       await session.close();
       expect(seen).toEqual([
         'initialize',
         'notifications/initialized',
         'tools/list',
+        ...(change === 'paging' ? ['tools/list'] : []),
         'tools/call',
-        ...(change === 'none' ? ['delete'] : []),
+        ...(success ? ['delete'] : []),
       ]);
       expect(valid).toBe(true);
     } finally {
