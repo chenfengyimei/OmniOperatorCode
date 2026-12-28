@@ -22,7 +22,8 @@ import { get, head, move, enqueue, claim, discard, type Emit } from '@omnioperat
 import type { Feed } from '@omnioperator/rt-events';
 import { projectRun } from '@omnioperator/rt-tools/projection-v3';
 import type { Catalog } from '@omnioperator/rt-tools';
-import { totals } from '@omnioperator/rt-budget';
+import { remaining, totals } from '@omnioperator/rt-budget';
+import { finishFailure } from './failure.js';
 import { context, requestSize } from '@omnioperator/rt-context';
 import { attempt, type Dependencies } from './attempt.js';
 
@@ -37,6 +38,11 @@ export interface Options extends Dependencies {
     release(): void;
   };
 }
+function awaitingDecision(r: RunRecord) {
+  const last = r.attempts.at(-1);
+  return last?.kind === 'summary' && last.step === r.view.step;
+}
+
 export class Runner {
   readonly #o: Options;
   #busy: Promise<void> | undefined;
@@ -142,7 +148,8 @@ export class Runner {
     // Wakeups (including automatic approval polling) must go through the
     // same gate as first activation. Cleanup cannot wait behind model calls.
     if (r && !r.cancel && r.view.state !== 'paused' && !(r.pause && !r.pending)) {
-      const left = (r.pending ? Math.min(r.deadline, r.stepDeadline) : r.deadline) - clock.now();
+      const left =
+        (r.pending || awaitingDecision(r) ? Math.min(r.deadline, r.stepDeadline) : r.deadline) - clock.now();
       if (left > 0 && !slot.take(() => this.wake())) {
         this.#timer = clock.after(Math.min(left, 2147483647), () => this.wake());
         return;
@@ -195,17 +202,7 @@ export class Runner {
     }
   }
   #finish(id: string, code: ReturnType<typeof codeOf>) {
-    this.#o.book.change((d, emit) => {
-      const r = get(d, id);
-      if (terminal(r.view.state)) return;
-      if (r.pending) move(r, 'waiting-review', code);
-      else {
-        if (r.cancel && r.view.state !== 'cancelling') move(r, 'cancelling');
-        move(r, r.cancel ? 'cancelled' : 'failed', code);
-        discard(d, r);
-      }
-      emit(id, 'state');
-    });
+    this.#o.book.change((d, emit) => finishFailure(d, get(d, id), emit, code));
   }
   // Only a trusted managed binding can renew execution windows. Recheck
   // settled facts here, never catch unrelated BUDGET faults or retry a call.
@@ -223,13 +220,17 @@ export class Runner {
   }
   async #step(id: string, signal: AbortSignal) {
     const { book, clock, config, catalog, feed } = this.#o;
-    const d = book.change((d, emit) => {
+    const { d, afterSummary } = book.change((d, emit) => {
       const r = get(d, id);
+      // A summary and the subsequent decision belong to one step. On
+      // adoption neither restart that step's clock nor send the note again.
+      const afterSummary = awaitingDecision(r);
       move(r, 'running');
       claim(d, r);
-      beginStep(r, clock.now(), this.#renew(d, r, r.view.step >= r.limits.steps));
+      if (afterSummary) remaining(r, clock.now());
+      else beginStep(r, clock.now(), this.#renew(d, r, r.view.step >= r.limits.steps));
       emit(id, 'state');
-      return d;
+      return { d, afterSummary };
     });
     const r = get(d, id),
       { definition } = config,
@@ -282,7 +283,9 @@ export class Runner {
     };
     const view = await context(
       input,
-      this.#o.summarize
+      this.#o.summarize &&
+        !afterSummary &&
+        !r.attempts.some((a) => a.kind === 'summary' && a.state === 'unknown')
         ? async (messages) => {
             const source = [
               {

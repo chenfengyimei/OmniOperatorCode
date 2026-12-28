@@ -1,3 +1,4 @@
+import { finishFailure } from './failure.js';
 import { rateRejection } from '@omnioperator/rt-contracts/rejection-v1';
 import { MeteredCallLimit } from '@omnioperator/rt-contracts/call-limit-v1';
 import { requestSize } from '@omnioperator/rt-context';
@@ -137,24 +138,33 @@ export async function attempt(
         ...(usage && { usage }),
       });
       emit(runId, 'usage');
-      if (r.cancel || signal.aborted) return 'ABORTED';
-      if (clock.now() >= r.stepDeadline) return 'TIMEOUT';
-      if (!within(r)) return 'BUDGET';
-      try {
-        if (oversized && limit) {
-          limit(d, r, oversized, emit);
+      const consumeResult = (): ReturnType<typeof codeOf> | undefined => {
+        if (r.cancel || signal.aborted) return 'ABORTED';
+        if (clock.now() >= r.stepDeadline) return 'TIMEOUT';
+        if (!within(r)) return 'BUDGET';
+        try {
+          if (oversized && limit) {
+            limit(d, r, oversized, emit);
+            return;
+          }
+          if (!decision) return reason ?? 'UNKNOWN';
+          consume(d, r, decision, emit);
           return undefined;
+        } catch (e) {
+          return codeOf(e);
         }
-        if (!decision) return reason ?? 'UNKNOWN';
-        consume(d, r, decision, emit);
-        return undefined;
-      } catch (e) {
-        return codeOf(e);
-      }
+      };
+      const failure = consumeResult();
+      if (!failure) return;
+      const wait = rejection === 'transient' && failure === 'RATE_LIMIT' ? backoff(limits, n, waited) : 0;
+      // Crashing between settlement and the outer catch must not turn a
+      // definitive refusal into a new dispatch on the next startup.
+      if (!wait && (kind === 'decision' || failure === 'RATE_LIMIT')) finishFailure(d, r, emit, failure);
+      return { failure, wait };
     });
     if (!outcome) return;
-    const wait = rejection === 'transient' && outcome === 'RATE_LIMIT' ? backoff(limits, n, waited) : 0;
-    if (!wait) throw new RuntimeFault(outcome);
+    const { wait, failure } = outcome;
+    if (!wait) throw new RuntimeFault(failure);
     ensure(wait < remaining(get(book.read(), runId), clock.now()), 'TIMEOUT');
     waited += wait;
     await delay(clock, wait, signal);

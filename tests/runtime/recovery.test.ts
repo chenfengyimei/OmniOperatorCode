@@ -144,3 +144,22 @@ test('Main recovery cannot adopt a Worker or release a workspace without the mat
     store.close();
   }
 });
+
+test('a later attempt cannot hide an earlier unresolved send on adoption', () => {
+  const { store, b, recover } = setup();
+  try {
+    b.change((d, emit) => {
+      const r = get(d, 'r');
+      for (const id of ['first', 'last']) {
+        reserve(r, id, 100, 100);
+        r.attempts.push({ id, kind: 'decision', step: 1, attempt: 0, state: 'sent' });
+      }
+      emit('r', 'attempt');
+    });
+    expect(recover).toThrow('CORRUPT');
+    expect(b.read().session.generation).toBe(1);
+    expect(b.read().runs[0]?.charges.map((item) => item.status)).toEqual(['reserved', 'reserved']);
+  } finally {
+    store.close();
+  }
+});

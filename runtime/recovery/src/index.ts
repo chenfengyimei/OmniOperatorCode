@@ -104,8 +104,10 @@ export function adopt(
 }
 
 function settleInterrupted(d: Journal, r: RunRecord) {
+  const last = r.attempts.at(-1);
   for (const a of r.attempts) {
     if (a.state !== 'sent' && a.state !== 'reserved') continue;
+    ensure(a === last && a.step === r.view.step, 'CORRUPT');
     const charge = r.charges.find((c) => c.id === a.id);
     ensure(charge?.status === 'reserved' && !r.pending, 'CORRUPT');
     if (a.state === 'reserved') {
@@ -116,12 +118,26 @@ function settleInterrupted(d: Journal, r: RunRecord) {
     } else {
       a.state = 'unknown';
       charge.status = 'unknown';
-      if (a.kind === 'decision') {
-        r.view = { ...transition(r.view, r.cancel ? 'cancelled' : 'failed'), reason: 'INTERRUPTED' };
-        for (const i of d.inputs) discardInput(i, r);
-      }
     }
   }
+  // A process can exit in the backoff between a settled 429 and another
+  // attempt. Its transient classification was local to that response; the
+  // durable RATE_LIMIT is not permission to begin a fresh retry window.
+  if (!last || r.pending || last.step !== r.view.step) return;
+  const failedDecision = last.kind === 'decision' && last.state === 'unknown';
+  const refused = last.state === 'settled' && r.charges.find((c) => c.id === last.id)?.status === 'rejected';
+  if (!failedDecision && !refused) return;
+  const outcome = d.audit.findLast(
+    (e) => e.kind === 'model' && e.runId === r.view.id && e.attemptId === last.id && e.step === last.step,
+  );
+  // A reserved attempt released before dispatch has no provider response.
+  if (refused && outcome?.code !== 'RATE_LIMIT') return;
+  if (r.cancel && r.view.state === 'running') r.view = transition(r.view, 'cancelling');
+  r.view = {
+    ...transition(r.view, r.cancel ? 'cancelled' : 'failed'),
+    reason: outcome?.code ?? 'INTERRUPTED',
+  };
+  for (const i of d.inputs) discardInput(i, r);
 }
 
 function commitRecovery(store: Store, d: Journal, revision: number, events: RuntimeEvent[]) {
