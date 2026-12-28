@@ -672,8 +672,29 @@ try {
     .waitFor();
   await page.getByLabel('视图范围').selectOption('project');
   await page.getByTestId('workbench-overview').waitFor();
+  await page.evaluate(() => {
+    window.themeTransitions = new Promise((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (document.documentElement.dataset.theme !== 'dark') return;
+        observer.disconnect();
+        resolve(
+          document
+            .querySelector('.wb-tabs')
+            .getAnimations({ subtree: true })
+            .map((a) => a.transitionProperty)
+            .filter((name) => name === 'color' || name === 'background-color'),
+        );
+      });
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    });
+  });
   await button('Theme').click();
   await page.locator('html[data-theme=dark]').waitFor();
+  assert.deepEqual(
+    await page.evaluate(() => window.themeTransitions),
+    [],
+    'Tab text must switch with its background',
+  );
   accessibility.push({ width: 1280, theme: 'dark', ...(await checkBoardOverview(page)) });
   await capture('dark');
   await button('打开设置').click();
@@ -1277,7 +1298,7 @@ try {
       '查询会按摘要复用已有索引。\n重命名后的文件只显示新路径。',
       7,
     ),
-    changeFixture('docs/shortcuts.md', '打开文件', '快速打开文件', 19),
+    { ...small[2], file: 'docs/shortcuts.md', patch: '@@ -0,0 +1,1 @@\n+快速打开文件\n' },
     changeFixture(
       'src/search/cache.ts',
       'export function getIndex(root: string) {\n  const files = readFiles(root);\n  return files.map(parse);\n}',
@@ -1340,12 +1361,17 @@ try {
     ),
     changeFixture('README.md', '按路径搜索', '按文件名、路径和内容搜索', 23),
   ];
+  sample.create = small[2].file;
+  sample.creates = [sample.create, 'docs/shortcuts.md'];
   await revisit();
   await card.getByText(/18 个文件/).waitFor();
   await page.setViewportSize({ width: 2496, height: 1070 });
   await button('审查差异与证据', card).click();
   const demo = changesPane.locator('.diff-file');
   await demo.nth(17).waitFor();
+  assert.equal(await changesPane.locator('.tree-state.created').count(), 2);
+  assert.equal(await changesPane.locator('.diff-file-bar .created').count(), 2);
+  for (const path of sample.creates) await button(path + ' · 新增文件', changesPane).waitFor();
   await changesPane.locator('.tree-leaf').filter({ hasText: 'cache.ts' }).first().click();
   await actionInChanges('文件操作 · src/search/cache.ts');
   await actionInChanges('仅展开此文件');
@@ -1380,6 +1406,8 @@ try {
   await actionInChanges('自动换行');
   await checkLayout(1280);
   await button('Inspector', chatHeader).click();
+  delete sample.create;
+  delete sample.creates;
   sample.changes = small;
   sample.changes[0].patch = 'unrecognised range';
   await revisit();

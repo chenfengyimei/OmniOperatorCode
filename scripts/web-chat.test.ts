@@ -17,6 +17,7 @@ import {
   workStatus,
 } from '../interfaces/workbench-ui/src/board/progress.ts';
 import { buildPreflightIssue, buildPreflightText } from '../interfaces/workbench-ui/src/build-preflight.ts';
+import { changeSummary, indexChanges } from '../interfaces/workbench-ui/src/change-index.ts';
 import { changedText, layout, parseChange, visible } from '../interfaces/workbench-ui/src/change-lines.ts';
 import type { Request, Run, Thread } from '../interfaces/workbench-ui/src/channel.ts';
 import {
@@ -947,4 +948,69 @@ test('Super keeps short questions and mixed edit requests in separate lanes', ()
     'how to fix this?',
   ])
     assert(!discussion(build));
+});
+
+test('a single large split hunk and expanded context do not overflow the argument stack', () => {
+  const rows = Array.from({ length: 160_000 }, (_, i) => ({
+    right: { side: 'candidate' as const, line: i + 1, text: 'x', ending: 'LF' as const },
+  }));
+  const split = layout(rows, true, false);
+  assert.equal(split.length, rows.length);
+  assert.equal(split.at(-1)?.right?.line, 160_000);
+  assert.equal(
+    layout(
+      rows.map((row) => ({ ...row, common: true })),
+      false,
+      true,
+    ).length,
+    rows.length,
+  );
+});
+
+test('an oversized line retains its text without a per-character highlight table', () => {
+  const line = 'x'.repeat(500_000);
+  assert.equal(changedText(line + 'a', line + 'b'), undefined);
+});
+
+test('change cards and trees share counts and bound original line addresses for mixed creations', () => {
+  const change = (file: string, patch: string) => ({ file, patch, from: 'old', to: 'new' });
+  const review = {
+    create: 'src/new.ts',
+    creates: ['src/new.ts', 'docs/readme.md'],
+    changes: [
+      change('src/new.ts', '@@ -0,0 +1,2 @@\n+one\n+two\n'),
+      change('src/old.ts', '@@ -7,2 +7,1 @@\n-old\n-stays\n+stays\n'),
+      change('docs/readme.md', '@@ -0,0 +1,1 @@\n+title\n'),
+    ],
+  };
+  const index = indexChanges(review);
+  assert.deepEqual(
+    index.files.map((c) => c.created),
+    [true, false, true],
+  );
+  assert.deepEqual(index.total, { added: 3, removed: 1 });
+  assert.deepEqual(index.files[1]?.info, {
+    counts: { added: 0, removed: 1 },
+    first: { side: 'base', line: 7 },
+    base: 8,
+    candidate: 7,
+  });
+  assert.deepEqual(index.files[0]?.info?.first, { side: 'candidate', line: 1 });
+  assert.equal(index.files[0]?.info?.base, undefined);
+  const summary = changeSummary(review);
+  assert.deepEqual(summary.total, index.total);
+  assert.deepEqual(
+    summary.files.map((f) => f.counts),
+    index.files.map((f) => f.info?.counts),
+  );
+  assert.doesNotMatch(JSON.stringify(summary), /stays|patch|digest/);
+  assert.deepEqual(
+    indexChanges({ create: review.create, changes: review.changes }).files.map((c) => c.created),
+    [true, false, false],
+  );
+  review.changes.push(change('assets/diagram.png', 'Binary files differ'));
+  const preview = indexChanges(review);
+  assert.equal(preview.total, undefined);
+  assert.equal(preview.files.at(-1)?.info, undefined);
+  assert.equal(changeSummary(review).total, undefined);
 });

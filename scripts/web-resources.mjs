@@ -219,7 +219,8 @@ async function change(page, id, title) {
         () => {
           const start = performance.now();
           function frame() {
-            const rendered = document.querySelector('.sessions button')?.title === target;
+            const rendered =
+              document.querySelector('button[data-session], .sessions button[title]')?.title === target;
             if (!rendered && performance.now() - start < 8500) return requestAnimationFrame(frame);
             requestAnimationFrame(() => {
               const end = performance.now();
@@ -243,7 +244,7 @@ async function change(page, id, title) {
   const start = performance.now();
   await button.click();
   const clicked = performance.now();
-  await page.getByText(title, { exact: true }).waitFor();
+  await page.getByRole('button', { name: title, exact: true }).waitFor();
   const observed = performance.now();
   const { rendered, frame, post } = await page.evaluate(() => window.sample);
   assert(rendered && post.length >= 2);
@@ -315,7 +316,7 @@ async function run() {
       const pin = page.getByTestId('pairing').filter({ hasText: /^\d{6}$/ });
       await pin.waitFor();
       await web.send('allow', await pin.textContent());
-      await page.getByText('Alpha', { exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Alpha', exact: true }).waitFor();
       switches.push(await change(page, web.names[1], 'Beta'), await change(page, web.names[0], 'Alpha'));
       const active = await runtime();
       const view = await page.evaluate(() => ({

@@ -1,6 +1,7 @@
 import { useHost } from './host.js';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { type Feedback, Hunk, type Link, type Patch } from './change-code.js';
+import { type Feedback, Hunk, type Link } from './change-code.js';
+import { changeSummary, indexChanges, type IndexedChange } from './change-index.js';
 import { useChangeFeedback } from './change-feedback.js';
 import { type Change, parseChange, visible } from './change-lines.js';
 import { ChangeMenu, ToolButton } from './change-menu.js';
@@ -12,6 +13,7 @@ import type { ReviewPoint } from './channel.js';
 
 export type Review = {
   create?: string;
+  creates?: string[];
   decision: { id: string; base: string; candidate: string; evidence: string[] };
   proof: null | {
     job: string;
@@ -26,25 +28,6 @@ export type Review = {
   changes: Change[];
   tickets: Ticket[];
 };
-function summarize(changes: Change[]) {
-  let added = 0,
-    removed = 0,
-    complete = true;
-  const files = changes.map(({ file, patch }) => {
-    const hunk = parseChange(patch);
-    if (!hunk) complete = false;
-    else {
-      added += hunk.counts.added;
-      removed += hunk.counts.removed;
-    }
-    return {
-      path: visible(file, false),
-      counts: hunk && { added: hunk.counts.added, removed: hunk.counts.removed },
-    };
-  });
-  return { files, total: complete ? { added, removed } : undefined };
-}
-
 // Only the latest visible candidate is read. Keep counts here, never the
 // patch, delivery state or authority to act on the review.
 export function ChangeSummary({
@@ -58,19 +41,24 @@ export function ChangeSummary({
   inspect: (id: string) => void;
   saved?: boolean;
 }) {
-  const [summary, set] = useState<ReturnType<typeof summarize>>();
+  const [savedSummary, set] = useState<{ run: string; value: ReturnType<typeof changeSummary> }>();
+  const summary = savedSummary?.run === run ? savedSummary.value : undefined;
   const [all, expand] = useState(false);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
+    set(undefined);
+    expand(false);
+    setLoading(true);
     let attempt = 0;
     let timer: number | undefined;
     const read = () => {
-      void request<Review>({ action: 'review', run })
+      void request<Review>({ action: 'review', run }, signal)
         .then(({ decision, changes }) => {
-          if (!active) return;
+          if (signal.aborted) return;
           if (decision.id === run && decision.candidate && changes.length) {
-            set(summarize(changes));
+            set({ run, value: changeSummary({ changes }) });
             setLoading(false);
             return;
           }
@@ -81,14 +69,14 @@ export function ChangeSummary({
           else setLoading(false);
         })
         .catch(() => {
-          if (!active) return;
+          if (signal.aborted) return;
           if (attempt++ < 3) timer = window.setTimeout(read, 160 * 2 ** attempt);
           else setLoading(false);
         });
     };
     read();
     return () => {
-      active = false;
+      controller.abort();
       if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [request, run]);
@@ -187,7 +175,6 @@ function FileChange({
   spaces,
   wrap,
   en,
-  created,
   open,
   toggle,
   active,
@@ -196,14 +183,13 @@ function FileChange({
   focusOnly,
 }: {
   reading: ReviewPoint | undefined;
-  change: Patch;
+  change: IndexedChange;
   link: Link;
   attach: Feedback;
   split: boolean;
   spaces: boolean;
   wrap: boolean;
   en: boolean;
-  created: boolean;
   open: boolean;
   toggle: () => void;
   active: boolean;
@@ -212,7 +198,8 @@ function FileChange({
   focusOnly: () => void;
 }) {
   const { writeText } = useHost();
-  const { file, hunk } = change;
+  const { file, info, created, patch } = change;
+  const hunk = useMemo(() => (open ? parseChange(patch) : undefined), [open, patch]);
   const path = visible(file, false),
     cut = path.lastIndexOf('/') + 1;
   const review = en ? 'Mark as reviewed' : '标记为已审查';
@@ -231,8 +218,7 @@ function FileChange({
     const timer = setTimeout(() => setCopy(undefined), 2000);
     return () => clearTimeout(timer);
   }, [copy]);
-  const first = hunk?.rows.find((row) => !row.common);
-  const line = first?.right ?? first?.left;
+  const line = info?.first;
   return (
     <section className={'diff-file' + (reviewed ? ' reviewed' : '')} data-active={active}>
       <div className="diff-file-bar">
@@ -256,7 +242,7 @@ function FileChange({
             {copy === 'ok' ? (en ? 'Copied' : '已复制') : en ? 'Copy failed' : '复制失败'}
           </small>
         ) : (
-          hunk && <Counts {...hunk.counts} />
+          info && <Counts {...info.counts} />
         )}
         <button
           type="button"
@@ -307,7 +293,7 @@ function FileChange({
         <Hunk
           key={String(split)}
           reading={reading}
-          change={change}
+          change={{ ...change, hunk }}
           link={link}
           attach={attach}
           split={split}
@@ -350,11 +336,8 @@ export function Changes({
   navigation?: ReviewNavigation | undefined;
   children: ReactNode;
 }) {
-  const { changes, create } = review;
-  const files = useMemo(
-    () => changes.map((change) => ({ ...change, hunk: parseChange(change.patch) })),
-    [changes],
-  );
+  const { changes } = review;
+  const { files, total } = useMemo(() => indexChanges(review), [review]);
   const feedback = useChangeFeedback(tools, session, link, files, attach);
   const root = useRef<HTMLFieldSetElement>(null),
     list = useRef<HTMLDivElement>(null);
@@ -401,13 +384,6 @@ export function Changes({
   const group = visibleFiles.slice(offset, offset + filesPerPage);
   const allOpen = group.every(({ file }) => open.has(file));
   const current = group.some((x) => x.file === selection) ? selection : group[0]?.file;
-  const totals = { added: 0, removed: 0 };
-  const known = files.every(({ hunk }) => {
-    if (!hunk) return false;
-    totals.added += hunk.counts.added;
-    totals.removed += hunk.counts.removed;
-    return true;
-  });
   const ticket = review.tickets.findLast((t) => t.branch);
   const title = navigation?.historical ? (en ? 'Earlier' : '历史') : en ? 'Turn' : '本轮';
   const restoring = useRef(!!reading);
@@ -606,7 +582,7 @@ export function Changes({
               <>
                 {title}
                 <Icon name="down" size={13} />
-                {known && <Counts {...totals} />}
+                {total && <Counts {...total} />}
               </>
             }
           >
@@ -798,7 +774,6 @@ export function Changes({
               spaces={spaces}
               wrap={wrap}
               en={en}
-              created={create === change.file}
               active={current === change.file}
               reviewed={reviewed.has(change.file)}
               check={() => mark(withValue(reviewed, change.file, !reviewed.has(change.file)))}
@@ -814,7 +789,6 @@ export function Changes({
         {tree && (
           <FileTree
             en={en}
-            create={create}
             current={current}
             files={visibleFiles}
             pick={pick}

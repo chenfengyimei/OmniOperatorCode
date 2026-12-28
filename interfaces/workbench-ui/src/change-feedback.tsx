@@ -1,11 +1,15 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { Feedback, Link, Patch } from './change-code.js';
+import type { Feedback, Link } from './change-code.js';
+import type { IndexedChange } from './change-index.js';
 import type { ChangeAnchor, Reference, Tools } from './channel.js';
 import { useTeam } from './team-activity.js';
 import { Icon } from './ui.js';
 
 type Note = NonNullable<ChangeAnchor['additional']>[number];
 type Draft = Note & { max: number };
+function pointId({ file, side, line, end }: Note) {
+  return JSON.stringify([file, side, line, end]);
+}
 function position(row: Note) {
   return (
     row.file +
@@ -46,11 +50,11 @@ export function appendReference(
         warn(en ? 'Up to 32 comments per message.' : '单条消息最多添加 32 条批注。');
         return;
       }
-      if (new Set(rows.map((r) => JSON.stringify([r.file, r.side, r.line]))).size !== rows.length) {
+      if (new Set(rows.map(pointId)).size !== rows.length) {
         warn(
           en
-            ? 'This line already has a comment in the message.'
-            : '该行已添加到消息，请在输入框中编辑已有批注。',
+            ? 'This range already has a comment in the message.'
+            : '这段代码已添加到消息，请在输入框中编辑已有批注。',
         );
         return;
       }
@@ -84,7 +88,7 @@ export function ReviewAttachment({
         {en ? ' files' : ' 个文件'}
       </summary>
       {notes.map((row, i) => (
-        <div key={JSON.stringify([row.file, row.line, row.side])}>
+        <div key={pointId(row)}>
           <header>
             <bdi>{position(row)}</bdi>
             {row.workerId && <small>Worker · {row.workerId.slice(0, 8)}</small>}
@@ -114,7 +118,7 @@ export function useChangeFeedback(
   tools: Tools,
   session: string,
   link: Link,
-  files: Patch[],
+  files: IndexedChange[],
   attach: Feedback,
 ) {
   const { lang: en, project, generation, request } = tools;
@@ -144,8 +148,8 @@ export function useChangeFeedback(
       return false;
     }
     const patch = files.find((f) => f.file === file);
-    const column = side === 'base' ? 'left' : 'right';
-    const last = patch?.hunk?.rows.findLast((r) => r[column])?.[column]?.line ?? line;
+    const last = patch?.info?.[side];
+    if (!last || line > last || (side === 'base' ? patch.from : patch.to) !== digest) return false;
     select(rows.length);
     set([...rows, { file, side, line, end: line, digest, note: '', max: Math.min(last, line + 31) }]);
     return true;

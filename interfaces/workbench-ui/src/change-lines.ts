@@ -49,13 +49,18 @@ export type Pair = { left?: Row | undefined; right?: Row | undefined; common?: b
 // WB16 represents all edits between the first and last changed lines as a
 // replacement. Recover matching lines for display, preserving both positions.
 // Limit the alignment table even for a hostile or highly repetitive hunk.
-function align(before: Row[], after: Row[]) {
+function align(before: Row[], after: Row[], rows?: Pair[]) {
   const n = before.length,
     m = after.length;
   const key = (r: Row) => r.ending + ':' + r.text;
-  const a = before.map(key),
-    b = after.map(key);
-  const rows: Pair[] = [];
+  const a = m ? before.map(key) : [],
+    b = n ? after.map(key) : [];
+  let first: Pick<Row, 'side' | 'line'> | undefined;
+  function changed(left?: Row, right?: Row) {
+    const point = right ?? left;
+    if (!first && point) first = { side: point.side, line: point.line };
+    rows?.push({ left, right });
+  }
   let i = 0,
     j = 0,
     shared = 0;
@@ -63,6 +68,13 @@ function align(before: Row[], after: Row[]) {
     // A nearby insertion shouldn't be paired with a replacement if the
     // following line has the same leading token as the original.
     while (i < endLeft || j < endRight) {
+      // A summary needs only the first changed position. Subsequent
+      // replacement blocks still contribute to the same match count.
+      if (!rows && first) {
+        i = endLeft;
+        j = endRight;
+        return;
+      }
       const left = i < endLeft ? before[i] : undefined,
         right = j < endRight ? after[j] : undefined;
       if (left && right && endLeft - i !== endRight - j) {
@@ -71,37 +83,53 @@ function align(before: Row[], after: Row[]) {
           r = token(right);
         if (l && r && l !== r) {
           if (endLeft - i < endRight - j && token(after[j + 1]) === l) {
-            rows.push({ right });
+            changed(undefined, right);
             j++;
             continue;
           }
           if (endLeft - i > endRight - j && token(before[i + 1]) === r) {
-            rows.push({ left });
+            changed(left);
             i++;
             continue;
           }
         }
       }
-      rows.push({ left, right });
+      changed(left, right);
       if (left) i++;
       if (right) j++;
     }
   }
   function match(x: number, y: number) {
     block(x, y);
-    rows.push({ left: before[i++], right: after[j++], common: true });
+    rows?.push({ left: before[i], right: after[j], common: true });
+    i++;
+    j++;
     shared++;
   }
   matches(a, b, 500_000, match);
   block(n, m);
-  return { rows, counts: { added: m - shared, removed: n - shared } };
+  return { first, counts: { added: m - shared, removed: n - shared } };
+}
+
+// Index the original line addresses without allocating aligned display rows.
+export function changePositions(patch: string) {
+  const h = range(patch);
+  if (!h) return;
+  return {
+    ...align(h.before, h.after),
+    base: h.before.at(-1)?.line,
+    candidate: h.after.at(-1)?.line,
+  };
 }
 
 export function parseChange(patch: string) {
   const h = range(patch);
   if (!h) return;
+  const rows: Pair[] = [];
+  const { counts } = align(h.before, h.after, rows);
   return {
-    ...align(h.before, h.after),
+    rows,
+    counts,
     header: h.header,
     start: Math.max(h.before[0]?.line ?? 0, h.after[0]?.line ?? 0),
   };
@@ -114,13 +142,25 @@ export function layout(rows: Pair[], split: boolean, expand: boolean) {
     const first = i,
       common = !!rows[i]?.common;
     while (i < rows.length && !!rows[i]?.common === common) i++;
-    const group = rows.slice(first, i);
-    if (common && !expand && group.length > 7)
-      out.push(...group.slice(0, 3), { gap: group.length - 6 }, ...group.slice(-3));
-    else if (split || common) out.push(...group);
-    else {
-      for (const pair of group) if (pair.left) out.push({ left: pair.left, other: pair.right });
-      for (const pair of group) if (pair.right) out.push({ right: pair.right, other: pair.left });
+    const length = i - first;
+    if (common && !expand && length > 7)
+      out.push(...rows.slice(first, first + 3), { gap: length - 6 }, ...rows.slice(i - 3, i));
+    else if (split || common) {
+      // A group can span a whole file. Avoid copying the group or passing
+      // an unbounded number of arguments to push before pagination.
+      for (let k = first; k < i; k++) {
+        const row = rows[k];
+        if (row) out.push(row);
+      }
+    } else {
+      for (let k = first; k < i; k++) {
+        const row = rows[k];
+        if (row?.left) out.push({ left: row.left, other: row.right });
+      }
+      for (let k = first; k < i; k++) {
+        const row = rows[k];
+        if (row?.right) out.push({ right: row.right, other: row.left });
+      }
     }
   }
   return out;
@@ -174,7 +214,9 @@ function matches(a: string[], b: string[], budget: number, match: (x: number, y:
 // common ends too, so two replacements in one HTML line don't highlight
 // the stylesheet in between. Unrelated lines keep only the line tint.
 export function changedText(value: string, other: string) {
-  if (value === other || !other || !value) return;
+  // Inline colouring is optional. Keep the full line and its original
+  // positions without allocating a character array for megabyte lines.
+  if (value === other || !other || !value || value.length + other.length > 65_536) return;
   const a = Array.from(value),
     b = Array.from(other);
   let start = 0,

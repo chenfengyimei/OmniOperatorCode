@@ -1112,6 +1112,14 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     const rainNotes = page.locator('main .attached-feedback');
     await rainNotes.locator('summary').click();
     await rainNotes.getByText('rain.txt · +L2–5', { exact: true }).waitFor();
+    // A comment on L2 and a comment on L2–5 address different ranges.
+    await button('批量反馈', rainReview).click();
+    await rainReview.locator('.plus button').nth(1).click();
+    await rainReview.getByLabel('批注内容').fill('单独检查第二行');
+    await button('加入消息 (1)', rainReview).click();
+    await rainNotes.getByText('rain.txt · +L2', { exact: true }).waitFor();
+    assert.equal(await rainNotes.getByLabel('代码反馈 1').inputValue(), '检查这四行的顺序');
+    await button('移除批注 2', rainNotes).click();
     await button('批量反馈', rainReview).click();
     await rainReview.locator('.plus button').nth(6).click();
     await rainReview.getByLabel('批注内容').fill('再检查第七行');

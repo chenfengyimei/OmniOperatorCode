@@ -11,6 +11,7 @@ textarea{resize:vertical}
 :focus-visible,:where(.files) :focus,:where(.composer .chip):focus{outline:2px solid var(--brand);outline-offset:2px}
 /* Keep theme changes immediate. Interaction transitions are scoped to ordinary
    feedback below so text and focus rings never lag behind the surface. */
+:root[data-switching-theme] *{transition:none!important}
 button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:8px;cursor:pointer;font-size:13px;line-height:1.4;min-height:32px;min-width:32px;padding:5px 8px;background:none;color:var(--muted);transition:color .16s ease,background-color .16s ease,border-color .16s ease,box-shadow .16s ease,opacity .16s ease,transform .08s ease}
 button:hover:not(:disabled){background:var(--hover);color:var(--text)}
 button:disabled{opacity:.48;cursor:default}

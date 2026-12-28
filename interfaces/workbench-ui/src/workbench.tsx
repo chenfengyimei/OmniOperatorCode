@@ -25,7 +25,9 @@ import type { ComposerDraft } from './conversation-types.js';
 import { panelSemantics, useNarrow, wrapTab } from './focus.js';
 import { type Bookmark, mergeTimeline } from './history.js';
 import { Host, type HostServices, useHost } from './host.js';
-import { Files, Inbox, type Item, Recovery } from './inspect.js';
+import { Inbox, Recovery } from './inspect.js';
+import { Files } from './source-files.js';
+import type { SourceItem as Item } from './channel.js';
 import { InspectorGroupLayout, MainPane, WorkspaceFrame } from './inspector-divider.js';
 import { InspectorPages } from './inspector-pages.js';
 import { useInspectorTabs } from './inspector-tabs.js';
@@ -1849,10 +1851,27 @@ function App() {
     },
     [bound, write],
   );
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const theme = dark ? 'dark' : 'light';
+    if (root.dataset['theme'] === theme) return;
+    // Apply text and background in the same frame. Restore interaction
+    // transitions after the new palette has painted, without forcing layout.
+    root.dataset['switchingTheme'] = '';
+    root.dataset['theme'] = theme;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        delete root.dataset['switchingTheme'];
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      delete root.dataset['switchingTheme'];
+    };
+  }, [dark]);
   useEffect(() => {
-    document.documentElement.dataset['theme'] = dark ? 'dark' : 'light';
     document.documentElement.lang = en ? 'en' : 'zh-CN';
-  }, [en, dark]);
+  }, [en]);
   useEffect(() => {
     let active = true,
       connection: Channel | undefined,

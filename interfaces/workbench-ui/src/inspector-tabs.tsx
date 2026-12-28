@@ -2,7 +2,7 @@ import type { Layout } from '@omnioperator/wb-contracts';
 import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { Focus } from './board/data.js';
 import type { Project, Snapshot } from './channel.js';
-import type { Item } from './inspect.js';
+import type { SourceItem as Item } from './channel.js';
 import type { View } from './navigation.js';
 import { conversationName } from './request-text.js';
 import { Icon, type IconName, Modal } from './ui.js';

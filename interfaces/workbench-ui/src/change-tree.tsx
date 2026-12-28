@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Patch } from './change-code.js';
+import type { IndexedChange } from './change-index.js';
 import { visible } from './change-lines.js';
 import { format, Icon } from './ui.js';
 
@@ -49,8 +49,8 @@ export function FileIcon({ file }: { file: string }) {
     );
   return <Icon name="page" size={15} />;
 }
-type Folder = { folders: Map<string, Folder>; files: Patch[] };
-function tree(files: Patch[]) {
+type Folder = { folders: Map<string, Folder>; files: IndexedChange[] };
+function tree(files: IndexedChange[]) {
   const root: Folder = { folders: new Map(), files: [] };
   for (const change of files) {
     const parts = change.file.split('/');
@@ -68,16 +68,14 @@ function tree(files: Patch[]) {
 export function FileTree({
   files,
   en,
-  create,
   current,
   pick,
   reviewed,
   query,
   search,
 }: {
-  files: Patch[];
+  files: IndexedChange[];
   en: boolean;
-  create: string | undefined;
   current: string | undefined;
   pick: (file: string) => void;
   reviewed: Set<string>;
@@ -119,8 +117,7 @@ export function FileTree({
         {open && (
           <div className={depth < 5 ? 'dir-inner' : undefined}>
             {[...level.folders].map(([key, child]) => folder(key, path + key + '/', child, depth + 1))}
-            {level.files.map(({ file, hunk }) => {
-              const added = file === create;
+            {level.files.map(({ file, info, created: added }) => {
               const status = reviewed.has(file)
                 ? en
                   ? 'Reviewed'
@@ -144,7 +141,7 @@ export function FileTree({
                 >
                   <FileIcon file={file} />
                   <bdi dir="ltr">{visible(file.slice(file.lastIndexOf('/') + 1), false)}</bdi>
-                  {hunk && <Counts {...hunk.counts} />}
+                  {info && <Counts {...info.counts} />}
                   <span aria-hidden="true" className={'tree-state' + (added ? ' created' : '')}>
                     {reviewed.has(file) ? <Icon name="tick" size={13} /> : added ? '+' : '•'}
                   </span>
