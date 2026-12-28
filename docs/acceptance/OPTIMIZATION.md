@@ -273,3 +273,12 @@
 - 修正后脚本使用当前会话目录的 `[data-session]` 标记和 Worker 行回退，不依赖下拉菜单的实现 class。`pnpm run app:smoke` 通过，输出 `restart: true`、`borrowedGateway: true`、`differentBuild: true`、`offline: true`、`reconnect: true`、`reload: true`。
 - 同轮 `pnpm run test:app-default` 通过。`pnpm run app:verify` 需要显式 `--directory` 和独立 `--pin`，未将缺少参数误记为验证失败。
 - 本次使用 macOS 本机 Electron/Chromium 和本地模型替身，未联测 Windows、Linux、真实供应商或签名安装包。
+
+## O07 Worker 模型失败分类回传
+
+基于当前 `optimize` 工作树，见 [ADR-350](../decisions/README.md#adr-350-worker-模型失败分类回传)。本节点复核模型失败从团队执行边界到 Worker/Subagent 摘要的根因保留，避免工具失败后只显示泛化的“未取得有效回报”。
+
+- `runTeam` 现在在 provider 失败、输出长度拒绝和未知异常时返回有界的 `failures` 映射。认证失败、超时和连接不可用分别保留为 `MODEL_AUTH`、`MODEL_TIMEOUT` 和 `MODEL_UNAVAILABLE`。原始响应正文和头部不进入持久记录。
+- 开发 Worker 根据分类生成稳定摘要。临时 Subagent 也复用同一映射，认证、超时、连接失败或模型限制会交回父 Worker 并带上可行动的分类。限流的既有零用量重试、中断的未知用量和人工续接边界保持不变。
+- `pnpm --filter @omnioperator/product-host run build` 通过。`node scripts/web-team.test.mjs` 通过，新增认证失败、超时、连接不可用和中断未知用量回归，已有团队派工、Subagent、工具限制、失败恢复和多文件续改用例均继续通过。
+- 本节点使用本地回环模型和合成 HTTP 故障，未联测真实供应商。真实模型自主纠错、平台网络和整日长程运行仍按发行门槛单独取证。

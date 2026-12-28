@@ -358,7 +358,7 @@ try {
   rmSync(root, { recursive: true, force: true });
 }
 
-import { runTeam } from '../product/composition/dist/team-tasks.js';
+import { modelFailureSummary, runTeam } from '../product/composition/dist/team-tasks.js';
 
 const starts = [],
   ends = [];
@@ -429,6 +429,48 @@ console.log('Two simultaneous OWA workers followed by one dependent worker passe
   assert.deepEqual(settled, []);
   console.log('Interrupted model calls retain unknown usage and never settle as zero.');
 }
+
+// Provider categories must survive the private team boundary without exposing
+// raw responses. The same stable category is rendered in the parent Worker
+// summary so Main can decide whether to retry, rebind or continue elsewhere.
+for (const [status, reason] of [
+  [401, 'MODEL_AUTH'],
+  [504, 'MODEL_TIMEOUT'],
+  [503, 'MODEL_UNAVAILABLE'],
+]) {
+  const original = globalThis.fetch;
+  const id = 'provider-' + reason.toLowerCase().replaceAll('_', '-');
+  try {
+    globalThis.fetch = async () => new Response('', { status });
+    const source = localSession('http://127.0.0.1:1', 'fixture');
+    const outcome = await runTeam(
+      [{ ...jobs[0], id, requires: [] }],
+      {
+        ...team,
+        until: Date.now() + 5000,
+        reserve: () => ({ settle() {} }),
+        source: () => ({
+          model: source.model,
+          async *stream(req, signal) {
+            yield* source.stream(req, signal);
+          },
+        }),
+      },
+      new AbortController().signal,
+    );
+    assert.equal(outcome.answers.has(id), false, reason);
+    assert.equal(outcome.failures.get(id), reason, reason);
+    assert.match(
+      modelFailureSummary(outcome.failures.get(id), true),
+      new RegExp(
+        reason === 'MODEL_AUTH' ? '凭证无效' : reason === 'MODEL_TIMEOUT' ? '请求超时' : '连接不可用',
+      ),
+    );
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+console.log('Provider auth, timeout and unavailable categories reach the bounded Worker summary.');
 
 // Exercise RT's actual HTTP fault classification without a socket. A failed
 // settlement or a partial stream must never cause an accepted call to repeat.

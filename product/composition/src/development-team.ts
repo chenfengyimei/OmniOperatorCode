@@ -42,6 +42,7 @@ import {
   developerContext,
   fitTeamObjective,
   type Motion,
+  modelFailureSummary,
   prefix,
   type Reserve,
   runTeam,
@@ -1015,7 +1016,9 @@ export function teamDriver(
         },
       };
     });
-    const { answers } = await runTeam(initial, developers, signal);
+    const first = await runTeam(initial, developers, signal);
+    const { answers } = first;
+    const modelFailures = new Map(first.failures);
     // A correction is a fresh, separately metered decision. Only an
     // explicit tool request or pre-submission rejection qualifies. Keep the exact view
     // and the same owner, without rerunning peers or the original operation.
@@ -1032,6 +1035,7 @@ export function teamDriver(
       if (!retry.length) break;
       const correction = await runTeam(retry, developers, signal);
       for (const [id, answer] of correction.answers) answers.set(id, answer);
+      for (const [id, reason] of correction.failures) modelFailures.set(id, reason);
     }
     for (const id of revisions.keys()) answers.delete(id);
     let combined = base;
@@ -1059,7 +1063,9 @@ export function teamDriver(
       } else {
         if (row.state === 'failed') continue;
         row.state = 'failed';
-        row.summary = unavailable;
+        row.summary = modelFailures.has(m.workerId)
+          ? modelFailureSummary(modelFailures.get(m.workerId), !!spec.units)
+          : unavailable;
       }
       writeStep(db, job, row);
     }

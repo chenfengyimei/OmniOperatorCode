@@ -54,6 +54,29 @@ export type TeamRuntime = {
   source: (role: string, allowance?: number) => ModelSource;
 };
 
+const modelFailureLabels: Readonly<Record<string, string>> = {
+  MODEL_RATE_LIMIT: '供应商限流',
+  MODEL_QUOTA: '供应商额度不足',
+  MODEL_AUTH: '模型凭证无效',
+  MODEL_NOT_FOUND: '模型或端点不存在',
+  MODEL_TIMEOUT: '模型请求超时',
+  MODEL_INTERRUPTED: '模型连接中断',
+  MODEL_UNAVAILABLE: '模型连接不可用',
+  MODEL_BLOCKED: '模型拒绝了请求',
+  MODEL_REJECTED: '模型拒绝了请求',
+  MODEL_INVALID: '模型返回不符合协议',
+  MODEL_LIMIT: '模型输出超出限制',
+  MODEL_ABORTED: '模型请求被中止',
+};
+
+/** Render only the stable provider category that a parent Worker may show. */
+export function modelFailureSummary(reason: string | undefined, hasUnits: boolean) {
+  const unavailable = hasUnits ? '本批没有收到完整的模块结果。' : '模块尚未完成，交给整合 Worker 继续处理。';
+  return reason
+    ? `模型请求未完成（${modelFailureLabels[reason] ?? '模型请求失败'}），${unavailable}`
+    : unavailable;
+}
+
 const teamOutput = (window: number) => Math.min(8192, Math.floor(window / 2));
 
 // Share capacity across concurrent developers. Main coordinates alone.
@@ -149,6 +172,7 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
   };
   const valid = () => !signal.aborted && Date.now() < ctx.until && ctx.live();
   const answers = new Map<string, string>();
+  const failures = new Map<string, string>();
   // A module can report while its siblings are still working. Notify only
   // after OWA has checked the output, never from the raw provider stream.
   const listeners = new Map(tasks.flatMap((t) => (t.reported ? [[t.id, t.reported] as const] : [])));
@@ -251,6 +275,10 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
                   tools.some((t) => t.name === size.tool)
                 )
                   return report(task.onCallLimit(size.tool, size.length), size.usage);
+                // Research/subagent assignments do not have the developer
+                // correction hook. Preserve a bounded diagnosis for the
+                // parent Worker instead of falling back to a generic failure.
+                failures.set(profile, 'MODEL_LIMIT');
                 throw e;
               }
               const fault = providerFailure(e);
@@ -273,6 +301,9 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
                 await delay(250 * (attempt + 1), undefined, { signal: retrySignal });
                 continue;
               }
+              // Keep a stable, bounded diagnosis for the parent Worker. The
+              // provider response itself is never persisted or shown.
+              failures.set(profile, fault?.reason ?? 'MODEL_UNAVAILABLE');
               if (fault?.rejected) {
                 hold.settle(0);
                 if (retryable) rejected.add(profile);
@@ -393,7 +424,7 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
     // Auxiliary work has no file handles. Only a completed, validated
     // reply counts. A local timeout leaves the parent in charge of the job.
     requireThat(ctx.live() && !signal.aborted, 'DENIED');
-    return { answers, rejected, interrupted };
+    return { answers, rejected, interrupted, failures };
   } finally {
     await host.close();
   }

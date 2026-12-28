@@ -9,7 +9,14 @@ import { maxTeamSize } from '@omnioperator/wb-contracts';
 import { validCheck } from './diagnostics.js';
 import { type RecordStep, readSteps, writeStep } from './team-records.js';
 import { subagentPrompt } from './harness-prompts.js';
-import { type Assignment, fitTeamObjective, prefix, runTeam, type TeamRuntime } from './team-tasks.js';
+import {
+  type Assignment,
+  fitTeamObjective,
+  modelFailureSummary,
+  prefix,
+  runTeam,
+  type TeamRuntime,
+} from './team-tasks.js';
 import type { Member } from './worker-directory.js';
 
 type Request = Parameters<ModelSource['stream']>[0];
@@ -284,7 +291,7 @@ export function subagents(
     if (!tasks.length) return;
     // Investigations may not consume the calls reserved for module proposals.
     const protectedCalls = members.length > 1 ? members.length : 0;
-    const { answers, rejected, interrupted } = await runTeam(
+    const { answers, rejected, interrupted, failures } = await runTeam(
       tasks,
       {
         ...ctx,
@@ -363,7 +370,9 @@ export function subagents(
       }
       row.state = 'failed';
       row.retryUntil = 0;
-      row.summary = '未取得有效回报，Worker 将自行处理。';
+      row.summary = failures.has(row.id)
+        ? modelFailureSummary(failures.get(row.id), false)
+        : '未取得有效回报，Worker 将自行处理。';
       save(leaf);
     }
   }
