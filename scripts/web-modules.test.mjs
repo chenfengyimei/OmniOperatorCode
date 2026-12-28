@@ -227,12 +227,12 @@ if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
             after: args.after,
           });
           working.set(file, updated);
-          data = { file, digest: textDigest(updated) };
+          data = { file, digest: textDigest(updated), candidate: treeDigest([...working]) };
         } else if (call.name === 'create') {
           assert.equal(file, theme);
           assert.equal(before, undefined);
           working.set(file, args.text);
-          data = { file, digest: textDigest(args.text) };
+          data = { file, digest: textDigest(args.text), candidate: treeDigest([...working]) };
         } else {
           assert.equal(call.name, 'test');
           data = {

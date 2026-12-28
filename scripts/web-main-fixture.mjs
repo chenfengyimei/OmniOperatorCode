@@ -208,7 +208,7 @@ export function syntheticExecutor(options) {
             const data =
               name === 'read'
                 ? { file, text: original, digest: textDigest(original) }
-                : { file, digest: textDigest(working.get(file)) };
+                : { file, digest: textDigest(working.get(file)), candidate: treeDigest([...working]) };
             messages.push(
               { role: 'assistant', content: '', calls: [{ name, id: call.id, arguments: call.arguments }] },
               {
@@ -392,7 +392,7 @@ export function syntheticExecutor(options) {
           name === 'read'
             ? { file, text: original, digest: textDigest(original) }
             : name === 'edit'
-              ? { file, digest: textDigest(content) }
+              ? { file, digest: textDigest(content), candidate: treeDigest([[file, content]]) }
               : {
                   candidate: treeDigest([[file, content]]),
                   status: 'passed',

@@ -323,6 +323,8 @@ const model = 'deepseek-flash';
 const file = 'index.js';
 const text = 'const title = "首页";';
 const digest = 'c'.repeat(64);
+const candidate = 'f'.repeat(64);
+const passedUnit = { status: 'passed', exit: 0, candidate, outputDigest: 'b'.repeat(64) };
 function worker(provider, endpoint, direct, observe, target = file, meter) {
   return engineeringSource(
     { provider, endpoint, model, tokens: 500000, cost: 1000, rate: 1 },
@@ -683,7 +685,12 @@ try {
     assert.equal(body.messages.at(-2).reasoning_content, 'fixture-read-private');
     assert(!JSON.stringify(edit).includes('fixture-edit-private'));
     assert.equal(JSON.parse(edit[0].arguments).expected, digest);
-    receipt('edit', JSON.parse(edit[0].arguments), { file, digest: textDigest('新标题') }, edit[0].id);
+    receipt(
+      'edit',
+      JSON.parse(edit[0].arguments),
+      { file, digest: textDigest('新标题'), candidate },
+      edit[0].id,
+    );
     chunks = [{ content: 'done' }];
     await Array.fromAsync(
       agent.stream({ model, messages, tools, maxTokens: 8192 }, new AbortController().signal),
@@ -740,6 +747,73 @@ try {
   );
   assert.deepEqual(bound, { ...edit, expected: digest });
   assert.equal(JSON.parse(JSON.parse(messages.at(-1).content).untrustedData).digest, digest);
+  // The model must not enter a tool-free report on another version's
+  // success. The same checks apply after the edit drops out of RT09.
+  for (const direct of [true, false]) {
+    for (const cropped of [false, true]) {
+      for (const [suite, data] of [
+        ['unit', { ...passedUnit, candidate: 'e'.repeat(64) }],
+        ['unit', { ...passedUnit, outputDigest: 'broken' }],
+        ['unit', { status: 'passed', exit: 0 }],
+        ['unit', { ...passedUnit, kind: 'bash' }],
+        ['other', passedUnit],
+      ]) {
+        const versioned = worker('deepseek', 'https://api.deepseek.com/v1', direct);
+        messages.splice(2);
+        receipt('edit', bound, { file, digest, candidate });
+        if (cropped) {
+          await step(['read', 'test'], call('test', { suite: 'unit' }), versioned);
+          messages.splice(2);
+        }
+        receipt('test', { suite }, data);
+        await step(['read', 'test'], call('test', { suite: 'unit' }), versioned);
+        assert.doesNotMatch(body.messages[0].content, /Final unit check passed/);
+        receipt('test', { suite: 'unit' }, passedUnit);
+        await step([], undefined, versioned);
+      }
+    }
+    const foreign = worker('deepseek', 'https://api.deepseek.com/v1', direct);
+    messages.splice(2);
+    receipt('edit', { ...bound, file: 'foreign.js' }, { file: 'foreign.js', digest, candidate });
+    receipt('test', { suite: 'unit' }, passedUnit);
+    await step(['read'], call('read', { file }), foreign);
+    // Force real RT09 to shorten both a prior edit receipt and its arguments.
+    for (const stale of [false, true]) {
+      const versioned = worker('deepseek', 'https://api.deepseek.com/v1', direct);
+      messages.splice(2);
+      receipt('edit', { ...bound, after: 'a'.repeat(10000) }, { file, digest, candidate });
+      // The tool envelope contains its own proof in addition to the file digest.
+      const editReply = messages.at(-1);
+      editReply.content = JSON.stringify({
+        ...JSON.parse(editReply.content),
+        operationId: 'op',
+        digest: '0'.repeat(64),
+      });
+      receipt('test', { suite: 'unit' }, stale ? { ...passedUnit, candidate: '0'.repeat(64) } : passedUnit);
+      const { messages: compact } = await runtimeContext({
+        system: messages[0].content,
+        runId: 'work',
+        step: 3,
+        model,
+        tools: [],
+        available: 4096,
+        history: messages.slice(1).map((message) => ({ runId: 'work', message })),
+      });
+      assert(JSON.parse(compact[2].calls[0].arguments).truncated);
+      assert.equal(JSON.parse(compact[3].content).fileDigest, digest);
+      messages.splice(1, messages.length - 1, ...compact.slice(1));
+      await step(stale ? ['read', 'test'] : [], undefined, versioned);
+    }
+    for (const result of [{}, { file: 'other.js', digest, candidate }, { file, candidate, digest: 'bad' }]) {
+      const versioned = worker('deepseek', 'https://api.deepseek.com/v1', direct);
+      messages.splice(2);
+      receipt('edit', bound, result);
+      receipt('test', { suite: 'unit' }, passedUnit);
+      await step(['read'], call('read', { file }), versioned);
+    }
+  }
+  messages.splice(2);
+  receipt('read', { file }, { file, text, digest });
   // A read of the companion test is common after locating the faulty code.
   // Preserve only the visible source binding. Never grant writes to a test.
   {
@@ -771,13 +845,13 @@ try {
     assert.deepEqual(body.tools[1].function.parameters.properties.file.enum, [file]);
     assert.match(body.messages[0].content, /Last writable read: index.js/);
     assert.match(body.messages.at(-1).content, /assert\(title\)/);
-    receipt('edit', bound, {});
+    receipt('edit', bound, { file, digest, candidate });
     readTest();
     await step(['read', 'test'], undefined, solo);
     messages.splice(2);
     readTest();
     await step(['read', 'test'], undefined, solo);
-    receipt('test', { suite: 'unit' }, { status: 'failed', exit: 1 });
+    receipt('test', { suite: 'unit' }, { ...passedUnit, status: 'failed', exit: 1 });
     await step(['read', 'test'], undefined, solo);
     assert.match(body.messages[0].content, /Unit failed/);
     messages.splice(2);
@@ -953,7 +1027,7 @@ try {
     for (const mode of ['failed', 'mismatch', 'inconclusive', 'read']) {
       messages.splice(2);
       if (mode === 'read') receipt('read', { file: companion }, { file: companion, text: 'check', digest });
-      receipt('edit', bound, {});
+      receipt('edit', bound, { file, digest, candidate });
       receipt(
         'test',
         { suite: 'unit' },
@@ -961,7 +1035,7 @@ try {
           status: mode === 'inconclusive' ? mode : 'failed',
           exit: mode === 'inconclusive' ? null : 1,
           outputDigest: digest,
-          candidate: digest,
+          candidate,
         },
       );
       if (mode === 'mismatch') await staleReceipt(solo);
@@ -1061,7 +1135,7 @@ try {
     assert.match(body.messages[0].content, /exceeded 16384/);
     assert(!JSON.stringify(body).includes(args));
   }
-  receipt('edit', bound, {});
+  receipt('edit', bound, { file, digest, candidate });
   await step(['read', 'test']);
   // A late correction gets another read after an edit. Once the final
   // test has passed, a new correction must stay in the independent queue.
@@ -1131,7 +1205,7 @@ try {
   assert.deepEqual(JSON.parse(body.messages.at(-1).content), { userCorrections: [update] });
   assert.equal(messages.at(-1).role, 'tool');
   pending = true;
-  receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
+  receipt('test', { suite: 'unit' }, passedUnit);
   await step([], undefined, guided);
   assert.equal(takes, 1);
   assert(pending);
@@ -1158,9 +1232,9 @@ try {
     await step(['read'], call('read', { file }), superWorker);
     receipt('read', { file }, { file, text, digest });
     await step(['edit'], complete, superWorker);
-    receipt('edit', bound, {});
+    receipt('edit', bound, { file, digest, candidate });
     await step(['read', 'test'], call('test', { suite: 'unit' }), superWorker);
-    receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
+    receipt('test', { suite: 'unit' }, passedUnit);
     await step([], [{ content: '```json\n' + report + '\n```' }], superWorker);
     const read = () => db.need('worker-thread', 'run').payload;
     const saved = read();
@@ -1500,14 +1574,18 @@ try {
     receipt('read', { file: page }, part);
     await step(['read', 'edit'], call('read', { file: page, offset: 13 }), paged);
     assert.equal(JSON.parse(JSON.parse(body.messages.at(-1).content).untrustedData).next, 13);
-    receipt('edit', { file: page, before: '开头', after: '标题', expected: digest }, {});
+    receipt(
+      'edit',
+      { file: page, before: '开头', after: '标题', expected: digest },
+      { file: page, digest, candidate },
+    );
     await step(['read', 'test'], call('read', { file: page }), paged);
     messages.splice(2);
     receipt('read', { file: page }, { ...part, text: '<p>标题</p>' });
     await step(['read', 'edit', 'test'], call('test', { suite: 'unit' }), paged);
     // Keep the read in the window. It must not reopen editing once the
     // final check passed, or a long task can spend its last call editing.
-    receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
+    receipt('test', { suite: 'unit' }, passedUnit);
     await step([], [{ content: report }], paged);
     assert.match(body.messages[0].content, /Final unit check passed\. Return only \{"summary":/);
     assert.doesNotMatch(body.messages[0].content, /Last writable read|Read overlapping pages/);
@@ -1520,8 +1598,12 @@ try {
     ]) {
       const stalePass = worker('deepseek', 'https://api.deepseek.com/v1', true, undefined, page);
       messages.splice(2);
-      receipt('edit', { file: page, before: 'a', after: 'b', expected: digest }, {});
-      receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
+      receipt(
+        'edit',
+        { file: page, before: 'a', after: 'b', expected: digest },
+        { file: page, digest, candidate },
+      );
+      receipt('test', { suite: 'unit' }, passedUnit);
       receipt(name, name === 'edit' ? { file: page } : { suite: 'unit' }, {});
       if (mismatch) await staleReceipt(stalePass);
       else
@@ -1537,18 +1619,26 @@ try {
     {
       const afterPass = worker('deepseek', 'https://api.deepseek.com/v1', true, undefined, page);
       messages.splice(2);
-      receipt('edit', { file: page, before: 'a', after: 'b', expected: digest }, {});
-      receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
+      receipt(
+        'edit',
+        { file: page, before: 'a', after: 'b', expected: digest },
+        { file: page, digest, candidate },
+      );
+      receipt('test', { suite: 'unit' }, passedUnit);
       receipt('read', { file: page }, part);
       await step(['read', 'edit', 'test'], call('test', { suite: 'unit' }), afterPass);
       assert.doesNotMatch(body.messages[0].content, /Final unit check passed\. Return only \{"summary":/);
     }
     const cropped = worker('deepseek', 'https://api.deepseek.com/v1', true, undefined, page);
     messages.splice(2);
-    receipt('edit', { file: page, before: '开头', after: '标题', expected: digest }, {});
+    receipt(
+      'edit',
+      { file: page, before: '开头', after: '标题', expected: digest },
+      { file: page, digest, candidate },
+    );
     await step(['read', 'test'], call('test', { suite: 'unit' }), cropped);
     messages.splice(2);
-    receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
+    receipt('test', { suite: 'unit' }, passedUnit);
     await step([], [{ content: report }], cropped);
     messages.splice(2);
     messages[0].content = 'Work inside the candidate only.';
