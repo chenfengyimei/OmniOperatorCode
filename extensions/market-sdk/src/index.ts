@@ -72,14 +72,22 @@ export function createPublishRequest(input: PublishDraft): PublishRequest {
       value: '0'.repeat(64),
     },
     manifestDigest: manifestHash.value,
-    artifact: structuredClone(input.artifact),
+    artifact: validateMarket('Artifact', input.artifact),
     summary: input.summary,
     description: input.description,
     requested: [...manifest.permissions],
     review: input.review ?? 'maintainer',
   };
-  const signature = input.sign(signingPayload(unsigned));
-  if (signature.keyId !== input.keyId) throw Error('DENIED');
+  const checked = validateMarket('PublishRequest', { release: unsigned, manifest });
+  const owner = checked.release.publisher;
+  if (
+    manifest.kind !== 'external' ||
+    manifest.isolation !== 'isolated' ||
+    (manifest.id !== owner && !manifest.id.startsWith(owner + '.'))
+  )
+    throw Error('DENIED');
+  const signature = validateMarket('Signature', input.sign(signingPayload(checked.release)));
+  if (signature.keyId !== unsigned.keyId) throw Error('DENIED');
   const request: PublishRequest = { release: { ...unsigned, signature }, manifest };
   return validateMarket('PublishRequest', request);
 }

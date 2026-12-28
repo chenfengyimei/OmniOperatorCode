@@ -1,7 +1,6 @@
 import { validate, type Manifest } from '@omnioperator/ex-contracts';
 import { digest } from '@omnioperator/protocols';
 import {
-  marketVersion,
   signingPayload,
   validateMarket,
   type CatalogPage,
@@ -9,7 +8,6 @@ import {
   type InstallPlan,
   type MarketplaceOptions,
   type MarketplacePort,
-  type PackageKind,
   type PublishRequest,
   type Release,
   type ReleaseMetadata,
@@ -17,15 +15,14 @@ import {
 } from '@omnioperator/ex-market-contracts';
 import type * as P from '@omnioperator/protocols';
 
-const id = /^[a-z0-9][a-z0-9._-]{0,63}$/;
-const version =
-  /^(?:0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])(?:\.(?:0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])){2}$/;
-const text = (value: string, max: number) => value.length > 0 && value.length <= max && value.isWellFormed();
-const allowedKinds = new Set<PackageKind>(['skill', 'mcp', 'bundle', 'adapter']);
 const terminal = new Set<Release['state']>(['yanked', 'revoked']);
 const maxDefaultArtifactBytes = 64 * 1024 * 1024;
 
-type Entry = { release: Release; manifest: Manifest };
+type Entry = StoredRelease;
+
+// The serializable V1 plan is a preview. Only the originating catalog can
+// establish that its release and artifact are still current.
+const issued = new WeakMap<InstallPlan, (plan: InstallPlan, checkPolicy: () => void) => void>();
 
 function requireThat(condition: unknown, code: P.Code = 'INVALID'): asserts condition {
   if (!condition) throw Error(code);
@@ -83,7 +80,7 @@ function verifyArtifact(
   requireThat(release.artifact.size <= maxBytes, 'LIMIT');
   const payload = signingPayload(release);
   const artifact = clone(release.artifact);
-  requireThat(options.artifact(freeze(artifact)), 'STALE');
+  requireThat(options.artifact(freeze(artifact)) === true, 'STALE');
   requireThat(
     options.verify(
       freeze({
@@ -92,31 +89,41 @@ function verifyArtifact(
         payload: clone(payload),
         signature: clone(release.signature),
       }),
-    ),
+    ) === true,
     'DENIED',
   );
 }
 
 function validateRequest(request: PublishRequest, options: MarketplaceOptions, maxBytes: number) {
   const input = validateMarket('PublishRequest', request);
-  const manifest = validate('ex01', input.manifest);
-  const release = input.release;
-  requireThat(id.test(release.id) && id.test(release.publisher) && id.test(release.keyId));
-  requireThat(version.test(release.version));
-  requireThat(release.id === release.publisher || release.id.startsWith(release.publisher + '.'));
-  requireThat(allowedKinds.has(release.kind));
-  requireThat(text(release.summary, 160) && text(release.description, 8192));
-  requireThat(release.protocol === marketVersion);
-  validateBinding(release, manifest);
-  requireThat(release.artifact.size <= maxBytes);
-  verifyArtifact(options, release, manifest, maxBytes);
-  return { release, manifest };
+  validateBinding(input.release, input.manifest);
+  verifyArtifact(options, input.release, input.manifest, maxBytes);
+  return input;
 }
 
-function immutableDigest(entry: Entry) {
-  const result = digest('market.entry.v1', { release: entry.release, manifest: entry.manifest });
-  requireThat(result.ok);
-  return result.value;
+// Manifest content has already been checked against manifestDigest. Compare
+// prose separately so a valid multilingual description does not have to fit
+// in a single P01 digest string.
+function sameRelease(left: Release, right: Release) {
+  const fingerprint = (release: Release) => {
+    const result = digest('market.entry.v1', { ...release, description: '' });
+    requireThat(result.ok);
+    return result.value;
+  };
+  return left.description === right.description && fingerprint(left) === fingerprint(right);
+}
+
+function restore(rows: readonly StoredRelease[]) {
+  requireThat(Array.isArray(rows));
+  const records = new Map<string, Entry>();
+  for (const raw of rows) {
+    const item = validateMarket('StoredRelease', raw);
+    validateBinding(item.release, item.manifest);
+    const k = key(item.release.id, item.release.version);
+    requireThat(!records.has(k), 'CONFLICT');
+    records.set(k, item);
+  }
+  return records;
 }
 
 function sortedSnapshot(records: Map<string, Entry>): StoredRelease[] {
@@ -134,23 +141,32 @@ export function createMarketplace(options: MarketplaceOptions): MarketplacePort 
   requireThat(typeof options.verify === 'function' && typeof options.review === 'function');
   const maxBytes = options.maxArtifactBytes ?? maxDefaultArtifactBytes;
   requireThat(Number.isSafeInteger(maxBytes) && maxBytes > 0);
-  let records = new Map<string, Entry>();
+  const store = options.store;
+  let records = store ? restore(store.load()) : new Map<string, Entry>();
+  let accessing = false;
 
-  const persist = (next: Map<string, Entry>) => {
-    if (options.store) options.store.save(sortedSnapshot(next));
-    records = next;
-  };
-
-  const load = options.store?.load() ?? [];
-  for (const raw of load) {
-    const stored = validateMarket('StoredRelease', raw);
-    const manifest = validate('ex01', stored.manifest);
-    validateBinding(stored.release, manifest);
-    requireThat(stored.release.protocol === marketVersion && allowedKinds.has(stored.release.kind));
-    const item: Entry = { release: clone(stored.release), manifest };
-    const k = key(item.release.id, item.release.version);
-    requireThat(!records.has(k), 'CONFLICT');
-    records.set(k, item);
+  // The synchronous V1 store owns atomic replacement. A second catalog or
+  // a failed save may have changed the durable snapshot since our last read.
+  function syncSnapshot(next?: Map<string, Entry>) {
+    if (store) {
+      requireThat(!accessing, 'CONFLICT');
+      accessing = true;
+      try {
+        const saved = restore(store.load());
+        requireThat(records.size === saved.size, 'STALE');
+        for (const [k, row] of records) {
+          const other = saved.get(k);
+          requireThat(other && sameRelease(row.release, other.release), 'STALE');
+        }
+        if (next) {
+          const result: unknown = store.save(sortedSnapshot(next));
+          requireThat(!(result && typeof result === 'object' && 'then' in result), 'UNKNOWN');
+        }
+      } finally {
+        accessing = false;
+      }
+    }
+    if (next) records = next;
   }
 
   function get(packageId: P.Id, packageVersion: P.Version) {
@@ -164,18 +180,19 @@ export function createMarketplace(options: MarketplaceOptions): MarketplacePort 
     const k = key(input.id, input.version);
     const old = records.get(k);
     if (old) {
-      const candidate: Entry = {
-        release: { ...clone(input), state: old.release.state, created: old.release.created },
-        manifest,
-      };
-      requireThat(immutableDigest(old) === immutableDigest(candidate), 'CONFLICT');
+      syncSnapshot();
+      requireThat(
+        sameRelease(old.release, { ...input, state: old.release.state, created: old.release.created }),
+        'CONFLICT',
+      );
       return clone(old.release);
     }
     const release: Release = { ...clone(input), state: 'submitted', created: options.now() };
     requireThat(Number.isSafeInteger(release.created) && release.created >= 0);
+    requireThat(!records.has(k), 'CONFLICT');
     const next = new Map(records);
     next.set(k, { release, manifest: clone(manifest) });
-    persist(next);
+    syncSnapshot(next);
     return clone(release);
   }
 
@@ -183,26 +200,33 @@ export function createMarketplace(options: MarketplaceOptions): MarketplacePort 
     const item = get(packageId, packageVersion);
     requireThat(item.release.state === 'submitted', 'CONFLICT');
     verifyArtifact(options, item.release, item.manifest, maxBytes);
-    requireThat(options.review(freeze(clone(item.release)), freeze(clone(item.manifest))), 'DENIED');
+    requireThat(get(packageId, packageVersion) === item, 'CONFLICT');
+    requireThat(options.review(freeze(clone(item.release)), freeze(clone(item.manifest))) === true, 'DENIED');
+    requireThat(get(packageId, packageVersion) === item, 'CONFLICT');
     const next = new Map(records);
     next.set(key(packageId, packageVersion), { ...item, release: { ...item.release, state: 'published' } });
-    persist(next);
+    syncSnapshot(next);
     return clone(next.get(key(packageId, packageVersion))?.release as Release);
   }
 
   function terminalize(packageId: P.Id, packageVersion: P.Version, state: 'yanked' | 'revoked') {
     const item = get(packageId, packageVersion);
+    if (item.release.state === state) {
+      syncSnapshot();
+      return clone(item.release);
+    }
     if (state === 'revoked')
-      requireThat(['submitted', 'published', 'yanked', 'revoked'].includes(item.release.state), 'CONFLICT');
-    else requireThat(item.release.state === 'published' || item.release.state === 'yanked', 'CONFLICT');
+      requireThat(['submitted', 'published', 'yanked'].includes(item.release.state), 'CONFLICT');
+    else requireThat(item.release.state === 'published', 'CONFLICT');
     const next = new Map(records);
     next.set(key(packageId, packageVersion), { ...item, release: { ...item.release, state } });
-    persist(next);
+    syncSnapshot(next);
     return clone(next.get(key(packageId, packageVersion))?.release as Release);
   }
 
   function search(query: CatalogQuery): CatalogPage {
     const input = validateMarket('CatalogQuery', query);
+    syncSnapshot();
     const state = input.state ?? 'published';
     const textQuery = input.text?.toLowerCase();
     const rows = [...records.values()]
@@ -236,7 +260,14 @@ export function createMarketplace(options: MarketplaceOptions): MarketplacePort 
     resolve(packageId, packageVersion): InstallPlan {
       const item = get(packageId, packageVersion);
       requireThat(item.release.state === 'published', 'DENIED');
-      verifyArtifact(options, item.release, item.manifest, maxBytes);
+      const check = (checkPolicy?: () => void) => {
+        requireThat(get(packageId, packageVersion) === item, 'DENIED');
+        verifyArtifact(options, item.release, item.manifest, maxBytes);
+        checkPolicy?.();
+        requireThat(get(packageId, packageVersion) === item, 'DENIED');
+        syncSnapshot();
+      };
+      check();
       const release = clone(item.release);
       const manifest = clone(item.manifest);
       const plan: InstallPlan = {
@@ -246,10 +277,22 @@ export function createMarketplace(options: MarketplaceOptions): MarketplacePort 
         requiresApproval: release.requested.length > 0 || release.kind === 'adapter',
         planDigest: planDigest(release, manifest),
       };
-      return validateMarket('InstallPlan', plan);
+      const preview = validateMarket('InstallPlan', plan);
+      issued.set(preview, (candidate, checkPolicy) => {
+        requireThat(
+          candidate.requiresApproval === plan.requiresApproval &&
+            sameRelease(candidate.release, item.release),
+          'STALE',
+        );
+        check(checkPolicy);
+      });
+      return preview;
     },
     search,
-    snapshot: () => sortedSnapshot(records),
+    snapshot() {
+      syncSnapshot();
+      return sortedSnapshot(records);
+    },
   });
 }
 
@@ -276,26 +319,35 @@ export interface InstallApproval {
  */
 export function authorizeInstall(plan: InstallPlan, policy: InstallPolicy): InstallApproval {
   const checkedPlan = validateMarket('InstallPlan', plan);
-  const checkedManifest = validate('ex01', checkedPlan.manifest);
-  requireThat(id.test(policy.project) && Number.isSafeInteger(policy.expires) && policy.expires >= 0);
-  requireThat(typeof policy.now === 'function' && policy.now() < policy.expires, 'DENIED');
-  requireThat(checkedPlan.isolation === 'isolated');
+  const checkedManifest = checkedPlan.manifest;
+  const { project, expires } = policy;
   requireThat(checkedPlan.release.state === 'published', 'DENIED');
   validateBinding(checkedPlan.release, checkedManifest);
-  requireThat(policy.packages.includes(checkedPlan.release.id), 'DENIED');
-  requireThat(
-    checkedManifest.permissions.every((permission) => policy.permissions.includes(permission)),
-    'DENIED',
-  );
-  const expected = planDigest(checkedPlan.release, checkedManifest);
-  requireThat(expected === checkedPlan.planDigest, 'STALE');
+  requireThat(planDigest(checkedPlan.release, checkedManifest) === checkedPlan.planDigest, 'STALE');
+  const recheck = issued.get(plan);
+  requireThat(recheck, 'STALE');
+  const checkPolicy = () => {
+    requireThat(typeof policy.now === 'function', 'DENIED');
+    const now = policy.now();
+    const { packages, permissions } = policy;
+    requireThat(policy.project === project && policy.expires === expires, 'STALE');
+    const allowed = validate('ex08', { project, packages, permissions, expires, revision: 1 });
+    requireThat(Number.isSafeInteger(now) && now >= 0 && now < allowed.expires, 'DENIED');
+    requireThat(allowed.packages.includes(checkedPlan.release.id), 'DENIED');
+    requireThat(
+      checkedManifest.permissions.every((permission) => allowed.permissions.includes(permission)),
+      'DENIED',
+    );
+  };
+  checkPolicy();
+  recheck(checkedPlan, checkPolicy);
   return {
-    project: policy.project,
+    project,
     packageId: checkedPlan.release.id,
     version: checkedPlan.release.version,
     planDigest: checkedPlan.planDigest,
     permissions: [...checkedManifest.permissions],
-    expires: policy.expires,
+    expires,
   };
 }
 

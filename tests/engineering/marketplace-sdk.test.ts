@@ -52,3 +52,28 @@ test('plugin SDK keeps package authoring free of executable entrypoints', () => 
   expect(request).not.toHaveProperty('command');
   expect(request.release).not.toHaveProperty('entrypoint');
 });
+
+test('the signer is never invoked for invalid metadata, an unrelated publisher or a trusted manifest', () => {
+  let signs = 0;
+  const draft = {
+    manifest: createPluginManifest(base),
+    publisher: 'acme',
+    keyId: 'release-key',
+    artifact: { digest: d('c'), size: 24, mediaType: 'application/zip' as const },
+    summary: 'Notes',
+    description: 'A notes extension.',
+    sign: () => {
+      signs++;
+      return { algorithm: 'ed25519-sha256' as const, keyId: 'release-key', value: d('d') };
+    },
+  };
+  for (const change of [
+    { summary: '' },
+    { publisher: 'other' },
+    { manifest: { ...draft.manifest, isolation: 'trusted' as const } },
+    { manifest: { ...draft.manifest, kind: 'builtin' as const } },
+    { artifact: { ...draft.artifact, size: -1 } },
+  ])
+    expect(() => createPublishRequest({ ...draft, ...change })).toThrow();
+  expect(signs).toBe(0);
+});
