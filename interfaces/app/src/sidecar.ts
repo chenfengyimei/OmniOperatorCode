@@ -1,4 +1,4 @@
-import { fork } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { app, dialog } from 'electron';
@@ -73,9 +73,8 @@ export function sidecar(path: string | undefined, lost: () => void, invalidated:
     'CI',
   ])
     if (process.env[key]) env[key] = process.env[key];
-  const child = fork(entry, path ? [path] : [], {
-    execPath,
-    execArgv: [],
+  // The packaged shell disables Electron-as-Node. Run only the pinned product binary.
+  const child = spawn(execPath, path ? [entry, path] : [entry], {
     env,
     cwd: app.getPath('userData'),
     windowsHide: true,

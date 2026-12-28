@@ -62,6 +62,17 @@ function closedTree(base, files, allowReports) {
 }
 
 export function verifyKit(directory, expected) {
+  return inspectKit(directory, expected, process.platform + '-' + process.arch);
+}
+
+// Cross-build inspection only. Installed kits must always use verifyKit.
+export function verifyPackagedKit(directory, expected, target) {
+  assert.match(expected, /^[0-9a-f]{64}$/);
+  assert(['darwin-arm64', 'win32-x64', 'linux-x64', 'linux-arm64'].includes(target));
+  return inspectKit(directory, expected, target);
+}
+
+function inspectKit(directory, expected, target) {
   const base = resolve(directory);
   assert.equal(realpathSync(base), base);
   const manifest = join(base, 'manifest.json');
@@ -70,14 +81,15 @@ export function verifyKit(directory, expected) {
   const id = digest(bytes);
   if (expected) assert.equal(id, expected);
   const m = JSON.parse(bytes);
-  assert.equal(m.platform, process.platform + '-' + process.arch);
+  assert.equal(m.platform, target);
   assert.equal(m.name, 'omnicode');
-  assert.equal(m.node, process.versions.node);
+  // Electron verifies the separate product Node before the sidecar can execute.
+  assert.equal(m.node, process.versions.electron ? '24.16.0' : process.versions.node);
   assert.equal(m.version, m.packages['@omnioperator/omnicode']);
   if (m.compatibility !== undefined)
     assert.deepEqual(m.compatibility, { protocol: '1.0.0', state: 1, bridge: 2 });
   else assert.equal(m.version, '1.0.0');
-  const node = process.platform === 'win32' ? 'node.exe' : 'node';
+  const node = target === 'win32-x64' ? 'node.exe' : 'node';
   assert(m.files['bin/' + node] && m.files['lib/node_modules/@omnioperator/omnicode/dist/index.js']);
   if (m.inventory === undefined) {
     // Only admit historical installations by their pinned original manifest.

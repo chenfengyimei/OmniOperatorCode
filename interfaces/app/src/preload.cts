@@ -24,6 +24,7 @@ const api = Object.freeze({
 });
 
 if (
+  process.sandboxed &&
   process.isMainFrame &&
   ((location.protocol === 'http:' && location.hostname === '127.0.0.1') ||
     location.href === 'omni-cache://local/')

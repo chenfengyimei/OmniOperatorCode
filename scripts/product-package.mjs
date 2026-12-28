@@ -34,7 +34,7 @@ const guides = packageGuides(
   readFileSync('docs/specifications/PRODUCT.md', 'utf8'),
   readFileSync('docs/specifications/WEB.md', 'utf8'),
 );
-const target = resolve('dist');
+const target = resolve(process.env.OMNI_PRODUCT_OUT || 'dist');
 mkdirSync(target, { recursive: true });
 const path = mkdtempSync(join(target, 'omnicode-' + platform + '-'));
 const lib = join(path, 'lib', 'node_modules');

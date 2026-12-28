@@ -66,3 +66,17 @@ macOS ARM64、Chromium 149.0.7827.55，构建 dca9e55d3ececf50ac44fdef0d6edce697
 基于 fafcf2b。离线页复用工作台构建与 Markdown 组件，只允许读取受限缓存和诊断，不能连接项目或形成待发队列。撤权清理和网关停止分开。详见[范围和失效规则](../specifications/APP.md#连接中断)。回退时关闭缓存能力并清除离线副本，产品历史保持原样。
 
 macOS ARM64、Electron 45.8.2，`pnpm run app:smoke` 曾复现正常停止时末次 401 误清历史，增加就绪后停止信号，并修正取消选择误发此信号。重跑时真实停止临时网关、读取历史、查看布局、重新配对并看到原会话，模型调用共一次。构建 6880de9be296f0994ccfc155ee1502fa2395e3d754de1944bb931c75502d52be。协议、架构、格式、静态分析与缓存、协议、窗口、表单 21 项短测通过。测试使用内存，不声称系统密钥库持久化已验。
+
+## P8-A7.1 · 三端安装包与内置后台
+
+基于 010117c，macOS ARM64、Node 24.16.0、pnpm 11.25.0、Electron 45.8.2、electron-builder 26.18.0。见 [ADR-313](../decisions/README.md#adr-313-桌面安装包与独立更新信任) 及[打包方式](../specifications/APP.md#打包与检查)。首次 DMG 在关闭 RunAsNode 后未能通过 fork 启动。以绝对路径启动已校验的独立 Node 后，直接启动和自动化均能创建网关。首轮 Windows、Linux 交叉打包工具报 -86，分别固定 NSIS 1.2.1 与 AppImage 1.0.3 工具集后成功。
+
+三个 1.0.0 试包共享构建 6880de9be296f0994ccfc155ee1502fa2395e3d754de1944bb931c75502d52be，独立执行 `pnpm run app:verify` 通过。安装器 SHA-256 如下。
+
+| 平台 | SHA-256 | 本轮覆盖 |
+| --- | --- | --- |
+| darwin-arm64 | 88173eb630e46367987df31dbb2e70e6ef14b66487d1f3d5c436e8f963dcaa55 | DMG 校验、只读挂载、codesign 深度临时签名检查、直接从镜像中打开真实窗口 |
+| win32-x64 | f0cfd289f549d63a4f87375b160609f19734d33e12669534e4dfc036c2ac0919 | NSIS 交叉打包与清单校验 |
+| linux-x64 | 387315beda43d3654e56d64b5e83b70e750ba90744d1235b5cb80e909c5f14e3 | AppImage 交叉打包与清单校验 |
+
+`node scripts/app-smoke.mjs <可执行文件>` 先关闭测试守护进程并从 PATH 移除开发工具，重启后确认包内 Node 版本、独立守护进程和真实网关。Super 讨论、Markdown、项目菜单、浏览器共用会话、刷新与断开重连通过，回环模型请求共一次。`node --test scripts/app-candidate.test.mjs` 5 项及产品清单 34 项拒绝检查通过。未测试付费模型、隔离执行、正式签名公证或其他平台实际安装。回退到 A6 可停用候选打包和安装入口。

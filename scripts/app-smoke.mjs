@@ -86,6 +86,13 @@ try {
   });
   const args = process.argv.slice(2);
   const packaged = !!args[0];
+  if (packaged) {
+    // Seed only the temporary profile. The installed app must supply Node and start its own daemon.
+    await daemon.close();
+    daemon = undefined;
+    delete env.OMNICODE_DEVELOPMENT_NODE;
+    env.PATH = process.platform === 'win32' ? join(process.env.SystemRoot, 'System32') : '/usr/bin:/bin';
+  }
   app = await _electron.launch({
     executablePath: packaged ? resolve(args[0]) : require('electron'),
     args: packaged ? [] : [appDir],
@@ -98,6 +105,13 @@ try {
   const composer = page.locator('main .composer');
   const editor = composer.locator('textarea');
   await editor.waitFor();
+  if (packaged) {
+    assert.notEqual((await client.call('daemon.status', {})).pid, process.pid);
+    assert.equal(
+      (await client.call('daemon.doctor', {})).find((r) => r.component === 'node').detail,
+      '24.16.0',
+    );
+  }
   const meta = JSON.parse(readFileSync(join(root, 'web.json'), 'utf8'));
   const host = await page.evaluate(async () => {
     const result = await window.omniHost.invoke({
@@ -219,8 +233,22 @@ try {
 } finally {
   await browser?.close();
   if (reader?.connected) reader.disconnect();
-  await app?.close();
+  if (app) {
+    const child = app.process();
+    const watchdog = setTimeout(() => child.kill('SIGKILL'), 7000);
+    try {
+      await app.close();
+    } finally {
+      clearTimeout(watchdog);
+    }
+  }
   for (let i = 0; i < 60 && existsSync(join(root, 'web.json')); i++) await delay(100);
+  if (!daemon && client) {
+    await client.call('daemon.stop', {}).catch(() => {});
+    for (let i = 0; i < 50 && (await client.call('daemon.status', {}).catch(() => null)); i++)
+      await delay(100);
+    await delay(300);
+  }
   client?.close();
   await daemon?.close();
   provider.closeAllConnections();

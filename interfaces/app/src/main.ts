@@ -26,6 +26,9 @@ mkdirSync(data, { recursive: true, mode: 0o700 });
 app.setPath('userData', data);
 app.setPath('sessionData', data);
 app.setName(title);
+// The AppImage launcher can append --no-sandbox when unshare is unavailable.
+// Never inherit that fallback, even if Chromium then cannot start.
+if (process.platform === 'linux') app.commandLine.removeSwitch('no-sandbox');
 app.enableSandbox();
 const history = historyCache(data, webBuild);
 
@@ -184,6 +187,11 @@ async function start(directory?: string) {
     service = undefined;
     if (quitting) return;
     const code = error instanceof Error ? error.message : 'UNAVAILABLE';
+    if (code !== 'CANCELLED')
+      console.error(
+        'Desktop startup failed',
+        ['UNAVAILABLE', 'VERSION', 'DENIED', 'CONFLICT', 'INVALID'].includes(code) ? code : 'UNKNOWN',
+      );
     if (code === 'UNAVAILABLE' || code === 'CONFLICT') {
       await display();
       return;
@@ -282,12 +290,19 @@ else {
       void child.close().finally(() => app.quit());
     }
   });
-  void app.whenReady().then(() => {
-    ipcMain.handle('app-host.capabilities', (event) => capabilities(webBuild, String(sender(event).id)));
-    ipcMain.handle('app-host.request', (event, raw) =>
-      handleHostRequest(raw, sender(event), !!launch, history, () => void reopen()),
-    );
-    installMenu();
-    void start();
-  });
+  void app
+    .whenReady()
+    .then(() => {
+      ipcMain.handle('app-host.capabilities', (event) => capabilities(webBuild, String(sender(event).id)));
+      ipcMain.handle('app-host.request', (event, raw) =>
+        handleHostRequest(raw, sender(event), !!launch, history, () => void reopen()),
+      );
+      installMenu();
+      return start();
+    })
+    .catch(() => {
+      console.error('Desktop initialization failed');
+      dialog.showErrorBox(title, '无法初始化桌面工作台，请检查安装文件与本机档案权限。');
+      app.quit();
+    });
 }

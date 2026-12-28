@@ -25,3 +25,24 @@ pnpm run app:start
 缓存按应用档案、工作台版本、项目、信任版本和代次区分，只保留最近一个项目的最多 12 个会话，各 32 个完成的问答，每段 16,384 字符，总计约一百万字符，七天过期。分屏缓存只保留已确认的标签类型，完整布局仍由 WB 在重连后恢复。缓存不保存原始工具输出、认证字段、文件内容字段、待发消息、检索词或外部地址字段。问答文本本身可能包含敏感信息。通过应用菜单清除离线记录。撤权、锁定和清空会话时清除缓存。断线时无法获知另一客户端刚发生的撤权。
 
 正式安装包在系统加密服务可用时才持久化，Linux 不接受 basic_text 后端。源码启动、测试和系统加密不可用时仅保留进程内缓存，退出即丢弃。
+
+## 打包与检查
+
+`pnpm run app:package` 构建本机安装包。也可追加 `--platform darwin-arm64`、`--platform win32-x64`、`--platform linux-x64` 或 `--platform linux-arm64`。DMG 需要 Mac。每次构建写入独立的 dist 目录，`--dir` 仅用于检查解包目录。首次需要联网取得目标平台 Electron、Node 和打包工具。应用内置产品守护进程与 Node 24.16.0。工程隔离的前置条件沿用 [Web 手册](WEB.md)，包括平台虚拟化支持或专用引擎。
+
+| 系统 | 安装与卸载 |
+| --- | --- |
+| Apple Silicon | 从已验证的 DMG 将应用拖到「应用程序」。退出后移除应用即可卸载。 |
+| Windows x64 | 双击已验证的 NSIS 安装器，按当前用户安装。从「已安装的应用」卸载。 |
+| Linux x64 / ARM64 | 将 AppImage 保存在应用目录，授予文件执行权限后打开。删除该文件即可卸载。系统须支持 Chromium 隔离与 AppImage 挂载。 |
+
+安装包按平台包含同一份工作台、预加载脚本、产品清单与许可。Mac、Windows 同时带入对应架构的 Linux 客户机包。工程隔离不可用时禁止改用未隔离的本机命令。退出应用后，正在服务其他入口的守护进程可继续运行。卸载保留个人档案和项目文件。共享电脑上先从菜单清理离线记录。
+
+开发包使用一次性 Ed25519 签名，Mac 为本地临时签名。取构建控制台输出的独立指纹核验清单及安装器。测试签名必须显式加 `--allow-test`，不能用于线上更新。不要把下载目录里的公钥当作独立信任来源。
+
+```sh
+pnpm run app:verify --directory "$CANDIDATE_DIR" --platform darwin-arm64 --pin "$TRUSTED_PUBLIC_KEY_SHA256" --allow-test
+node scripts/app-smoke.mjs "$CANDIDATE_DIR/mac-arm64/OmniOperatorCode.app/Contents/MacOS/OmniOperatorCode"
+```
+
+`--sign` 仅允许原生构建。用 `OMNI_CANDIDATE_KEY` 指向受保护的 Ed25519 私钥文件，Mac 另需 Developer ID 身份 `CSC_NAME`，Windows 另需签名证书。不得把这些文件放入工作树。脚本不公证、不上传、不发布。测试版本保留主进程调试以验证窗口，正式签名时关闭该入口。正式发行须独立完成平台签名、公证与安装后检查。
