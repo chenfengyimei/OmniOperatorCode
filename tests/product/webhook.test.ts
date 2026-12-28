@@ -94,12 +94,13 @@ test('generic and GitHub adapters verify HMAC before normalizing events', async 
       },
     }),
   ).toMatchObject({ kind: 'website', source: 'site', deliveryId: 'one' });
-  expect(() =>
-    generic.verify({
-      body,
-      headers: { 'x-signature-256': signature('wrong-secret-123', 'one'), 'x-delivery-id': 'one' },
-    }),
-  ).toThrow('DENIED');
+  await expect(
+    (async () =>
+      generic.verify({
+        body,
+        headers: { 'x-signature-256': signature('wrong-secret-123', 'one'), 'x-delivery-id': 'one' },
+      }))(),
+  ).rejects.toThrow('DENIED');
   const github = createGitHubWebhookAdapter({ source: 'repo', secret: 'secret-1234567890' });
   expect(
     await github.verify({
@@ -113,7 +114,7 @@ test('generic and GitHub adapters verify HMAC before normalizing events', async 
   ).toMatchObject({ kind: 'github', event: { name: 'github' } });
 });
 
-test('body-only signatures derive identity from signed bytes instead of an unsigned header', () => {
+test('body-only signatures derive identity from signed bytes instead of an unsigned header', async () => {
   const body = Buffer.from(JSON.stringify({ text: 'same signed event' }));
   const secret = 'body-secret-123456';
   const signature = 'sha256=' + createHmac('sha256', secret).update(body).digest('hex');
@@ -123,11 +124,11 @@ test('body-only signatures derive identity from signed bytes instead of an unsig
     secret,
     signatureScope: 'body',
   });
-  const first = adapter.verify({
+  const first = await adapter.verify({
     body,
     headers: { 'x-signature-256': signature },
   });
-  const replay = adapter.verify({
+  const replay = await adapter.verify({
     body,
     headers: { 'x-signature-256': signature, 'x-delivery-id': 'unsigned-two' },
   });
@@ -135,7 +136,7 @@ test('body-only signatures derive identity from signed bytes instead of an unsig
   expect(first.deliveryId).toMatch(/^body-/);
 });
 
-test('GitHub comment events keep the comment body in the normalized task', () => {
+test('GitHub comment events keep the comment body in the normalized task', async () => {
   const secret = 'github-secret-123456';
   const payload = Buffer.from(
     JSON.stringify({
@@ -147,7 +148,7 @@ test('GitHub comment events keep the comment body in the normalized task', () =>
     }),
   );
   const signature = 'sha256=' + createHmac('sha256', secret).update(payload).digest('hex');
-  const result = createGitHubWebhookAdapter({ source: 'repo', secret }).verify({
+  const result = await createGitHubWebhookAdapter({ source: 'repo', secret }).verify({
     body: payload,
     headers: {
       'x-hub-signature-256': signature,

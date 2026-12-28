@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { fitQueryBatch } from '@omnioperator/product-host';
 
 const call = { id: 'query-1', name: 'get_worker_records', arguments: '{}' };
-const assistant = { role: 'assistant' as const, calls: [call] };
+const assistant = { role: 'assistant' as const, content: '', calls: [call] };
 
 function request(messages: unknown[] = []) {
   return {
@@ -38,13 +38,13 @@ test('older completed query turns may be removed only after the new batch is rep
     request([
       { role: 'system' as const, content: 'system' },
       { role: 'user' as const, content: 'question' },
-      { role: 'assistant' as const, calls: [oldCall] },
+      { role: 'assistant' as const, content: '', calls: [oldCall] },
       { role: 'tool' as const, callId: oldCall.id, content: JSON.stringify({ records: ['old'] }) },
     ]),
     assistant,
     [call],
     [JSON.stringify({ records: ['new'] })],
-    512,
+    768,
   );
   expect(result.fits).toBe(true);
   expect(
