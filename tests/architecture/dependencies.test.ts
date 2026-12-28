@@ -10,6 +10,7 @@ const config = {
     module: 'NodeNext',
     resolveJsonModule: true,
     paths: {
+      '@omnioperator/protocols/app-host-v1': ['./protocols/src/app-host.ts'],
       '@omnioperator/engineering-host/observations-v2': ['./coding/host/src/observations-v2.ts'],
       '@omnioperator/coding-pack/project-v2': ['./coding/pack/src/project-v2.ts'],
       '@omnioperator/owa-composition/module-v1': ['./owa/composition/src/module-v1.ts'],
@@ -885,4 +886,18 @@ test('only the runtime loop and bound engineering adapters can use execution win
   const bad = await check({ ...tree, ...leaks });
   expect(bad.status).toBe(1);
   for (const name of Object.keys(leaks)) expect(bad.stderr).toContain('[private] ' + name);
+});
+
+test('only the shared host adapter imports the dedicated protocol and stays platform neutral', async () => {
+  const shared = { 'protocols/src/app-host.ts': 'export const version = 1;' };
+  const entry = "import {version} from '@omnioperator/protocols/app-host-v1';";
+  const good = await check({ ...shared, 'interfaces/workbench-client/src/index.ts': entry });
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({
+    ...shared,
+    'interfaces/web/src/index.ts': entry,
+    'interfaces/workbench-client/src/index.ts': "import 'node:fs';",
+  });
+  expect(bad.stderr).toContain('[platform]');
+  expect(bad.stderr).toContain('[browser]');
 });

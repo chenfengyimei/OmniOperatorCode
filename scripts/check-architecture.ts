@@ -31,6 +31,7 @@ pure.add('cp-intelligence');
 pure.add('coding-pack');
 pure.add('pd-contracts');
 pure.add('wb-contracts');
+pure.add('workbench-client');
 pure.add('product-core');
 pure.add('product-delivery');
 const platformGlobals = new Set([

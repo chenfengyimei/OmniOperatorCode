@@ -32,3 +32,9 @@ pnpm exec vitest run tests/unit/app-host.test.ts
 ### 回退
 
 回退到 App 阶段基线提交即可移除本节点，不改变既有 Web、Product、OWA、Runtime 或 Sandbox 状态机。
+
+### A1 兼容性补验
+
+在 3f7671c 上追加的兼容检查发现根入口变更。删除该导出，仅保留版本子入口，未修改兼容锁。收紧宿主动作、关联 ID、错误与事件序列校验，禁止请求读取剪贴板、传入本地路径或自动重发结果未知的操作。共享客户端通过注入生成 ID。
+
+同一 macOS 环境重跑 `pnpm run check:protocols`（101 项）、`pnpm run check:arch` 和 `pnpm exec vitest run tests/unit/app-host.test.ts tests/architecture/dependencies.test.ts tests/contracts`（294 项）通过。

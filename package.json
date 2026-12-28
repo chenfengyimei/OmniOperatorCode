@@ -240,6 +240,7 @@
     "@omnioperator/product-daemon": "workspace:*",
     "@omnioperator/product-sdk": "workspace:*",
     "@omnioperator/omnicode": "workspace:*",
+    "@omnioperator/workbench-client": "workspace:*",
     "@omnioperator/wb-contracts": "workspace:*",
     "@omnioperator/web-gateway": "workspace:*",
     "vite": "8.4.2",

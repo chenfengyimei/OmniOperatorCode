@@ -236,6 +236,9 @@ importers:
       '@omnioperator/web-gateway':
         specifier: workspace:*
         version: link:services/web
+      '@omnioperator/workbench-client':
+        specifier: workspace:*
+        version: link:interfaces/workbench-client
       '@types/node':
         specifier: 24.13.6
         version: 24.13.6

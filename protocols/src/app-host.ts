@@ -1,5 +1,3 @@
-import { canonicalize } from './json.js';
-
 /** Versioned, non-privileged host integration used by Web and desktop shells. */
 export const appHostProtocolVersion = '1.0.0' as const;
 
@@ -75,10 +73,7 @@ export type AppHostCapabilities = {
   windowId: string;
 };
 
-export type AppHostRequestHandler = (
-  request: AppHostRequest,
-  signal: AbortSignal,
-) => Promise<unknown>;
+export type AppHostRequestHandler = (request: AppHostRequest, signal: AbortSignal) => Promise<unknown>;
 
 const capabilities = new Set<AppHostCapability>([
   'window',
@@ -109,8 +104,61 @@ function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function validJson(value: unknown) {
-  return canonicalize(value).ok;
+// No runtime imports here. This entry also runs in the sandboxed Web bundle.
+function validJson(value: unknown, depth = 0): boolean {
+  if (depth > 12) return false;
+  if (value === null || typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (typeof value === 'string') return value.length <= 4 * 1024 * 1024;
+  if (Array.isArray(value)) return value.length <= 256 && value.every((v) => validJson(v, depth + 1));
+  if (!object(value) || Object.getPrototypeOf(value) !== Object.prototype) return false;
+  const keys = Object.keys(value);
+  return (
+    keys.length <= 64 &&
+    keys.every(
+      (k) => id.test(k) && !['constructor', 'prototype'].includes(k) && validJson(value[k], depth + 1),
+    )
+  );
+}
+
+function exact(value: Record<string, unknown>, ...fields: string[]) {
+  return Object.keys(value).length === fields.length && fields.every((field) => Object.hasOwn(value, field));
+}
+
+function allowed(capability: string, action: string, args: Record<string, unknown>) {
+  switch (capability) {
+    case 'window':
+      return ['focus', 'maximize', 'minimize', 'close'].includes(action) && exact(args);
+    case 'notifications':
+      return (
+        action === 'show' &&
+        exact(args, 'reason') &&
+        (args['reason'] === 'approval' || args['reason'] === 'decision')
+      );
+    case 'clipboard':
+      return action === 'writeText' && exact(args, 'text') && typeof args['text'] === 'string';
+    case 'diagnostics':
+      return action === 'status' && exact(args);
+    case 'cache':
+      return action === 'clear' && exact(args);
+    default:
+      // Pickers and external navigation are native interactions only.
+      return false;
+  }
+}
+
+export function validateAppHostCapabilities(value: unknown) {
+  requireValid(object(value) && validJson(value));
+  requireValid(value['protocol'] === appHostProtocolVersion, 'VERSION');
+  requireValid(exact(value, 'protocol', 'platform', 'hostBuild', 'appBuild', 'windowId', 'capabilities'));
+  requireValid(['darwin', 'win32', 'linux', 'unknown'].some((p) => p === value['platform']));
+  for (const key of ['hostBuild', 'appBuild', 'windowId'])
+    requireValid(typeof value[key] === 'string' && id.test(value[key]));
+  const list = value['capabilities'];
+  requireValid(
+    Array.isArray(list) && list.every((c) => capabilities.has(c)) && new Set(list).size === list.length,
+  );
+  return structuredClone(value) as AppHostCapabilities;
 }
 
 function requireValid(test: unknown, code: AppHostFaultCode = 'INVALID'): asserts test {
@@ -129,6 +177,8 @@ export function validateAppHostRequest(value: unknown): AppHostRequest {
   requireValid(typeof value['action'] === 'string' && id.test(value['action']));
   requireValid(object(value['args']));
   requireValid(typeof value['cancellable'] === 'boolean');
+  requireValid(exact(value, 'protocol', 'version', 'id', 'capability', 'action', 'args', 'cancellable'));
+  requireValid(allowed(value['capability'], value['action'], value['args']));
   return structuredClone(value) as AppHostRequest;
 }
 
@@ -139,13 +189,16 @@ export function validateAppHostResponse(value: unknown): AppHostResponse {
   requireValid(value['protocol'] === 'app-host.v1' && value['version'] === appHostProtocolVersion, 'VERSION');
   requireValid(typeof value['id'] === 'string' && id.test(value['id']));
   requireValid(typeof value['ok'] === 'boolean');
-  if (value['ok']) requireValid('value' in value && validJson(value['value']));
+  if (value['ok']) requireValid(exact(value, 'protocol', 'version', 'id', 'ok', 'value'));
   else {
-    requireValid(object(value['error']));
+    requireValid(exact(value, 'protocol', 'version', 'id', 'ok', 'error') && object(value['error']));
     const error = value['error'];
     requireValid(typeof error['code'] === 'string' && faults.has(error['code'] as AppHostFaultCode));
     requireValid(error['message'] === undefined || typeof error['message'] === 'string');
-    requireValid(typeof error['retryable'] === 'boolean');
+    requireValid(exact(error, 'code', 'retryable') || exact(error, 'code', 'retryable', 'message'));
+    requireValid(
+      typeof error['retryable'] === 'boolean' && !(error['code'] === 'UNKNOWN' && error['retryable']),
+    );
   }
   return structuredClone(value) as AppHostResponse;
 }
@@ -169,11 +222,14 @@ export function validateAppHostEvent(value: unknown): AppHostEvent {
         'diagnostics.ready',
       ].includes(value['topic']),
   );
-  requireValid('value' in value && validJson(value['value']));
+  requireValid(exact(value, 'protocol', 'version', 'sequence', 'topic', 'value'));
   return structuredClone(value) as AppHostEvent;
 }
 
 export function appHostError(code: AppHostFaultCode, message?: string, retryable = false) {
-  return { code, ...(message === undefined ? {} : { message }), retryable } as const;
+  return {
+    code,
+    ...(message === undefined ? {} : { message }),
+    retryable: code !== 'UNKNOWN' && retryable,
+  } as const;
 }
-

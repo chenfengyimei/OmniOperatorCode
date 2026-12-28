@@ -5,6 +5,8 @@ import {
   type AppHostRequest,
   type AppHostResponse,
   validateAppHostEvent,
+  validateAppHostRequest,
+  validateAppHostCapabilities,
   validateAppHostResponse,
 } from '@omnioperator/protocols/app-host-v1';
 import type { WebCommand, WorkbenchRequest } from '@omnioperator/wb-contracts';
@@ -23,6 +25,7 @@ export type WorkbenchErrorCode =
   | 'APPROVAL'
   | 'REVIEW'
   | 'INTERRUPTED'
+  | 'TIMEOUT'
   | 'UNKNOWN';
 
 export class WorkbenchError extends Error {
@@ -42,6 +45,7 @@ export interface WorkbenchTransport {
 }
 
 export interface HostTransport {
+  newId(): string;
   capabilities(signal?: AbortSignal): Promise<AppHostCapabilities>;
   invoke<T>(request: AppHostRequest, signal?: AbortSignal): Promise<T>;
   events(after: number, signal?: AbortSignal): AsyncIterable<AppHostEvent>;
@@ -73,7 +77,7 @@ export class WorkbenchClient {
 
   async hostCapabilities(signal?: AbortSignal) {
     if (!this.host) throw new WorkbenchError('UNAVAILABLE');
-    return this.host.capabilities(signal);
+    return validateAppHostCapabilities(await this.host.capabilities(signal));
   }
 
   async hostInvoke<T>(
@@ -86,13 +90,13 @@ export class WorkbenchClient {
     const request: AppHostRequest = {
       protocol: 'app-host.v1',
       version: '1.0.0',
-      id: crypto.randomUUID(),
+      id: this.host.newId(),
       capability,
       action,
       args,
       cancellable: !!signal,
     };
-    return this.host.invoke<T>(request, signal);
+    return this.host.invoke<T>(validateAppHostRequest(request), signal);
   }
 
   subscribe(listener: HostEventListener) {
@@ -105,7 +109,7 @@ export class WorkbenchClient {
     for await (const raw of this.host.events(this.hostSequence, signal)) {
       const event = validateAppHostEvent(raw);
       if (event.sequence <= this.hostSequence) continue;
-      if (event.sequence !== this.hostSequence + 1 && this.hostSequence !== 0)
+      if (event.sequence !== this.hostSequence + 1)
         throw new WorkbenchError('CONFLICT', 'no', 'Host event sequence gap');
       this.hostSequence = event.sequence;
       for (const listener of this.listeners) listener(event);
@@ -118,16 +122,26 @@ export class WorkbenchClient {
 }
 
 export function browserHostTransport(
+  newId: () => string,
   invoke: (request: AppHostRequest, signal?: AbortSignal) => Promise<AppHostResponse>,
   capabilities: () => Promise<AppHostCapabilities>,
   events: (after: number, signal?: AbortSignal) => AsyncIterable<AppHostEvent>,
 ): HostTransport {
   return {
+    newId,
     capabilities,
     events,
     async invoke<T>(request: AppHostRequest, signal?: AbortSignal) {
       const response = validateAppHostResponse(await invoke(request, signal));
-      if (!response.ok) throw new WorkbenchError(response.error.code === 'CANCELLED' ? 'INTERRUPTED' : 'UNAVAILABLE', 'no', response.error.message);
+      if (response.id !== request.id) throw new WorkbenchError('CONFLICT', 'unknown');
+      if (!response.ok) {
+        const { code, message } = response.error;
+        throw new WorkbenchError(
+          code === 'CANCELLED' ? 'INTERRUPTED' : code,
+          code === 'UNKNOWN' || code === 'TIMEOUT' ? 'unknown' : 'no',
+          message,
+        );
+      }
       return response.value as T;
     },
   };
