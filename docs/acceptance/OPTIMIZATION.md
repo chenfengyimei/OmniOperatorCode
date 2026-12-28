@@ -23,6 +23,16 @@
 - `pnpm run test:web` 通过 21 个测试文件、400 项。另运行 `pnpm run check:web`、`pnpm --filter @omnioperator/web-ui run typecheck` 和 `pnpm run check:arch`，均通过。已有网关故障注入日志和 Vite 包大小警告仍按基线说明处理。
 - 本节点只在本机 macOS ARM64、合成/回环模型和测试宿主取证。真实供应商、三平台桌面、整日长程运行和真实 Subagent 工具执行仍未在此节点取证。
 
+## O01-B 消息与工具链
+
+本节点把工作台工具链的纯展示投影从 `tool-activity.tsx` 拆到 `tool-activity-projection.ts`。消息、Markdown、资源、时间和复制交互仍由原来的 `conversation`、`worker-chat`、`message-turn` 和 `reply-resources` 组件负责，宿主协议和持久记录没有新增字段。拆分的目的在于让 Main、Worker 和多模块 Worker 的轨迹边界可以独立测试，避免 UI 组件同时承担数据归并和来源判断。
+
+- Main 投影只输出计划、派工、查询、引导、Worker 回报和汇总行，不保留或展示 Worker 的工具调用、文件和执行回执。Worker/Work 投影继续显示自己的调用，子代理仍由既有 `SubagentActivity` 展示，不把子代理记录混入父 Worker 的工具列表。
+- 实时模型事件只会在与已保存调用列表的公共前缀逐项匹配时追加。重连后事件窗口缺少历史前缀或顺序不一致时，以持久调用为准，避免重复一条调用或把迟到调用归到错误步骤。多 Worker 视图继续按文件所有者过滤，无法唯一归属的共享检查不伪造模块归属。
+- `scripts/web-tool-activity.test.ts` 通过 5 项，覆盖 Main/Worker 分流、回连前缀合并、窗口不完整、跨模块文件过滤和活动事件白名单。`pnpm --filter @omnioperator/workbench-ui run typecheck`、`pnpm run web:build` 和 `pnpm run test:web-main` 通过。
+- `pnpm run test:web-main` 的本机合成旅程继续覆盖 Markdown 结果、工具逐条展开、Worker 链接、Subagent 状态、批量反馈和重连。没有改变原始错误文本、隐私裁剪、文件资源预览或回执核对规则。
+- 本节点证据来自 macOS ARM64、Node.js 24.16.0、回环/合成模型和测试宿主。真实供应商、三平台桌面、真实隔离、外部渠道和整日长程运行仍未在此节点取证。
+
 ## O08 工作台版本映射和网关拆分
 
 基于 `d54eede`，同 O00 环境，工作台构建 `8cd947d2b6baaa72189ac22a18a846008713058e2101f23229861cc666b5bb2d`。见 [ADR-320](../decisions/README.md#adr-320-工作台版本与网关响应)。
