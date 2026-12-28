@@ -6,7 +6,12 @@ import { cleanText, requireThat } from '@omnioperator/product-core';
 import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import { bindObjective, checkTurnMessages } from '@omnioperator/rt-gateway/turn-v1';
-import { localSession, providerFailure, providerSession } from '@omnioperator/rt-providers/catalogue-v1';
+import {
+  confirmProviderProjection,
+  localSession,
+  providerFailure,
+  providerSession,
+} from '@omnioperator/rt-providers/catalogue-v1';
 import type { ModelBinding as ModelSettings, Readiness } from '@omnioperator/wb-contracts';
 import {
   behaviorTest,
@@ -848,6 +853,8 @@ export function engineeringSource(
         const reads = decoded.message.calls;
         if (decoded.usage && reads && reads.length > 1 && reads.every((c) => c.name === 'read')) {
           const first = frames.filter((f) => f.kind !== 'call' || f.index === 0);
+          const original = first.find((f) => f.kind === 'call');
+          if (original) confirmProviderProjection(original, { kind: 'first-read' });
           observe?.('developer', view, first);
           yield* first;
           return;
@@ -961,6 +968,7 @@ export function engineeringSource(
           const first = calls[0];
           requireThat(first);
           first.arguments = expanded;
+          confirmProviderProjection(first, { kind: 'edit', arguments: expanded });
         }
       }
       const result = reportFrames(frames);

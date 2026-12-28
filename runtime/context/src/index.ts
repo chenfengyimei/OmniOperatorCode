@@ -1,3 +1,4 @@
+import { compactArguments } from '@omnioperator/rt-contracts/observation-v1';
 import {
   RuntimeFault,
   type HistoryEntry,
@@ -211,18 +212,7 @@ export async function context(input: ContextInput, summarize?: Summarize) {
         const rejected =
           ['failed', 'denied', 'cancelled'].includes(receipt.status) && receipt.effect === 'none';
         if (receipt.callId !== call.id || !(complete || rejected)) continue;
-        const args = JSON.parse(call.arguments);
-        const selectors = Object.entries(args).filter(
-          ([, value]) =>
-            typeof value === 'number' ||
-            typeof value === 'boolean' ||
-            (typeof value === 'string' && value.length <= 256),
-        );
-        const compact = JSON.stringify({
-          ...Object.fromEntries(selectors),
-          truncated: true,
-          argumentsDigest: hash(call.arguments),
-        });
+        const compact = compactArguments(call.arguments);
         if (compact.length < call.arguments.length) call.arguments = compact;
       } catch {
         // Non-JSON exchanges cannot be summarized as structured calls.

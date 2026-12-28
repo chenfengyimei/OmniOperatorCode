@@ -47,6 +47,7 @@ const config = {
       '@omnioperator/engineering-host/workspace-v1': ['./coding/host/src/workspace-v1.ts'],
       '@omnioperator/rt-composition/dispatch-v1': ['./runtime/composition/src/dispatch-v1.ts'],
       '@omnioperator/owa-adapters/dispatch-v1': ['./owa/adapters/src/dispatch-v1.ts'],
+      '@omnioperator/rt-contracts/observation-v1': ['./runtime/contracts/src/observation-v1.ts'],
       '@omnioperator/rt-contracts/rejection-v1': ['./runtime/contracts/src/rejection-v1.ts'],
       '@omnioperator/rt-contracts/call-limit-v1': ['./runtime/contracts/src/call-limit-v1.ts'],
       '@omnioperator/rt-contracts/inputs-v1': ['./runtime/contracts/src/inputs-v1.ts'],
@@ -477,17 +478,41 @@ test('only assembly, the run loop and the trusted turn projection handle metered
   expect(bad.stderr).toContain('[private] runtime/gateway');
   expect(bad.stderr).toContain('[private] product/composition');
 });
-test('only Worker details and prompt assembly handle compact model arguments', async () => {
+test('only RT09 and the gateway observation entry share argument projections', async () => {
+  const use = "import '@omnioperator/rt-contracts/observation-v1';";
+  const tree = {
+    'runtime/contracts/src/observation-v1.ts': 'export {};',
+    'runtime/context/src/index.ts': use,
+    'runtime/gateway/src/observation-v1.ts': use,
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({
+    ...tree,
+    'runtime/providers/src/index.ts': use,
+    'runtime/gateway/src/index.ts': use,
+  });
+  expect(bad.stderr).toContain('[private] runtime/providers');
+  expect(bad.stderr).toContain('[private] runtime/gateway');
+});
+
+test('only Worker details, prompt assembly and private provider replay handle compact model arguments', async () => {
   const use = "import '@omnioperator/rt-gateway/observation-v1';";
   const tree = {
     'runtime/gateway/src/observation-v1.ts': 'export {};',
     'product/composition/src/worker-steps.ts': use,
     'product/composition/src/model-context.ts': use,
+    'runtime/providers/src/replay.ts': use,
   };
   const good = await check(tree);
   expect(good.status, good.stderr).toBe(0);
-  const bad = await check({ ...tree, 'product/composition/src/main.ts': use });
+  const bad = await check({
+    ...tree,
+    'product/composition/src/main.ts': use,
+    'runtime/providers/src/index.ts': use,
+  });
   expect(bad.stderr).toContain('[private] product/composition');
+  expect(bad.stderr).toContain('[private] runtime/providers');
 });
 test('only the product engineering assembly binds isolated candidate snapshots', async () => {
   const use = "import '@omnioperator/engineering-host/snapshot-v1';";

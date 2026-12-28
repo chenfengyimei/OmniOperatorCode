@@ -641,6 +641,40 @@ try {
       ['first', 'second'],
     );
   }
+  // DeepSeek must see its own private fields again after the host admits
+  // one read, binds an edit to that receipt and plans the final test.
+  {
+    const agent = worker('deepseek', 'https://api.deepseek.com/v1', true);
+    const proposal = (id) => ({
+      id,
+      type: 'function',
+      function: { name: 'read', arguments: JSON.stringify({ file }) },
+    });
+    const reads = await step(
+      ['read'],
+      [{ reasoning_content: 'fixture-read-private', tool_calls: [proposal('one'), proposal('two')] }],
+      agent,
+    );
+    assert(!JSON.stringify(reads).includes('fixture-read-private'));
+    receipt('read', { file }, { file, text, digest }, 'one');
+    const args = { file, expected: 'observed', before: '首页', after: '新标题' };
+    const edit = await step(
+      ['edit'],
+      [{ ...call('edit', args)[0], reasoning_content: 'fixture-edit-private' }],
+      agent,
+    );
+    assert.equal(body.messages.at(-2).reasoning_content, 'fixture-read-private');
+    assert(!JSON.stringify(edit).includes('fixture-edit-private'));
+    assert.equal(JSON.parse(edit[0].arguments).expected, digest);
+    receipt('edit', JSON.parse(edit[0].arguments), { file, digest: textDigest('新标题') }, edit[0].id);
+    chunks = [{ content: 'done' }];
+    await Array.fromAsync(
+      agent.stream({ model, messages, tools, maxTokens: 8192 }, new AbortController().signal),
+    );
+    assert.equal(body.messages.at(-2).reasoning_content, 'fixture-edit-private');
+    assert(!JSON.stringify(messages).includes('fixture-edit-private'));
+    messages.splice(2);
+  }
   receipt('read', { file }, { file, text, digest });
   const edit = { file, expected: 'observed', before: '首页', after: '企业官网' };
   const raw = JSON.stringify(edit);

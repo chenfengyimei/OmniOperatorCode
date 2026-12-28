@@ -403,15 +403,21 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/rt-gateway/observation-v1' &&
         local(target) === 'runtime/gateway/src/observation-v1.ts' &&
         (layer.name === 'tests' ||
-          ['product/composition/src/worker-steps.ts', 'product/composition/src/model-context.ts'].includes(
-            local(file),
-          ))) ||
+          [
+            'product/composition/src/worker-steps.ts',
+            'product/composition/src/model-context.ts',
+            'runtime/providers/src/replay.ts',
+          ].includes(local(file)))) ||
       (spec === '@omnioperator/rt-providers/catalogue-v1' &&
         local(target) === 'runtime/providers/src/catalogue-v1.ts' &&
         ['product-host', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/rt-providers/go-v1' &&
         local(target) === 'runtime/providers/src/go-v1.ts' &&
         ['md-providers', 'product-host', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/rt-contracts/observation-v1' &&
+        local(target) === 'runtime/contracts/src/observation-v1.ts' &&
+        (['rt-context', 'tests'].includes(layer.name) ||
+          local(file) === 'runtime/gateway/src/observation-v1.ts')) ||
       (spec === '@omnioperator/rt-contracts/rejection-v1' &&
         local(target) === 'runtime/contracts/src/rejection-v1.ts' &&
         ['rt-providers', 'rt-loop', 'tests'].includes(layer.name)) ||
