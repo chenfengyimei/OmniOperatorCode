@@ -81,3 +81,50 @@ for (const kind of ['stdio', 'http'] as const)
     await client.close();
     expect(closed).toBe(true);
   });
+
+test('revoking a skill while reading its source cannot return the former body', () => {
+  const body = 'Collect the facts';
+  let revoke = false;
+  const library = createSkills(
+    () => true,
+    () => {
+      if (revoke) library.revoke('facts');
+      return body;
+    },
+  );
+  library.add(
+    {
+      name: 'facts',
+      version: '1.0.0',
+      description: 'facts',
+      content: skillDigest(body),
+      resources: [],
+      capabilities: [],
+    },
+    'facts/SKILL.md',
+  );
+  revoke = true;
+  expect(() => library.retrieve('facts', [])).toThrow('DENIED');
+  expect(library.describe()).toEqual([]);
+});
+
+test('a skill cannot be admitted by a truthy non-boolean approval', () => {
+  const body = 'Collect the facts';
+  const library = createSkills(
+    () => 'false' as unknown as boolean,
+    () => body,
+  );
+  expect(() =>
+    library.add(
+      {
+        name: 'facts',
+        version: '1.0.0',
+        description: 'facts',
+        content: skillDigest(body),
+        resources: [],
+        capabilities: [],
+      },
+      'facts/SKILL.md',
+    ),
+  ).toThrow('DENIED');
+});

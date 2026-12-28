@@ -122,3 +122,30 @@ test('N92 only a signed-off snapshot can supply data, resource references are ex
     expect(() => discoverSkills(scope, invalid, policy)).toThrow();
   }
 });
+
+test('a current project approval cannot outlive the work scope during publication', () => {
+  let current = hash(scope);
+  let writes = 0;
+  const api = bindKnowledge(
+    scope,
+    {
+      project: scope.project,
+      remember() {
+        writes++;
+        return 'unexpected';
+      },
+      find: () => [],
+    },
+    {
+      current: () => current,
+      activeTree: () => '',
+      now: () => 1,
+      allowed: () => {
+        current = hash('expired');
+        return true;
+      },
+    },
+  );
+  expect(() => api.forget('hide', 'old', 1)).toThrow('STALE');
+  expect(writes).toBe(0);
+});

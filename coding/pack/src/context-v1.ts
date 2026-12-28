@@ -41,7 +41,11 @@ function session(raw: Scope, p: ContextPolicy) {
       () => p.current(),
     );
   function active() {
-    must(scope.expires > p.now() && p.current() === guard.binding, 'STALE');
+    const time = p.now();
+    must(
+      Number.isSafeInteger(time) && time >= 0 && scope.expires > time && p.current() === guard.binding,
+      'STALE',
+    );
   }
   return { scope, guard, active };
 }
@@ -56,7 +60,9 @@ export function bindKnowledge(raw: Scope, source: KnowledgePort, policy: Context
   const keyFor = (id: string) => hash(['cp-note', scope.project, id]);
   const authorized = (mode: 'remember' | 'forget' | 'project', args: unknown) => {
     active();
-    return policy.allowed(mode, hash([guard.binding, mode, args]));
+    const permitted = policy.allowed(mode, hash([guard.binding, mode, args])) === true;
+    active();
+    return permitted;
   };
   function remember(
     key: string,
@@ -154,7 +160,7 @@ export function discoverSkills(raw: Scope, files: readonly FileEntry[], policy: 
     return (
       !!record &&
       skill.capabilities.every((t) => scope.tools.includes(t)) &&
-      policy.allowed('skill', record.digest)
+      policy.allowed('skill', record.digest) === true
     );
   }
   const registry = createSkills(enabled, read);
@@ -197,6 +203,7 @@ export function discoverSkills(raw: Scope, files: readonly FileEntry[], policy: 
     must(record, 'DENIED');
     must(record.skill.resources.includes(ref) && enabled(record.skill), 'DENIED');
     const value = read(record.root + ref);
+    must(enabled(record.skill) && entries.get(name) === record, 'DENIED');
     return { body: value, trust: 'untrusted' as const, digest: textDigest(value) };
   }
   function revoke(name: string) {

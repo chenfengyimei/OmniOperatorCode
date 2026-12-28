@@ -31,15 +31,18 @@ export function createExtensionHost(
     if (!e) throw Error('NOT_FOUND');
     return e;
   };
-  function check(m: Manifest) {
-    requireAllowed(
-      p.expires > now() &&
-        m.kind !== 'external' &&
-        p.packages.includes(m.id) &&
-        m.permissions.every((k) => p.permissions.includes(k)) &&
-        trusted(structuredClone(m)),
+  function allowed(m: Manifest) {
+    const time = now();
+    return (
+      Number.isSafeInteger(time) &&
+      time >= 0 &&
+      p.expires > time &&
+      m.kind !== 'external' &&
+      (m.kind !== 'mcp' || m.isolation === 'isolated') &&
+      p.packages.includes(m.id) &&
+      m.permissions.every((k) => p.permissions.includes(k)) &&
+      trusted(structuredClone(m)) === true
     );
-    requireAllowed(m.kind !== 'mcp' || m.isolation === 'isolated');
   }
   function move(e: RecordEntry, state: Lifecycle['state']) {
     transition('PackageState', e.life.state, state);
@@ -51,7 +54,7 @@ export function createExtensionHost(
     const order: Manifest[] = [];
     for (const item of raw) {
       const m = validate('ex01', item);
-      check(m);
+      requireAllowed(allowed(m));
       const old = entries.get(m.id),
         hash = digest('ex.manifest', m),
         prior = history.get(m.id + '/' + m.version);
@@ -112,10 +115,29 @@ export function createExtensionHost(
       return move(e, 'registered');
     });
   }
+  // Registration checked the graph for cycles. Recheck every dependency
+  // against live trust, sharing results only within one synchronous visit.
+  function dependenciesReady(e: RecordEntry, visited: Map<RecordEntry, boolean>) {
+    return e.manifest.dependencies.every((d) => {
+      const dependency = entries.get(d.id);
+      return dependency?.life.version === d.version && usable(dependency, visited);
+    });
+  }
+  function usable(e: RecordEntry, visited: Map<RecordEntry, boolean>): boolean {
+    if (e.life.state !== 'active') return false;
+    const prior = visited.get(e);
+    if (prior !== undefined) return prior;
+    const ready =
+      allowed(e.manifest) &&
+      dependenciesReady(e, visited) &&
+      e.life.state === 'active' &&
+      entries.get(e.life.id) === e;
+    visited.set(e, ready);
+    return ready;
+  }
   function active(id: string) {
     const e = get(id);
-    check(e.manifest);
-    requireAllowed(e.life.state === 'active');
+    requireAllowed(usable(e, new Map()));
     return e;
   }
   const api: PackagePort = {
@@ -124,8 +146,8 @@ export function createExtensionHost(
     },
     enablePackage(id) {
       const e = get(id);
-      check(e.manifest);
-      for (const d of e.manifest.dependencies) requireAllowed(active(d.id).life.version === d.version);
+      requireAllowed(allowed(e.manifest));
+      requireAllowed(dependenciesReady(e, new Map()));
       if (e.life.state === 'active') return { ...e.life };
       if (e.life.state === 'disabled') e.life.generation++;
       move(e, 'enabled');
@@ -160,9 +182,10 @@ export function createExtensionHost(
     ...api,
     registerPackages,
     listContributions() {
+      const visited = new Map<RecordEntry, boolean>();
       return [...entries.values()]
-        .filter((e) => e.life.state === 'active')
-        .flatMap((e) => structuredClone(active(e.life.id).manifest.contributions));
+        .filter((e) => usable(e, visited))
+        .flatMap((e) => structuredClone(e.manifest.contributions));
     },
     unloadPackage(id: string) {
       for (const e of entries.values())
@@ -177,7 +200,7 @@ export function createExtensionHost(
       e.users.add(c);
       try {
         const output = await action(c.signal);
-        active(id);
+        requireAllowed(active(id) === e && e.life.generation === generation);
         return output;
       } finally {
         e.users.delete(c);
