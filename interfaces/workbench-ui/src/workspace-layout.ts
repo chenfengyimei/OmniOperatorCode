@@ -8,6 +8,7 @@ import { encodeDesk } from './workspace-model.ts';
 
 type Owner = { project: Project; generation: number; request: Request };
 type Options = Owner & {
+  saves: Map<string, Promise<void>>;
   restoreHome: boolean;
   bookmarks: Map<string, Bookmark>;
   reading: boolean;
@@ -36,14 +37,22 @@ function revisionOf({ project, generation }: Owner, view: LayoutView) {
 // while B is in flight. A conflict or an unknown outcome stops the writer.
 export function layoutWriter(owner: Owner, revision: number, saved: string, failed: () => void) {
   let pending: Layout | undefined,
-    running = false,
+    running: Promise<void> | undefined,
     stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const { request, project } = owner;
   async function flush() {
     clearTimeout(timer);
-    if (running || stopped) return;
-    running = true;
+    while (running) await running;
+    if (!pending || stopped) return;
+    running = drain();
+    try {
+      await running;
+    } finally {
+      running = undefined;
+    }
+  }
+  async function drain() {
     try {
       while (pending) {
         const layout = pending;
@@ -63,10 +72,9 @@ export function layoutWriter(owner: Owner, revision: number, saved: string, fail
         saved = signature;
       }
     } catch {
+      pending = undefined;
       stopped = true;
       failed();
-    } finally {
-      running = false;
     }
   }
   return {
@@ -81,7 +89,7 @@ export function layoutWriter(owner: Owner, revision: number, saved: string, fail
 }
 
 export function useWorkbenchLayout(options: Options) {
-  const { enabled, project, generation, request, tabs, view, collapsed } = options;
+  const { enabled, project, generation, request, tabs, view, collapsed, saves } = options;
   const [loaded, ready] = useState(!enabled);
   const writer = useRef<ReturnType<typeof layoutWriter> | undefined>(undefined);
   const latest = useRef(options);
@@ -101,57 +109,59 @@ export function useWorkbenchLayout(options: Options) {
     if (!enabled) return;
     const owner = { project, generation, request };
     const first = latest.current;
+    const scope = JSON.stringify([project.id, project.trust, generation]);
+    const controller = new AbortController();
     let live = true;
     const failed = () => {
       if (live) latest.current.failed();
     };
-    void request<LayoutView>({ action: 'layout' })
-      .then((result) => {
-        if (!live) return;
-        const revision = revisionOf(owner, result);
-        const now = latest.current;
-        const target = now.view;
-        const saved = result.layout;
+    const read = async () => {
+      // A different project opens immediately. Only a return to the same
+      // binding waits for its previous writer and original receipt lookup.
+      const pending = saves.get(scope);
+      if (pending) await pending;
+      if (!live) return;
+      const result = await request<LayoutView>({ action: 'layout' }, controller.signal);
+      if (!live) return;
+      const revision = revisionOf(owner, result);
+      const now = latest.current;
+      const target = now.view;
+      const saved = result.layout;
+      if (saved && first.tabs.desk === now.tabs.desk && !now.tabs.edited()) {
+        const primary = now.tabs.restore(saved);
+        const atHome =
+          first.restoreHome &&
+          first.view.page === 'chat' &&
+          !first.view.session &&
+          !first.view.panel &&
+          !first.view.run &&
+          target.page === 'chat' &&
+          !target.session &&
+          !target.panel &&
+          !target.run &&
+          !now.editing();
         if (
-          saved &&
-          first.tabs.desk === now.tabs.desk &&
-          first.collapsed === now.collapsed &&
-          !now.tabs.edited() &&
-          !now.editing()
-        ) {
-          const primary = now.tabs.restore(saved);
-          if (
-            now.reading &&
-            primary?.session &&
-            primary.bookmark &&
-            // A Worker or diff deep link only targets that pane, not Main.
-            (!target.run || (!!target.panel && target.panel !== 'tabs')) &&
-            (target.session === primary.session || (first.restoreHome && !target.session)) &&
-            !now.bookmarks.has(primary.session)
-          )
-            now.bookmarks.set(primary.session, primary.bookmark);
-          now.hide(saved.collapsed ?? false);
-          if (
-            first.restoreHome &&
-            target.page === 'chat' &&
-            !target.session &&
-            !target.panel &&
-            // A Worker or diff deep link only targets that pane, not Main.
-            (!target.run || (!!target.panel && target.panel !== 'tabs')) &&
-            !first.view.session &&
-            !first.view.panel &&
-            first.view.page === 'chat'
-          ) {
-            const session =
-              saved.groups.flatMap((g) => g.tabs).find((t) => t.kind === 'primary')?.session ?? '';
-            if (session || saved.visible !== false)
-              now.navigate({ ...target, session, panel: saved.visible === false ? undefined : 'tabs' }, true);
-          }
+          now.reading &&
+          primary?.session &&
+          primary.bookmark &&
+          // A Worker or diff deep link only targets that pane, not Main.
+          (!target.run || (!!target.panel && target.panel !== 'tabs')) &&
+          (target.session === primary.session || atHome) &&
+          !now.bookmarks.has(primary.session)
+        )
+          now.bookmarks.set(primary.session, primary.bookmark);
+        if (first.collapsed === now.collapsed) now.hide(saved.collapsed ?? false);
+        if (atHome) {
+          const session = primary?.session ?? '';
+          if (session || saved.visible !== false)
+            now.navigate({ ...target, session, panel: saved.visible === false ? undefined : 'tabs' }, true);
         }
-        const baseline =
-          saved ?? encodeDesk(first.tabs.desk, first.view.session, !!first.view.panel, first.collapsed);
-        writer.current = layoutWriter(owner, revision, JSON.stringify(baseline), failed);
-      })
+      }
+      const baseline =
+        saved ?? encodeDesk(first.tabs.desk, first.view.session, !!first.view.panel, first.collapsed);
+      writer.current = layoutWriter(owner, revision, JSON.stringify(baseline), failed);
+    };
+    void read()
       .catch(failed)
       .finally(() => {
         if (live) ready(true);
@@ -163,18 +173,20 @@ export function useWorkbenchLayout(options: Options) {
     return () => {
       live = false;
       document.removeEventListener('visibilitychange', flush);
-      flush();
+      controller.abort();
+      const pending = writer.current?.flush();
       writer.current = undefined;
+      if (pending) {
+        saves.set(scope, pending);
+        void pending.finally(() => {
+          if (saves.get(scope) === pending) saves.delete(scope);
+        });
+      }
     };
-  }, [enabled, generation, project, request]);
+  }, [enabled, generation, project, request, saves]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the signature excludes local editor state.
   useEffect(() => {
     if (loaded && enabled && view.page === 'chat') writer.current?.queue(layout);
   }, [enabled, loaded, signature, view.page]);
-  return {
-    loaded,
-    flushLayout: () => {
-      void writer.current?.flush();
-    },
-  };
+  return loaded;
 }

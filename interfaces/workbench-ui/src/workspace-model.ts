@@ -336,9 +336,57 @@ export function sameWorker(p: Place, source: Focus) {
   );
 }
 
+// A tab's Back stack can contain more than one requested Worker. Move the
+// other places to distinct tabs; copying their editor state would create
+// duplicate writers. Keep the displayed place and unrelated history together.
+export function teamLayout(
+  desk: Desk,
+  session: string,
+  run: string,
+  members: { workerId: string; module: string }[],
+  nextTab: () => number,
+  nextPlace: () => number,
+) {
+  const tabs = desk.groups.flatMap((g) => g.tabs);
+  const used = new Set<string>();
+  const targets = members.map(({ workerId, module }) => {
+    const source = { session, run, workerId };
+    for (const tab of tabs) {
+      const found = tab.path.find((p) => sameWorker(p, source));
+      if (found) return { source, module, tab, found };
+    }
+    return { source, module, tab: undefined, found: undefined };
+  });
+  const keep = new Map<number, Place>();
+  const selected = new Set<Place>();
+  for (const { source, tab, found } of targets) {
+    if (used.has(source.workerId)) return;
+    used.add(source.workerId);
+    if (!tab || !found) continue;
+    if (selected.has(found)) return;
+    selected.add(found);
+    if (!keep.has(tab.id) || tab.path[tab.at] === found) keep.set(tab.id, found);
+  }
+  const wanted = targets.map(({ source, module, tab, found }): InspectorTab => {
+    const place: Place = {
+      ...(found ?? { id: nextPlace(), page: 'worker', drafts: new Map() }),
+      source,
+      title: module,
+      ...(found?.source?.run !== run && { bookmark: undefined }),
+    };
+    if (!tab || !found || keep.get(tab.id) !== found) return { ...newTab(nextTab()), at: 0, path: [place] };
+    const path = tab.path.filter((p) => p === found || !selected.has(p));
+    const at = path.indexOf(found);
+    path[at] = place;
+    return { ...tab, path, at };
+  });
+  return tileWorkers(desk, wanted);
+}
+
 // Reuse visible space first, then split the least subdivided Worker pane.
 // Preserve other tabs and never discard a draft just to open a team.
 export function tileWorkers(desk: Desk, wanted: InspectorTab[]) {
+  if (new Set(wanted.map((t) => t.id)).size !== wanted.length) return;
   let next = { ...desk, zoom: '' };
   const occupied = new Set<string>();
   for (const tab of wanted) {
@@ -377,7 +425,23 @@ export function tileWorkers(desk: Desk, wanted: InspectorTab[]) {
     dest ??=
       next.groups.find((g) => spare(g) && g.tabs.length < 32) ??
       next.groups.find((g) => g.selected === 0 && g.tabs.length < 32);
-    if (!dest) return;
+    if (!dest) {
+      // The pane limit is independent of team size. Keep the visible
+      // Workers selected and put the rest in reachable background tabs.
+      const slot =
+        group ??
+        next.groups.filter((g) => g.tabs.length < 32).sort((a, b) => a.tabs.length - b.tabs.length)[0];
+      if (!slot) return;
+      next = {
+        ...next,
+        groups: next.groups.map((g) =>
+          g === slot
+            ? { ...g, tabs: group ? g.tabs.map((t) => (t.id === tab.id ? tab : t)) : [...g.tabs, tab] }
+            : g,
+        ),
+      };
+      continue;
+    }
     if (group && group !== dest) next = moveTab(next, tab.id, dest.id);
     const to = dest.id;
     next = choose(

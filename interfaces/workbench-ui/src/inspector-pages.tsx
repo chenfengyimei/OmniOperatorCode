@@ -37,6 +37,7 @@ import type { SessionMenuState } from './session-menu.js';
 import { ProviderSettings } from './settings.js';
 import { EnvironmentSettings } from './settings-build.js';
 import { describe, Icon } from './ui.js';
+import { workerBinding } from './worker-routing.js';
 import { WorkerChat, type WorkerSource } from './worker-chat.js';
 import type { InspectorTab, Place } from './workspace-model.js';
 
@@ -654,12 +655,10 @@ function SideChat({
 }) {
   const { lang: en, request, project, refresh } = tools;
   const { id, source, drafts, quote } = place;
-  const mismatched = !!worker && !!place.restoredSession && initial !== place.restoredSession;
-  const session = worker
-    ? mismatched
-      ? ''
-      : (place.workerSession ?? initial ?? '')
-    : (source?.session ?? '');
+  const [pinned] = useState(place.restoredSession ?? place.workerSession);
+  const linked = worker && workerBinding(initial ?? '', pinned, place.workerSession);
+  const mismatched = !!worker && linked === undefined;
+  const session = worker ? (linked ?? '') : (source?.session ?? '');
   const mirror = !!session && session === main;
   const { visit, patch } = group;
   useLayoutEffect(() => {

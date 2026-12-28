@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { workerLocation, workerTarget } from '../interfaces/workbench-ui/src/worker-routing.ts';
+import {
+  workerBinding,
+  workerLocation,
+  workerTarget,
+} from '../interfaces/workbench-ui/src/worker-routing.ts';
 
 const members = ['auth', 'payment'].map((module) => ({
   workerId: 'worker-' + module,
@@ -33,4 +37,13 @@ test('rechecks use the original run and reviewers never inherit a developer iden
     session: 'session',
     run: 'original',
   });
+});
+
+test('reopening a Worker validates the pinned conversation while first sends can create one', () => {
+  assert.equal(workerBinding('', undefined, undefined), '');
+  assert.equal(workerBinding('', undefined, 'created'), 'created');
+  assert.equal(workerBinding('linked', 'linked', 'linked'), 'linked');
+  assert.equal(workerBinding('other', 'linked', undefined), undefined);
+  assert.equal(workerBinding('', 'linked', 'linked'), undefined);
+  assert.equal(workerBinding('other', undefined, 'created'), undefined);
 });

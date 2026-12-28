@@ -104,10 +104,10 @@ try {
     await page.locator('.rail .project').click();
     await panel.locator('.project-manager').waitFor();
   };
-  const ready = async (name) => {
+  const ready = async (name, tabs = false) => {
     await page.locator('.project b').filter({ hasText: name }).waitFor();
-    await page.locator('.composer textarea').waitFor();
-    assert.match(page.url(), /\/c\/new$/);
+    await page.locator('main .composer textarea').waitFor();
+    assert.match(page.url(), tabs ? /\/c\/new\/tabs\/none$/ : /\/c\/new$/);
   };
   const fits = async () => {
     assert(
@@ -178,16 +178,73 @@ try {
   await button('仍然切换').click();
   await ready('春日 · 工程');
   assert.equal(await input.inputValue(), '');
+  // The write reaches the real host. Only its response is held. Leaving
+  // and returning during that gap must not restore the intermediate state.
+  const sent = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let held = false,
+    returning = false;
+  const returningActions = [];
+  await page.route('**/workbench/v1', async (route) => {
+    const { body } = route.request().postDataJSON();
+    if (returning && ['layout', 'setLayout'].includes(body.action)) returningActions.push(body.action);
+    if (body.action !== 'setLayout' || !body.layout.visible || held) return route.continue();
+    held = true;
+    const response = await route.fetch();
+    assert((await response.json()).ok);
+    sent.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
   await page.getByRole('button', { name: '浏览文件' }).click();
-  await page.getByRole('button', { name: 'example.ts', exact: true }).waitFor();
+  const example = page.getByRole('button', { name: 'example.ts', exact: true });
+  await example.waitFor();
+  await Promise.race([
+    sent.promise,
+    new Promise((_, reject) => setTimeout(() => reject(Error('no layout write')), 5000).unref()),
+  ]);
+  const inspector = page.getByRole('button', { name: 'Inspector', exact: true });
+  await inspector.click();
+  await show();
+  await button('星河工作室').click();
+  await ready('星河工作室');
+  await show();
+  returning = true;
+  await button('春日 · 工程').click();
+  await ready('春日 · 工程');
+  const closed = page.waitForResponse((r) => {
+    if (!r.url().endsWith('/workbench/v1')) return false;
+    const { body } = r.request().postDataJSON();
+    return body.action === 'setLayout' && !body.layout.visible;
+  });
+  const restored = page.waitForResponse(
+    (r) => r.url().endsWith('/workbench/v1') && r.request().postDataJSON().body.action === 'layout',
+  );
+  release.resolve();
+  assert((await (await closed).json()).ok);
+  assert((await (await restored).json()).ok);
+  await ready('春日 · 工程');
+  assert.deepEqual(returningActions.slice(0, 2), ['setLayout', 'layout']);
+  const saved = page.waitForResponse((r) => {
+    if (!r.url().endsWith('/workbench/v1')) return false;
+    const { body } = r.request().postDataJSON();
+    return body.action === 'setLayout' && body.layout.visible;
+  });
+  await inspector.click();
+  await example.waitFor();
   await page.getByRole('button', { name: '新建会话', exact: true }).click();
-  await ready('春日 · 工程');
+  await page.locator('main .composer textarea:focus').waitFor();
+  await ready('春日 · 工程', true);
+  assert((await (await saved).json()).ok);
   await page.reload();
-  await ready('春日 · 工程');
+  await ready('春日 · 工程', true);
+  await example.waitFor();
   await show();
   assert.equal(await panel.locator('.folder-row').count(), 2);
-  await button('环境与用量').click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '打开设置', exact: true }).click();
   await page.getByRole('button', { name: 'English', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await page.getByRole('button', { name: 'Theme' }).click();
   await page.setViewportSize({ width: 320, height: 640 });
   await page.locator('.toggle').click();
@@ -219,7 +276,8 @@ try {
     JSON.stringify({
       browser: browser.version(),
       build: web.build,
-      folders: 'cancel, unavailable, replaced, open, reveal, scan, switch, draft, reload, abort',
+      folders:
+        'cancel, unavailable, replaced, open, reveal, scan, switch, delayed save, draft, focus, tabs, reload, abort',
       native: 'simulated',
       externalModel: false,
     }),

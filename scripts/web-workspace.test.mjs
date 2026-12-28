@@ -13,6 +13,7 @@ import {
   removeGroup,
   removeTab,
   sameWorker,
+  teamLayout,
   tileWorkers,
 } from '../interfaces/workbench-ui/src/workspace-model.ts';
 
@@ -142,10 +143,12 @@ writer.queue({ ...original, visible: false });
 const saved = writer.flush();
 writer.queue({ ...original, collapsed: false });
 writer.queue(original);
-await writer.flush();
+const leaving = writer.flush().then(() => writes.length);
+await Promise.resolve();
 assert.equal(writes.length, 1);
 first.resolve();
 await saved;
+assert.equal(await leaving, 2, 'leaving must wait for the final queued layout');
 assert.deepEqual(
   writes.map((w) => w.revision),
   [2, 3],
@@ -201,3 +204,63 @@ assert(sameWorker(worker, { ...worker.source, run: randomUUID() }));
 for (const patch of [{ session: randomUUID() }, { reviewer: true }, { workerId: randomUUID() }]) {
   assert(!sameWorker(worker, { ...worker.source, ...patch }));
 }
+
+// The same tab can have visited both Workers. Comparing them must preserve
+// both places, each local draft and the inactive non-Worker history.
+const combined = initialDesk();
+const historyTab = combined.groups[1].tabs[0];
+const pair = assigned.slice(0, 2).map((t, i) => ({
+  ...t.path[0],
+  drafts: new Map([['', { text: 'local-' + i, dirty: true }]]),
+  workerSession: randomUUID(),
+  bookmark: { id: t.path[0].source.run, ordinal: 2, top: -1 },
+}));
+historyTab.path = [pair[0], { id: 500, page: 'tasks' }, pair[1]];
+historyTab.at = 2;
+const both = pair.map((_p, at) => ({ ...historyTab, at: at * 2 }));
+const invalid = tileWorkers(combined, both);
+assert.equal(invalid, undefined, 'a tab cannot be displayed in two groups at once');
+const large = Array.from({ length: 12 }, (_, i) => ({
+  ...newTab(i + 40),
+  at: 0,
+  path: [{ id: i + 1000, page: 'worker', source: { workerId: randomUUID(), session, run: randomUUID() } }],
+}));
+const many = tileWorkers(initialDesk(), large);
+assert(many, 'larger teams must remain accessible as tabs');
+check(many);
+assert.equal(many.groups.length, 8);
+assert.equal(many.groups.flatMap((g) => g.tabs).filter((t) => t.path.length).length, 12);
+assert.deepEqual(tileWorkers(many, large).groups, many.groups);
+check(decodeDesk(encodeDesk(many, session, true, false)).desk);
+
+let next = 2000;
+const fresh = () => ++next;
+const members = pair.map((place, i) => ({ workerId: place.source.workerId, module: 'm' + i }));
+const nextRun = randomUUID();
+const separated = teamLayout(combined, session, nextRun, members, fresh, fresh);
+check(separated);
+const places = separated.groups.flatMap((g) => g.tabs).flatMap((t) => t.path);
+assert.equal(places.filter((p) => p.page === 'tasks').length, 1);
+for (const original of pair) {
+  const matches = places.filter((p) => p.id === original.id);
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].source.run, nextRun);
+  assert.equal(matches[0].workerSession, original.workerSession);
+  assert.equal(matches[0].drafts, original.drafts);
+  assert.equal(matches[0].bookmark, undefined);
+}
+assert.equal(historyTab.path.length, 3);
+assert.deepEqual(teamLayout(separated, session, nextRun, members, fresh, fresh), separated);
+assert.equal(teamLayout(combined, session, nextRun, [members[0], members[0]], fresh, fresh), undefined);
+const encoded = encodeDesk(separated, session, true, false);
+assert.doesNotMatch(JSON.stringify(encoded), /local-|drafts/);
+const reloaded = decodeDesk(encoded).desk;
+check(reloaded);
+assert.deepEqual(
+  reloaded.groups
+    .flatMap((g) => g.tabs)
+    .flatMap((t) => t.path.map((p) => p.restoredSession))
+    .sort(),
+  pair.map((p) => p.workerSession).sort(),
+);
+console.log('Worker history, editor identity, overflow tabs and restore passed');

@@ -123,6 +123,7 @@ function Reconnect({ en, direct, retry }: { en: boolean; direct: boolean; retry:
 
 function ProjectView({
   startAtHome,
+  layoutSaves,
   generation,
   channel,
   access,
@@ -138,6 +139,7 @@ function ProjectView({
   theme: setTheme,
 }: {
   startAtHome: boolean;
+  layoutSaves: Map<string, Promise<void>>;
   generation: number;
   channel: Channel;
   access: Access;
@@ -250,7 +252,8 @@ function ProjectView({
   const [, updateBookmark] = useState(0);
   const bookmarkChanged = useCallback(() => updateBookmark((v) => v + 1), []);
   const [unavailable, markUnavailable] = useState<string>();
-  const { loaded, flushLayout } = useWorkbenchLayout({
+  const loaded = useWorkbenchLayout({
+    saves: layoutSaves,
     restoreHome: useRef(startAtHome).current,
     bookmarks,
     reading: channel.reading,
@@ -509,10 +512,7 @@ function ProjectView({
       update={updateProjects}
       select={(next) => {
         if (!embedded) show('');
-        if (next.id !== project.id) {
-          flushLayout();
-          select(next);
-        }
+        if (next.id !== project.id) select(next);
       }}
       edited={() =>
         !!quote ||
@@ -965,7 +965,7 @@ function ProjectView({
   const newConversation = () => {
     openChat('');
     requestAnimationFrame(() => {
-      if (window.location.hash.endsWith('/c/new') && !document.hidden)
+      if (/\/c\/new(?:\/tabs\/none)?$/.test(window.location.hash) && !document.hidden)
         document
           .querySelector<HTMLTextAreaElement>('main .composer textarea')
           ?.focus({ preventScroll: true });
@@ -1828,6 +1828,7 @@ function App() {
   const [attempt, requestConfirmation] = useState(0);
   const [code, showCode] = useState('');
   const { hash, write } = useAddress();
+  const [layoutSaves] = useState(() => new Map<string, Promise<void>>());
   const target = access && locate(hash, access.projects, session?.direct ? 'chat' : 'board');
   const launchProjectId =
     /^#\/p\/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:\/|$)/.exec(hash)?.[1];
@@ -2050,6 +2051,7 @@ function App() {
     return (
       <ProjectView
         startAtHome={target.generation === 0}
+        layoutSaves={layoutSaves}
         key={project.id + ':' + project.trust + ':' + bound.generation}
         channel={session}
         generation={bound.generation}

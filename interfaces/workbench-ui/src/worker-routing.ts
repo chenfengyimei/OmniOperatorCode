@@ -22,3 +22,10 @@ export function workerTarget(members: readonly Member[], requested: string | und
   const member = requested ? members.find((m) => m.workerId === requested) : members[0];
   return member ? { kind: 'member' as const, member } : { kind: 'missing' as const };
 }
+
+// The first send can create a linked thread while this editor stays open.
+// A restored or reused editor must revalidate its pin before using it.
+export function workerBinding(initial: string, pinned?: string, current?: string) {
+  if ((pinned && pinned !== initial) || (initial && current && initial !== current)) return;
+  return current ?? initial;
+}

@@ -23,7 +23,7 @@ import {
   type Selection,
   type Split,
   sameWorker,
-  tileWorkers,
+  teamLayout,
 } from './workspace-model.js';
 
 const labels: Record<Destination, [IconName, string, string]> = {
@@ -210,26 +210,14 @@ export function useInspectorTabs() {
     };
   }
   function openTeam(session: string, run: string, members: { workerId: string; module: string }[]) {
-    const wanted = members.map(({ workerId, module }, index) => {
-      const source = { session, run, workerId };
-      for (const tab of allTabs) {
-        const at = tab.path.findIndex(
-          (p) => sameWorker(p, source) || (index === 0 && sameWorker(p, { session, run })),
-        );
-        if (at < 0) continue;
-        return {
-          ...tab,
-          at,
-          path: tab.path.map((p, i) =>
-            i === at
-              ? { ...p, source, title: module, ...(p.source?.run !== run && { bookmark: undefined }) }
-              : p,
-          ),
-        };
-      }
-      return { ...newTab(++serial.current), at: 0, path: [{ ...place('worker', source), title: module }] };
-    });
-    const result = tileWorkers(desk, wanted);
+    const result = teamLayout(
+      desk,
+      session,
+      run,
+      members,
+      () => ++serial.current,
+      () => ++sequence.current,
+    );
     if (result) setDesk(result);
     else limit(true);
   }
