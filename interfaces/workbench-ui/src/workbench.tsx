@@ -1,3 +1,4 @@
+import { activeMode, modeInfo, roleName } from '@omnioperator/workbench-client';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -14,7 +15,6 @@ import {
 import { ApprovalSource, ChatStatus, Decisions, InterruptedTurns, Subnav } from './board/home.js';
 import { Details, Workspace } from './board/index.js';
 import { workStatus } from './board/progress.js';
-import { Host, useHost, type HostServices } from './host.js';
 import { useBuildDefaults } from './build-defaults.js';
 import { appendReference } from './change-feedback.js';
 import type { Access, Channel, Project, Reference, Request, Run, Snapshot, Timeline } from './channel.js';
@@ -23,11 +23,11 @@ import { Collaboration, type GraphRequest } from './collaboration.js';
 import { Chat, type ComposerDraft } from './conversation.js';
 import { panelSemantics, useNarrow, wrapTab } from './focus.js';
 import { type Bookmark, mergeTimeline } from './history.js';
+import { Host, type HostServices, useHost } from './host.js';
 import { Files, Inbox, type Item, Recovery } from './inspect.js';
 import { InspectorGroupLayout, MainPane, WorkspaceFrame } from './inspector-divider.js';
 import { InspectorPages } from './inspector-pages.js';
 import { useInspectorTabs } from './inspector-tabs.js';
-import { activeMode, modeInfo, roleName } from '@omnioperator/workbench-client';
 import { type ModelTuning, type SessionModel, useModels, useTuning } from './model-config.js';
 import { home, type Location, locate, type Page, pathFor, projectPath, useAddress } from './navigation.js';
 import { usePersonalProfile } from './personal-profile.js';
@@ -37,9 +37,9 @@ import { Projects } from './projects.js';
 import { useBranchCreation, useChatCommands, useDelivery, useOperationReceipt } from './receipt.js';
 import { conversationName } from './request-text.js';
 import { ConversationMatches } from './search.js';
-import { ProfileMenu, SettingsOverlay, type SettingsSection } from './settings.js';
-import { SessionTree } from './session-tree.js';
 import { useSessionDirectory, type WorkerRow } from './session-directory.js';
+import { type SessionActivity, SessionTree } from './session-tree.js';
+import { ProfileMenu, SettingsOverlay, type SettingsSection } from './settings.js';
 import { RailMenu } from './sidebar.js';
 import { Confirm, describe, Icon, type IconName, Mark, Modal } from './ui.js';
 import { useWorkbenchLayout } from './workspace-layout.js';
@@ -915,6 +915,16 @@ function ProjectView({
   const list = snapshot?.items.filter((x) => x.state === (older ? 'archived' : 'open')) ?? [];
   // Only actionable host decisions get a badge. Routine progress belongs in the conversation.
   const signals = useSessionSignals(request, overview.data, en);
+  const activity = new Map<string, SessionActivity>();
+  for (const item of overview.data?.items ?? []) {
+    const attention = !!item.attention;
+    const running = item.state === 'queued' || item.state === 'running' || item.tasks.running > 0;
+    const previous = activity.get(item.session);
+    activity.set(item.session, {
+      attention: !!previous?.attention || attention,
+      running: !!previous?.running || running,
+    });
+  }
   const openWorkers = shortcuts.allTabs.flatMap((tab) => {
     const place = tab.path[tab.at];
     if (place?.page !== 'worker' || !place.source || place.cleared) return [];
@@ -1173,6 +1183,7 @@ function ProjectView({
             covered={covered}
             older={older}
             signals={signals}
+            activity={activity}
             fallback={list}
             active={page === 'chat' ? session : ''}
             open={openChat}

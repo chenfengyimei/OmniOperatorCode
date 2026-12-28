@@ -241,6 +241,13 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
 .shell .rail .label{padding:0 0 2px 7px;font-size:12.5px;flex:none}
 .shell .label button{gap:4px;color:var(--muted)}
 .shell .sessions{scrollbar-width:thin;scrollbar-color:var(--rail-active) transparent;overscroll-behavior:contain}
+.shell .session-filters{display:flex;gap:3px;padding:3px 1px 7px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line);margin-bottom:4px}
+.shell .session-filters::-webkit-scrollbar{display:none}
+.shell .session-filters button{display:inline-flex;align-items:center;gap:4px;flex:none;min-height:27px;padding:3px 7px;border:0;border-radius:7px;color:var(--muted);font-size:11.5px;white-space:nowrap}
+.shell .session-filters button:hover:not(:disabled){background:var(--rail-hover);color:var(--text)}
+.shell .session-filters button[aria-selected=true]{background:var(--rail-active);color:var(--text);font-weight:550}
+.shell .session-filters button[aria-selected=true] span{background:var(--tint);color:var(--brand)}
+.shell .session-filters button span{min-width:16px;padding:1px 4px;border-radius:8px;background:var(--sub);color:var(--muted);font-size:10px;text-align:center;font-variant-numeric:tabular-nums}
 .shell .sessions .nav>svg{color:var(--muted)}
 .shell .sessions p,.shell .sessions>button:not(.nav){padding-left:7px}
 .shell .sessions .session-signal{flex:none;margin-left:auto;line-height:0}
@@ -424,6 +431,7 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
  .flow-progress .wb-state svg{display:none}
 }
 .shell .sessions .session-signal:is([data-state=approval],[data-state=waiting],[data-state=intervention],[data-state=unknown]) svg{color:var(--warn)}
+.shell .sessions .session-signal[data-state=running] svg{color:var(--brand)}
 .shell .sessions .session-signal[data-state=acceptance] svg{color:var(--green)}
 
 .wb-navigation{display:flex;gap:6px 14px;flex-wrap:wrap;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
