@@ -50,8 +50,9 @@ export function runtimeAdapter(
     capacities.set(handle, budget);
     return handle;
   }
+  const mainWorkspace = (project: string) => hash(['main', project]);
   async function main(r: MainRequest) {
-    const workspace = hash(['main', r.projectId]),
+    const workspace = mainWorkspace(r.projectId),
       input = resolve(r.id, 'main', workspace);
     const { definition, limits } = input.config;
     ensure(!input.bindings.length && !definition.tools.length, 'DENIED');
@@ -89,7 +90,9 @@ export function runtimeAdapter(
       await handle.drain();
     }
   }
-  workerLimits.set(open, dispatch.bindWorkers);
+  workerLimits.set(open, (requested, project, sent) =>
+    dispatch.bindWorkers(requested, { workspace: mainWorkspace(project), sent }),
+  );
   return Object.freeze({ open, main, close: host.close });
 }
 export type RuntimeAdapter = ReturnType<typeof runtimeAdapter>;

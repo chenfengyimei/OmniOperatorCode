@@ -1,4 +1,4 @@
-import { bindWorkerLimit } from '@omnioperator/owa-adapters/dispatch-v1';
+import { bindDispatch } from '@omnioperator/owa-adapters/dispatch-v1';
 import { withReceiptPages } from './receipt-pages.js';
 import { bindControls, controls } from './control-store.js';
 import { results, workSources, workStore } from './work-store.js';
@@ -27,6 +27,7 @@ import {
   repair,
   waitCycle,
   mainAgent,
+  unansweredMain,
   governance,
   evaluate,
   watchdog,
@@ -263,7 +264,7 @@ export function openProject(options: Options, detach = () => {}) {
         profiles,
         budget,
         gate,
-        bindWorkerLimit(rt, requested),
+        bindDispatch(rt, requested, projectId, (key) => unansweredMain(db, key)),
         work?.prepare,
         (a) => {
           if (a.contract.relations.length)

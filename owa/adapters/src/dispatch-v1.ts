@@ -3,6 +3,11 @@ import { workerLimits } from './capacity.js';
 
 // A host may wrap main() to collect diagnostics. Bind the actual Worker
 // opener so a wrapper cannot accidentally disconnect its runtime limit.
-export function bindWorkerLimit(runtime: RuntimeAdapter, requested: number) {
-  return workerLimits.get(runtime.open)?.(requested) ?? requested;
+export function bindDispatch(
+  runtime: RuntimeAdapter,
+  requested: number,
+  projectId: string,
+  sent: (key: string) => boolean,
+) {
+  return workerLimits.get(runtime.open)?.(requested, projectId, sent) ?? requested;
 }

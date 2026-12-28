@@ -96,37 +96,101 @@ export function adopt(
         r.intents.every((t) => t.state === 'settled'),
         'CORRUPT',
       );
-    for (const a of r.attempts) {
-      if (a.state !== 'sent' && a.state !== 'reserved') continue;
-      const charge = r.charges.find((c) => c.id === a.id);
-      ensure(charge?.status === 'reserved' && !r.pending, 'CORRUPT');
-      if (a.state === 'reserved') {
-        a.state = 'settled';
-        charge.status = 'rejected';
-        charge.tokens = 0;
-        charge.costMicros = 0;
-      } else {
-        a.state = 'unknown';
-        charge.status = 'unknown';
-        if (a.kind === 'decision') {
-          r.view = { ...transition(r.view, r.cancel ? 'cancelled' : 'failed'), reason: 'INTERRUPTED' };
-          for (const i of d.inputs) discardInput(i, r);
-        }
+    settleInterrupted(d, r);
+    events.push(recoveryEvent(d, r, now));
+  }
+  commitRecovery(store, d, revision, events);
+  return d.session;
+}
+
+function settleInterrupted(d: Journal, r: RunRecord) {
+  for (const a of r.attempts) {
+    if (a.state !== 'sent' && a.state !== 'reserved') continue;
+    const charge = r.charges.find((c) => c.id === a.id);
+    ensure(charge?.status === 'reserved' && !r.pending, 'CORRUPT');
+    if (a.state === 'reserved') {
+      a.state = 'settled';
+      charge.status = 'rejected';
+      charge.tokens = 0;
+      charge.costMicros = 0;
+    } else {
+      a.state = 'unknown';
+      charge.status = 'unknown';
+      if (a.kind === 'decision') {
+        r.view = { ...transition(r.view, r.cancel ? 'cancelled' : 'failed'), reason: 'INTERRUPTED' };
+        for (const i of d.inputs) discardInput(i, r);
       }
     }
-    d.audit.push({ runId, step: r.view.step, at: now, kind: 'recovery' });
-    events.push({
-      seq: ++d.seq,
-      sessionId: id,
-      runId,
-      at: now,
-      step: r.view.step,
-      state: r.view.state,
-      kind: 'recovered',
-    });
   }
+}
+
+function commitRecovery(store: Store, d: Journal, revision: number, events: RuntimeEvent[]) {
   d.session.generation++;
   d.session.revision++;
   store.commit(d, revision, events);
-  return d.session;
+}
+
+// A crash can leave a single-step Main question holding its logical workspace.
+// This path never adopts a host or returns its history. It may only end an
+// interrupted, tool-free run already fenced as sent in the project journal.
+export function interruptConsultation(
+  store: Store,
+  id: string,
+  workspace: string,
+  sent: (key: string) => boolean,
+  now: number,
+) {
+  const d = store.read(id),
+    a = d?.assignment,
+    r = d?.runs[0];
+  if (
+    !d ||
+    !a ||
+    !r ||
+    d.runs.length !== 1 ||
+    a.workspaceBinding !== workspace ||
+    a.assignmentId !== d.session.agentId ||
+    id !== hash(['worker', d.session.agentId, a.assignmentId]) ||
+    r.view.id !== hash([id, a.assignmentId]) ||
+    r.view.turnId !== a.assignmentId ||
+    a.outputContract !== 'text' ||
+    a.allowedCapabilities.length ||
+    a.inputReferences.length ||
+    a.budget.tools ||
+    a.budget.steps !== 1 ||
+    a.budget.retries ||
+    r.limits.tools ||
+    r.limits.steps !== 1 ||
+    r.limits.retries ||
+    !['queued', 'running'].includes(r.view.state) ||
+    r.pending ||
+    r.intents.length ||
+    r.attempts.length > 1 ||
+    r.charges.length !== r.attempts.length ||
+    r.attempts.some((t) => t.kind !== 'decision' || t.state !== 'sent') ||
+    !sent(a.assignmentId)
+  )
+    return false;
+  reconstruct(d);
+  settleInterrupted(d, r);
+  if (!terminal(r.view.state)) {
+    r.view = { ...transition(r.view, 'failed'), reason: 'INTERRUPTED' };
+    for (const i of d.inputs) discardInput(i, r);
+  }
+  commitRecovery(store, d, d.session.revision, [recoveryEvent(d, r, now)]);
+  return true;
+}
+
+function recoveryEvent(d: Journal, r: RunRecord, now: number): RuntimeEvent {
+  const runId = r.view.id;
+  d.audit.push({ runId, step: r.view.step, at: now, kind: 'recovery' });
+  return {
+    seq: ++d.seq,
+    sessionId: d.session.id,
+    runId,
+    at: now,
+    step: r.view.step,
+    state: r.view.state,
+    kind: 'recovered',
+  };
 }

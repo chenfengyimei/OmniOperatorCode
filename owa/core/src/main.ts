@@ -10,6 +10,10 @@ export type Think = (req: {
   budget: Budget;
 }) => Promise<Omit<Report, 'runId'>>;
 type Reply = { id: string; state: 'sent' | 'done' | 'failed'; text?: string };
+export function unansweredMain(db: Unit, id: string) {
+  const row = db.get<Reply>('main', id);
+  return row?.id === id && row.state === 'sent' && db.get('contacted', id) === true;
+}
 export function mainAgent(
   db: Unit,
   s: ReturnType<typeof scheduler>,

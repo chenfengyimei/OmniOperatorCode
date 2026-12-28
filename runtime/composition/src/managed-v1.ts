@@ -19,7 +19,7 @@ import { Feed } from '@omnioperator/rt-events';
 import { memory, sqlite } from '@omnioperator/rt-persistence';
 import { Runner } from '@omnioperator/rt-loop';
 import { Catalog } from '@omnioperator/rt-tools';
-import { adopt, reconstruct } from '@omnioperator/rt-recovery';
+import { adopt, reconstruct, interruptConsultation } from '@omnioperator/rt-recovery';
 import type { HostConfig, RuntimeConfig } from './index.js';
 import { mark, status, wall } from './shared.js';
 
@@ -275,9 +275,13 @@ export function createManagedRuntime(options: RuntimeConfig) {
       return closing;
     },
   });
-  limits.set(api, (requested) => {
+  limits.set(api, (requested, prior) => {
     ensure(!closing && !handles.size, 'CONFLICT');
-    return slots.bind(requested);
+    const limit = slots.bind(requested);
+    const hold = prior && occupied.get(prior.workspace);
+    if (prior && hold && interruptConsultation(store, hold.id, prior.workspace, prior.sent, clock.now()))
+      occupied.delete(prior.workspace);
+    return limit;
   });
   return api;
 }

@@ -1,10 +1,11 @@
 import { test, expect } from 'vitest';
-import { adopt, checkpoint, reconstruct } from '@omnioperator/rt-recovery';
+import { hash } from '@omnioperator/rt-contracts';
+import { adopt, checkpoint, reconstruct, interruptConsultation } from '@omnioperator/rt-recovery';
 import { memory } from '@omnioperator/rt-persistence';
 import { Book, fresh, enqueue, claim, get, move } from '@omnioperator/rt-session';
 import { Catalog } from '@omnioperator/rt-tools';
 import { reserve } from '@omnioperator/rt-budget';
-import { definition, limits, session, price, port, tool } from './fixtures.ts';
+import { definition, limits, session, price, port, tool, assignment } from './fixtures.ts';
 function setup() {
   const store = memory(),
     catalog = new Catalog([{ spec: tool, workspace: 'w', mode: 'read', identity: 'a', port }]);
@@ -91,4 +92,55 @@ test('reject corrupted history, binding change or unpaired tail', () => {
   expect(() => reconstruct(state)).toThrow('CORRUPT');
   expect(() => adopt(store, session.id, 'other', catalog, [], 2)).toThrow('DENIED');
   store.close();
+});
+
+test('Main recovery cannot adopt a Worker or release a workspace without the matching project record', () => {
+  const store = memory();
+  try {
+    const key = 'consult',
+      id = hash(['worker', key, key]),
+      runId = hash([id, key]);
+    const budget = { ...limits, steps: 1, tools: 0, retries: 0 };
+    const request = { ...assignment, assignmentId: key, budget };
+    const initial = fresh({ ...session, agentId: key, id }, 'binding', request);
+    enqueue(
+      initial,
+      { key, runId, kind: 'turn', state: 'queued', text: 'question' },
+      { limits: budget, price, definition },
+      1,
+    );
+    store.create(initial);
+    const data = store.read(id);
+    expect(interruptConsultation(store, id, 'wrong-project', () => true, 2)).toBe(false);
+    expect(interruptConsultation(store, id, request.workspaceBinding, () => false, 2)).toBe(false);
+    expect(store.read(id)).toEqual(data);
+
+    for (const patch of [
+      { allowedCapabilities: ['read'] },
+      { outputContract: 'json' as const },
+      { budget: { ...budget, tools: 1 } },
+      { budget: { ...budget, retries: 1 } },
+      { assignmentId: 'other' },
+    ]) {
+      const testStore = memory();
+      try {
+        const candidate = { ...initial, assignment: { ...request, ...patch } };
+        testStore.create(candidate);
+        expect(interruptConsultation(testStore, id, request.workspaceBinding, () => true, 2)).toBe(false);
+        expect(testStore.read(id)).toEqual(candidate);
+      } finally {
+        testStore.close();
+      }
+    }
+
+    expect(interruptConsultation(store, id, request.workspaceBinding, (k) => k === key, 2)).toBe(true);
+    expect(store.read(id)).toMatchObject({
+      runs: [{ view: { state: 'failed', reason: 'INTERRUPTED' }, attempts: [], charges: [] }],
+      inputs: [{ state: 'discarded' }],
+    });
+    expect(interruptConsultation(store, id, request.workspaceBinding, () => true, 3)).toBe(false);
+    expect(store.events(id, 0, 5)).toMatchObject([{ kind: 'recovered', at: 2 }]);
+  } finally {
+    store.close();
+  }
 });
