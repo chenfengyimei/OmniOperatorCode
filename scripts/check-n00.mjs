@@ -95,7 +95,9 @@ const phaseSix = [
   'omnicode',
 ];
 const phaseSeven = ['wb-contracts', 'web-gateway', 'web-ui'];
+const phaseEight = ['workbench-client'];
 const names = [
+  ...phaseEight,
   ...phaseSeven,
   ...phaseSix,
   ...phaseFive,
@@ -147,6 +149,10 @@ function visit(name, path = []) {
 }
 for (const name of components.keys()) visit(name);
 for (const [name, targets] of reachable) {
+  if (name === 'workbench-client') {
+    assert.deepEqual([...targets].sort(), ['protocols', 'wb-contracts']);
+    continue;
+  }
   if (name === 'wb-contracts' || name === 'web-ui') {
     assert.deepEqual([...targets], name === 'web-ui' ? ['wb-contracts'] : [], '浏览器只许导入 WB 类型');
     continue;
@@ -175,6 +181,7 @@ for (const [name, targets] of reachable) {
         assert(['wb-contracts', 'product-sdk', 'product-store'].includes(target));
       continue;
     }
+    assert(!phaseEight.includes(target), '下层不能引用桌面组件 ' + name);
     if (phaseSeven.includes(target)) {
       assert(phaseSix.includes(name) && target !== 'web-ui', '下层不能引用 Web ' + name);
       if (target === 'web-gateway') assert.equal(name, 'omnicode');

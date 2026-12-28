@@ -1,10 +1,10 @@
-import { expect, test } from 'vitest';
 import {
   appHostProtocolVersion,
   validateAppHostEvent,
   validateAppHostRequest,
   validateAppHostResponse,
 } from '@omnioperator/protocols/app-host-v1';
+import { expect, test } from 'vitest';
 
 const request = {
   protocol: 'app-host.v1' as const,

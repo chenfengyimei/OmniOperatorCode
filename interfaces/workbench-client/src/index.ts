@@ -1,12 +1,12 @@
 import {
-  appHostError,
   type AppHostCapabilities,
   type AppHostEvent,
   type AppHostRequest,
   type AppHostResponse,
+  appHostError,
+  validateAppHostCapabilities,
   validateAppHostEvent,
   validateAppHostRequest,
-  validateAppHostCapabilities,
   validateAppHostResponse,
 } from '@omnioperator/protocols/app-host-v1';
 import type { WebCommand, WorkbenchRequest } from '@omnioperator/wb-contracts';

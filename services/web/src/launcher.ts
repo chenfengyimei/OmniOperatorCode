@@ -12,10 +12,10 @@ import { localTarget, openWindow, prepareWindow } from './desktop.js';
 import {
   chooseDirectory,
   chooseEngine,
-  engineRegistration,
   confirmBrowser,
   confirmStart,
   directories,
+  engineRegistration,
   pendingDirectory,
 } from './directory.js';
 import { startWeb } from './gateway.js';
@@ -62,7 +62,7 @@ function readEntry(entry: string) {
 }
 
 async function reopen(root: string, entry: string, options: Options, target: ReturnType<typeof localTarget>) {
-  const { directory, output, assets } = options;
+  const { directory, output, assets, native } = options;
   // A racing writer may still be starting the daemon. Do not probe a
   // possibly recycled port. Only the live writer can answer a fresh marker.
   let current = readEntry(entry);
@@ -84,7 +84,9 @@ async function reopen(root: string, entry: string, options: Options, target: Ret
     const selected = pendingDirectory(directory, Date.now());
     ensure(selected.path === info.path);
     if (!info.trusted) {
-      if (!options.trust) {
+      if (native) {
+        if (!(await native.confirm(selected.path)) || native.signal.aborted) throw Error('CANCELLED');
+      } else if (!options.trust) {
         const rl = createInterface({ input: process.stdin, output: process.stdout, historySize: 0 });
         const abort = new AbortController();
         rl.once('close', () => abort.abort());
@@ -104,15 +106,19 @@ async function reopen(root: string, entry: string, options: Options, target: Ret
           rl.close();
         }
       }
-      selected.confirm(selected.code, Date.now());
+      const check = selected.confirm(selected.code, Date.now());
       info = await project.trust(true);
+      check(info.path);
     }
     ensure(info.trusted && info.id === project.id && info.path === selected.path);
     const file = await requestWindow(root, instance, info.id, info.revision);
     try {
       output('已复用本机工作台 · ' + selected.path);
       output('工作台地址 · ' + current.origin);
-      await present(target, file, output);
+      if (native) {
+        native.signal.throwIfAborted();
+        native.present({ file, origin: current.origin, instance, build, owned: false });
+      } else await present(target, file, output);
     } catch {
       rmSync(file, { force: true });
       output('未能打开窗口。请核对项目与本机档案权限后重新启动。');
@@ -123,7 +129,15 @@ async function reopen(root: string, entry: string, options: Options, target: Ret
   }
 }
 
+type Native = {
+  signal: AbortSignal;
+  confirm(path: string): Promise<boolean>;
+  present(grant: { file: string; origin: string; instance: string; build: string; owned: boolean }): void;
+  invalidate(): void;
+};
+
 type Options = {
+  native?: Native;
   action: string;
   directory: string;
   trust: boolean;
@@ -132,7 +146,11 @@ type Options = {
   output: (s: string) => void;
 };
 export async function launchWeb(options: Options) {
-  const { action, directory, trust, assets, output } = options;
+  const { action, directory, trust, assets, output, native } = options;
+  if (native) {
+    ensure(action === 'start' && !trust && !options.open, 'INVALID');
+    native.signal.throwIfAborted();
+  }
   ensure(!action || ['start', 'status', 'stop'].includes(action), 'INVALID');
   const root = webProfile(),
     lock = join(root, 'web.lock'),
@@ -175,7 +193,7 @@ export async function launchWeb(options: Options) {
     }
     throw Error('REVIEW');
   }
-  const target = localTarget(options.open === 'desktop');
+  const target = native ? undefined : localTarget(options.open === 'desktop');
   const manual = options.open === 'manual';
   let release: () => void;
   try {
@@ -202,9 +220,11 @@ export async function launchWeb(options: Options) {
     const web = await startWeb({
       root,
       assets,
-      ...(!manual && target ? { confirmBrowser } : {}),
-      invalidated: (id) =>
-        output('项目入口已失效 ' + id + ' · 含此项目的旧页面已撤权，请核对目录与授信后重新加入。'),
+      ...(!manual && (target || native) ? { confirmBrowser } : {}),
+      invalidated: (id) => {
+        native?.invalidate();
+        output('项目入口已失效 ' + id + ' · 含此项目的旧页面已撤权，请核对目录与授信后重新加入。');
+      },
       directories,
       async selectEngine(signal) {
         const selected = await chooseEngine(signal);
@@ -234,28 +254,32 @@ export async function launchWeb(options: Options) {
         : {}),
     });
     const stop = join(root, 'web-stop-' + web.instance);
-    const rl = createInterface({
-      input: process.stdin,
-      output: process.stdout,
-      terminal: !!process.stdin.isTTY,
-      historySize: 0,
-    });
+    const rl = native
+      ? undefined
+      : createInterface({
+          input: process.stdin,
+          output: process.stdout,
+          terminal: !!process.stdin.isTTY,
+          historySize: 0,
+        });
     // Subscribe before any await. A wrapper may close stdin during project
     // registration, and a late iterator would miss the close event.
-    const commands = rl[Symbol.asyncIterator]();
+    const commands = rl?.[Symbol.asyncIterator]();
     const prepare = (id: string, file: string) =>
       prepareWindow(file, web.origin, (cleanup) => web.prepareLaunch(id, cleanup), output);
     let requests: ReturnType<typeof windowRequests> | undefined;
     const lifetime = new AbortController();
     const end = () => {
       lifetime.abort();
-      rl.close();
+      rl?.close();
     };
+    native?.signal.addEventListener('abort', end, { once: true });
+    if (native?.signal.aborted) end();
     // A source checkout is also launched by desktop wrappers and automation
     // with stdin already closed. In that mode the gateway must stay alive and
     // be controlled by its stop marker or SIGTERM instead of treating EOF as
     // a failed startup.
-    if (process.stdin.isTTY) rl.once('close', () => lifetime.abort());
+    if (process.stdin.isTTY) rl?.once('close', () => lifetime.abort());
     const check = setInterval(() => {
       if (lstatSync(stop, { throwIfNoEntry: false })) end();
       else if (!lifetime.signal.aborted)
@@ -280,11 +304,21 @@ export async function launchWeb(options: Options) {
         try {
           const file = documentPath(root, randomUUID());
           cancel = prepare(id, file);
-          await present(target, file, output);
+          if (native) {
+            native.signal.throwIfAborted();
+            native.present({
+              file,
+              origin: web.origin,
+              instance: web.instance,
+              build: web.build,
+              owned: true,
+            });
+          } else await present(target, file, output);
           preferred = id;
           if (!manual) output('工作台地址 · ' + web.origin);
         } catch {
           cancel?.();
+          if (native) throw Error('UNAVAILABLE');
           output('未能打开本机窗口。请核对项目与本机档案权限后输入 open。');
         }
       }
@@ -308,7 +342,7 @@ export async function launchWeb(options: Options) {
           if (auto && !lifetime.signal.aborted) {
             auto = false;
             initial = undefined;
-            if (target && !process.env['CI'])
+            if ((target || native) && !process.env['CI'])
               void prepareEnvironment().catch(() => output('无法读取构建设置。请核对本机档案权限。'));
             await open(info.id);
           }
@@ -323,22 +357,33 @@ export async function launchWeb(options: Options) {
               initial = undefined;
             }
           }
+          if (native) throw Error('UNAVAILABLE');
           output('未加入项目。请核对目录身份和授信状态。仅在确认目录可信后使用 trust 及完整路径。');
         }
       }
       await add(directory, trust, undefined, true);
-      if (target && initial) {
+      if ((target || native) && initial) {
         const first = initial;
-        const decision = await confirmStart(first.path, lifetime.signal);
+        const decision = native
+          ? await native.confirm(first.path)
+          : await confirmStart(first.path, lifetime.signal);
         if (decision === undefined) output(trustPrompt(first.path));
         else {
           initial = undefined;
           if (decision) await add(first.path, true, first.confirm(first.code, Date.now()));
           else {
+            if (native) throw Error('CANCELLED');
             output('已取消打开，项目未授信。');
             return;
           }
         }
+      }
+      if (!commands) {
+        if (!lifetime.signal.aborted)
+          await new Promise<void>((done) =>
+            lifetime.signal.addEventListener('abort', () => done(), { once: true }),
+          );
+        return;
       }
       if (manual) output('Web · ' + web.origin);
       output('本机控制 · 保持此终端开启。输入 open 新开窗口，help 查看命令，stop 关闭网关。');
@@ -473,7 +518,8 @@ export async function launchWeb(options: Options) {
       clearInterval(check);
       process.off('SIGINT', end);
       process.off('SIGTERM', end);
-      rl.close();
+      native?.signal.removeEventListener('abort', end);
+      rl?.close();
       await web.close();
       requests?.close();
       rmSync(stop, { force: true });

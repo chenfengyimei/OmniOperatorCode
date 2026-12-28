@@ -38,3 +38,9 @@ pnpm exec vitest run tests/unit/app-host.test.ts
 在 3f7671c 上追加的兼容检查发现根入口变更。删除该导出，仅保留版本子入口，未修改兼容锁。收紧宿主动作、关联 ID、错误与事件序列校验，禁止请求读取剪贴板、传入本地路径或自动重发结果未知的操作。共享客户端通过注入生成 ID。
 
 同一 macOS 环境重跑 `pnpm run check:protocols`（101 项）、`pnpm run check:arch` 和 `pnpm exec vitest run tests/unit/app-host.test.ts tests/architecture/dependencies.test.ts tests/contracts`（294 项）通过。
+
+## P8-A2 · 无终端网关生命周期
+
+在 6f97be5 基础上，独立 Node 子进程沿用 launcher 的档案锁、目录身份证明、一次性入口和已有实例协议。只有父进程 IPC 能收到临时入口。退出只释放本进程持有的网关，保留独立守护进程和其他入口。撤回此节点时保留 CLI 和 Web 原流程。
+
+在 macOS ARM64 临时档案上运行 `pnpm --filter @omnioperator/web-gateway run build`、`pnpm exec vitest run tests/web/window.test.ts`（11 项）、`pnpm run check:web` 和 `pnpm run check:docs`，均通过。最初的拒绝测试误用已有项目的子目录，改为独立项目后覆盖拒绝授信、确认期间目录替换、令牌二次使用和借用进程退出。未使用真实模型、个人目录或隔离引擎。

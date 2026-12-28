@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { fork, spawn } from 'node:child_process';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdirSync, readdirSync, readFileSync, renameSync, statSync } from 'node:fs';
@@ -339,3 +339,80 @@ test.each(['accept', 'cancel'] as const)(
     }),
   35000,
 );
+
+function nativeHost(root: string, path?: string) {
+  const child = fork(resolve('services/web/dist/app-entry.js'), path ? [path] : [], {
+    env: { ...process.env, CI: '1', OMNICODE_HOME: root },
+    execArgv: [],
+    stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+    timeout: 15000,
+  });
+  const done = once(child, 'exit');
+  const receive = async () => (await once(child, 'message'))[0];
+  return {
+    child,
+    done,
+    receive,
+    async close() {
+      if (child.connected) child.disconnect();
+      await done;
+    },
+  };
+}
+
+test('a non-terminal host reuses the locked Web writer and cannot stop its owner or daemon', () =>
+  lab(async ({ root, path, client }) => {
+    const owner = nativeHost(root);
+    try {
+      const grant = await owner.receive();
+      expect(grant).toMatchObject({ type: 'ready', owned: true });
+      const reader = nativeHost(root, path);
+      try {
+        const borrowed = await reader.receive();
+        expect(borrowed).toMatchObject({
+          type: 'ready',
+          owned: false,
+          instance: grant.instance,
+          origin: grant.origin,
+          build: grant.build,
+        });
+        expect(borrowed.file).not.toBe(grant.file);
+        const token =
+          /name="launch" value="([a-f0-9]{64})"/.exec(readFileSync(borrowed.file, 'utf8'))?.[1] ?? '';
+        expect((await launch(grant.origin, token, 'null')).status).toBe(200);
+        expect((await launch(grant.origin, token, 'null')).status).not.toBe(200);
+      } finally {
+        await reader.close();
+      }
+      expect((await fetch(grant.origin + '/info')).ok).toBe(true);
+    } finally {
+      await owner.close();
+    }
+    expect(documents(root)).toEqual([]);
+    expect(readdirSync(root)).not.toContain('web.json');
+    expect(await client.call('daemon.status', {})).toHaveProperty('id');
+  }));
+
+test('native start never trusts a path argument or a directory swapped after confirmation', () =>
+  lab(async ({ root, path, client }) => {
+    for (const answer of [false, true]) {
+      const project = resolve(path, '..', 'new-' + answer);
+      mkdirSync(project);
+      const host = nativeHost(root, project);
+      try {
+        const question = await host.receive();
+        expect(question).toMatchObject({ type: 'confirm', path: project });
+        if (answer) {
+          renameSync(project, project + '-old');
+          mkdirSync(project);
+        }
+        const failure = host.receive();
+        host.child.send({ id: question.id, answer });
+        expect(await failure).toMatchObject({ type: 'failure', code: answer ? 'CONFLICT' : 'CANCELLED' });
+        expect(documents(root)).toEqual([]);
+        if (!answer) expect((await client.projects.open({ path: project })).info.trusted).toBe(false);
+      } finally {
+        await host.close();
+      }
+    }
+  }));
