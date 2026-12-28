@@ -3313,12 +3313,6 @@ function ChatBody(props: Props) {
                       : 'Shift + Enter 换行'
                 }
                 rows={2}
-                onPointerDown={(e) => {
-                  e.currentTarget.dataset['pointer'] = '';
-                }}
-                onBlur={(e) => {
-                  delete e.currentTarget.dataset['pointer'];
-                }}
                 value={value}
                 aria-invalid={tooLong}
                 onChange={(e) => {

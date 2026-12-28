@@ -277,7 +277,9 @@ dialog>.reply-image{display:block;max-width:calc(94vw - 32px);max-height:70dvh;p
  .change-summary header{padding:10px;gap:6px}
  .change-summary ul{padding-inline:10px}
 }
-@media(forced-colors:active){.conversation-view .composer-actions .seg button[aria-pressed=true]{border-color:Highlight}}
+@media(forced-colors:active){
+ .conversation-view .composer:focus-within,.conversation-view .composer-actions .seg button[aria-pressed=true]{border-color:Highlight}
+}
 
 .resume-turn{margin:10px 0;padding:14px 16px;border:1px solid var(--line);border-radius:13px;display:grid;gap:8px;background:var(--sub);font-size:13px;line-height:1.65;overflow-wrap:anywhere}
 .resume-turn>*{min-width:0;margin:0}

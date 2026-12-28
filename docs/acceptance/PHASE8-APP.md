@@ -130,3 +130,12 @@ git diff --check                                            通过
 ```
 
 本轮未在原生 Windows 安装器或另一台 macOS 设备上点击完整向导。交叉打包和正式签名、公证仍按 A7.1 的平台边界单独取证。新的安装器配置将在下一个候选包中生效，已发布的 v1.0.0 不被覆盖。
+
+## P8-A4 / P8-A5 · 消息输入框焦点回归
+
+基于 `ff8bb19`，macOS ARM64，Node.js 24.16.0、pnpm 11.25.0、Electron 45.8.2、Chromium 149.0.7827.55。共享工作台构建 `4ffdab3af045bdba6d34d830ba292cb511304a41cae6f229ad27106f2919a6e2`。保留启动自动聚焦，移除消息输入区的独立描边及对应的指针状态。焦点检查改为验证输入区实际获焦、中心可见、无内框及外框对比度。
+
+- `pnpm run app:smoke` 在源码桌面窗口检查启动焦点，使用本机回环模型发送 Super 消息，浏览器续聊、断线重连和重启均通过。`pnpm run web:direct` 通过，核对新会话和回复后截图均只有外框。
+- `pnpm run web:model`、`web:keyboard`、`web:keyboard --composition-keys`、`web:contrast`、`web:focus` 通过。中英文、320 和 1400 像素、明暗主题共八组外框聚焦对比度约为 6.09∶1 和 9.84∶1。另用构建后的 CSS 在 Chromium 合成表单上检查普通和强制颜色模式，消息框无内框，嵌套批注与按钮仍有焦点提示。
+- `pnpm run web:build`、`check:web`、`web:smoke`、`test:web-arcs` 的浏览器协作用例及 `pnpm exec vitest run tests/web --maxWorkers=1`（19 个文件，387 项）通过。
+- 初测发现键盘检查要求内框、分屏检查沿用旧标签顺序。已分别改为检查外框与按实际布局双向遍历。并行复测一度遇到临时目录空间不足和源码扫描等待超时，按顺序重跑桌面及键盘流程通过。未覆盖已发布安装包、其他原生平台或系统输入法。

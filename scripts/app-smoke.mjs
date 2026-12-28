@@ -17,6 +17,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
+import { limits, messageFocusContrast } from '../tests/web/contrast.ts';
 import { launchDesktop, closeDesktop, desktopEnvironment } from './app-fixture.mjs';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { connect } from '@omnioperator/product-sdk';
@@ -90,8 +91,9 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   page.setDefaultTimeout(12000);
   const composer = page.locator('main .composer');
-  const editor = composer.locator('textarea');
-  await editor.waitFor();
+  const editor = composer.locator(':scope > textarea');
+  await editor.and(page.locator(':focus')).waitFor();
+  assert((await messageFocusContrast(editor)) >= limits.messageFocus);
   if (packaged) {
     assert.notEqual((await client.call('daemon.status', {})).pid, process.pid);
     assert.equal(

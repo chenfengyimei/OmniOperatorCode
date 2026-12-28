@@ -95,6 +95,19 @@ try {
       await page.locator(selector).focus();
       await key('Enter');
     };
+    const tabTo = async (selector, way) => {
+      for (let i = 0; i < 45; i++) {
+        if (await page.evaluate((s) => document.activeElement?.matches(s), selector)) return;
+        await key(way);
+      }
+      assert.fail(way + ' did not reach ' + selector);
+    };
+    const openInspector = async () => {
+      await activate('button[aria-label="Inspector"]');
+      // Split layouts restore focus to the last active pane, including Main.
+      await focus('.primary-strip .active, .inspector .active');
+      await tabTo('.inspector .active', 'Tab');
+    };
     const fits = async (selector) =>
       assert.deepEqual(
         await page
@@ -166,14 +179,20 @@ try {
     await focus('.rail .project');
     await key('Escape');
     await focus('.toggle');
-    await activate('button[aria-label="Inspector"]');
-    await focus('.inspector .active');
+    await openInspector();
     assert.equal(await page.getByRole('complementary', { name: en ? 'Inspector' : '会话侧栏' }).count(), 1);
     assert.equal(await page.getByRole('dialog').count(), 0);
     await fits('.inspector header');
     assert(!(await page.locator('main').evaluate((el) => el.inert)));
-    await key('Shift+Tab');
-    await focus('.inspector-divider');
+    if (await page.locator('.primary-strip:visible').count()) {
+      // The divider follows both tab groups. Traverse back through the same controls.
+      await tabTo('.inspector-divider', 'Tab');
+      await tabTo('.inspector .active', 'Shift+Tab');
+      await tabTo('.primary-strip .active', 'Shift+Tab');
+    } else {
+      await key('Shift+Tab');
+      await focus('.inspector-divider');
+    }
     await key('Shift+Tab');
     await focus('main *');
     await key('Escape');
@@ -186,8 +205,7 @@ try {
     await focus('.rail .project');
     await page.setViewportSize({ width: 1400, height: 810 });
     await page.locator('.drawer').waitFor({ state: 'detached' });
-    await activate('button[aria-label="Inspector"]');
-    await focus('.inspector .active');
+    await openInspector();
     assert(!(await page.locator('main').evaluate((el) => el.inert)));
     await page.locator('.rail .project').focus();
     await page.setViewportSize({ width: 1024, height: 680 });

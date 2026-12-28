@@ -87,8 +87,8 @@ async function shortest(buttons: Locator, expected: number) {
   return Math.min(...sizes);
 }
 
-async function indicator(button: Locator) {
-  const visible = await button.evaluate((el) => {
+async function focusedAtCenter(control: Locator) {
+  return control.evaluate((el) => {
     const { x, y, width, height } = el.getBoundingClientRect();
     // Firefox can omit :focus-visible after a pointer-to-keyboard transition.
     // Check the actual focused node, hit target and rendered outline instead.
@@ -96,7 +96,20 @@ async function indicator(button: Locator) {
       el === document.activeElement && el.contains(document.elementFromPoint(x + width / 2, y + height / 2))
     );
   });
-  return visible ? sample(button, 'outline') : 0;
+}
+
+async function indicator(button: Locator) {
+  return (await focusedAtCenter(button)) ? sample(button, 'outline') : 0;
+}
+
+export async function messageFocusContrast(field: Locator) {
+  if (!(await focusedAtCenter(field))) return 0;
+  const singleBorder = await field.evaluate((el) => {
+    const css = getComputedStyle(el);
+    return el.matches('.composer > textarea') && css.outlineStyle === 'none' && css.borderWidth === '0px';
+  });
+  assert(singleBorder, 'The message field must not draw a second frame inside the composer');
+  return sample(field.locator('..'), 'border');
 }
 
 export async function checkBoardOverview(page: Page) {
@@ -302,6 +315,9 @@ async function measure(page: Page, en: boolean, theme: 'light' | 'dark') {
   );
   const context = page.locator('.composer .context-trigger');
   const hasMenu = await context.isVisible();
+  await page.getByRole('button', { name: 'Theme', exact: true }).focus();
+  const border = () => editor.evaluate((el) => getComputedStyle(el).borderTopColor);
+  const idleBorder = await border();
   const result = {
     theme,
     language: en ? 'en' : 'zh',
@@ -316,7 +332,8 @@ async function measure(page: Page, en: boolean, theme: 'light' | 'dark') {
     actionSize: await shortest(page.locator('.composer .bar > button'), hasMenu ? 3 : 2),
   };
   await field.focus();
-  const messageFocus = await sample(field, 'outline');
+  const messageFocus = await messageFocusContrast(field);
+  assert.notEqual(await border(), idleBorder, 'The outer border must show message focus');
   await page.keyboard.press('Control+k');
   await search.waitFor();
   const quickHint = await sample(search, 'placeholder');
@@ -369,7 +386,7 @@ async function measure(page: Page, en: boolean, theme: 'light' | 'dark') {
   const quoteFocus = await indicator(chip);
   await chip.press('Enter');
   await chip.waitFor({ state: 'detached' });
-  const removeFocus = await indicator(field);
+  const removeFocus = await messageFocusContrast(field);
   return {
     ...result,
     messageFocus,

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { limits, messageFocusContrast } from '../tests/web/contrast.ts';
 
 export function keyboardSteps(page, engine, steps, limit = 36) {
   const { width } = page.viewportSize();
@@ -11,6 +12,10 @@ export function keyboardSteps(page, engine, steps, limit = 36) {
   const selectedControl = (control) => control.evaluate((el) => el === document.activeElement);
   async function focused(name, control) {
     assert(await selectedControl(control), name + ' is unreachable at ' + width);
+    if (await control.evaluate((el) => el.matches('.composer > textarea'))) {
+      assert((await messageFocusContrast(control)) >= limits.messageFocus, 'Composer focus at ' + width);
+      return;
+    }
     const visible = await control.evaluate((el) => {
       const rect = el.getBoundingClientRect();
       const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);

@@ -13,6 +13,7 @@ import { startDaemon } from '@omnioperator/product-daemon';
 import { connect } from '@omnioperator/product-sdk';
 import { startWeb } from '@omnioperator/web-gateway';
 import { chromium } from 'playwright-core';
+import { limits, messageFocusContrast } from '../tests/web/contrast.ts';
 import { launchDocument } from '../services/web/dist/desktop.js';
 
 for (const name of [
@@ -217,13 +218,14 @@ try {
   stage = 'composer focus';
   await field.click();
   await page.keyboard.type('Test message');
-  const outline = () => field.evaluate((el) => getComputedStyle(el).outlineStyle);
-  assert.equal(await outline(), 'none');
+  const checkMessageFocus = async () => assert((await messageFocusContrast(field)) >= limits.messageFocus);
+  await checkMessageFocus();
   await page.keyboard.press('Tab');
+  assert(!(await focused(field)));
   await page.keyboard.press('Shift+Tab');
-  assert.equal(await outline(), 'solid');
+  await checkMessageFocus();
   await field.click();
-  assert.equal(await outline(), 'none');
+  await checkMessageFocus();
   await capture('empty');
   stage = 'Go form';
   await picker.click();
@@ -796,7 +798,7 @@ try {
     await field.click();
     await field.fill('你好');
     await checkChatHeader();
-    assert.equal(await outline(), 'none');
+    await checkMessageFocus();
     await capture('chat-' + width);
     await actions.click();
     await menu.waitFor();
