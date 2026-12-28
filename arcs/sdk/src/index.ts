@@ -16,7 +16,8 @@ import {
   validate,
   transition,
 } from '@omnioperator/ar-contracts';
-import { graph, assert, stamp, compatibility, ready, stages } from '@omnioperator/arcs-core';
+import { checkWaits, selectDependencies } from './dependencies.js';
+import { graph, assert, stamp, compatibility, stages } from '@omnioperator/arcs-core';
 export { levels, templates, compatibility } from '@omnioperator/arcs-core';
 export interface Governance {
   evaluate?(candidate: Agreement, checks: Validation[]): Validation['result'];
@@ -106,6 +107,7 @@ export function bindArcs(db: Store, actor: string, governance: Governance = {}) 
         if (pending || (governance.canClose && !governance.canClose(r))) return r;
       }
       step(to);
+      if (to === 'active') checkWaits(db, rel, active, id);
       return r;
     });
   }
@@ -278,47 +280,25 @@ export function bindArcs(db: Store, actor: string, governance: Governance = {}) 
             previous.object === d.object &&
             previous.required === d.required &&
             previous.mode === d.mode &&
+            previous.alternatives.length === d.alternatives.length &&
+            previous.alternatives.every((p) => d.alternatives.includes(p)) &&
             stages.indexOf(d.readiness) >= stages.indexOf(previous.readiness),
           'STALE',
         );
-      d.alternatives.forEach(subject);
+      for (const alt of d.alternatives) {
+        assert(alt !== d.consumer && alt !== d.provider, 'SCOPE');
+        subject(alt);
+      }
       db.put('ar.dep', r.id, d);
-      const waiting = db.list<Dependency>('ar.dep').filter((x) => !ready(x) && x.mode !== 'alternative');
-      const back = graph(
-        [d.provider],
-        (n) => waiting.filter((w) => w.consumer === n).map((w) => w.provider),
-        64,
-        4096,
-      );
-      assert(
-        back.complete &&
-          (!waiting.some((w) => w.relationship === r.id) || !back.subjects.includes(d.consumer)),
-        'DEADLOCK',
-      );
+      checkWaits(db, rel, active, r.id);
       emit('DependencyChanged', r.id);
       return d;
     });
   }
   function getDependencies(id: string, final = false) {
     assert(member(id), 'DENIED');
-    const rows = db.list<Dependency>('ar.dep');
-    return rows
-      .filter((d) => d.consumer === id)
-      .map((d) => ({
-        ...d,
-        ready:
-          active(rel(d.relationship)) &&
-          (ready(d, final) ||
-            (d.mode === 'alternative' &&
-              rows.some(
-                (x) =>
-                  x.consumer === id &&
-                  x.object === d.object &&
-                  d.alternatives.includes(x.provider) &&
-                  active(rel(x.relationship)) &&
-                  ready(x, final),
-              ))),
-      }));
+    const rows = db.list<Dependency>('ar.dep').filter((d) => d.consumer === id);
+    return selectDependencies(rows, rel, active, final);
   }
   function synchronize(key: string, input: Omit<Sync, 'id' | 'state'>) {
     return db.command(actor, key, ['ar.sync', input], (emit) => {
@@ -326,14 +306,15 @@ export function bindArcs(db: Store, actor: string, governance: Governance = {}) 
         r = rel(n.relationship);
       assert(
         active(r) &&
-          member(r.source) &&
-          r.target === n.recipient &&
+          ((member(r.source) && r.target === n.recipient) ||
+            (r.direction === 'both' && member(r.target) && r.source === n.recipient)) &&
           r.topics.includes(n.topic) &&
           r.types.includes('synchronization') &&
           n.deadline > now(),
         'DENIED',
       );
       db.put('ar.sync', n.id, n);
+      db.put('ar.sync-revision', n.id, r.revision);
       emit('SyncQueued', n.id);
       return n;
     });
@@ -342,7 +323,11 @@ export function bindArcs(db: Store, actor: string, governance: Governance = {}) 
     return db.command(actor, key, ['ar.ack', id], (emit) => {
       const n = db.need<Sync>('ar.sync', id);
       assert(subject(n.recipient).owner === actor && n.state === 'pending', 'DENIED');
-      n.state = n.deadline <= now() ? 'expired' : active(rel(n.relationship)) ? 'accepted' : 'revoked';
+      const r = rel(n.relationship);
+      // Before revision pins the first activation was always revision 3.
+      const revision = db.get<number>('ar.sync-revision', id) ?? 3;
+      n.state =
+        n.deadline <= now() ? 'expired' : active(r) && r.revision === revision ? 'accepted' : 'revoked';
       db.put('ar.sync', id, n);
       emit('SyncFinalized', id);
       return n.state;

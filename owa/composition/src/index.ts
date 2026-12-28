@@ -22,6 +22,7 @@ import {
 } from '@omnioperator/ow-contracts';
 import { resolveCapacity, type OwaCapacity } from '@omnioperator/owa-core';
 import type { Change, Relationship } from '@omnioperator/ar-contracts';
+import { activeWaits, contractEdges, dependencyEdges } from './relationships.js';
 import {
   scheduler,
   processRequests,
@@ -135,7 +136,7 @@ export function openProject(options: Options, detach = () => {}) {
           ensure(gov.enabled('contracts', 'change'), 'DISABLED');
           return assess(a, results).result;
         },
-        canClose: (r) =>
+        canClose: (r: Relationship) =>
           !db
             .list<Allocation>('allocation')
             .some((a) => a.contract.relations.includes(r.id) && !['settled', 'cancelled'].includes(a.state)),
@@ -178,7 +179,8 @@ export function openProject(options: Options, detach = () => {}) {
         )
       )
         return false;
-      if (arcs.getDependencies(t.workstream).some((d) => !d.ready)) return false;
+      if (arcs.getDependencies(t.workstream).some((d) => !d.ready || !c.relations.includes(d.relationship)))
+        return false;
       const pinned = db.get<number[]>('relation-revisions', a.id);
       return c.relations.every((id, index) => {
         const r = arcs.getRelationship(id);
@@ -192,8 +194,7 @@ export function openProject(options: Options, detach = () => {}) {
     }
     function gate(t: Task, p: Profile): Gate {
       const reasons: string[] = [],
-        contracts: string[] = [],
-        relations: string[] = [];
+        contracts: string[] = [];
       if (!options.authorize(structuredClone(p), structuredClone(t))) reasons.push('capabilities');
       if (db.get('control', 'stop')) reasons.push('stop');
       if (cyclePath.includes(t.id)) reasons.push('cycle ' + cyclePath.join(' -> '));
@@ -236,15 +237,9 @@ export function openProject(options: Options, detach = () => {}) {
           reasons.push('contract');
         }
       }
-      for (const r of db.list<Relationship>('ar.relation'))
-        if (
-          [r.source, r.target].includes(t.workstream) &&
-          r.contracts.some((id) => t.contracts.includes(id))
-        ) {
-          if (r.state !== 'active' || r.from > now() || r.until <= now()) reasons.push('relationship');
-          else relations.push(r.id);
-        }
-      for (const dep of arcs.getDependencies(t.workstream)) if (!dep.ready) reasons.push('dependency');
+      const relations = [
+        ...new Set([...contractEdges(db, t, reasons), ...dependencyEdges(arcs, t, reasons)]),
+      ];
       for (const c of db.list<Change>('ar.change'))
         if (
           c.state === 'proposed' &&
@@ -516,7 +511,7 @@ export function openProject(options: Options, detach = () => {}) {
         const holds = new Map<string, string>();
         for (const a of s.pending())
           for (const p of profiles) if (p.workspace === a.contract.workspace) holds.set(p.id, a.taskId);
-        cyclePath = waitCycle(tasks, db.list('ar.dep'), holds) ?? [];
+        cyclePath = waitCycle(tasks, activeWaits(db), holds) ?? [];
         for (let i = 0; i < 64 && !closed; i++) {
           const a = s.reserve();
           if (!a) break;
