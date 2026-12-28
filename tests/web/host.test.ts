@@ -359,6 +359,23 @@ test('WB08 sorts the whole directory before paging and rejects mixed revisions',
     const tail = await read(128, original.cursor);
     expect(tail.next).toBeNull();
     expect(tail.sessions.at(-1)?.id).toBe(first.id);
+    const active = await call<SessionDirectory>({
+      action: 'sessionDirectory',
+      after: 0,
+      watermark: original.cursor,
+      includeActivity: true,
+    });
+    expect(active.sessions).toHaveLength(128);
+    expect(active.sessions.every((row) => row.running === false)).toBe(true);
+    const activeTail = await call<SessionDirectory>({
+      action: 'sessionDirectory',
+      after: 128,
+      watermark: active.cursor,
+      includeActivity: true,
+    });
+    expect(activeTail.sessions.at(-1)).toEqual({ ...tail.sessions.at(-1), running: false });
+    expect(await read()).toEqual(original);
+    expect(original.sessions.some((row) => 'running' in row)).toBe(false);
     const before = original.sessions[0]?.id;
     if (!before) throw Error('Missing first page');
     await call({

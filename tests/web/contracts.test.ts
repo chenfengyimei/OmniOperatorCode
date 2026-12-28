@@ -13,6 +13,7 @@ import {
   readiness,
   reply,
   replyFile,
+  sessionDirectory,
   threadPage,
   toolTrace,
   type WebCommand,
@@ -93,6 +94,14 @@ test.each(descriptions())(
     if (['sessionDirectory', 'mergedHistory', 'mergeSessions', 'organizeSessions'].includes(action)) {
       if (body.action === 'organizeSessions')
         body.update = { kind: 'collapse', session: 'ok', collapsed: true };
+      if (body.action === 'sessionDirectory') {
+        expect(envelope({ ...current, version: '1.41.0' }).body).toEqual(body);
+        expect(() => envelope({ ...current, version: '1.40.0' })).toThrow('INVALID');
+        expect(() =>
+          envelope({ ...current, version: '1.41.0', body: { ...body, includeActivity: false } }),
+        ).toThrow('INVALID');
+        delete body.includeActivity;
+      }
       const latest = { ...current, version: '1.40.0' };
       expect(write).toBe('key' in body);
       expect(envelope(latest)).toEqual(latest);
@@ -982,4 +991,52 @@ test('WB 1.39 binds each patch page to its run, index and digest', () => {
   expect(() => envelope({ ...request, version: '1.38.0' })).toThrow();
   for (const part of [{ page: -1 }, { change: -2 }, { digest: 'bad' }, { file: '/tmp' }])
     expect(() => envelope({ ...request, body: { ...body, part: { ...body.part, ...part } } })).toThrow();
+});
+
+test('WB08 only includes running flags on request and requires them for every requested row', () => {
+  const session = {
+    id: 's',
+    project: 'p',
+    revision: 1,
+    created: 1,
+    title: 'Main',
+    state: 'open',
+    family: 'super',
+    pinned: false,
+    collapsed: false,
+    merged: false,
+  };
+  const worker = {
+    id: build,
+    session: 's',
+    run: 'r',
+    role: 'developer',
+    title: 'Worker',
+    group: 's',
+    linked: null,
+    recycled: false,
+    lifetime: 'long',
+  };
+  const legacy = {
+    project: 'p',
+    trust: 1,
+    generation: 1,
+    cursor: 3,
+    total: 2,
+    next: null,
+    revision: 0,
+    sessions: [session],
+    workers: [worker],
+  };
+  const active = {
+    ...legacy,
+    sessions: [{ ...session, running: true }],
+    workers: [{ ...worker, running: false }],
+  };
+  expect(sessionDirectory(legacy)).toEqual(legacy);
+  expect(sessionDirectory(active, true)).toEqual(active);
+  expect(() => sessionDirectory(active)).toThrow('INVALID');
+  expect(() => sessionDirectory(legacy, true)).toThrow('INVALID');
+  expect(() => sessionDirectory({ ...active, workers: [worker] }, true)).toThrow('INVALID');
+  expect(() => sessionDirectory({ ...active, sessions: [session] }, true)).toThrow('INVALID');
 });

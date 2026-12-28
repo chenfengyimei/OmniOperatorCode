@@ -18,6 +18,7 @@ import { buildResult, recentReviews } from './review.js';
 import { conversationMode } from './session-mode.js';
 import { readSteps } from './team-records.js';
 import { operationEvidence, proofSnapshot } from './verification.js';
+import { linkKey, origin, type Source } from './worker-links.js';
 import { memberFor, workerHistory } from './worker-directory.js';
 import { callPage, saveMessages, storedMessages } from './worker-pages.js';
 import { stepRecorder } from './worker-steps.js';
@@ -270,35 +271,6 @@ export function readWorkerThread(db: Journal, job: ProductRun, trust: number, se
     files,
   });
   return result;
-}
-
-type Source = Pick<WorkerSession, 'session' | 'run' | 'role'> & { workerId?: string };
-type Origin = Source & { trust: number; seal: string; identity?: string };
-
-function linkKey(db: Journal, trust: number, source: Source) {
-  return digest([
-    db.project,
-    trust,
-    source.session,
-    memberFor(db, trust, source)?.workerId ?? source.run,
-    source.role,
-  ]);
-}
-
-function origin(db: Journal, trust: number, id: string) {
-  const ref = db.get<Origin>('worker-source', id);
-  if (!ref) return;
-  const key = ref.identity
-    ? digest([db.project, trust, ref.session, ref.identity, ref.role])
-    : linkKey(db, trust, ref);
-  requireThat(
-    ref.trust === trust &&
-      ref.seal === digest([key, id]) &&
-      db.get('worker-session', key) === id &&
-      ref.session !== id,
-    'DENIED',
-  );
-  return ref;
 }
 
 function sourceThread(db: Journal, trust: number, source: Source) {

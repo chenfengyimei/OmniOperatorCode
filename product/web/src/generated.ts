@@ -1276,6 +1276,7 @@ export type WebCommand =
       action: 'sessionDirectory';
       after: number;
       watermark: number;
+      includeActivity?: true;
     }
   | {
       action: 'organizeSessions';
@@ -1513,6 +1514,7 @@ export interface SessionDirectory {
     pinned: boolean;
     collapsed: boolean;
     merged: boolean;
+    running?: boolean;
   }[];
   /**
    * @minItems 0
@@ -1529,6 +1531,7 @@ export interface SessionDirectory {
     linked: string | null;
     recycled: boolean;
     lifetime: 'long' | 'short';
+    running?: boolean;
   }[];
 }
 

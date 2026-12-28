@@ -144,6 +144,8 @@ const {
   catalogue38,
   catalogue39,
   sessionDirectorySchema,
+  sessionDirectorySchema40,
+  catalogue40,
   mergedHistorySchema,
   currentCatalogue,
   protocolCatalogues,
@@ -249,6 +251,7 @@ await check('1.36.0', catalogue36, wire('1.36.0', catalogue36), local(catalogue3
 await check('1.37.0', catalogue37, wire('1.37.0', catalogue37), local(catalogue37));
 await check('1.38.0', catalogue38, wire('1.38.0', catalogue38), local(catalogue38));
 await check('1.39.0', catalogue39, wire('1.39.0', catalogue39), local(catalogue39));
+await check('1.40.0', catalogue40, wire('1.40.0', catalogue40), local(catalogue40));
 await check(latest, currentCatalogue, requestSchema, ipcSchema);
 assert.deepEqual(checked, Object.keys(protocolCatalogues));
 async function check(version, catalogue, requestSchema, ipcSchema) {
@@ -295,7 +298,10 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
         })
       : '';
   const projections = projection({
-    ...(minor >= 40 && { SessionDirectory: sessionDirectorySchema, MergedHistory: mergedHistorySchema }),
+    ...(minor >= 40 && {
+      SessionDirectory: minor >= 41 ? sessionDirectorySchema : sessionDirectorySchema40,
+      MergedHistory: mergedHistorySchema,
+    }),
     ...(minor >= 27 && { BudgetCenter: budgetCenterSchema, BudgetPolicy: budgetPolicySchema }),
     ...(minor >= 31 && {
       Layout: minor >= 34 ? layoutSchema : minor >= 32 ? layoutSchema32 : layoutSchema31,

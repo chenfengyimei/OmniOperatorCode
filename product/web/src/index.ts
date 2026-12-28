@@ -44,6 +44,7 @@ import {
   buildOptionsSchema39,
   type catalogue,
   sessionDirectorySchema,
+  sessionDirectorySchema40,
   mergedHistorySchema,
   currentCatalogue,
   protocolCatalogues,
@@ -210,7 +211,18 @@ export function envelope(raw: unknown) {
   if (!parse) throw Error('INVALID');
   return parse(raw);
 }
-export const sessionDirectory = checker<SessionDirectory>(sessionDirectorySchema);
+const legacyDirectory = checker<SessionDirectory>(sessionDirectorySchema40);
+const activeDirectory = checker<SessionDirectory>(sessionDirectorySchema);
+export function sessionDirectory(raw: unknown, activity = false): SessionDirectory {
+  if (!activity) return legacyDirectory(raw);
+  const page = activeDirectory(raw);
+  if (
+    page.sessions.some((row) => row.running === undefined) ||
+    page.workers.some((row) => row.running === undefined)
+  )
+    throw Error('INVALID');
+  return page;
+}
 export const mergedHistory = checker<MergedHistory>(mergedHistorySchema);
 
 export { candidateLimits, candidateFileLimit, maxRequests, maxTeamSize, minRequests } from './schema.js';

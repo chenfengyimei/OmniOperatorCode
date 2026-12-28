@@ -247,8 +247,20 @@ function projection(body: WebCommand, value: unknown, minor: number) {
       if (minor === 21 || minor === 22) return { ...page, items };
       return { ...page, items: items.map(({ delivery: _, ...row }) => row) };
     }
-    case 'sessionDirectory':
-      return sessionDirectory(value);
+    case 'sessionDirectory': {
+      const page = sessionDirectory(value, body.includeActivity);
+      const count = page.sessions.length + page.workers.length;
+      const end = body.after + count;
+      ensure((!body.watermark && !body.after) || page.cursor === body.watermark, 'CONFLICT');
+      ensure(
+        count <= 128 &&
+          end <= page.total &&
+          (count > 0 || end === page.total) &&
+          page.next === (end === page.total ? null : end),
+        'CONFLICT',
+      );
+      return page;
+    }
     case 'mergedHistory': {
       const page = mergedHistory(value);
       ensure(page.session === body.session, 'CONFLICT');

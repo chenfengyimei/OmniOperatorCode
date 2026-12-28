@@ -11,13 +11,18 @@ export type SessionRow = SessionDirectory['sessions'][number];
 
 // Publish an entire generation together, including Workers that have never
 // had an editor tab. No regrouping or ordering information lives in the URL.
-async function read(tools: Tools, signal: AbortSignal) {
+async function read(tools: Tools, signal: AbortSignal, activity: boolean) {
   const { request, project, generation } = tools;
   let after = 0;
   let result: SessionDirectory | undefined;
   while (!signal.aborted) {
     const page: SessionDirectory = await request<SessionDirectory>(
-      { action: 'sessionDirectory', after, watermark: result?.cursor ?? 0 },
+      {
+        action: 'sessionDirectory',
+        after,
+        watermark: result?.cursor ?? 0,
+        ...(activity && { includeActivity: true }),
+      },
       signal,
     );
     const end = after + page.sessions.length + page.workers.length;
@@ -25,6 +30,7 @@ async function read(tools: Tools, signal: AbortSignal) {
       page.project !== project.id ||
       page.trust !== project.trust ||
       page.generation !== generation ||
+      (activity && [...page.sessions, ...page.workers].some((row) => typeof row.running !== 'boolean')) ||
       (result &&
         (result.cursor !== page.cursor ||
           result.total !== page.total ||
@@ -42,7 +48,12 @@ async function read(tools: Tools, signal: AbortSignal) {
   }
   throw Error('INTERRUPTED');
 }
-export function useSessionDirectory(tools: Tools, enabled: boolean, cursor: number | undefined) {
+export function useSessionDirectory(
+  tools: Tools,
+  enabled: boolean,
+  cursor: number | undefined,
+  activity: boolean,
+) {
   const { request, project, generation, refresh, error } = tools;
   const [data, set] = useState<SessionDirectory>();
   const [failed, fail] = useState(false);
@@ -52,7 +63,7 @@ export function useSessionDirectory(tools: Tools, enabled: boolean, cursor: numb
     if (!enabled || cursor === undefined) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void read(tools, signal)
+    void read(tools, signal, activity)
       .then((result) => {
         if (signal.aborted || result.cursor < cursor) return;
         set(result);
@@ -64,7 +75,7 @@ export function useSessionDirectory(tools: Tools, enabled: boolean, cursor: numb
         fail(true);
       });
     return () => controller.abort();
-  }, [enabled, request, project.id, project.trust, generation, cursor]);
+  }, [enabled, request, project.id, project.trust, generation, cursor, activity]);
   const rows =
     enabled && data?.project === project.id && data.trust === project.trust && data.generation === generation
       ? data

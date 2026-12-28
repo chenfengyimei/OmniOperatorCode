@@ -200,6 +200,17 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       .all(session, trust, JSON.stringify(pendingStates))
       .map((r) => String(r['id']));
   }
+  // One snapshot for the whole directory. Do not load past replies, queue
+  // entries or stale grants to decide which conversation is executing.
+  function runningRuns(trust: number) {
+    return prepare(`SELECT r.id, json_extract(r.body,'$.session') AS session
+      FROM records r JOIN records b ON b.kind='binding' AND b.id=r.id
+      WHERE r.kind='run' AND json_extract(r.body,'$.state')='running'
+        AND json_extract(r.body,'$.project')=? AND json_extract(r.body,'$.id')=r.id
+        AND json_extract(b.body,'$.trust')=? AND json_type(b.body,'$.trust')='integer'`)
+      .all(project, trust)
+      .map((row) => ({ run: String(row['id']), session: String(row['session']) }));
+  }
   // The rail reads only identifiers and role flags, never tool output or
   // conversation bodies. A Worker may be assigned before its first call.
   function workerSources(trust: number) {
@@ -555,6 +566,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     latestRecheck,
     pendingRuns,
     sessionRuns,
+    runningRuns,
     workerSources,
     mergeTurns,
     turnPoint,

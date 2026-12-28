@@ -5,6 +5,9 @@ import { sessionDirectory, type SessionDirectory, type WebCommand } from '@omnio
 import { createConversation, webConversation } from './history.js';
 import { sessionFamily } from './session-mode.js';
 import { indexMerge, mergeHead } from './session-merge.js';
+import { readSteps } from './team-records.js';
+import { origin as workerOrigin, type Origin } from './worker-links.js';
+import { storedMessages } from './worker-pages.js';
 import { roster, workerPreference, workerRowId } from './worker-directory.js';
 
 type Worker = SessionDirectory['workers'][number];
@@ -34,20 +37,21 @@ function sortRows<T extends { id: string }>(rows: T[], order: string[]) {
   return rows.sort((a, b) => (positions.get(a.id) ?? -1) - (positions.get(b.id) ?? -1));
 }
 
-function collect(db: Journal, trust: number, view: Layout) {
+function collect(db: Journal, trust: number, view: Layout, activity = false) {
+  const running = activity
+    ? new Map(db.runningRuns(trust).map(({ run, session }) => [run, session]))
+    : undefined;
+  const active = new Set(running?.values());
   const rows = db.list<Conversation>('conversation').reverse();
   const open = new Set<string>();
   const collapsed = new Set(view.collapsed);
   const sources = new Map<string, string>();
   const sessions: Session[] = [];
   for (const c of rows) {
-    if (c.state === 'cleared') continue;
-    const origin = db.get<{ trust: number; session: string; role: string; run: string; identity?: string }>(
-      'worker-source',
-      c.id,
-    );
+    if (c.state === 'cleared' || c.project !== db.project) continue;
+    const origin = db.get<Origin>('worker-source', c.id);
     if (origin) {
-      if (origin.trust === trust)
+      if (origin.trust === trust && workerOrigin(db, trust, c.id, origin))
         sources.set(
           digest([db.project, trust, origin.session, origin.identity ?? origin.run, origin.role]),
           c.id,
@@ -63,6 +67,7 @@ function collect(db: Journal, trust: number, view: Layout) {
       merged: !!mergeHead(db, c.id, trust),
       pinned: db.get<{ trust: number }>('session-pin', c.id)?.trust === trust,
       collapsed: collapsed.has(c.id),
+      ...(running && { running: active.has(c.id) }),
     });
   }
   sortRows(sessions, view.order).sort((a, b) => Number(b.pinned) - Number(a.pinned));
@@ -73,21 +78,45 @@ function collect(db: Journal, trust: number, view: Layout) {
     if (!alive.has(session)) continue;
     const team = source.roster ? roster(db, trust, run) : undefined;
     requireThat(!team || team.session === session, 'DENIED');
+    // Sharing a Main or a display group never makes a sibling active.
+    // Multi-member jobs identify the owner in sealed steps. A single
+    // assignment may have only a Worker thread, without a team step.
+    const live = running?.get(run) === session;
+    const steps = live && team ? readSteps(db, run) : [];
+    const messages =
+      live && (!team || team.members.length === 1 || source.reviewer) ? storedMessages(db, run) : undefined;
     function add(role: Worker['role'], title: string, workerId?: string) {
       const identity = workerId ?? run;
       const id = workerRowId(db, trust, role, identity);
       const key = digest([db.project, trust, session, identity, role]);
       const linked = sources.get(key) ?? null;
+      const step = workerId
+        ? steps.find((row) => row.role === 'worker' && row.workerId === workerId)
+        : undefined;
+      const lane = messages?.[role];
+      const executing =
+        (!!linked && active.has(linked)) ||
+        (live &&
+          (step
+            ? step.state === 'running'
+            : (role === 'reviewer' || !team || team.members.length === 1) &&
+              !!lane?.assignment &&
+              !lane.report));
       const previous = workers.get(id);
       if (previous) {
         // Sources arrive newest first. The earliest assignment owns the initial
         // folder, while opening a row follows the current session or continuation.
         if (!Object.hasOwn(view.groups, id)) previous.group = open.has(session) ? session : null;
-        // A continuation remains reachable even after reuse by a different Main.
-        if (!previous.linked && linked) {
+        // Focus the newest live assignment, even if a different Main has
+        // an older continuation. Restore that link when nothing is running.
+        if (!previous.running && (executing || (!previous.linked && linked))) {
           previous.session = session;
           previous.run = run;
           previous.linked = linked;
+          if (executing) {
+            previous.running = true;
+            previous.title = title;
+          }
         }
         return;
       }
@@ -102,6 +131,7 @@ function collect(db: Journal, trust: number, view: Layout) {
         ...(workerId && { workerId }),
         linked,
         group: group && open.has(group) ? group : null,
+        ...(running && { running: executing }),
         recycled: pref.recycled,
         lifetime: pref.lifetime,
       });
@@ -113,29 +143,41 @@ function collect(db: Journal, trust: number, view: Layout) {
   return { sessions, workers: sortRows([...workers.values()], view.workers) };
 }
 type Directory = ReturnType<typeof collect>;
-const cache = new WeakMap<Journal, { trust: number; cursor: number; revision: number; rows: Directory }>();
-export function readDirectory(db: Journal, trust: number, after: number, cursor: number) {
+const cache = new WeakMap<
+  Journal,
+  { trust: number; cursor: number; revision: number; activity: boolean; rows: Directory }
+>();
+export function readDirectory(db: Journal, trust: number, after: number, cursor: number, activity = false) {
   const view = layout(db, trust);
   let prior = cache.get(db);
-  if (!prior || prior.cursor !== cursor || prior.trust !== trust || prior.revision !== view.revision) {
-    prior = { trust, cursor, revision: view.revision, rows: collect(db, trust, view) };
+  if (
+    !prior ||
+    prior.activity !== activity ||
+    prior.cursor !== cursor ||
+    prior.trust !== trust ||
+    prior.revision !== view.revision
+  ) {
+    prior = { trust, cursor, revision: view.revision, activity, rows: collect(db, trust, view, activity) };
     cache.set(db, prior);
   }
   const { sessions, workers } = prior.rows;
   const total = sessions.length + workers.length;
   requireThat(after <= total, 'CONFLICT');
   const end = Math.min(total, after + 128);
-  return sessionDirectory({
-    project: db.project,
-    trust,
-    generation: db.generation,
-    cursor,
-    total,
-    next: end < total ? end : null,
-    revision: view.revision,
-    sessions: sessions.slice(after, end),
-    workers: workers.slice(Math.max(0, after - sessions.length), Math.max(0, end - sessions.length)),
-  });
+  return sessionDirectory(
+    {
+      project: db.project,
+      trust,
+      generation: db.generation,
+      cursor,
+      total,
+      next: end < total ? end : null,
+      revision: view.revision,
+      sessions: sessions.slice(after, end),
+      workers: workers.slice(Math.max(0, after - sessions.length), Math.max(0, end - sessions.length)),
+    },
+    activity,
+  );
 }
 function move(order: string[], id: string, before: string | null) {
   requireThat(id !== before && (!before || order.includes(before)), 'CONFLICT');

@@ -305,7 +305,7 @@ export async function dispatch(
         return saveWorkbenchLayout(db, p.id, trust, generation, b);
       case 'sessionDirectory':
         matches(b.watermark, b.after);
-        return readDirectory(db, trust, b.after, cursor);
+        return readDirectory(db, trust, b.after, cursor, b.includeActivity);
       case 'organizeSessions':
         return db.command(b.key, [p.id, trust, b], () => {
           verify();

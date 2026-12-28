@@ -3,16 +3,10 @@ import type { Conversation, Tools } from './channel.js';
 import { useHost } from './host.js';
 import { conversationName } from './request-text.js';
 import type { SessionRow, useSessionDirectory, WorkerRow } from './session-directory.js';
+import { type SessionFilter, sessionActivity } from './session-activity.js';
 import { useSessionDrag } from './session-drag.js';
 import { RailMenu, SessionOptions } from './sidebar.js';
 import { Icon, Modal } from './ui.js';
-
-export type SessionActivity = {
-  attention: boolean;
-  running: boolean;
-};
-
-type SessionFilter = 'all' | 'attention' | 'running';
 
 type Directory = ReturnType<typeof useSessionDirectory>;
 type Props = {
@@ -27,7 +21,7 @@ type Props = {
   fallback: Conversation[];
   older: boolean;
   signals: Map<string, string>;
-  activity: ReadonlyMap<string, SessionActivity>;
+  recent: Parameters<typeof sessionActivity>[2];
   open: (id: string) => void;
   currentWorker: (worker: WorkerRow) => boolean;
   openWorker: (worker: WorkerRow) => void;
@@ -43,7 +37,7 @@ export function SessionTree({
   fallback,
   older,
   signals,
-  activity,
+  recent,
   open,
   currentWorker,
   openWorker,
@@ -58,69 +52,28 @@ export function SessionTree({
   const [filter, setFilter] = useState<SessionFilter>('all');
   const sessions = rows?.sessions.filter((row) => row.state === 'open') ?? [];
   const supers = sessions.filter((row) => row.family === 'super');
-  const byId = new Map(rows?.sessions.map((row) => [row.id, row]));
   const workers = rows?.workers.filter((row) => !row.recycled) ?? [];
   const hidden = rows?.workers.filter((row) => row.recycled) ?? [];
   const available = !covered && tools.allow('chat') && !receipt.busy;
   const drag = useSessionDrag(sessions, workers, edit, !available || older);
-  const group = new Map<string | null, WorkerRow[]>();
-  for (const worker of workers) {
-    const children = group.get(worker.group) ?? [];
-    children.push(worker);
-    group.set(worker.group, children);
-  }
-  const list = rows ? rows.sessions.filter((row) => row.state === (older ? 'archived' : 'open')) : fallback;
+  const { group, counts, visibleList, byId, running, attention, workerSignal, workerRunning } =
+    sessionActivity(rows, fallback, recent, signals, older, filter);
   const title = (row: Conversation) => conversationName(row, en);
   const selected = merge && supers.find((row) => row.id === merge.other);
   const unnamed = en ? 'Ungrouped' : '未分组';
-  const workerActivity = (worker: WorkerRow) =>
-    activity.get(worker.session) ?? (worker.linked ? activity.get(worker.linked) : undefined);
-  const workerNeedsAttention = (worker: WorkerRow) => {
-    const state = workerActivity(worker);
-    return (
-      !!state?.attention || signals.has(worker.session) || (!!worker.linked && signals.has(worker.linked))
-    );
-  };
-  const workerIsRunning = (worker: WorkerRow) => !!workerActivity(worker)?.running;
-  const sessionNeedsAttention = (id: string) => {
-    if (signals.has(id) || activity.get(id)?.attention) return true;
-    return (group.get(id) ?? []).some(workerNeedsAttention);
-  };
-  const sessionIsRunning = (id: string) => {
-    if (activity.get(id)?.running) return true;
-    return (group.get(id) ?? []).some(workerIsRunning);
-  };
-  const matches = (id: string) =>
-    filter === 'all' || (filter === 'attention' ? sessionNeedsAttention(id) : sessionIsRunning(id));
-  const visibleList = older || !rows ? list : list.filter((row) => matches(row.id));
   const filterLabels: Record<SessionFilter, string> = {
     all: en ? 'All' : '全部',
     attention: en ? 'Needs you' : '需处理',
     running: en ? 'Running' : '执行中',
-  };
-  const filterCounts: Record<SessionFilter, number> = {
-    all: list.length,
-    attention: list.filter((row) => sessionNeedsAttention(row.id)).length,
-    running: list.filter((row) => sessionIsRunning(row.id)).length,
   };
   const workerTitle = (row: WorkerRow) =>
     row.role === 'reviewer' ? (en ? 'Reviewer' : '评审 Worker') : row.title;
   function workerRow(w: WorkerRow) {
     const id = w.workerId ?? w.run;
     const name = workerTitle(w);
-    const indicator = w.linked ? signals.get(w.linked) : undefined;
-    const needsAttention = workerNeedsAttention(w);
-    const running = workerIsRunning(w);
-    const status = needsAttention
-      ? en
-        ? 'Needs your attention'
-        : '需要你处理'
-      : running
-        ? en
-          ? 'Running'
-          : '执行中'
-        : '';
     const short = w.lifetime === 'short';
+    const indicator = workerSignal(w);
+    const status = indicator ?? (workerRunning(w) ? (en ? 'Running' : '执行中') : undefined);
     return (
       <div key={w.id} className="session-row worker-row" data-tree-id={w.id} data-drop={drag.marker(w.id)}>
         <button
@@ -128,7 +81,7 @@ export function SessionTree({
           className="nav"
           {...(!w.recycled && drag.handlers({ kind: 'worker', row: w }))}
           aria-pressed={currentWorker(w)}
-          aria-description={indicator ?? status}
+          aria-description={status}
           title={
             name + ' · ' + id + ' · ' + (short ? (en ? 'Short-term' : '短期') : en ? 'Long-term' : '长期')
           }
@@ -138,14 +91,14 @@ export function SessionTree({
           <span>{name}</span>
           {short && <Icon name="history" size={12} />}
           <code>{id.slice(0, 8)}</code>
-          {(indicator || status) && (
+          {status && (
             <span
               className="session-signal"
-              data-state={needsAttention ? 'approval' : 'running'}
-              title={indicator ?? status}
+              data-state={indicator ? 'approval' : 'running'}
+              title={status}
               aria-hidden="true"
             >
-              <Icon name={needsAttention ? 'bell' : 'pulse'} size={13} />
+              <Icon name={indicator ? 'bell' : 'pulse'} size={13} />
             </span>
           )}
         </button>
@@ -246,7 +199,7 @@ export function SessionTree({
               }
             >
               {filterLabels[value]}
-              {filterCounts[value] > 0 && <span>{filterCounts[value]}</span>}
+              {counts[value] > 0 && <span>{counts[value]}</span>}
             </button>
           ))}
         </div>
@@ -256,22 +209,8 @@ export function SessionTree({
         const children = older ? undefined : group.get(s.id);
         const indicator =
           signals.get(s.id) ??
-          (row?.collapsed && children?.some((w) => w.linked && signals.has(w.linked))
-            ? en
-              ? 'Worker needs attention'
-              : 'Worker 需要处理'
-            : undefined);
-        const running = sessionIsRunning(s.id);
-        const needsAttention = sessionNeedsAttention(s.id);
-        const status = needsAttention
-          ? en
-            ? 'Needs your attention'
-            : '需要你处理'
-          : running
-            ? en
-              ? 'Running'
-              : '执行中'
-            : '';
+          (attention.has(s.id) ? (en ? 'Worker needs attention' : 'Worker 需要处理') : undefined);
+        const status = indicator ?? (running.has(s.id) ? (en ? 'Running' : '执行中') : undefined);
         const other = row?.family === 'super' && !older ? supers.find((o) => o.id !== row.id) : undefined;
         const toggle =
           (row?.collapsed
@@ -297,7 +236,7 @@ export function SessionTree({
                 title={title(s)}
                 {...(row && !older && drag.handlers({ kind: 'session', row }))}
                 aria-description={
-                  [s.pinned && (en ? 'Pinned' : '已置顶'), indicator].filter(Boolean).join(' · ') || undefined
+                  [s.pinned && (en ? 'Pinned' : '已置顶'), status].filter(Boolean).join(' · ') || undefined
                 }
                 aria-current={active === s.id ? 'page' : undefined}
                 className={'nav ' + (active === s.id ? 'active' : '')}
@@ -311,14 +250,14 @@ export function SessionTree({
                 ) : (
                   s.parent && <Icon name="branch" size={14} />
                 )}
-                {indicator && (
-                  <span className="session-signal" data-state="approval" title={indicator} aria-hidden="true">
-                    <Icon name="bell" size={14} />
-                  </span>
-                )}
-                {!indicator && status && (
-                  <span className="session-signal" data-state="running" title={status} aria-hidden="true">
-                    <Icon name="pulse" size={14} />
+                {status && (
+                  <span
+                    className="session-signal"
+                    data-state={indicator ? 'approval' : 'running'}
+                    title={status}
+                    aria-hidden="true"
+                  >
+                    <Icon name={indicator ? 'bell' : 'pulse'} size={14} />
                   </span>
                 )}
               </button>
@@ -368,7 +307,7 @@ export function SessionTree({
           </section>
         </section>
       )}
-      {!older && hidden.length > 0 && (
+      {!older && filter === 'all' && hidden.length > 0 && (
         <section>
           <button
             className="worker-section"
@@ -383,7 +322,7 @@ export function SessionTree({
           {recycled && <div className="worker-group">{hidden.map(workerRow)}</div>}
         </section>
       )}
-      {!visibleList.length && (older || filter === 'all' ? !workers.length && !hidden.length : true) && (
+      {!visibleList.length && !group.has(null) && (older || filter !== 'all' || !hidden.length) && (
         <p className="muted">
           {filter === 'attention'
             ? en

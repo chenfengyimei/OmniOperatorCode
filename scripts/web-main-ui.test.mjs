@@ -517,7 +517,11 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     mock.method(cp, 'fork', (entry, args, options) => {
       assert.equal(options.cwd, root);
       assert.equal(args[0], root);
-      assert.equal(JSON.parse(args[1]).path, path);
+      const target = JSON.parse(args[1]).path;
+      // The desktop also opens its managed default workspace. Only the
+      // selected test project receives synthetic execution and model hooks.
+      if (useDesktop && target === join(base, 'workspace')) return fork(entry, args, options);
+      assert.equal(target, path);
       return fork(entry, args, {
         ...options,
         execArgv: ['--experimental-test-module-mocks', '--import', import.meta.url],
@@ -549,7 +553,10 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       web = undefined;
       const test = await import('./app-fixture.mjs');
       closeDesktop = test.closeDesktop;
-      desktop = await test.launchDesktop(root, process.argv[3]);
+      desktop = await test.launchDesktop(
+        root,
+        process.argv[3] === '--background' ? undefined : process.argv[3],
+      );
       page = await desktop.firstWindow({ timeout: 16000 });
       await page.setViewportSize({ width: 1440, height: 970 });
     } else {
@@ -572,15 +579,18 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
           return getComputedStyle(el).opacity;
         });
       // Exercise the real click without changing the user's system clipboard.
+      const background = desktop && process.argv[3] === '--background';
       if (desktop)
-        await desktop.evaluate(({ clipboard }) => {
+        await desktop.evaluate(({ clipboard, BrowserWindow }, background) => {
+          const [target] = BrowserWindow.getAllWindows();
+          if (!target.isFocused() && !background) target.focus();
           const write = (value) => {
             globalThis.omniCopied = value;
           };
           clipboard.writeText = write;
           if (clipboard.writeText !== write) throw Error('Cannot isolate clipboard');
           globalThis.omniCopied = undefined;
-        });
+        }, background);
       else
         await page.evaluate(() => {
           Object.defineProperty(navigator, 'clipboard', {
@@ -604,8 +614,29 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       await capture(name);
       await copy.hover();
       assert.equal(await opacity(), '1');
-      await copy.click();
-      await actions.getByText('已复制').waitFor();
+      if (background) {
+        // Keep the foreground journey separate. Test both host decisions
+        // without activating a user's desktop or touching the real clipboard.
+        await desktop.evaluate(({ BrowserWindow }) => {
+          BrowserWindow.getAllWindows()[0].isFocused = () => false;
+        });
+        await copy.click();
+        await actions.getByText('请手动复制').waitFor();
+        assert.equal(await desktop.evaluate(() => globalThis.omniCopied), undefined);
+        await desktop.evaluate(({ BrowserWindow }) => {
+          BrowserWindow.getAllWindows()[0].isFocused = () => true;
+        });
+        console.log('Desktop test fixture: simulated window focus, clipboard denial and copy');
+      }
+      try {
+        await copy.click();
+        await actions.getByText('已复制').waitFor();
+      } finally {
+        if (background)
+          await desktop.evaluate(({ BrowserWindow }) => {
+            delete BrowserWindow.getAllWindows()[0].isFocused;
+          });
+      }
       assert.equal(
         desktop
           ? await desktop.evaluate(() => globalThis.omniCopied)
@@ -628,7 +659,13 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     if (!desktop) await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
     await page.locator('main .composer textarea').waitFor();
     assert.match(page.url(), /\/c\/new$/);
-    if (desktop) assert.equal(await page.evaluate(() => typeof window.omniHost), 'object');
+    if (desktop) {
+      assert.equal(await page.evaluate(() => typeof window.omniHost), 'object');
+      const registered = await client.call('projects.list', {});
+      assert(registered.some((row) => row.path === join(base, 'workspace')));
+      assert(registered.some((row) => row.id === project && row.path === path));
+      await page.locator('.rail .project').filter({ hasText: 'offline-demo' }).waitFor();
+    }
     assert.equal(
       await button('Super', page.locator('main .composer .seg')).getAttribute('aria-pressed'),
       'true',
@@ -1591,11 +1628,39 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     const declined = await click('decideBudget', button('拒绝，分批执行', offer));
     assert.equal(declined.id, batched.job.id);
     const batchedBadge = badge(batched.job.session);
-    await batchedBadge.waitFor();
+    await batchedBadge.and(page.locator('[data-state="approval"]')).waitFor();
     await click('decide', button('允许并保存', batched.turn));
     try {
       await batched.turn.locator('.worker-roster header small').filter({ hasText: '1/2 已回报' }).waitFor();
-      await batchedBadge.waitFor({ state: 'detached' });
+      // Keep the second Worker held. Its activity remains visible while the
+      // decision disappears. The first Worker must already be quiet.
+      await batchedBadge.and(page.locator('[data-state="running"]')).waitFor();
+      const view = await call({ action: 'overview', session: batched.job.session, after: 0, watermark: 0 });
+      assert(
+        view.items.some((item) => item.run === batched.job.id && item.state === 'running' && !item.attention),
+      );
+      const team = await call({
+        action: 'developmentTeam',
+        session: batched.job.session,
+        run: batched.job.id,
+      });
+      const members = team.steps.filter((step) => step.role === 'worker');
+      const working = members.find((step) => step.state === 'running');
+      const returned = members.find((step) => step.state === 'completed');
+      assert(working && returned);
+      const railWorker = (step) =>
+        page.locator('.worker-group button.nav').filter({ hasText: step.workerId.slice(0, 8) });
+      await railWorker(working).locator('.session-signal[data-state=running]').waitFor();
+      await railWorker(returned).waitFor();
+      assert.equal(await railWorker(returned).locator('.session-signal').count(), 0);
+      const filters = page.locator('.session-filters');
+      await filters.getByRole('tab', { name: /^执行中/ }).click();
+      await railWorker(working).waitFor();
+      assert.equal(await railWorker(returned).count(), 0);
+      await filters.getByRole('tab', { name: /^需处理/ }).click();
+      await olderDecision.waitFor();
+      assert.equal(await batchedBadge.count(), 0);
+      await filters.getByRole('tab', { name: /^全部/ }).click();
       await batched.turn.locator('.worker-links button').filter({ hasText: '执行中' }).click();
       const currentWorker = pair.filter({ has: page.locator('[data-turn="' + batched.job.id + '"]') });
       const heading = currentWorker.locator('.worker-heading .status').filter({ hasText: '执行中' });
@@ -1608,7 +1673,13 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       releaseBatched.resolve();
     }
     await batched.turn.getByText('登录和支付两个模块的版本号都改为 2。', { exact: true }).first().waitFor();
-    assert.equal(await batchedBadge.count(), 0);
+    await batchedBadge.waitFor({ state: 'detached' });
+    const complete = await call({ action: 'overview', session: batched.job.session, after: 0, watermark: 0 });
+    assert(
+      complete.items.some(
+        (item) => item.run === batched.job.id && item.state === 'completed' && !item.attention,
+      ),
+    );
     assert.equal(moduleCalls, 4);
     assert.equal(peakModules, 1);
     assert.equal((await call({ action: 'budgetCenter' })).policy.workers, 3);
@@ -1948,7 +2019,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     assert.deepEqual((await originalInfo()).charge, charge);
     await olderDecision.waitFor();
     console.log(
-      'Independent Worker reports before integration, unchanged files mid-run, actionable badges across pages, and quiet execution in a separate session passed.',
+      'Independent Worker reports before integration, unchanged files mid-run, actionable badges across pages, and per-Worker running filters until completion passed.',
     );
     await capture('budget-six');
     console.log(

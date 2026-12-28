@@ -1833,41 +1833,48 @@ const directoryPage = {
   next: nullable(pos),
 };
 const lifetime = choice('long', 'short');
-export const sessionDirectorySchema = record({
-  ...directoryPage,
-  revision: nat,
-  sessions: list(
-    record(
-      {
-        ...current.properties,
-        family: choice('super', 'direct', 'new'),
-        pinned: yes,
-        collapsed: yes,
-        merged: yes,
-      },
-      ['parent'],
+function directorySchema(activity: boolean) {
+  const fields = activity ? { running: yes } : {};
+  return record({
+    ...directoryPage,
+    revision: nat,
+    sessions: list(
+      record(
+        {
+          ...current.properties,
+          family: choice('super', 'direct', 'new'),
+          pinned: yes,
+          collapsed: yes,
+          merged: yes,
+          ...fields,
+        },
+        ['parent', 'running'],
+      ),
+      128,
     ),
-    128,
-  ),
-  workers: list(
-    record(
-      {
-        id: digest,
-        session,
-        run,
-        role: choice('developer', 'reviewer'),
-        workerId: id,
-        title: text(128),
-        group: nullable(session),
-        linked: nullable(session),
-        recycled: yes,
-        lifetime,
-      },
-      ['workerId'],
+    workers: list(
+      record(
+        {
+          id: digest,
+          session,
+          run,
+          role: choice('developer', 'reviewer'),
+          workerId: id,
+          title: text(128),
+          group: nullable(session),
+          linked: nullable(session),
+          recycled: yes,
+          lifetime,
+          ...fields,
+        },
+        ['workerId', 'running'],
+      ),
+      128,
     ),
-    128,
-  ),
-});
+  });
+}
+export const sessionDirectorySchema40 = directorySchema(false);
+export const sessionDirectorySchema = directorySchema(true);
 export const mergedHistorySchema = record({
   ...directoryPage,
   session,
@@ -1898,7 +1905,7 @@ const command40 = (action: string, fields: Shape, write = false) => ({
   write,
   schema: record({ action: { const: action }, ...(write ? { key: uuid } : {}), ...fields }),
 });
-export const currentCatalogue = [
+export const catalogue40 = [
   ...catalogue39,
   command40('sessionDirectory', { after, watermark: nat }),
   command40('organizeSessions', { revision: nat, update }, true),
@@ -1909,9 +1916,19 @@ export const currentCatalogue = [
   ),
   command40('mergedHistory', { session, after, watermark: nat }),
 ];
+export const currentCatalogue = catalogue40.map((command) =>
+  command.action === 'sessionDirectory'
+    ? {
+        ...command,
+        schema: record({ ...command.schema.properties, includeActivity: { const: true } }, [
+          'includeActivity',
+        ]),
+      }
+    : command,
+);
 // Each public wire version has a pinned command catalogue. Only these exact
 // keys can be negotiated, accepted or used for capability checks.
-export const latestWebVersion = '1.40.0';
+export const latestWebVersion = '1.41.0';
 export const protocolCatalogues = Object.freeze({
   '1.0.0': original,
   '1.1.0': second,
@@ -1953,6 +1970,7 @@ export const protocolCatalogues = Object.freeze({
   '1.37.0': catalogue37,
   '1.38.0': catalogue38,
   '1.39.0': catalogue39,
+  '1.40.0': catalogue40,
   [latestWebVersion]: currentCatalogue,
 });
 export const requestSchema = wire(latestWebVersion, currentCatalogue);

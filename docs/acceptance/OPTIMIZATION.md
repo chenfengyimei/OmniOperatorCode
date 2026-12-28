@@ -22,3 +22,12 @@
 - `pnpm run generate` 后锁及生成类型无差异，`check:protocols`、`test:contracts` 253 项、`check:web` 和根类型检查通过。复核公开版本、畸形版号、未知版本、配对、重放拒绝和项目隔离。
 - `pnpm run test:web` 首次执行时源码启动器检测到文件更新，输出“正在构建本机工作台”，超出测试等待时间。构建完成后保持原超时，`pnpm exec vitest run tests/web tests/unit/workbench-client.test.ts` 399 项全部通过。
 - `web:smoke` 首轮点击筛选栏首个按钮导致原会话正文不可见。改为选择宿主已核对的会话 ID 后 Chromium 12 个检查点通过。`test:web-arcs` 浏览器 1 项通过，另外 4 项未选。没有运行正式平台包或实网模型。
+
+## O01 会话目录、活动状态与复用
+
+基于 `286ca34`，同 O00 环境。Chromium 149.0.7827.55 与 Electron 源码窗口使用本机工作台构建 `718ea326141fc3ff9a6607cf0d825aa78f1cabb94d3ad245f05baf3bb7fb1b42`，见 [ADR-321](../decisions/README.md#adr-321-按会话和派工标识显示执行状态)。
+
+- O00 中分批回报的失败拆成三步复验。待批准时显示决策，第一位回报后只有第二位仍在执行，结束后两者均清除。分别对照总览、团队步骤和侧栏筛选，保留更早一页的待办。原先复用同一 Worker 时，来自旧 Super 的续聊还会覆盖当前任务地址。新增内存日志测试在修复前读到旧运行号，修复后进入新派工，失败结束后仍能找到旧续聊。还核对了旧授信、失效来源、评审、未分派、暂停和排队。
+- `pnpm run generate`、`check:protocols`、`app:build`、`check:web`、`check:product-api`、根类型检查、格式和 lint 通过。WB 1.0–1.40 锁无改动。Web、客户端、存储和契约 665 项通过。修正复用优先级后复跑其中 262 项全部通过。128 行分页与旧客户端切换复验通过。
+- `test:web-main`、`web:model`、`web:smoke` 12 个检查点通过，`test:web-arcs` 选中 1 项通过、其余 4 项未选。本地模型、合成执行端和临时项目验证了丢失响应、重启、双 Worker、分批与六路并发、插队、子代理中断续接、复验、写回和 Main 单次总结。
+- `pnpm run app:journey` 前台复制用例超时。单独确认测试窗口未取得焦点，宿主按预期拒绝复制。保留正常用例，另以 `pnpm run app:journey --background` 在测试进程中模拟前后台焦点和剪贴板，拒绝与允许两种结果以及后续完整 Electron 旅程均通过。未触碰系统剪贴板或削弱正式窗口保护。真实前台焦点、实网模型、真实隔离和其他平台未在此节点取证。

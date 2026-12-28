@@ -1093,7 +1093,7 @@ try {
   assert.equal(quotaRun.session, await quotaRow.getAttribute('data-session'));
   assert.equal(quotaRun.state, 'failed');
   assert.equal(quotaRun.reason, 'MODEL_QUOTA');
-  assert.equal(await quotaRow.locator('.session-signal').count(), 0);
+  await quotaRow.locator('.session-signal').waitFor({ state: 'detached' });
   assert(!(await page.locator('body').textContent()).includes('never show this body'));
   stage = 'activity and run details return to the interrupted message';
   // Direct chat navigation docks the activity and inbox tabs. Exercise
@@ -1232,7 +1232,8 @@ try {
     const status = await stalledRun.status();
     assert.equal(status.session, await stalled.getAttribute('data-session'));
     assert.equal(status.state, 'running');
-    assert.equal(await stalled.locator('.session-signal').count(), 0);
+    await stalled.locator('.session-signal[data-state=running]').waitFor();
+    assert.equal(await stalled.locator('.session-signal[data-state=approval]').count(), 0);
   };
   await assertStillRunning();
   await page.locator('.rail .new').click();

@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import { protocolCatalogues } from '../product/web/src/schema.ts';
 
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 export function includeRuntimeFile(file) {
@@ -136,44 +137,7 @@ export function inventory({ base, platform, packages, edges, web }) {
     'interfaces/workbench-ui/src/tokens.css',
     'interfaces/workbench-ui/src/ui.tsx',
     'interfaces/workbench-ui/src/workbench.css',
-    'product/web/1.3.0.lock.json',
-    'product/web/1.4.0.lock.json',
-    'product/web/1.5.0.lock.json',
-    'product/web/1.6.0.lock.json',
-    'product/web/1.7.0.lock.json',
-    'product/web/1.8.0.lock.json',
-    'product/web/1.9.0.lock.json',
-    'product/web/1.10.0.lock.json',
-    'product/web/1.11.0.lock.json',
-    'product/web/1.12.0.lock.json',
-    'product/web/1.13.0.lock.json',
-    'product/web/1.14.0.lock.json',
-    'product/web/1.15.0.lock.json',
-    'product/web/1.16.0.lock.json',
-    'product/web/1.17.0.lock.json',
-    'product/web/1.18.0.lock.json',
-    'product/web/1.19.0.lock.json',
-    'product/web/1.20.0.lock.json',
-    'product/web/1.21.0.lock.json',
-    'product/web/1.22.0.lock.json',
-    'product/web/1.23.0.lock.json',
-    'product/web/1.24.0.lock.json',
-    'product/web/1.25.0.lock.json',
-    'product/web/1.26.0.lock.json',
-    'product/web/1.27.0.lock.json',
-    'product/web/1.28.0.lock.json',
-    'product/web/1.29.0.lock.json',
-    'product/web/1.30.0.lock.json',
-    'product/web/1.31.0.lock.json',
-    'product/web/1.32.0.lock.json',
-    'product/web/1.33.0.lock.json',
-    'product/web/1.34.0.lock.json',
-    'product/web/1.35.0.lock.json',
-    'product/web/1.36.0.lock.json',
-    'product/web/1.37.0.lock.json',
-    'product/web/1.38.0.lock.json',
-    'product/web/1.39.0.lock.json',
-    'product/web/1.40.0.lock.json',
+    ...Object.keys(protocolCatalogues).map((version) => 'product/web/' + version + '.lock.json'),
   ];
   write('BUILD.json', {
     format: 1,

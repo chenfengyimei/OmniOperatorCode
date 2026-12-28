@@ -524,9 +524,11 @@ test.each([
   '1.38.0',
   '1.39.0',
   '1.40.0',
+  '1.41.0',
 ] as const)(
   'WB %s restores the target first and reserves setup for current signed direct windows',
   (version) => {
+    const minor = Number(version.split('.')[1]);
     const f = fixture(true);
     const second = { ...project, id: randomUUID(), name: 'another' };
 
@@ -583,44 +585,8 @@ test.each([
         stamp: 'a'.repeat(64),
       },
     ];
-    if (
-      version !== '1.18.0' &&
-      version !== '1.19.0' &&
-      version !== '1.20.0' &&
-      version !== '1.21.0' &&
-      version !== '1.22.0' &&
-      version !== '1.23.0' &&
-      version !== '1.24.0' &&
-      version !== '1.25.0' &&
-      version !== '1.26.0' &&
-      version !== '1.27.0' &&
-      version !== '1.28.0' &&
-      version !== '1.29.0' &&
-      version !== '1.30.0' &&
-      version !== '1.31.0' &&
-      version !== '1.32.0' &&
-      version !== '1.33.0' &&
-      version !== '1.34.0' &&
-      version !== '1.35.0' &&
-      version !== '1.36.0' &&
-      version !== '1.37.0' &&
-      version !== '1.38.0' &&
-      version !== '1.39.0' &&
-      version !== '1.40.0'
-    )
-      delete (commands[3] as { permission?: string }).permission;
-    if (
-      version === '1.31.0' ||
-      version === '1.32.0' ||
-      version === '1.33.0' ||
-      version === '1.34.0' ||
-      version === '1.35.0' ||
-      version === '1.36.0' ||
-      version === '1.37.0' ||
-      version === '1.38.0' ||
-      version === '1.39.0' ||
-      version === '1.40.0'
-    ) {
+    if (minor < 18) delete (commands[3] as { permission?: string }).permission;
+    if (minor >= 31) {
       commands.push(
         { action: 'layout' },
         {
@@ -643,58 +609,9 @@ test.each([
       revision: 1,
       key: randomUUID(),
     } as const;
-    if (
-      version === '1.19.0' ||
-      version === '1.20.0' ||
-      version === '1.21.0' ||
-      version === '1.22.0' ||
-      version === '1.23.0' ||
-      version === '1.24.0' ||
-      version === '1.25.0' ||
-      version === '1.26.0' ||
-      version === '1.27.0' ||
-      version === '1.28.0' ||
-      version === '1.29.0' ||
-      version === '1.30.0' ||
-      version === '1.31.0' ||
-      version === '1.32.0' ||
-      version === '1.33.0' ||
-      version === '1.34.0' ||
-      version === '1.35.0' ||
-      version === '1.36.0' ||
-      version === '1.37.0' ||
-      version === '1.38.0' ||
-      version === '1.39.0' ||
-      version === '1.40.0'
-    )
-      commands.push({ action: 'turnPreview', mode: 'build', text: inspect.text }, inspect);
+    if (minor >= 19) commands.push({ action: 'turnPreview', mode: 'build', text: inspect.text }, inspect);
     if (version === '1.18.0') expect(() => tab.ordered(++n, inspect, target)).toThrow('VERSION');
-    if (
-      version === '1.17.0' ||
-      version === '1.18.0' ||
-      version === '1.19.0' ||
-      version === '1.20.0' ||
-      version === '1.21.0' ||
-      version === '1.22.0' ||
-      version === '1.23.0' ||
-      version === '1.24.0' ||
-      version === '1.25.0' ||
-      version === '1.26.0' ||
-      version === '1.27.0' ||
-      version === '1.28.0' ||
-      version === '1.29.0' ||
-      version === '1.30.0' ||
-      version === '1.31.0' ||
-      version === '1.32.0' ||
-      version === '1.33.0' ||
-      version === '1.34.0' ||
-      version === '1.35.0' ||
-      version === '1.36.0' ||
-      version === '1.37.0' ||
-      version === '1.38.0' ||
-      version === '1.39.0' ||
-      version === '1.40.0'
-    )
+    if (minor >= 17)
       commands.push(
         { action: 'modelConnections', session: randomUUID(), includePermission: true },
         {
@@ -724,36 +641,7 @@ test.each([
           automatic: 1,
         },
       );
-    if (
-      version === '1.17.0' ||
-      version === '1.18.0' ||
-      version === '1.19.0' ||
-      version === '1.20.0' ||
-      version === '1.21.0' ||
-      version === '1.22.0' ||
-      version === '1.23.0' ||
-      version === '1.24.0' ||
-      version === '1.25.0' ||
-      version === '1.26.0' ||
-      version === '1.27.0' ||
-      version === '1.28.0' ||
-      version === '1.29.0' ||
-      version === '1.30.0' ||
-      version === '1.31.0' ||
-      version === '1.32.0' ||
-      version === '1.33.0' ||
-      version === '1.34.0' ||
-      version === '1.35.0' ||
-      version === '1.36.0' ||
-      version === '1.37.0' ||
-      version === '1.38.0' ||
-      version === '1.39.0' ||
-      version === '1.40.0' ||
-      version === '1.13.0' ||
-      version === '1.14.0' ||
-      version === '1.15.0' ||
-      version === '1.16.0'
-    )
+    if (minor >= 13)
       commands.push(
         { action: 'personalProfile' },
         {
@@ -770,28 +658,7 @@ test.each([
         { action: 'buildDefaults' },
         { action: 'prepareBuild', key: randomUUID(), stamp: 'a'.repeat(64) },
       );
-    if (
-      version === '1.21.0' ||
-      version === '1.22.0' ||
-      version === '1.23.0' ||
-      version === '1.24.0' ||
-      version === '1.25.0' ||
-      version === '1.26.0' ||
-      version === '1.27.0' ||
-      version === '1.28.0' ||
-      version === '1.29.0' ||
-      version === '1.30.0' ||
-      version === '1.31.0' ||
-      version === '1.32.0' ||
-      version === '1.33.0' ||
-      version === '1.34.0' ||
-      version === '1.35.0' ||
-      version === '1.36.0' ||
-      version === '1.37.0' ||
-      version === '1.38.0' ||
-      version === '1.39.0' ||
-      version === '1.40.0'
-    ) {
+    if (minor >= 21) {
       const save = { ...inspect, text: '更新首页', saveToProject: 1, binding: { revision: 1 } };
       const confirm = {
         action: 'decide',
@@ -803,22 +670,7 @@ test.each([
         saveToProject: true,
       } as const;
       commands.push(save, confirm);
-      if (
-        version === '1.27.0' ||
-        version === '1.28.0' ||
-        version === '1.29.0' ||
-        version === '1.30.0' ||
-        version === '1.31.0' ||
-        version === '1.32.0' ||
-        version === '1.33.0' ||
-        version === '1.34.0' ||
-        version === '1.35.0' ||
-        version === '1.36.0' ||
-        version === '1.37.0' ||
-        version === '1.38.0' ||
-        version === '1.39.0' ||
-        version === '1.40.0'
-      ) {
+      if (minor >= 27) {
         commands.push(
           { action: 'budgetCenter' },
           {
@@ -844,42 +696,9 @@ test.each([
           tab.ordered(++n, { ...save, budgetPrompt: true, family: 'direct', mode: 'work' }, target),
         ).toThrow('DENIED');
       }
-      if (
-        version === '1.25.0' ||
-        version === '1.26.0' ||
-        version === '1.27.0' ||
-        version === '1.28.0' ||
-        version === '1.29.0' ||
-        version === '1.30.0' ||
-        version === '1.31.0' ||
-        version === '1.32.0' ||
-        version === '1.33.0' ||
-        version === '1.34.0' ||
-        version === '1.35.0' ||
-        version === '1.36.0' ||
-        version === '1.37.0' ||
-        version === '1.38.0' ||
-        version === '1.39.0' ||
-        version === '1.40.0'
-      ) {
+      if (minor >= 25) {
         const followUp = { mode: 'steer' as const, target: randomUUID() };
-        if (
-          version === '1.26.0' ||
-          version === '1.27.0' ||
-          version === '1.28.0' ||
-          version === '1.29.0' ||
-          version === '1.30.0' ||
-          version === '1.31.0' ||
-          version === '1.32.0' ||
-          version === '1.33.0' ||
-          version === '1.34.0' ||
-          version === '1.35.0' ||
-          version === '1.36.0' ||
-          version === '1.37.0' ||
-          version === '1.38.0' ||
-          version === '1.39.0' ||
-          version === '1.40.0'
-        ) {
+        if (minor >= 26) {
           const run = randomUUID(),
             over = randomUUID();
           commands.push(

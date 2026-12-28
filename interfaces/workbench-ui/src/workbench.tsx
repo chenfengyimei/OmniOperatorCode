@@ -38,7 +38,7 @@ import { useBranchCreation, useChatCommands, useDelivery, useOperationReceipt } 
 import { conversationName } from './request-text.js';
 import { ConversationMatches } from './search.js';
 import { useSessionDirectory, type WorkerRow } from './session-directory.js';
-import { type SessionActivity, SessionTree } from './session-tree.js';
+import { SessionTree } from './session-tree.js';
 import { ProfileMenu, SettingsOverlay, type SettingsSection } from './settings.js';
 import { RailMenu } from './sidebar.js';
 import { Confirm, describe, Icon, type IconName, Mark, Modal } from './ui.js';
@@ -344,7 +344,12 @@ function ProjectView({
     workerStep: channel.workerStep,
     annotations: channel.annotations,
   };
-  const directory = useSessionDirectory(baseControls, channel.directory && !covered, snapshot?.cursor);
+  const directory = useSessionDirectory(
+    baseControls,
+    channel.directory && !covered,
+    snapshot?.cursor,
+    channel.directoryActivity,
+  );
   const controls = {
     ...baseControls,
     ...(directory.rows && {
@@ -913,18 +918,7 @@ function ProjectView({
             : '新对话'
       : commandsList.find(([key]) => key === page)?.[en ? 3 : 2];
   const list = snapshot?.items.filter((x) => x.state === (older ? 'archived' : 'open')) ?? [];
-  // Only actionable host decisions get a badge. Routine progress belongs in the conversation.
   const signals = useSessionSignals(request, overview.data, en);
-  const activity = new Map<string, SessionActivity>();
-  for (const item of overview.data?.items ?? []) {
-    const attention = !!item.attention;
-    const running = item.state === 'queued' || item.state === 'running' || item.tasks.running > 0;
-    const previous = activity.get(item.session);
-    activity.set(item.session, {
-      attention: !!previous?.attention || attention,
-      running: !!previous?.running || running,
-    });
-  }
   const openWorkers = shortcuts.allTabs.flatMap((tab) => {
     const place = tab.path[tab.at];
     if (place?.page !== 'worker' || !place.source || place.cleared) return [];
@@ -1183,7 +1177,7 @@ function ProjectView({
             covered={covered}
             older={older}
             signals={signals}
-            activity={activity}
+            recent={overview.data?.items ?? []}
             fallback={list}
             active={page === 'chat' ? session : ''}
             open={openChat}
