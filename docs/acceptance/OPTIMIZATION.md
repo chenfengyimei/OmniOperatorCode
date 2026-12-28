@@ -265,6 +265,15 @@
 - `pnpm --filter @omnioperator/product-daemon run build` 通过。`node scripts/product-host-fault.mjs` 通过，覆盖加速 IPC 超时、迟到回包、EPERM、EPIPE、已受理后断线、两次真实强停和相邻项目不受影响。`pnpm exec vitest run tests/product/integration.test.ts tests/product/recovery.test.ts tests/product/contracts.test.ts` 为 43 项通过。两处改动通过 Biome 检查和 `git diff --check`。
 - 本次仅使用本机子进程、回环模型和故障注入，未联测真实供应商、第三方渠道或其他平台。主机派工到 Worker、子代理续聊和完整跨层旅程仍是 O07/O09 的后续组合项。
 
+## O07 Main、Worker、Subagent 组合复验
+
+基于 `a3e8107`，在 O07 的产品宿主和网页组合入口复验同一运行号的派工、工具回执、失败恢复和最终总结。该记录只计本机回环模型与合成执行端，不替代真实供应商或三平台发行取证。
+
+- `pnpm run test:product` 通过 95 项，9 项平台用例按环境跳过。产品集成覆盖 Main 经 Runtime 受理、并行会话 FIFO、未知用量中断、项目范围、重启恢复、Webhook、交付和撤销。`product-host-fault` 覆盖宿主超时、迟到回包、进程错误、断线与两次退出恢复。`product-integrity` 通过。
+- `pnpm run test:web-main` 通过。`web-team` 核对两名及多名 Worker 的依赖派工、多文件读写、接口协调、工具限制、Subagent 搜索/测试/Bash 回执、手动重试与失败交回。主会话工具轨迹与 Worker 轨迹按来源隔离，批次反馈和预算提额在重载后保留，Main 在等待 Worker 期间仍可回复讨论。
+- `web-main` 的合成浏览器旅程核对空目录前后端与可视化开发、跨模块续改、独立检查、批量反馈、队列/引导、Worker 面板、变化审阅、撤销、重载和一次 Main 总结。模型认证失败、超时、连接不可用和输出限制只以稳定分类进入 Worker/Subagent 摘要，原始供应商错误不外露。
+- 仍未取证的范围包括真实 DeepSeek 自主规划、GitHub/飞书/QQ 真回调、Windows/Linux 原生桌面、签名安装包、真实隔离引擎和整日长程运行。上述通过项不能推导任意大型工程或所有第三方供应商均已完成。
+
 ## O08 App 恢复冒烟选择器
 
 基于 `9bc8058` 工作树的后续测试修复，见 [ADR-349](../decisions/README.md#adr-349-app-冒烟测试会话选择器)。本次先复现桌面恢复脚本的失败，再核对页面真实 DOM 和工作台会话目录。
