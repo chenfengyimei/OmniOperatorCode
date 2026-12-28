@@ -168,10 +168,12 @@ N03 对静态 JSON 数据启用同层读取。仅允许组件引用本组件 `sr
 
 [ADR-267](../decisions/README.md#adr-267-长输入与失败结算) 的 `rt-contracts/inputs-v1` 仅供 rt-loop、rt-session、rt-persistence、rt-recovery 与测试共享队列投影和丢弃逻辑，不向 SDK、模型或产品层公开。
 
-[ADR-268](../decisions/README.md#adr-268-工作台长消息与引导领取) 的 `rt-gateway/turn-v1` 仅限 rt-composition 的 managed-v1、product-host 的 main、engineering、team-tasks 及测试。规划格式由宿主解释。模块任务只在对应分配的网关内还原正文。长标量入口 `pd-contracts/turn-v1` 仅限 product-core、product-host、product-store 和测试，原通用解码器与公开接口保留。
+[ADR-268](../decisions/README.md#adr-268-工作台长消息与引导领取) 的 `rt-gateway/turn-v1` 仅限 rt-composition 的 managed-v1 与 dispatch-v1、product-host 的 main、engineering、team-tasks 及测试。规划格式由宿主解释。模块任务只在对应分配的网关内还原正文。长标量入口 `pd-contracts/turn-v1` 仅限 product-core、product-host、product-store 和测试，原通用解码器与公开接口保留。
 
 [ADR-274](../decisions/README.md#adr-274-超长调用与用量结算) 的 `rt-contracts/call-limit-v1` 仅供 rt-model、rt-loop、rt-gateway 的 turn-v1 和测试使用。按 [ADR-299](../decisions/README.md#adr-299-模块工具参数与局部纠正) 在受信轮次入口只投影已确认拒绝的工具名、参数长度与实际用量，不含异常构造器、参数正文、授权或可派发意图。供应商只能提供原始响应帧。
 
 [ADR-276](../decisions/README.md#adr-276-模块开发会话与分批交付) 的 `owa-composition/work-v2` 只向 `product/composition/src/development-team.ts` 和测试提供任务归属、依赖顺序和接口路由校验。目标沿用已授权的集合。它不授予文件权限，不能调用工具。原 work-v1 继续负责单次执行与证据核对。
 
 [ADR-281](../decisions/README.md#adr-281-连续执行与模块证据的接口归属) 的 `rt-budget/windows-v1` 只允许 rt-loop 与测试导入。工程观察 `engineering-host/observations-v2` 只允许 coding-pack 的 project-v2 与测试导入。`coding-pack/project-v2` 和 `owa-composition/module-v1` 只允许 product/composition/src/engineering.ts 与测试导入。既有层间依赖方向保持不变。
+
+[ADR-331](../decisions/README.md#adr-331-项目记录与外部帧分别核对) 的 `protocols/record-v1` 只供 infrastructure/project-store/src/sqlite.ts、owa/contracts/src/record-v1.ts、owa/core/src/scheduler.ts 和测试使用。该入口不解码外部消息，不改变公开 P01 编码与指纹限制。ow-contracts/record-v1 只允许 owa-core、owa-composition 和测试导入，复用 OW 原入口和权威 Schema。

@@ -1,6 +1,7 @@
 import type { Store } from '@omnioperator/project-store';
 import { ensure, fingerprint } from '@omnioperator/owa-core';
-import { validate, type Task, type Notice } from '@omnioperator/ow-contracts';
+import { validate } from '@omnioperator/ow-contracts/record-v1';
+import type { Task, Notice } from '@omnioperator/ow-contracts';
 import type { channel } from '@omnioperator/owa-adapters';
 import type { Relationship } from '@omnioperator/ar-contracts';
 import type { evidence } from './evidence.js';

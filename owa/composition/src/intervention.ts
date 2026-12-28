@@ -1,12 +1,7 @@
 import { prepareHandoff } from './handoff.js';
 import { proofFor } from './control-store.js';
-import {
-  validate,
-  transition,
-  type Intervention,
-  type Allocation,
-  type Handoff,
-} from '@omnioperator/ow-contracts';
+import { validate } from '@omnioperator/ow-contracts/record-v1';
+import { transition, type Intervention, type Allocation, type Handoff } from '@omnioperator/ow-contracts';
 import { ensure, fingerprint, move, type scheduler } from '@omnioperator/owa-core';
 import type { Store } from '@omnioperator/project-store';
 import type { Handle } from '@omnioperator/owa-adapters';

@@ -2,14 +2,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { canonicalize } from '@omnioperator/protocols';
+import { validRecord, recordBytes } from '@omnioperator/protocols/record-v1';
 
 export function requireFact(condition: unknown, code = 'CONFLICT'): asserts condition {
   if (!condition) throw Error(code);
 }
 // Large candidate bodies are kept in the vault. Allow room for their
 // metadata and for quoting a stored row when verifying a checkpoint.
-const recordBytes = 16 * 1024 * 1024;
 export function digest(value: unknown) {
   const data = JSON.stringify(value, (_key, v) =>
     v && typeof v === 'object' && !Array.isArray(v)
@@ -169,7 +168,7 @@ export function openStore({ projectId, owner, directory, now = Date.now }: Store
       fn: (emit: (kind: string, objectId: string, revision?: number) => void) => T,
     ): T {
       open();
-      requireFact(!writing && valid(source) && valid(cause) && canonicalize(input).ok, 'INVALID');
+      requireFact(!writing && valid(source) && valid(cause) && validRecord(input), 'INVALID');
       const fingerprint = digest(input);
       const cached = db.prepare('SELECT * FROM commands WHERE actor=? AND token=?').get(source, cause);
       if (cached) {

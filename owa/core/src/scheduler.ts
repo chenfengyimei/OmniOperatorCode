@@ -1,22 +1,21 @@
-import { digest } from '@omnioperator/protocols';
-import {
-  check,
-  validate,
-  type Allocation,
-  type Budget,
-  type ExecutionContract,
-  type Goal,
-  type Priority,
-  type Profile,
-  type Task,
-  type WorkerOutput,
-  type Proposal,
+import { recordDigest } from '@omnioperator/protocols/record-v1';
+import { check, validate } from '@omnioperator/ow-contracts/record-v1';
+import type {
+  Allocation,
+  Budget,
+  ExecutionContract,
+  Goal,
+  Priority,
+  Profile,
+  Task,
+  WorkerOutput,
+  Proposal,
 } from '@omnioperator/ow-contracts';
 import { strictJson, ensure, move } from './graph.js';
 import { registry, type Unit } from './registry.js';
 import { canAttempt, resolveCapacity, type OwaCapacity } from './capacity.js';
 export function fingerprint(input: unknown) {
-  const d = digest('owa.v1', input);
+  const d = recordDigest('owa.v1', input);
   ensure(d.ok);
   return d.value;
 }

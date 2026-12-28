@@ -10,6 +10,8 @@ const config = {
     module: 'NodeNext',
     resolveJsonModule: true,
     paths: {
+      '@omnioperator/ow-contracts/record-v1': ['./owa/contracts/src/record-v1.ts'],
+      '@omnioperator/protocols/record-v1': ['./protocols/src/record-v1.ts'],
       '@omnioperator/protocols/app-host-v1': ['./protocols/src/app-host.ts'],
       '@omnioperator/engineering-host/observations-v2': ['./coding/host/src/observations-v2.ts'],
       '@omnioperator/coding-pack/project-v2': ['./coding/pack/src/project-v2.ts'],
@@ -901,6 +903,7 @@ test('only trusted project and managed runtime assemblies can bind a full turn',
   const tree = {
     'runtime/gateway/src/turn-v1.ts': 'export {};',
     'runtime/composition/src/managed-v1.ts': use,
+    'runtime/composition/src/dispatch-v1.ts': use,
     'product/composition/src/engineering.ts': use,
     'product/composition/src/main.ts': use,
     'product/composition/src/team-tasks.ts': use,
@@ -988,4 +991,34 @@ test('desktop processes use the versioned host entry and only the launcher can f
   });
   expect(denied.stderr).toContain('[desktop] interfaces/app/src/preload.cts');
   expect(denied.stderr).toContain('workbench-v1');
+});
+
+test('project record bounds are private to OW validation, scheduling and storage', async () => {
+  const use = "import '@omnioperator/protocols/record-v1';";
+  const tree = {
+    'protocols/src/record-v1.ts': 'export {};',
+    'infrastructure/project-store/src/sqlite.ts': use,
+    'owa/contracts/src/record-v1.ts': use,
+    'owa/core/src/graph.ts': "import '@omnioperator/ow-contracts/record-v1';",
+    'owa/composition/src/index.ts': "import '@omnioperator/ow-contracts/record-v1';",
+    'owa/core/src/scheduler.ts': use,
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({
+    ...tree,
+    'kernel/core/src/index.ts': use,
+    'owa/adapters/src/index.ts': use,
+    'owa/core/src/main.ts': use,
+    'owa/sdk/src/index.ts': "import '@omnioperator/ow-contracts/record-v1';",
+    'product/composition/src/main.ts': "import '@omnioperator/ow-contracts/record-v1';",
+  });
+  for (const file of [
+    'kernel/core',
+    'owa/adapters',
+    'owa/core/src/main.ts',
+    'owa/sdk',
+    'product/composition',
+  ])
+    expect(bad.stderr).toContain('[private] ' + file);
 });

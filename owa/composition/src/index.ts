@@ -7,6 +7,7 @@ import { manifest as contracts, assess } from '@omnioperator/contract-governance
 import { manifest as acceptance } from '@omnioperator/acceptance-governance';
 import { openStore, vault, type StoreOptions } from '@omnioperator/project-store';
 import { bindProject, type ProjectClient, type Report } from '@omnioperator/owa-sdk';
+import { validate as validateRecord } from '@omnioperator/ow-contracts/record-v1';
 import {
   validate,
   type Profile,
@@ -83,7 +84,7 @@ export function openProject(options: Options, detach = () => {}) {
   try {
     const { owner, projectId, now } = db,
       rt = options.runtime,
-      profiles = options.profiles.map((p) => validate('ow11', p));
+      profiles = options.profiles.map((p) => validateRecord('ow11', p));
     const perRun = validate('ow24', options.perRun),
       budget = validate('ow24', options.budget),
       capacity = resolveCapacity(options.capacity);
@@ -111,7 +112,7 @@ export function openProject(options: Options, detach = () => {}) {
       }
     }
     for (const manifest of options.domains ?? []) {
-      const m = validate('ow17', manifest);
+      const m = validateRecord('ow17', manifest);
       if (!db.get<Domain>('domain', m.id)) {
         gov.domain(db.id(), m);
         gov.domain(db.id(), { ...m, state: 'enabled' });
@@ -532,7 +533,7 @@ export function openProject(options: Options, detach = () => {}) {
       return { pending: s.pending().map((a) => a.id), generation: db.generation, sequence: db.tail() };
     }
     function checkpoint() {
-      return validate('ow28', { ...db.checkpoint(), pending: inspect().pending });
+      return validateRecord('ow28', { ...db.checkpoint(), pending: inspect().pending });
     }
     function report(id: string): Report {
       const tasks = reg.listTasks(id);
@@ -556,7 +557,7 @@ export function openProject(options: Options, detach = () => {}) {
       };
     }
     const submit: ProjectClient['submit'] = async (key, input, spec) => {
-      const v = validate('ow05', input);
+      const v = validateRecord('ow05', input);
       if (v.kind === 'status') {
         ensure(v.target);
         return JSON.stringify(report(v.target));

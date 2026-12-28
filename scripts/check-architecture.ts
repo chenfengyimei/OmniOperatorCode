@@ -396,6 +396,7 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         (layer.name === 'tests' ||
           [
             'runtime/composition/src/managed-v1.ts',
+            'runtime/composition/src/dispatch-v1.ts',
             'product/composition/src/main.ts',
             'product/composition/src/engineering.ts',
             'product/composition/src/team-tasks.ts',
@@ -493,6 +494,17 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/product-sdk/operator-v1' &&
         local(target) === 'interfaces/sdk/src/operator-v1.ts' &&
         ['tests', 'omnicode'].includes(layer.name)) ||
+      (spec === '@omnioperator/ow-contracts/record-v1' &&
+        local(target) === 'owa/contracts/src/record-v1.ts' &&
+        ['owa-core', 'owa-composition', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/protocols/record-v1' &&
+        local(target) === 'protocols/src/record-v1.ts' &&
+        (layer.name === 'tests' ||
+          [
+            'infrastructure/project-store/src/sqlite.ts',
+            'owa/contracts/src/record-v1.ts',
+            'owa/core/src/scheduler.ts',
+          ].includes(local(file)))) ||
       (spec === '@omnioperator/protocols/isolation-v4' &&
         local(target) === 'protocols/src/isolation-v4.ts' &&
         (layer.name === 'tests' ||

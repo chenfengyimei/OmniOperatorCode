@@ -1,14 +1,13 @@
-import {
-  validate,
-  check,
-  type Allocation,
-  type Proposal,
-  type Profile,
-  type Task,
-  type WorkerOutput,
-  type Workflow,
-  type Intervention,
-  type Evidence,
+import { validate, check } from '@omnioperator/ow-contracts/record-v1';
+import type {
+  Allocation,
+  Proposal,
+  Profile,
+  Task,
+  WorkerOutput,
+  Workflow,
+  Intervention,
+  Evidence,
 } from '@omnioperator/ow-contracts';
 import type { Dependency } from '@omnioperator/ar-contracts';
 import { ensure, move, strictJson, cycle, waiting } from './graph.js';

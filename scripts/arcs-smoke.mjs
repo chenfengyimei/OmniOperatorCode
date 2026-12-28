@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+const sqlite = new URL('../infrastructure/project-store/dist/sqlite.js', import.meta.url).href;
 const guard = registerHooks({
   resolve(id, ctx, next) {
     if (
       id.startsWith('@omnioperator/') &&
+      !(id === '@omnioperator/protocols/record-v1' && ctx.parentURL === sqlite) &&
       !['protocols', 'ar-contracts', 'arcs-core', 'arcs-sdk', 'project-store'].includes(id.slice(14))
     )
       throw Error('ARCS load boundary: ' + id);
     return next(id, ctx);
   },
 });
+await assert.rejects(import('@omnioperator/protocols/record-v1'), /ARCS load boundary/);
 const { createArcs } = await import('@omnioperator/arcs-sdk');
 const projectId = 'lab',
   host = createArcs({ owner: 'user', projectId });

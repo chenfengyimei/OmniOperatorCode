@@ -1,10 +1,5 @@
-import {
-  validate,
-  type Allocation,
-  type Autonomy,
-  type Task,
-  type WorkerOutput,
-} from '@omnioperator/ow-contracts';
+import { validate } from '@omnioperator/ow-contracts/record-v1';
+import type { Allocation, Autonomy, Task, WorkerOutput } from '@omnioperator/ow-contracts';
 import { move } from './graph.js';
 import { canAttempt } from './capacity.js';
 import { fingerprint, type Meter, type Report, type scheduler } from './scheduler.js';

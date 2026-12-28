@@ -1,11 +1,5 @@
-import {
-  validate,
-  transition,
-  type Domain,
-  type Policy,
-  type Task,
-  type Governance,
-} from '@omnioperator/ow-contracts';
+import { validate } from '@omnioperator/ow-contracts/record-v1';
+import { transition, type Domain, type Policy, type Task, type Governance } from '@omnioperator/ow-contracts';
 import type { Unit } from './registry.js';
 import { ensure } from './graph.js';
 import { fingerprint } from './scheduler.js';

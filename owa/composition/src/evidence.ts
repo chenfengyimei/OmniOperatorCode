@@ -1,6 +1,7 @@
 import { assess, type Requirement } from '@omnioperator/acceptance-governance';
 import type { Store, vault } from '@omnioperator/project-store';
 import { ensure, fingerprint, move, type scheduler } from '@omnioperator/owa-core';
+import { validate as validateRecord } from '@omnioperator/ow-contracts/record-v1';
 import {
   validate,
   type Acceptance,
@@ -80,7 +81,7 @@ export function evidence(
     const need = requirement(a);
     return db.command(owner, fingerprint(['evidence', a.id]), ['publish', a.id, proof.digest], (emit) => {
       const ids = db.list<Artifact>('artifact').filter((row) => row.taskId === taskId);
-      const file = validate('ow21', {
+      const file = validateRecord('ow21', {
         projectId,
         taskId,
         id: db.id(),

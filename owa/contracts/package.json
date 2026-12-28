@@ -7,6 +7,10 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./record-v1": {
+      "types": "./src/record-v1.ts",
+      "import": "./dist/record-v1.js"
     }
   },
   "scripts": {

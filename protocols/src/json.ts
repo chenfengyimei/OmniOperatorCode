@@ -66,6 +66,16 @@ export function parseBytes(bytes: Uint8Array): unknown {
 
 // Emit keys directly: enumerating a newly sorted object would move integer-looking keys to the front.
 export function canonicalText(input: unknown, limit = frameLimit): string {
+  return encode(input, limit, 16384, 256);
+}
+
+// Only the private project-record entry uses this profile. Wire decoding,
+// kernel requests and canonicalText always retain the original P01 profile.
+export const recordBytes = 16 * 1024 * 1024;
+export function recordText(input: unknown) {
+  return encode(input, recordBytes, recordBytes, 1024);
+}
+function encode(input: unknown, limit: number, stringLimit: number, arrayLimit: number): string {
   const out: string[] = [];
   let remaining = limit;
   const append = (chunk: string) => {
@@ -81,7 +91,7 @@ export function canonicalText(input: unknown, limit = frameLimit): string {
       typeof value === 'number' ||
       typeof value === 'string'
     ) {
-      if (typeof value === 'string') checkString(value);
+      if (typeof value === 'string') checkString(value, stringLimit);
       if (typeof value === 'number') number(value);
       append(JSON.stringify(value));
       return;
@@ -93,7 +103,7 @@ export function canonicalText(input: unknown, limit = frameLimit): string {
     requireValid(array ? proto === Array.prototype : proto === Object.prototype || proto === null);
     const keys = Reflect.ownKeys(value);
     const size = array ? value.length : keys.length;
-    requireValid(size <= 256, 'LIMIT');
+    requireValid(size <= (array ? arrayLimit : 256), 'LIMIT');
     requireValid(keys.every((key) => typeof key === 'string'));
     // Arrays must be dense, without named properties. Objects must contain only own enumerable data.
     if (array) requireValid(keys.length === size + 1);
@@ -121,9 +131,15 @@ export function canonicalText(input: unknown, limit = frameLimit): string {
 export const canonicalize = (value: unknown) => boundary(() => utf8(canonicalText(value)));
 const idPattern = new RegExp(schemas.p01.$defs.Id.pattern);
 export function hash(domain: Id, value: unknown): Digest {
+  return encodedHash(domain, value, canonicalText);
+}
+export function recordHash(domain: Id, value: unknown): Digest {
+  return encodedHash(domain, value, recordText);
+}
+function encodedHash(domain: Id, value: unknown, encode: (value: unknown) => string): Digest {
   requireValid(typeof domain === 'string' && idPattern.test(domain));
   // The domain separator is not another container in the transmitted value.
-  return bytesToHex(sha256(utf8(`[${JSON.stringify(domain)},${canonicalText(value)}]`)));
+  return bytesToHex(sha256(utf8(`[${JSON.stringify(domain)},${encode(value)}]`)));
 }
 export const digest = (domain: Id, value: unknown) => boundary(() => hash(domain, value));
 export const fingerprint = (subject: Subject, request: Request) =>

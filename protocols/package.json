@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./record-v1": {
+      "types": "./src/record-v1.ts",
+      "import": "./dist/record-v1.js"
+    },
     "./isolation-v4": {
       "types": "./src/isolation-v4.ts",
       "import": "./dist/isolation-v4.js"

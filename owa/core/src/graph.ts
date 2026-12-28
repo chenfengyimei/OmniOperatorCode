@@ -1,7 +1,6 @@
+import { check, validate } from '@omnioperator/ow-contracts/record-v1';
 import {
-  check,
   transition,
-  validate,
   type Proposal,
   type Task,
   type TaskState,

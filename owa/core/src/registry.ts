@@ -1,5 +1,5 @@
+import { validate } from '@omnioperator/ow-contracts/record-v1';
 import {
-  validate,
   transition,
   type Goal,
   type Plan,

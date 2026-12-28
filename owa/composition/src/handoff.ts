@@ -1,4 +1,5 @@
-import { validate, type Artifact, type Task } from '@omnioperator/ow-contracts';
+import { validate } from '@omnioperator/ow-contracts/record-v1';
+import type { Artifact, Task } from '@omnioperator/ow-contracts';
 import { fingerprint } from '@omnioperator/owa-core';
 import type { Store } from '@omnioperator/project-store';
 
