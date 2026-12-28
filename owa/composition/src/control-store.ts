@@ -12,6 +12,7 @@ import type {
 } from '@omnioperator/ow-contracts';
 import type { Subject, Change } from '@omnioperator/ar-contracts';
 import { ensure, fingerprint } from '@omnioperator/owa-core';
+import { pendingNotice } from './notice-state.js';
 import type { evidence } from './evidence.js';
 export interface Knowledge {
   id: string;
@@ -126,9 +127,7 @@ export function bindControls(db: Store, proof: ReturnType<typeof evidence>) {
   }
   function health() {
     const alerts = db.list<string | null>('alert').filter((v): v is string => v !== null),
-      pending = db
-        .list<Notice>('notice')
-        .filter((n) => ['queued', 'delivered'].includes(n.state) && now() < n.until);
+      pending = db.list<Notice>('notice').filter((n) => pendingNotice(db, n));
     const unknown = db
       .list<{ id: string; used?: unknown; unknown?: boolean }>('meter')
       .filter((m) => !m.used || m.unknown);

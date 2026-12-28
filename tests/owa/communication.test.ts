@@ -68,6 +68,9 @@ it('F10 F13 P09 delivers only references, lost send and ack replies retain one c
       mode: 'queue-only',
       until: 2000,
     });
+    const other = channel(left, right, send.id, receive.id, recipient, 'other');
+    await expect(p.messages.deliver(id, { ...port, receive: other.receive })).rejects.toThrow('DENIED');
+    expect(await port.receive()).toBeUndefined();
     await expect(
       p.messages.deliver(id, {
         ...port,
@@ -78,6 +81,8 @@ it('F10 F13 P09 delivers only references, lost send and ack replies retain one c
       }),
     ).rejects.toThrow('lost');
     clock.advance(10);
+    await expect(p.messages.deliver(id, other)).rejects.toThrow('REVIEW');
+    await expect(p.messages.deliver(id, { ...port, send: async () => 'forged' })).rejects.toThrow('REVIEW');
     const message = await p.messages.deliver(id, port);
     const first = await port.receive();
     expect(first?.delivery.message.body).toEqual({ reference: id });

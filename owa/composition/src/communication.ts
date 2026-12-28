@@ -3,7 +3,10 @@ import { ensure, fingerprint } from '@omnioperator/owa-core';
 import { validate } from '@omnioperator/ow-contracts/record-v1';
 import type { Task, Notice } from '@omnioperator/ow-contracts';
 import type { channel } from '@omnioperator/owa-adapters';
-import type { Relationship } from '@omnioperator/ar-contracts';
+import { validate as packetValue } from '@omnioperator/protocols';
+import { messageRoute } from '@omnioperator/owa-adapters/facts-v1';
+import { delivery } from './delivery.js';
+import { invalidNotice, pendingNotice, type Outbox } from './notice-state.js';
 import type { evidence } from './evidence.js';
 import type { OwaCapacity } from '@omnioperator/owa-core';
 export type Transport = ReturnType<typeof channel>;
@@ -15,27 +18,8 @@ export function communications(
 ) {
   const { now } = db;
   function permitted(n: Notice, rev: number) {
-    const r = db.need<Relationship>('ar.relation', n.relationship);
-    ensure(
-      r.revision === rev &&
-        r.state === 'active' &&
-        r.from <= now() &&
-        now() < r.until &&
-        n.until > now() &&
-        n.state !== 'revoked' &&
-        n.state !== 'consumed',
-      'REVOKED',
-    );
-    ensure(
-      (r.source === n.from && r.target === n.to) ||
-        (r.direction === 'both' && r.target === n.from && r.source === n.to),
-      'SCOPE',
-    );
-    const t = db.need<Task>('task', n.taskId);
-    ensure(
-      t.workstream === n.to && t.goalRevision === db.need<{ revision: number }>('goal', t.goalId).revision,
-      'STALE',
-    );
+    const problem = invalidNotice(db, n, rev);
+    if (problem) throw Error(problem);
     for (const ref of n.references) {
       proof.artifact(ref, n.from);
       proof.artifact(ref, n.to);
@@ -44,11 +28,12 @@ export function communications(
   function send(actor: string, key: string, input: Omit<Notice, 'from' | 'id' | 'state'>) {
     return db.command(actor, key, ['notice', input], (emit) => {
       const n = validate('ow26', { ...input, from: actor, id: db.id(), state: 'queued' });
-      const rev = db.need<Relationship>('ar.relation', n.relationship).revision;
+      const rev = db.need<{ revision: number }>('ar.relation', n.relationship).revision;
       permitted(n, rev);
       ensure(
         Buffer.byteLength(n.body) <= (capacity?.messageBytes ?? 32768) &&
-          db.list<Notice>('notice').filter((m) => m.taskId === n.taskId).length < (capacity?.messages ?? 256),
+          db.list<Notice>('notice').filter((m) => m.taskId === n.taskId && pendingNotice(db, m)).length <
+            (capacity?.messages ?? 256),
         'LIMIT',
       );
       db.put('notice', n.id, n);
@@ -59,30 +44,16 @@ export function communications(
     });
   }
   const check = (n: Notice) => permitted(n, db.need<number>('notice-rev', n.id));
-  async function deliver(id: string, port: Transport) {
-    const n = db.need<Notice>('notice', id);
-    check(n);
-    const intent = db.command(db.owner, fingerprint(['delivery-intent', id]), ['envelope', id], (emit) => {
-      const ttl = n.until - now();
-      ensure(ttl > 0, 'EXPIRED');
-      db.put('outbox', id, { id, state: 'sending', ttl });
-      emit('DeliveryRequested', id);
-      return ttl;
-    });
-    const message = await port.send(id, intent);
-    return db.command(db.owner, fingerprint(['delivery', id]), ['delivery', id, message], (emit) => {
-      const current = db.need<Notice>('notice', id);
-      check(current);
-      db.put('outbox', id, { id, state: 'sent', message });
-      db.put('notice', id, { ...current, state: 'delivered' });
-      emit('MessageDelivered', id);
-      return message;
-    });
-  }
+  const deliver: (id: string, port: Transport) => Promise<string> = delivery(db, check);
   function consume(actor: string, id: string, kernelId: string) {
     const n = db.need<Notice>('notice', id);
-    ensure(n.to === actor && db.need<{ message: string }>('outbox', id).message === kernelId, 'DENIED');
+    const box = db.need<Outbox>('outbox', id);
+    ensure(
+      n.to === actor && box.state === 'sent' && packetValue('Id', kernelId).ok && box.message === kernelId,
+      'DENIED',
+    );
     if (db.get('inbox', id)) return;
+    ensure(n.state === 'delivered', 'DENIED');
     check(n);
     const result = db.command(actor, fingerprint(['consume', id]), ['consume', id], (emit) => {
       db.put('inbox', id, { id, at: now() });
@@ -97,24 +68,44 @@ export function communications(
   async function receive(actor: string, port: Transport) {
     const packet = await port.receive();
     if (!packet) return;
-    const { message } = packet.delivery;
+    const parsed = packetValue('Delivery', packet.delivery);
+    ensure(parsed.ok, 'DENIED');
+    const { message } = parsed.value;
     const n = db.need<Notice>('notice', message.key);
     ensure(
       typeof message.body === 'object' &&
         message.body !== null &&
         !Array.isArray(message.body) &&
+        Object.keys(message.body).length === 1 &&
         Reflect.get(message.body, 'reference') === n.id,
       'DENIED',
     );
     ensure(n.to === actor, 'DENIED');
-    const old = db.need<{ message: string }>('outbox', n.id);
-    ensure(old.message === message.id, 'DENIED');
-    if (n.state === 'revoked' || n.until <= now()) {
+    const old = db.need<Outbox>('outbox', n.id);
+    ensure(
+      old.state === 'sent' &&
+        old.message === message.id &&
+        (!old.scope || old.scope === messageRoute(port.receive)),
+      'DENIED',
+    );
+    if (n.state !== 'consumed' && !pendingNotice(db, n)) {
+      if (n.state !== 'revoked') revoke(db.owner, fingerprint(['discard', n.id]), n.id);
       await packet.ack();
       throw Error('REVOKED');
     }
     const value = consume(actor, n.id, message.id);
-    await packet.ack();
+    try {
+      await packet.ack();
+    } catch (error) {
+      // Consumption is durable. Losing this return value would leave the
+      // caller with no body even on the kernel's next delivery round.
+      if (!value) throw error;
+      const intent = ['ack-unconfirmed', n.id, message.id, parsed.value.number];
+      db.command(actor, fingerprint(intent), intent, (emit) => {
+        emit('MessageAckUnconfirmed', n.id);
+        return true;
+      });
+    }
     return value;
   }
   function revoke(actor: string, key: string, id: string) {

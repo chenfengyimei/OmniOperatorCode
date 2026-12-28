@@ -5,6 +5,7 @@ import type { Budget, ExecutionContract } from '@omnioperator/ow-contracts';
 import type { Client } from '@omnioperator/sdk';
 import type { Subject } from '@omnioperator/protocols';
 import { capacities, workerLimits, summaryRoom } from './capacity.js';
+import { routes } from './channel-binding.js';
 import { dispatchFor } from '@omnioperator/rt-composition/dispatch-v1';
 export { bindKernel } from '@omnioperator/rt-adapters';
 export type { HostConfig };
@@ -107,9 +108,11 @@ export function channel(
   recipient: Subject,
   name: string,
 ) {
-  return {
+  const peer = structuredClone(recipient);
+  const scope = hash(['owa.p09.v1', sendGrant, receiveGrant, peer, name]);
+  const port = {
     async send(id: string, ttl: number) {
-      const sent = await sender.send(sendGrant, id, recipient, name, { reference: id }, ttl);
+      const sent = await sender.send(sendGrant, id, peer, name, { reference: id }, ttl);
       ensure(sent.ok, 'DENIED');
       return sent.value;
     },
@@ -129,4 +132,7 @@ export function channel(
       };
     },
   };
+  routes.set(port.send, scope);
+  routes.set(port.receive, scope);
+  return port;
 }
