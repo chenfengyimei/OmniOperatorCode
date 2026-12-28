@@ -4,7 +4,7 @@ import { hash, ensure } from '@omnioperator/rt-contracts';
 import type { Budget, ExecutionContract } from '@omnioperator/ow-contracts';
 import type { Client } from '@omnioperator/sdk';
 import type { Subject } from '@omnioperator/protocols';
-import { capacities, workerLimits } from './capacity.js';
+import { capacities, workerLimits, summaryRoom } from './capacity.js';
 import { dispatchFor } from '@omnioperator/rt-composition/dispatch-v1';
 export { bindKernel } from '@omnioperator/rt-adapters';
 export type { HostConfig };
@@ -78,6 +78,7 @@ export function runtimeAdapter(
         acceptanceCriteria: 'Respond only to the request.',
         outputContract: 'text',
       },
+      summaryRoom.get(r),
     );
     try {
       const old = handle.observe();

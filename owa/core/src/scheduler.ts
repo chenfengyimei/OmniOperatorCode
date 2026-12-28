@@ -217,7 +217,8 @@ export function scheduler(
         if (t.state === 'waiting-dependency') t = move(t, 'ready', now());
         const key = id(),
           generation = t.generation + 1,
-          plan = db.need<{ revision: number }>('plans', t.planId);
+          plan = reg.getPlanHead(t.goalId);
+        ensure(plan?.id === t.planId, 'STALE');
         accounts.hold(key, cap, g);
         const body: Omit<ExecutionContract, 'digest'> = {
           projectId: db.projectId,

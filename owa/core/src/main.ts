@@ -24,9 +24,22 @@ export function mainAgent(
 ) {
   let tail = Promise.resolve();
   const session = fingerprint(['main', db.projectId]);
-  function ask(key: string, objective: string, deadline: number, goal?: Goal) {
+  function ask(
+    key: string,
+    objective: string,
+    deadline: number,
+    goal?: Goal,
+    beforeHold?: (request: Parameters<Think>[0]) => void,
+  ) {
     const id = fingerprint([session, key]);
     async function query() {
+      const request = Object.freeze({
+        projectId: db.projectId,
+        id,
+        objective,
+        deadline,
+        budget: Object.freeze({ ...cap }),
+      });
       const intent = db.command(
         db.owner,
         id,
@@ -41,6 +54,7 @@ export function mainAgent(
               'STALE',
             );
           }
+          beforeHold?.(request);
           s.accounts.hold(id, cap, goal);
           db.put('main', id, { id, state: 'sent' });
           emit('MainRequested', id);
@@ -54,7 +68,7 @@ export function mainAgent(
         db.put('contacted', id, true);
         emit('ModelStarted', id);
       });
-      const r = await think({ projectId: db.projectId, id, objective, deadline, budget: cap });
+      const r = await think(request);
       const valid = r.state === 'completed' && !!r.answer && !r.operations.length;
       db.command(db.owner, db.id(), ['result', id], (emit) => {
         s.accounts.settle(id, { ...r.usage, tools: 0, steps: r.step }, r.usage.unknown);
@@ -79,7 +93,7 @@ export function mainAgent(
       ['planning', goalId, g.revision],
       (emit) => {
         emit('PlanningRequested', goalId, g.revision);
-        return s.reg.getPlan(goalId)?.revision ?? 0;
+        return s.reg.getPlanHead(goalId)?.revision ?? 0;
       },
     );
     const prompt = JSON.stringify({
@@ -110,7 +124,7 @@ export function mainAgent(
             current.revision === g.revision &&
               ['planning', 'blocked', 'active'].includes(current.state) &&
               !db.get('control', 'stop') &&
-              (s.reg.getPlan(goalId)?.revision ?? 0) === prior,
+              (s.reg.getPlanHead(goalId)?.revision ?? 0) === prior,
             'STALE',
           );
           emit('PlanRejected', goalId, i);

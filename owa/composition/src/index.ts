@@ -1,4 +1,5 @@
 import { bindDispatch } from '@omnioperator/owa-adapters/dispatch-v1';
+import { reporting } from './reporting.js';
 import { withReceiptPages } from './receipt-pages.js';
 import { bindControls, controls } from './control-store.js';
 import { results, workSources, workStore } from './work-store.js';
@@ -6,7 +7,7 @@ import { bindArcs, type Governance } from '@omnioperator/arcs-sdk';
 import { manifest as contracts, assess } from '@omnioperator/contract-governance';
 import { manifest as acceptance } from '@omnioperator/acceptance-governance';
 import { openStore, vault, type StoreOptions } from '@omnioperator/project-store';
-import { bindProject, type ProjectClient, type Report } from '@omnioperator/owa-sdk';
+import { bindProject, type ProjectClient } from '@omnioperator/owa-sdk';
 import { validate as validateRecord } from '@omnioperator/ow-contracts/record-v1';
 import {
   validate,
@@ -14,7 +15,6 @@ import {
   type Task,
   type Budget,
   type Allocation,
-  type Acceptance,
   type Goal,
   type Policy,
   type Evidence,
@@ -152,7 +152,7 @@ export function openProject(options: Options, detach = () => {}) {
         t.goalRevision !== c.goalRevision ||
         t.planId !== c.planId ||
         reg.getGoal(t.goalId).revision !== c.goalRevision ||
-        reg.getPlan(t.goalId)?.id !== c.planId ||
+        reg.getPlanHead(t.goalId)?.id !== c.planId ||
         (work && !work.allowed(t)) ||
         p.workspace !== c.workspace ||
         p.model !== c.model ||
@@ -535,27 +535,7 @@ export function openProject(options: Options, detach = () => {}) {
     function checkpoint() {
       return validateRecord('ow28', { ...db.checkpoint(), pending: inspect().pending });
     }
-    function report(id: string): Report {
-      const tasks = reg.listTasks(id);
-      const plan = reg.getPlan(id);
-      const current = tasks.filter((t) => t.planId === plan?.id);
-      const summary = db.get<{ summary: string }>('summary', id);
-      const facts =
-        work && plan?.goalRevision === reg.getGoal(id).revision
-          ? work.describe(s, proof.valid, id)
-          : undefined;
-      const text =
-        summary && current.length && current.every(proof.valid)
-          ? summary.summary
-          : (facts?.answer ?? facts?.notice);
-      return {
-        goal: reg.getGoal(id),
-        tasks,
-        usage: s.accounts.usage(id),
-        acceptance: db.list<Acceptance>('acceptance').filter((v) => tasks.some((t) => t.id === v.taskId)),
-        ...(text ? { summary: text } : {}),
-      };
-    }
+    const { report, summarize } = reporting(db, s, main, proof.valid, perRun.tokens, work);
     const submit: ProjectClient['submit'] = async (key, input, spec) => {
       const v = validateRecord('ow05', input);
       if (v.kind === 'status') {
@@ -636,51 +616,6 @@ export function openProject(options: Options, detach = () => {}) {
         checkpoint,
         getReport: report,
         close: () => {},
-      });
-    }
-    async function summarize(key: string, goalId: string) {
-      const r = report(goalId);
-      const plan = reg.getPlan(goalId);
-      ensure(
-        plan &&
-          plan.goalRevision === r.goal.revision &&
-          r.goal.state === 'completed' &&
-          r.acceptance.length &&
-          r.tasks.filter((t) => t.planId === reg.getPlan(goalId)?.id).every(proof.valid),
-        'STATE',
-      );
-      const once = fingerprint(['summary', goalId, r.goal.revision, plan.id, plan.revision]);
-      db.command(owner, fingerprint(['summary-request', key]), ['summary-request', once], (emit) => {
-        emit('SummaryRequested', goalId, r.goal.revision);
-        return true;
-      });
-      const saved = db.get<{ summary: string }>('summary', goalId);
-      if (saved) return saved.summary;
-      work?.maySummarize(s, r.goal, plan);
-      const text = await main.ask(
-        once,
-        JSON.stringify({
-          kind: 'summary',
-          objective: r.goal.objective,
-          verified: r.tasks
-            .filter((t) => t.planId === reg.getPlan(goalId)?.id && proof.valid(t))
-            .map((t) => ({
-              objective: t.objective,
-              evidence: db.need<Acceptance>('acceptance', t.id).evidence,
-            })),
-        }),
-        r.goal.deadline,
-        r.goal,
-      );
-      return db.command(owner, once, ['summary', goalId, plan.id], (emit) => {
-        ensure(
-          !db.get('control', 'stop') &&
-            r.tasks.filter((t) => t.planId === reg.getPlan(goalId)?.id).every(proof.valid),
-          'STALE',
-        );
-        db.put('summary', goalId, { summary: text });
-        emit('GoalSummarized', goalId);
-        return text;
       });
     }
     function close() {

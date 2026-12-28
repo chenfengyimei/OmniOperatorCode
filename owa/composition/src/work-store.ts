@@ -388,7 +388,7 @@ export function workStore(
     };
   }
   function finish(s: Dispatch, valid: (t: Task) => boolean) {
-    for (const plan of db.list<Plan>('plan')) {
+    for (const plan of db.list<Omit<Plan, 'tasks'>>('plan')) {
       const g = s.reg.getGoal(plan.goalId);
       if (g.revision !== plan.goalRevision || s.pending().some((a) => a.contract.planId === plan.id))
         continue;

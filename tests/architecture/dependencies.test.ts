@@ -426,6 +426,7 @@ test('only trusted project and adapter assembly can bind worker limits or open M
     'owa/adapters/src/dispatch-v1.ts': 'export {};',
     'owa/adapters/src/index.ts': adapter,
     'owa/composition/src/index.ts': project,
+    'owa/composition/src/reporting.ts': project,
   };
   const good = await check(tree);
   expect(good.status, good.stderr).toBe(0);
@@ -801,12 +802,18 @@ test('only the runtime loop sizes the next decision against the live ledger', as
   const use = "import '@omnioperator/rt-budget/input-v1';";
   const tree = {
     'runtime/budget/src/input-v1.ts': 'export {};',
+    'runtime/composition/src/dispatch-v1.ts': use,
     'runtime/loop/src/index.ts': use,
     'tests/runtime/budget.test.ts': use,
   };
   const good = await check(tree);
   expect(good.status, good.stderr).toBe(0);
-  const bad = await check({ ...tree, 'product/composition/src/runs.ts': use });
+  const bad = await check({
+    ...tree,
+    'product/composition/src/runs.ts': use,
+    'runtime/composition/src/index.ts': use,
+  });
+  expect(bad.stderr).toContain('[private] runtime/composition');
   expect(bad.stderr).toContain('[private] product/composition');
 });
 

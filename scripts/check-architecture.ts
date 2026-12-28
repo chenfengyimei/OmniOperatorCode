@@ -387,7 +387,8 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         (layer.name === 'tests' || local(file) === 'owa/adapters/src/index.ts')) ||
       (spec === '@omnioperator/owa-adapters/dispatch-v1' &&
         local(target) === 'owa/adapters/src/dispatch-v1.ts' &&
-        (layer.name === 'tests' || local(file) === 'owa/composition/src/index.ts')) ||
+        (layer.name === 'tests' ||
+          ['owa/composition/src/index.ts', 'owa/composition/src/reporting.ts'].includes(local(file)))) ||
       (spec === '@omnioperator/rt-composition/managed-v1' &&
         local(target) === 'runtime/composition/src/managed-v1.ts' &&
         ['owa-adapters', 'tests'].includes(layer.name)) ||
@@ -443,7 +444,8 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         ['rt-loop', 'rt-composition', 'product-host', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/rt-budget/input-v1' &&
         local(target) === 'runtime/budget/src/input-v1.ts' &&
-        ['rt-loop', 'tests'].includes(layer.name)) ||
+        (['rt-loop', 'tests'].includes(layer.name) ||
+          local(file) === 'runtime/composition/src/dispatch-v1.ts')) ||
       (spec === '@omnioperator/rt-contracts/facts-v1' &&
         local(target) === 'runtime/contracts/src/facts-v1.ts' &&
         ['rt-loop', 'rt-tools', 'rt-adapters', 'rt-persistence', 'rt-composition', 'tests'].includes(

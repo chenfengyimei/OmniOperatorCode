@@ -40,7 +40,23 @@ export function registry(
   const goal = (id: string) => db.need<Goal>('goal', id),
     task = (id: string) => db.need<Task>('task', id);
   const list = (id?: string) => db.list<Task>('task').filter((t) => !id || t.goalId === id);
-  const latest = (goalId: string) => db.get<Plan>('plan', goalId);
+  // Old stores kept a second copy of the tasks on this row. Only the
+  // four index fields are needed during admission and authorization.
+  const head = (goalId: string) => db.get<Omit<Plan, 'tasks'>>('plan', goalId);
+  function latest(goalId: string) {
+    const ref = head(goalId);
+    if (!ref) return;
+    const plan = db.need<Plan>('plans', ref.id);
+    ensure(
+      ref.goalId === goalId &&
+        plan.id === ref.id &&
+        plan.goalId === goalId &&
+        plan.goalRevision === ref.goalRevision &&
+        plan.revision === ref.revision,
+      'CORRUPT',
+    );
+    return plan;
+  }
   const save = (t: Task, emit: Emit) => {
     db.put('task', t.id, validate('ow09', t));
     emit('TaskChanged', t.id, t.revision);
@@ -84,7 +100,7 @@ export function registry(
   function commitPlan(key: string, id: string, revision: number, expectedPlan: number, items: Proposal[]) {
     return db.command(actor, key, ['plan', id, revision, expectedPlan, items], (emit) => {
       const g = goal(id),
-        prior = latest(id);
+        prior = head(id);
       ensure(
         g.revision === revision &&
           ['planning', 'active', 'blocked'].includes(g.state) &&
@@ -182,7 +198,7 @@ export function registry(
         tasks: [...ids.values()],
       });
       db.put('workflow', flow.id, flow);
-      db.put('plan', id, plan);
+      db.put('plan', id, { id: plan.id, goalId: id, goalRevision: revision, revision: plan.revision });
       db.put('plans', plan.id, plan);
       db.put('goal', id, { ...g, state: 'active' });
       emit('PlanCommitted', plan.id, plan.revision);
@@ -209,7 +225,7 @@ export function registry(
   function reasons(t: Task) {
     const g = goal(t.goalId),
       out: string[] = [];
-    if (g.revision !== t.goalRevision || latest(g.id)?.id !== t.planId) out.push('stale');
+    if (g.revision !== t.goalRevision || head(g.id)?.id !== t.planId) out.push('stale');
     if (g.state !== 'active') out.push(g.state);
     if (g.deadline <= db.now()) out.push('expired');
     const deps = t.requires.map((x) => db.need<Dependency>('dep', t.id + '/' + x));
@@ -234,13 +250,14 @@ export function registry(
     return db.command(actor, key, [action, id, expected, target], (emit) => {
       const g = target === 'goal' ? goal(id) : undefined;
       ensure((g ?? task(id)).revision === expected, 'STALE');
+      const current = g && head(id);
       if (g) {
         const next =
           action === 'cancel'
             ? 'cancelled'
             : action === 'pause'
               ? 'paused'
-              : latest(id)?.goalRevision === g.revision
+              : current?.goalRevision === g.revision
                 ? 'active'
                 : 'planning';
         transition('GoalState', g.state, next);
@@ -250,7 +267,7 @@ export function registry(
       const selected = new Set(
         g
           ? list(id)
-              .filter((t) => t.goalRevision === g.revision && latest(id)?.id === t.planId)
+              .filter((t) => t.goalRevision === g.revision && current?.id === t.planId)
               .map((t) => t.id)
           : [id],
       );
@@ -291,6 +308,7 @@ export function registry(
     reviseGoal: (key: string, id: string, expected: number, spec: GoalSpec) =>
       revise(key, spec, id, expected),
     getPlan: latest,
+    getPlanHead: head,
     history: (id: string) =>
       db
         .list<Plan>('plans')
