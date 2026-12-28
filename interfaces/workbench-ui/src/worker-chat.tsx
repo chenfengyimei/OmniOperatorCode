@@ -1,7 +1,7 @@
 import type { WorkerSession, WorkerThread } from '@omnioperator/wb-contracts';
 import { type ReactNode, useEffect, useState } from 'react';
 import type { Board } from './board/data.js';
-import { CopyMessage, MessageTurn } from './conversation.js';
+import { CopyMessage, MessageTurn } from './message-turn.js';
 import { Text } from './markdown.js';
 import { assignmentText } from './request-text.js';
 import { SubagentActivity, useTeam, WorkerIdentity, workerProgress } from './team-activity.js';

@@ -1,7 +1,7 @@
 import type { Layout } from '@omnioperator/wb-contracts';
 import type { Focus } from './board/data.js';
 import type { Bookmark, LayoutPanel as Panel, ReviewPoint, Reference } from './channel.js';
-import type { ComposerDraft } from './conversation.js';
+import type { ComposerDraft } from './conversation-types.js';
 import type { Item } from './inspect.js';
 import type { Page, View } from './navigation.js';
 export type Destination = Page | View | 'settings' | 'details' | 'environment' | 'projects' | 'web';

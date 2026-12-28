@@ -1244,6 +1244,21 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await editWork.click();
     assert.match(await workTurn.textContent(), /已在当前项目新建 cloud.txt/s);
     assert.equal(await editor.inputValue(), '主会话草稿');
+    // Multiple editors share one document. Menu IDs and Escape focus
+    // restoration must belong to the exact editor that opened the menu.
+    for (const selector of ['.context-trigger', '.permission-trigger']) {
+      const ids = new Set();
+      for (const form of [page.locator('main .composer'), composer]) {
+        const trigger = form.locator(selector);
+        await trigger.click();
+        const id = await trigger.getAttribute('aria-controls');
+        assert(id && !ids.has(id));
+        ids.add(id);
+        assert(await form.evaluate((el, id) => el.contains(document.getElementById(id)), id));
+        await page.keyboard.press('Escape');
+        assert(await trigger.evaluate((el) => el === document.activeElement));
+      }
+    }
     await button('Chat', composer).click();
     await composer.locator('.effort-value').click();
     await composer.locator('[data-effort="high"]').click();

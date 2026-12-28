@@ -9,7 +9,7 @@
 | 编号 | 边界 | 组件 | 必须验证的组合与反例 | 进度 |
 | --- | --- | --- | --- | --- |
 | O00 | 快照与范围 | testing, tests | 双端快照、干净导出、故障探针、引用核对及 Super 基线 | 已建立基线，浏览器失败转 O01 |
-| O01 | 共用工作台 | workbench-client, workbench-ui, web-ui | 多会话与多 Worker 并发、跨页、审批、暂停、失败和恢复，刷新后状态与宿主一致 | [活动与复用已复验](../acceptance/OPTIMIZATION.md#o01-会话目录活动状态与复用)，[延迟发送已复验](../acceptance/OPTIMIZATION.md#o01-延迟检查与发送)，会话大文件待拆分 |
+| O01 | 共用工作台 | workbench-client, workbench-ui, web-ui | 多会话与多 Worker 并发、跨页、审批、暂停、失败和恢复，刷新后状态与宿主一致 | [活动与复用已复验](../acceptance/OPTIMIZATION.md#o01-会话目录活动状态与复用)，[延迟发送已复验](../acceptance/OPTIMIZATION.md#o01-延迟检查与发送)，[共用会话已拆分](../acceptance/OPTIMIZATION.md#o01-共用会话拆分)，外层工作台、设置和检查面板待复核 |
 | O02 | 微内核与协议 | protocols, contracts, core, services, sdk, storage, diagnostics, platform, composition | P01–20 和 K16，重入、租约过期、审计、断电、双请求与恢复，未知写入不重放 | [消息确认与恢复已修正](../acceptance/OPTIMIZATION.md#o02-持久消息与恢复)，[授权与执行本机回归通过](../acceptance/OPTIMIZATION.md#o02-授权派工和结算)，容器组合转 O03 |
 | O03 | 隔离与执行 | execution, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk | SB、P15、命令树、网络和凭证撤销、资源耗尽与停止证明，真实隔离单列 | [启动前拒绝和回收已修正](../acceptance/OPTIMIZATION.md#o03-启动前拒绝与回收)，专用 Linux 容器待测 |
 | O04 | 长程运行 | rt-contracts, rt-core, rt-session, rt-events, rt-persistence, rt-model, rt-gateway, rt-providers, rt-context, rt-budget, rt-tools, rt-adapters, rt-loop, rt-recovery, rt-worker, rt-sdk, rt-composition | RT、模型流、上下文、排队和引导、工具错误、额度结算、未知用量与中断接续 | [模型拒绝与重发已复验](../acceptance/OPTIMIZATION.md#o04-模型拒绝与计量)，[并发与工作目录已复验](../acceptance/OPTIMIZATION.md#o04-与-o05-受管并发与-main-响应)，[供应商目录已拆分](../acceptance/OPTIMIZATION.md#o04-供应商目录)，[模型私有回传已修正](../acceptance/OPTIMIZATION.md#o04-模型工具批次的私有回传)，长程记录待审 |

@@ -27,6 +27,7 @@ import {
   readTurnApproval,
   rememberSubmission,
 } from '../interfaces/workbench-ui/src/chat-approval.ts';
+import { displayTurns } from '../interfaces/workbench-ui/src/conversation-feed.ts';
 import { bindWrite, type RecentIntent } from '../interfaces/workbench-ui/src/intent.ts';
 import { activeMode, engineeringMode, modes, textModes } from '@omnioperator/workbench-client';
 import {
@@ -68,6 +69,43 @@ const base: Run = {
   review: false,
   terminal: false,
 };
+
+test('Worker guidance is grouped in order only under the recorded parent on this page', () => {
+  const first: Run = { ...base, id: 'first', routed: 'guided' };
+  const second: Run = { ...first, id: 'second' };
+  const messages = [second, first, base];
+  const events = [first, second].map((row) => ({
+    kind: 'message.included',
+    session: base.session,
+    run: row.id,
+    subject: base.id,
+  }));
+  const { shown, guidance } = displayTurns(base.session, messages, events, 'direct', []);
+  assert.deepEqual(shown, [base]);
+  assert.deepEqual(guidance.get(base.id), [first, second]);
+  assert.deepEqual(messages, [second, first, base]);
+  assert.deepEqual(displayTurns(base.session, [second, first], events, 'direct', []).shown, [first, second]);
+  for (const wrong of [{ session: 'other' }, { subject: 'not-on-page' }, { kind: 'message.queued' }]) {
+    const result = displayTurns(
+      base.session,
+      messages,
+      events.map((event) => ({ ...event, ...wrong })),
+      'direct',
+      [],
+    );
+    assert.deepEqual(result.shown, [base, first, second]);
+    assert.equal(result.guidance.size, 0);
+  }
+  assert.deepEqual(displayTurns(base.session, messages, events, 'super', []).shown, [base, first, second]);
+});
+
+test('queue entries do not duplicate turns, finished entries and paged-out queue items stay visible', () => {
+  const queued: Run = { ...base, id: 'next', state: 'queued' };
+  const later: Run = { ...queued, id: 'later' };
+  const removed: Run = { ...base, id: 'removed', routed: 'removed' };
+  const rows = displayTurns(base.session, [removed, later, queued, base], [], 'direct', [queued, base]);
+  assert.deepEqual(rows.shown, [base, later]);
+});
 
 test('a retry only restores a settled, incomplete build to the composer', () => {
   assert.deepEqual(

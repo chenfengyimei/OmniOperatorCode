@@ -1,4 +1,4 @@
-import { type RefObject, useState } from 'react';
+import { type RefObject, useId, useState } from 'react';
 import type { PermissionMode } from './chat-approval.js';
 import { Icon, Modal } from './ui.js';
 
@@ -71,6 +71,7 @@ export function PermissionPicker({
   destination: string;
   local: boolean;
 }) {
+  const menuId = useId();
   const [confirm, ask] = useState<'assist' | 'full'>();
   const i = en ? 1 : 0;
   const description = (mode: PermissionMode) => (local ? localDescriptions : descriptions)[mode][i];
@@ -93,7 +94,7 @@ export function PermissionPicker({
         title={labels[selected][i]}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-controls={open ? 'permission-menu' : undefined}
+        aria-controls={open ? menuId : undefined}
         disabled={disabled}
         onClick={() => toggle(!open)}
       >
@@ -104,7 +105,7 @@ export function PermissionPicker({
       {open && (
         <div
           className="composer-context-menu permission-menu"
-          id="permission-menu"
+          id={menuId}
           ref={menu}
           role="menu"
           aria-label={en ? 'Permissions' : '权限模式'}
