@@ -86,3 +86,23 @@ macOS ARM64、Electron 45.8.2，`pnpm run app:smoke` 曾复现正常停止时末
 基于 fd40e8a。原生菜单使用[手动更新流程](../specifications/APP.md#检查更新与回退)。固定 HTTPS 目录和签名公钥，安装前同时复核新旧两份文件。更新记录独立于项目状态和权限。可移除更新源后重新签名构建，保留原有 Web 入口。
 
 在 macOS ARM64 上执行桌面构建、lint、架构、文档、格式和 `node --test scripts/app-candidate.test.mjs scripts/app-updates.test.mjs`。14 项通过，含取消、重复、签名与平台不匹配、降级、篡改、分块、读断、错误大小、回退文件损坏、启动中断、恢复和目录替换。下载测试使用进程内测试响应和一次性密钥。开发版和打包版窗口冒烟通过，打包版额外核对原生检查更新菜单与未配置时的提示。未连接发行服务，未执行系统级版本替换。
+
+### A7.2 后续补验 · 预算容量传递与双端完整旅程
+
+2026-12-28。补验发现产品预算中心批准的 Worker 并发数只传到了产品层，`runTeam` 创建 OWA 项目时没有同时传递显式并发和项目容量，批准 6 个 Worker 时仍可能被 OWA 默认值 5 拒绝。修复为同时传递 `concurrency` 与 `capacity.workers`，并增加 6 Worker 和 6 Subagent 的峰值回归。
+
+验证命令与结果如下。
+
+```text
+node scripts/web-team.test.mjs                                  通过
+pnpm exec vitest run tests/owa/project.test.ts tests/owa/coordination.test.ts  10 项通过
+pnpm run check:owa                                               通过
+pnpm run check:arch                                              通过
+node --experimental-test-module-mocks scripts/web-main-ui.test.mjs             通过
+node --experimental-test-module-mocks scripts/web-main-ui.test.mjs --desktop   通过
+pnpm run app:smoke                                               通过
+```
+
+浏览器和 Electron 旅程都覆盖预算提额、六个并行模块、主会话与 Worker 会话、工具链和变更回执、离线缓存、重连恢复、重启后复用历史及已有 Web 网关接续。`app:smoke` 使用本机回环模型，报告 `requests: 2`、`webFollowUp: true`、`borrowedGateway: true`。这些结果证明本机装配链路可运行，不代表付费模型、真实隔离、Windows/Linux 真机安装、正式签名或发行服务已经验收。
+
+本轮静态检查 `biome lint`、`format:check`、`check:docs`、`check:arch`、`check:owa` 和 `git diff --check` 均通过。回退时同时移除产品层的容量传递和对应回归，保留原有 OWA 默认容量与历史记录。

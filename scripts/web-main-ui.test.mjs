@@ -473,7 +473,8 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       res.write('data: ' + JSON.stringify(f) + '\n\n');
     res.end('data: [DONE]\n\n');
   });
-  let daemon, client, web, browser, page;
+  let daemon, client, web, browser, page, desktop, closeDesktop;
+  const useDesktop = process.argv[2] === '--desktop';
   try {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -510,10 +511,21 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       key: crypto.randomUUID(),
     });
     const start = join(root, 'launch.html');
-    const grant = web.prepareLaunch(project, () => rmSync(start, { force: true }));
-    writeFileSync(start, launchDocument(web.origin, grant.token), { flag: 'wx', mode: 0o600 });
-    browser = await chromium.launch();
-    page = await browser.newPage({ viewport: { width: 1440, height: 970 }, locale: 'zh-CN' });
+    if (useDesktop) {
+      // Use the desktop sidecar with the same registered test project and fixture daemon.
+      await web.close();
+      web = undefined;
+      const test = await import('./app-fixture.mjs');
+      closeDesktop = test.closeDesktop;
+      desktop = await test.launchDesktop(root, process.argv[3]);
+      page = await desktop.firstWindow({ timeout: 16000 });
+      await page.setViewportSize({ width: 1440, height: 970 });
+    } else {
+      const grant = web.prepareLaunch(project, () => rmSync(start, { force: true }));
+      writeFileSync(start, launchDocument(web.origin, grant.token), { flag: 'wx', mode: 0o600 });
+      browser = await chromium.launch();
+      page = await browser.newPage({ viewport: { width: 1440, height: 970 }, locale: 'zh-CN' });
+    }
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.setDefaultTimeout(10000);
@@ -528,16 +540,26 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
           return getComputedStyle(el).opacity;
         });
       // Exercise the real click without changing the user's system clipboard.
-      await page.evaluate(() => {
-        Object.defineProperty(navigator, 'clipboard', {
-          configurable: true,
-          value: {
-            writeText: async (value) => {
-              window.copiedMessage = value;
-            },
-          },
+      if (desktop)
+        await desktop.evaluate(({ clipboard }) => {
+          const write = (value) => {
+            globalThis.omniCopied = value;
+          };
+          clipboard.writeText = write;
+          if (clipboard.writeText !== write) throw Error('Cannot isolate clipboard');
+          globalThis.omniCopied = undefined;
         });
-      });
+      else
+        await page.evaluate(() => {
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: {
+              writeText: async (value) => {
+                window.copiedMessage = value;
+              },
+            },
+          });
+        });
       await bubble.scrollIntoViewIfNeeded();
       await page.mouse.move(1, 1);
       assert.equal(await opacity(), '0');
@@ -552,7 +574,12 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       assert.equal(await opacity(), '1');
       await copy.click();
       await actions.getByText('已复制').waitFor();
-      assert.equal(await page.evaluate(() => window.copiedMessage), expected);
+      assert.equal(
+        desktop
+          ? await desktop.evaluate(() => globalThis.omniCopied)
+          : await page.evaluate(() => window.copiedMessage),
+        expected,
+      );
       await page.mouse.move(1, 1);
       assert.equal(await opacity(), '0');
       assert.equal((await turn.boundingBox()).height, before.height);
@@ -566,9 +593,10 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       assert(answer.ok, answer.error);
       return answer.result;
     }
-    await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
+    if (!desktop) await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
     await page.locator('main .composer textarea').waitFor();
     assert.match(page.url(), /\/c\/new$/);
+    if (desktop) assert.equal(await page.evaluate(() => typeof window.omniHost), 'object');
     assert.equal(
       await button('Super', page.locator('main .composer .seg')).getAttribute('aria-pressed'),
       'true',
@@ -711,16 +739,23 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       await turn.locator('.question-actions time').getAttribute('datetime'),
       new Date(thread.items[0].created).toISOString(),
     );
-    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+    if (desktop)
+      await desktop.evaluate(({ clipboard }) => {
+        clipboard.writeText = () => {
+          throw Error('DENIED');
+        };
+      });
+    else await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
     await page.keyboard.press('Tab');
     await page.keyboard.press('Shift+Tab');
     const copy = button('复制消息', turn);
     assert(await copy.evaluate((el) => el.matches(':focus-visible')));
     await page.keyboard.press('Enter');
     await turn.locator('.question-actions').getByText('请手动复制').waitFor();
-    await page.evaluate(() => {
-      delete navigator.clipboard;
-    });
+    if (!desktop)
+      await page.evaluate(() => {
+        delete navigator.clipboard;
+      });
     await Promise.all([
       page.waitForRequest(
         (r) =>
@@ -1572,7 +1607,12 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 });
       await page.waitForFunction(
-        () => document.querySelector('.feedback-panel')?.clientWidth === window.innerWidth,
+        // Native scrollbars can occupy layout width on desktop Chromium.
+        () => {
+          const pane = document.querySelector('.feedback-panel');
+          const frame = pane?.closest('.workspace-frame');
+          return frame && frame.offsetWidth === window.innerWidth && pane.clientWidth === frame.clientWidth;
+        },
       );
       await review.scrollIntoViewIfNeeded();
       await capture('feedback-' + width);
@@ -1881,13 +1921,15 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     );
     assert.deepEqual(errors, []);
     console.log(
-      'Browser Super offline: invalid preview blocked, approved rain.txt, Main reply, Worker, changes, reload, recheck, delivery and 10 lines on disk. One summary, interrupted child resumed at search, two-file read-only analysis, independent Worker Work and Chat turns, reload, concurrent discussion, queued changes, two Worker panels, module-scoped patches, child reports in Worker follow-up and standalone Work. First-message mode families, live ordered Main discussions, drag, keyboard, append, reload and deletion, default steering, lost receipt recovery, Main and Worker corrections in one edit, Work steering after reload. Synthetic executor.',
+      (desktop ? 'Electron' : 'Browser') +
+        ' Super offline: invalid preview blocked, approved rain.txt, Main reply, Worker, changes, reload, recheck, delivery and 10 lines on disk. One summary, interrupted child resumed at search, two-file read-only analysis, independent Worker Work and Chat turns, reload, concurrent discussion, queued changes, two Worker panels, module-scoped patches, child reports in Worker follow-up and standalone Work. First-message mode families, live ordered Main discussions, drag, keyboard, append, reload and deletion, default steering, lost receipt recovery, Main and Worker corrections in one edit, Work steering after reload. Synthetic executor.',
     );
   } catch (e) {
     if (existsSync(join(base, 'failure'))) console.error(readFileSync(join(base, 'failure'), 'utf8'));
     if (page) await capture('error');
     throw e;
   } finally {
+    if (desktop) await closeDesktop(desktop);
     await browser?.close();
     await web?.close();
     client?.close();

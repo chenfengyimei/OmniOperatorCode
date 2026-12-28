@@ -12,40 +12,23 @@ import {
   readFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { _electron, chromium } from 'playwright-core';
+import { chromium } from 'playwright-core';
+import { launchDesktop, closeDesktop, desktopEnvironment } from './app-fixture.mjs';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { connect } from '@omnioperator/product-sdk';
 
-const appDir = resolve('interfaces/app');
-const require = createRequire(join(appDir, 'package.json'));
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'omni-app-')));
 const root = join(dir, 'state'),
   project = join(dir, '桌面演示');
-const env = {
-  ...process.env,
-  OMNICODE_HOME: root,
-  OMNICODE_DEVELOPMENT_NODE: process.execPath,
-  CI: '1',
-  OMNICODE_AUTO_BUILD: '0',
-};
-for (const name of [
-  'ELECTRON_RUN_AS_NODE',
-  'NODE_OPTIONS',
-  'NODE_PATH',
-  'OPENCODE_GO_API_KEY',
-  'DEEPSEEK_API_KEY',
-  'OMNI_CONTAINER_FIXTURE',
-  'OMNI_GIT_PROFILE',
-  'OMNI_PRODUCT_ACCOUNT',
-])
-  delete env[name];
 const question = '只讨论，桌面工作台如何连接已有的 Web 会话？';
 const answer = '桌面端与浏览器共用本机网关。';
+const followUp = '只讨论，刚才提到的两个入口如何接续聊天？';
+const continued = '从同一项目的会话列表打开刚才的会话，就能接着聊。';
+let sawPriorTurn = false;
 let requests = 0,
   main = false;
 const provider = createServer(async (req, res) => {
@@ -53,10 +36,20 @@ const provider = createServer(async (req, res) => {
   for await (const chunk of req) body += chunk;
   const packet = JSON.parse(body);
   main ||= packet.messages[0].content.includes('Main in Super mode');
+  const following = body.includes(followUp);
+  if (following) sawPriorTurn = body.includes(question) && body.includes(answer);
   requests++;
   res.writeHead(200, { 'content-type': 'text/event-stream' });
   for (const row of [
-    { choices: [{ index: 0, delta: { content: '## 连接方式\n\n' + answer }, finish_reason: null }] },
+    {
+      choices: [
+        {
+          index: 0,
+          delta: { content: '## 连接方式\n\n' + (following ? continued : answer) },
+          finish_reason: null,
+        },
+      ],
+    },
     { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
     { choices: [], usage: { prompt_tokens: 30, completion_tokens: 10, total_tokens: 40 } },
   ])
@@ -90,15 +83,9 @@ try {
     // Seed only the temporary profile. The installed app must supply Node and start its own daemon.
     await daemon.close();
     daemon = undefined;
-    delete env.OMNICODE_DEVELOPMENT_NODE;
-    env.PATH = process.platform === 'win32' ? join(process.env.SystemRoot, 'System32') : '/usr/bin:/bin';
   }
-  app = await _electron.launch({
-    executablePath: packaged ? resolve(args[0]) : require('electron'),
-    args: packaged ? [] : [appDir],
-    env,
-    timeout: 17000,
-  });
+  const env = desktopEnvironment(root, packaged);
+  app = await launchDesktop(root, args[0]);
   page = await app.firstWindow({ timeout: 12000 });
   page.on('pageerror', (error) => errors.push(error.message));
   page.setDefaultTimeout(12000);
@@ -203,6 +190,18 @@ try {
   await page.reload();
   await page.getByText(answer, { exact: true }).waitFor();
   assert.equal(requests, 1);
+  const other = web.locator('main .composer textarea');
+  await other.fill(followUp);
+  await other.press('Enter');
+  const next = web.getByText(continued, { exact: true });
+  const confirm = web.locator('main .turn').getByRole('button', { name: /^允许/ }).first();
+  await next.or(confirm).first().waitFor({ timeout: 12000 });
+  if (await confirm.isVisible()) await confirm.click();
+  await next.waitFor({ timeout: 12000 });
+  assert(sawPriorTurn, 'Web follow-up did not contain the original desktop exchange');
+  assert.equal(requests, 2);
+  await page.reload();
+  await page.getByText(continued, { exact: true }).waitFor();
   await browser.close();
   browser = undefined;
   reader.disconnect();
@@ -213,6 +212,7 @@ try {
   await page.getByText(answer, { exact: true }).waitFor({ timeout: 4500 });
   assert.equal(await page.locator('textarea,.composer').count(), 0);
   assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
+  await page.getByText(continued, { exact: true }).waitFor();
   await page.screenshot({ path: resolve('dist/app-offline.png') });
   const online = app.waitForEvent('window', { timeout: 12000 });
   await page.getByRole('button', { name: '重新连接' }).click();
@@ -221,7 +221,42 @@ try {
   if (!(await page.getByText(answer, { exact: true }).isVisible()))
     await page.locator('.rail .session-trigger, .rail .session').first().click();
   await page.getByText(answer, { exact: true }).waitFor({ timeout: 6000 });
-  assert.equal(requests, 1);
+  await page.getByText(continued, { exact: true }).waitFor();
+  assert.equal(requests, 2);
+  const running = await client.call('daemon.status', {});
+  await closeDesktop(app);
+  app = undefined;
+  for (let i = 0; i < 60 && existsSync(join(root, 'web.json')); i++) await delay(100);
+  assert(!existsSync(join(root, 'web.json')));
+  // Start Web independently. Reopening the desktop must borrow the new gateway,
+  // restore the same two turns and leave that gateway alive after quitting.
+  reader = fork(resolve('services/web/dist/app-entry.js'), [project], {
+    env,
+    stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+  });
+  const [owner] = await once(reader, 'message', { signal: AbortSignal.timeout(12000) });
+  assert.equal(owner.type, 'ready');
+  assert.equal(owner.owned, true);
+  browser = await chromium.launch({ headless: true });
+  const tab = await browser.newPage();
+  await tab.goto(pathToFileURL(owner.file).href);
+  await tab.locator('main .composer textarea').waitFor();
+  app = await launchDesktop(root, args[0]);
+  page = await app.firstWindow({ timeout: 14000 });
+  await page.locator('main .composer textarea').waitFor({ timeout: 12000 });
+  assert.equal(new URL(page.url()).origin, owner.origin);
+  if (!(await page.getByText(continued, { exact: true }).isVisible()))
+    await page.locator('.rail .session-trigger, .rail .session').first().click();
+  await page.getByText(continued, { exact: true }).waitFor({ timeout: 6000 });
+  await page.getByText(answer, { exact: true }).waitFor({ timeout: 6000 });
+  await page.screenshot({ path: resolve('dist/app-restored.png') });
+  await closeDesktop(app);
+  app = undefined;
+  await tab.reload();
+  await tab.locator('main .composer textarea').waitFor({ timeout: 12000 });
+  assert.equal(JSON.parse(readFileSync(join(root, 'web.json'), 'utf8')).instance, owner.instance);
+  assert.equal((await client.call('daemon.status', {})).id, running.id);
+  assert.equal(requests, 2);
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify({
@@ -231,6 +266,9 @@ try {
       app: host.capabilities.hostBuild,
       main,
       requests,
+      webFollowUp: sawPriorTurn,
+      restart: true,
+      borrowedGateway: true,
       markdown: true,
       web: true,
       offline: true,
@@ -256,15 +294,7 @@ try {
 } finally {
   await browser?.close();
   if (reader?.connected) reader.disconnect();
-  if (app) {
-    const child = app.process();
-    const watchdog = setTimeout(() => child.kill('SIGKILL'), 7000);
-    try {
-      await app.close();
-    } finally {
-      clearTimeout(watchdog);
-    }
-  }
+  await closeDesktop(app);
   for (let i = 0; i < 60 && existsSync(join(root, 'web.json')); i++) await delay(100);
   if (!daemon && client) {
     await client.call('daemon.stop', {}).catch(() => {});

@@ -311,6 +311,9 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
     perRun: cap,
     runtime,
     concurrency,
+    // This OWA project exists for this admitted batch only. Carry the same
+    // bound to the host and RT, including approved raises and per-owner investigations.
+    capacity: { workers: concurrency },
     profiles: tasks.map((t) => ({
       id: t.id,
       role: t.role,

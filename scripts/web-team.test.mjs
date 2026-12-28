@@ -2088,9 +2088,11 @@ for (const invalid of [false, true]) {
 for (const [direct, cap, peaked] of [
   [false, undefined, 5],
   [false, 1, 1],
+  [false, 6, 6],
   [false, 8, 8],
   [true, undefined, 5],
   [true, 2, 2],
+  [true, 6, 6],
   [true, 8, 8],
   [true, 0, 0],
 ]) {
@@ -2140,7 +2142,7 @@ for (const [direct, cap, peaked] of [
   db.close();
 }
 console.log(
-  'Measured Worker peaks 5/1/8 and single-Worker Subagent peaks 5/2/8/0, including all deferred results.',
+  'Measured Worker peaks 5/1/6/8 and single-Worker Subagent peaks 5/2/6/8/0, including all deferred results.',
 );
 
 // Each owner is bounded separately. The remaining module calls cannot

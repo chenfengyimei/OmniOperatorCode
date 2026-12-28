@@ -119,6 +119,7 @@
     "app:setup": "node scripts/app-setup.mjs",
     "app:build": "pnpm run web:build && pnpm --filter @omnioperator/app-shell run build",
     "app:start": "node scripts/app-start.mjs",
+    "app:journey": "node --experimental-test-module-mocks scripts/web-main-ui.test.mjs --desktop",
     "app:smoke": "node scripts/app-smoke.mjs",
     "web:build": "pnpm --filter \"@omnioperator/omnicode...\" --filter \"@omnioperator/product-daemon...\" --filter \"@omnioperator/web-ui...\" run build",
     "start": "node scripts/start-local.mjs",

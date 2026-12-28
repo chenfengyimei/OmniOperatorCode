@@ -1,0 +1,64 @@
+// Local test assembly. Electron always receives a disposable, explicitly selected profile.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { relative, isAbsolute, join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { realpathSync } from 'node:fs';
+import { _electron } from 'playwright-core';
+
+const appDir = resolve('interfaces/app');
+const require = createRequire(join(appDir, 'package.json'));
+
+export function desktopEnvironment(root, packaged) {
+  const path = relative(realpathSync(tmpdir()), realpathSync(root));
+  assert(!isAbsolute(path) && /^(omni-app-|web-main-ui-)[^/\\]+[/\\](state|profile)$/.test(path));
+  const env = { OMNICODE_HOME: root, CI: '1', OMNICODE_AUTO_BUILD: '0' };
+  for (const key of [
+    'HOME',
+    'USER',
+    'LOGNAME',
+    'LANG',
+    'TMPDIR',
+    'TMP',
+    'TEMP',
+    'SystemRoot',
+    'WINDIR',
+    'USERPROFILE',
+    'APPDATA',
+    'LOCALAPPDATA',
+    'DISPLAY',
+    'WAYLAND_DISPLAY',
+    'XAUTHORITY',
+    'XDG_RUNTIME_DIR',
+    'DBUS_SESSION_BUS_ADDRESS',
+    'XDG_CURRENT_DESKTOP',
+  ])
+    if (process.env[key]) env[key] = process.env[key];
+  if (packaged)
+    env.PATH = process.platform === 'win32' ? join(process.env.SystemRoot, 'System32') : '/usr/bin:/bin';
+  else {
+    env.OMNICODE_DEVELOPMENT_NODE = process.execPath;
+    env.PATH = process.env.PATH;
+  }
+  return env;
+}
+export async function launchDesktop(root, executable) {
+  return _electron.launch({
+    executablePath: executable ? resolve(executable) : require('electron'),
+    args: executable ? [] : [appDir],
+    env: desktopEnvironment(root, !!executable),
+    timeout: 20000,
+    chromiumSandbox: true,
+  });
+}
+
+export async function closeDesktop(app) {
+  if (!app) return;
+  const child = app.process();
+  const watchdog = setTimeout(() => child.kill('SIGKILL'), 7000);
+  try {
+    await app.close();
+  } finally {
+    clearTimeout(watchdog);
+  }
+}
