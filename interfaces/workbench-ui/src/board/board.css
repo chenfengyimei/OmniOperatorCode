@@ -197,7 +197,7 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
  .shell .top b{font-size:13px}
 }
 
-/* The project and its conversations are one group, with a common text edge. */
+/* Top-level titles start at the folder icon. Only Worker groups are indented. */
 .shell .rail button:focus-visible{outline-offset:-2px}
 .shell .brand{min-height:52px;gap:2px;padding:0 1px 0 6px}
 .shell .brand strong{font-size:15px;letter-spacing:-.55px;min-width:0;flex:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -241,9 +241,8 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
 .shell .rail .label{padding:0 0 2px 7px;font-size:12.5px;flex:none}
 .shell .label button{gap:4px;color:var(--muted)}
 .shell .sessions{scrollbar-width:thin;scrollbar-color:var(--rail-active) transparent;overscroll-behavior:contain}
-.shell .sessions .nav{position:relative;padding-left:32px}
-.shell .sessions .nav>svg{position:absolute;left:8px;color:var(--muted)}
-.shell .sessions p,.shell .sessions>button:not(.nav){padding-left:32px}
+.shell .sessions .nav>svg{color:var(--muted)}
+.shell .sessions p,.shell .sessions>button:not(.nav){padding-left:7px}
 .shell .sessions .session-signal{flex:none;margin-left:auto;line-height:0}
 .shell .sessions .session-signal svg{color:var(--brand)}
 .shell .sessions .session-signal:is([data-state=interrupted],[data-state=needsCheck]) svg{color:var(--warn)}
@@ -472,10 +471,8 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
 .shell .rail .sessions .session-row:hover{background:var(--rail-hover)}
 .shell .rail .sessions .session-row .tree-fold{min-height:26px;min-width:22px;padding:3px;color:var(--muted);flex:none}
 .shell .rail .sessions .tree-fold[aria-expanded=false] svg{transform:rotate(-90deg)}
-.shell .worker-group{margin:2px 0 4px 19px;padding-left:5px;border-left:1px solid var(--line)}
-.shell .rail .sessions .worker-row .nav{padding-left:22px;gap:5px}
-.shell .rail .sessions .worker-row .nav>svg:first-child{left:5px}
-.shell .rail .sessions .worker-row .nav>svg:not(:first-child){position:static;flex:none}
+.shell .worker-group{margin:2px 0 4px 14px;padding-left:6px;border-left:1px solid var(--line)}
+.shell .rail .sessions .worker-row .nav{padding-left:5px;gap:6px}
 .shell .worker-row .nav code{margin-left:auto;color:var(--muted);font-size:10px;flex:none}
 .shell .worker-row .nav[aria-pressed=true]{background:var(--tint);color:var(--brand)}
 .shell .worker-section{display:flex;width:100%;align-items:center;justify-content:flex-start;gap:5px;font-size:12px;font-weight:500;color:var(--muted);margin-top:6px;padding:7px 9px;border-radius:8px}

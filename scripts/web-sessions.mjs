@@ -162,19 +162,39 @@ try {
   const entry = (id) => rail.locator('[data-session="' + id + '"]');
   const group = (name) => rail.getByRole('region', { name, exact: true });
   const row = (name) => rail.locator('.worker-row').filter({ hasText: name });
+  const checkHierarchy = async (title) => {
+    const parent = rail.locator('[data-session]').getByText(title, { exact: true });
+    const folder = await page.locator('.rail .project .cube').boundingBox();
+    const label = await parent.boundingBox();
+    const children = group(title + ' · Worker');
+    const guide = await children.boundingBox();
+    assert(folder && label && guide);
+    assert(Math.abs(folder.x - label.x) <= 1, 'Top-level titles must align with the folder icon');
+    assert(guide.x > label.x && guide.y >= label.y + label.height);
+    for (const child of await children.locator('button.nav').all()) {
+      const branch = await child.locator('svg').first().boundingBox();
+      const name = await child.locator('span').first().boundingBox();
+      assert(branch && name);
+      assert(branch.x > guide.x && branch.x + branch.width < name.x);
+      assert(name.x - label.x >= 28, 'Worker names must be indented from the parent title');
+    }
+  };
   const menu = async (el, text) => {
     await el.click();
     await page.getByRole('menuitem', { name: text, exact: true }).click();
   };
   const drag = async (from, to, lower = false) => {
-    const start = await from.boundingBox(),
-      end = await to.boundingBox();
-    assert(start && end);
-    await page.mouse.move(start.x + 36, start.y + start.height / 2);
+    await from.hover();
     await page.mouse.down();
-    await page.waitForTimeout(365);
-    await page.mouse.move(end.x + 48, end.y + (lower ? 0.8 : 0.24) * end.height, { steps: 14 });
-    await page.mouse.up();
+    try {
+      await rail.locator('[data-drop="moving"]').waitFor();
+      const end = await to.boundingBox();
+      assert(end);
+      await page.mouse.move(end.x + 48, end.y + (lower ? 0.8 : 0.24) * end.height, { steps: 14 });
+      await rail.locator('[data-drop]:not([data-drop="moving"])').waitFor();
+    } finally {
+      await page.mouse.up();
+    }
   };
   if (!app) await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' });
   await row('frontend').waitFor();
@@ -186,6 +206,7 @@ try {
   await button('展开 Worker · 开发数据看板').click();
   await row('backend').waitFor();
   await capture('tree');
+  await checkHierarchy('开发数据看板');
   await drag(entry(a), entry(b));
   await rail.locator('[data-session]').first().and(entry(a)).waitFor();
   if (!app) {
@@ -248,6 +269,7 @@ try {
   await page.reload();
   await history.getByText('检查任务 11', { exact: true }).waitFor();
   assert.equal(await group('数据看板与筛选 · Worker').locator('.worker-row').count(), 2);
+  await checkHierarchy('数据看板与筛选');
   await page.locator('main .composer textarea').fill('只讨论，刚才两边分别进展如何？');
   await capture('merged');
   assert(!writes.includes('submit'));
@@ -269,6 +291,7 @@ try {
       browser: app ? 'Electron' : browser.version(),
       packaged: app && !!process.argv[3],
       checks: [
+        'parent and Worker indentation',
         'collapse',
         'reload',
         'reorder',

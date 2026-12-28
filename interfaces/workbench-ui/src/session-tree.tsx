@@ -206,6 +206,7 @@ export function SessionTree({
                 className={'nav ' + (active === s.id ? 'active' : '')}
                 onClick={() => open(s.id)}
               >
+                <span>{title(s)}</span>
                 {s.pinned ? (
                   <Icon name="pin" size={14} />
                 ) : row?.merged ? (
@@ -213,7 +214,6 @@ export function SessionTree({
                 ) : (
                   s.parent && <Icon name="branch" size={14} />
                 )}
-                <span>{title(s)}</span>
                 {indicator && (
                   <span className="session-signal" data-state="approval" title={indicator} aria-hidden="true">
                     <Icon name="bell" size={14} />

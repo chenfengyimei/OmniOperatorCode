@@ -167,3 +167,9 @@ git diff --check                                            通过
 - `node scripts/web-main-ui.test.mjs` 和 `node scripts/web-team.test.mjs` 覆盖 Main 查询 Super 与 Worker、并发、队列、重启、短期复用边界和指名派工恢复。派工链路使用本地脚本模型和合成工程回执。另在开发过程中通过 `test:web-arcs` 的浏览器协作专项和 `node scripts/web-arcs-keys.mjs` 的中英文键盘操作。
 - `pnpm run app:build` 后复用同版 Electron 框架，在独立目录重新装配 ASAR、产品和客机内容。产品清单 SHA-256 为 `6fac1924163768565a8f953ccfc6c3b614eb1ac272a03b12512dd1426685d0f9`。清单、ASAR、Electron 开关与 `codesign --verify --deep --strict` 均通过。对包内程序执行 `app:smoke` 和 `web:sessions --desktop`，桌面启动、浏览器续聊、重启、共享网关、不同构建、离线重连与桌面会话流程均通过。
 - macOS 本地临时签名仅供测试。没有调用付费模型，未对用户档案、原生触屏设备、Windows 或 Linux 桌面做本轮联验，未更新公开安装包。
+
+### P8-N04 会话层级显示复测
+
+2026-12-29 在同一 macOS arm64 环境复测共享侧栏。构建 `1bbfbabe600bd4fd2fe93b0e9885ea3a3652c5d5033ffae18004f21161d46e8b`。顶层会话标题与项目文件夹图标左缘对齐，Worker 名称相对父标题缩进 38 像素。置顶、分叉和合并标记跟在标题后。仅调整展示，调度和授权不变。
+
+新增的位置检查在旧界面复现错位。新版通过 Chromium 和本地签名 App 的 `web:sessions`，覆盖普通与合并会话。桌面跨组拖动首次超时，测试改为等待拖动标记及目标位置后松手，在装配目录与最终路径均复测通过。`web:sidebar`、`web:board`、`web:smoke`、`app:smoke`、`check:web`、类型、格式和 lint 检查通过。使用临时档案和本地模型，其他平台未实测。
