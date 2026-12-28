@@ -15,11 +15,13 @@ export interface OwaCapacity {
   depth: number;
   attempts: number;
   replan: number;
+  /** Number of unchanged heartbeat periods before a warning. */
   stalls: number;
   interventions: number;
   messages: number;
   messageBytes: number;
   proposalRequests: number;
+  /** Structural repairs after the first response. Zero disables them. */
   corrections: number;
 }
 
@@ -30,12 +32,12 @@ export const DEFAULT_CAPACITY: Readonly<OwaCapacity> = Object.freeze({
   depth: 32,
   attempts: 0,
   replan: 0,
-  stalls: 8,
+  stalls: 6,
   interventions: 32,
   messages: 256,
   messageBytes: 32768,
   proposalRequests: 256,
-  corrections: 8,
+  corrections: 2,
 });
 
 /** Hard safety ceilings.  They are deliberately above the defaults and are
@@ -65,7 +67,6 @@ const nonZero = new Set<keyof OwaCapacity>([
   'messages',
   'messageBytes',
   'proposalRequests',
-  'corrections',
 ]);
 
 export function resolveCapacity(input?: Partial<OwaCapacity>): OwaCapacity {

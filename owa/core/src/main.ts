@@ -87,15 +87,12 @@ export function mainAgent(
   }
   async function plan(key: string, goalId: string) {
     const g = s.reg.getGoal(goalId);
-    const prior = db.command(
-      db.owner,
-      fingerprint(['planning', key]),
-      ['planning', goalId, g.revision],
-      (emit) => {
-        emit('PlanningRequested', goalId, g.revision);
-        return s.reg.getPlanHead(goalId)?.revision ?? 0;
-      },
-    );
+    const token = fingerprint(['planning', key]);
+    const prior = db.command(db.owner, token, ['planning', goalId, g.revision], (emit) => {
+      db.put('planning.limit', token, s.capacity.corrections);
+      emit('PlanningRequested', goalId, g.revision);
+      return s.reg.getPlanHead(goalId)?.revision ?? 0;
+    });
     const prompt = JSON.stringify({
       kind: 'plan',
       objective: g.objective,
@@ -104,31 +101,49 @@ export function mainAgent(
       instruction:
         'Return only a JSON array of tasks with local (unique ID), profile (exact ID), objective and criteria (strings), requires (array of prerequisite local IDs). Use no other keys.',
     });
-    for (let i = 0; i < 3; i++) {
-      preflight?.(g);
+    const currentPlan = () => {
+      const current = s.reg.getGoal(goalId);
+      ensure(
+        current.revision === g.revision &&
+          ['planning', 'blocked', 'active'].includes(current.state) &&
+          !db.get('control', 'stop') &&
+          (s.reg.getPlanHead(goalId)?.revision ?? 0) === prior,
+        'STALE',
+      );
+      return current;
+    };
+    const corrections = db.get<number>('planning.limit', token) ?? 2;
+    // A rejected answer and the accepted one use the same commit key. Only
+    // advance the cursor in the transaction that recorded the rejection.
+    for (let i = db.get<number>('planning.cursor', token) ?? 0; i <= corrections; i++) {
+      const attempt = fingerprint([key, i]);
+      if (!db.get('main', fingerprint([session, attempt]))) {
+        ensure(i <= s.capacity.corrections, 'PLAN_REJECTED');
+        currentPlan();
+        preflight?.(g);
+      }
       const text = await ask(
-        fingerprint([key, i]),
+        attempt,
         prompt + (i ? ' Correct invalid structure or references.' : ''),
         g.deadline,
         g,
+        currentPlan,
       );
       ensure(!db.get('control', 'stop'), 'STOPPED');
       try {
         return s.reg.commitPlan(key, goalId, g.revision, prior, strictJson(text) as Proposal[]);
       } catch (e) {
-        if (!(e instanceof Error) || ['STALE', 'PLAN_CONFLICT', 'DENIED', 'KEY_CONFLICT'].includes(e.message))
+        if (
+          !(e instanceof Error) ||
+          !(['INVALID', 'REFERENCE', 'SIZE', 'DEPTH'].includes(e.message) || e.message.startsWith('CYCLE '))
+        )
           throw e;
-        db.command(db.owner, db.id(), ['repair', key, i], (emit) => {
-          const current = s.reg.getGoal(goalId);
-          ensure(
-            current.revision === g.revision &&
-              ['planning', 'blocked', 'active'].includes(current.state) &&
-              !db.get('control', 'stop') &&
-              (s.reg.getPlanHead(goalId)?.revision ?? 0) === prior,
-            'STALE',
-          );
+        db.command(db.owner, fingerprint(['plan-rejected', key, i]), ['repair', key, i], (emit) => {
+          const current = currentPlan();
+          db.put('planning.cursor', token, i + 1);
           emit('PlanRejected', goalId, i);
-          if (i === 2) db.put('goal', goalId, { ...current, state: 'blocked' });
+          if (i === corrections && current.state === 'planning')
+            db.put('goal', goalId, { ...current, state: 'blocked' });
         });
       }
     }

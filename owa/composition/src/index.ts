@@ -118,8 +118,9 @@ export function openProject(options: Options, detach = () => {}) {
         gov.domain(db.id(), { ...m, state: 'enabled' });
       }
     }
+    const heartbeatMs = 5000;
     const workers = new Map<string, Handle>(),
-      monitor = watchdog(now);
+      monitor = watchdog(now, heartbeatMs * capacity.stalls);
     let closed = false,
       recovering = true,
       closing: Promise<void> | undefined,
@@ -315,6 +316,14 @@ export function openProject(options: Options, detach = () => {}) {
         return true;
       });
     }
+    function clearAlert(id: string, reason: string) {
+      if (db.get('alert', id) !== reason) return;
+      db.command(owner, db.id(), ['clear-alert', id, reason], (emit) => {
+        db.put('alert', id, null);
+        emit('AttentionCleared', id);
+        return true;
+      });
+    }
     function attach(a: Allocation) {
       const h = rt.open(a.contract, reg.getTask(a.taskId).profile);
       workers.set(a.id, h);
@@ -467,6 +476,7 @@ export function openProject(options: Options, detach = () => {}) {
               )
             )
               alert(t.id, 'stalled');
+            else if (!monitor.stalled(a.id)) clearAlert(t.id, 'stalled');
             if (observeReport(a, h, r)) {
               await h.release();
               workers.delete(a.id);
@@ -483,6 +493,7 @@ export function openProject(options: Options, detach = () => {}) {
               work?.confirm(t);
               processRequests(db, s, t, profiles, gate);
               proof.accept(t.id);
+              clearAlert(t.id, 'validation');
             } catch {
               alert(t.id, 'validation');
             }
@@ -493,6 +504,7 @@ export function openProject(options: Options, detach = () => {}) {
             if (t.state !== 'replanning') continue;
             try {
               repair(db, s, t);
+              clearAlert(t.id, 'repair');
             } catch {
               // A missing receipt on one task cannot turn into a retry or
               // prevent independent tasks from reaching reserve().
@@ -526,7 +538,7 @@ export function openProject(options: Options, detach = () => {}) {
     const timer = autonomous
       ? setInterval(() => {
           if (workers.size) schedule();
-        }, 5000)
+        }, heartbeatMs)
       : undefined;
     timer?.unref();
     function inspect() {
@@ -600,7 +612,7 @@ export function openProject(options: Options, detach = () => {}) {
         listTasks: reg.listTasks,
         explainTask: (id) => {
           const t = reg.getTask(id);
-          return [t.reason, ...s.inspect(t).reasons, db.get<string>('alert', id)].filter(
+          return [t.reason, ...s.inspect(t).reasons, db.get<string | null>('alert', id)].filter(
             (x): x is string => !!x,
           );
         },

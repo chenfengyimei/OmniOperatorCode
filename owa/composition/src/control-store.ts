@@ -125,7 +125,7 @@ export function bindControls(db: Store, proof: ReturnType<typeof evidence>) {
     };
   }
   function health() {
-    const alerts = db.list<string>('alert'),
+    const alerts = db.list<string | null>('alert').filter((v): v is string => v !== null),
       pending = db
         .list<Notice>('notice')
         .filter((n) => ['queued', 'delivered'].includes(n.state) && now() < n.until);

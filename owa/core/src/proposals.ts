@@ -1,3 +1,4 @@
+import { registerIntervention } from './intervention-request.js';
 import { validate, check } from '@omnioperator/ow-contracts/record-v1';
 import type {
   Allocation,
@@ -34,18 +35,7 @@ export function processRequests(
       'DENIED',
     );
     const tasks = s.reg.listTasks(t.goalId);
-    ensure(
-      tasks.length + output.requests.length <= s.capacity.tasks &&
-        output.requests.length <= s.capacity.proposalRequests,
-      'LIMIT',
-    );
-    let ancestor = t,
-      depth = 1;
-    while (ancestor.parent) {
-      ancestor = s.reg.getTask(ancestor.parent);
-      depth++;
-    }
-    ensure(depth < s.capacity.depth, 'DEPTH');
+    ensure(output.requests.length <= s.capacity.proposalRequests, 'LIMIT');
     const childIds: string[] = [],
       goal = s.reg.getGoal(t.goalId);
     const flow = db.need<Workflow>('workflow', t.planId);
@@ -57,21 +47,35 @@ export function processRequests(
         const type = Reflect.get(input, 'type'),
           reason = Reflect.get(input, 'reason');
         ensure(Object.keys(input).length === 3 && typeof type === 'string' && typeof reason === 'string');
-        const r: Intervention = validate('ow18', {
-          id: db.id(),
-          taskId: t.id,
-          kind: type,
-          initiator: a.id,
-          reason,
-          state: 'requested',
-          depth: 1,
-          deadline: goal.deadline,
-        });
-        db.put('intervention', r.id, r);
-        emit('InterventionRequested', r.id);
+        registerIntervention(
+          db,
+          emit,
+          t,
+          s.capacity.interventions,
+          {
+            kind: type as Intervention['kind'],
+            reason,
+            initiator: a.id,
+            deadline: goal.deadline,
+          },
+          'worker',
+        );
         continue;
       }
       ensure(kind === 'work' && Object.keys(input).length === 2, 'INVALID');
+      ensure(
+        tasks.length < s.capacity.tasks && flow.tasks.length + childIds.length < s.capacity.planTasks,
+        'LIMIT',
+      );
+      if (!childIds.length) {
+        let ancestor = t,
+          depth = 1;
+        while (ancestor.parent) {
+          ensure(++depth < s.capacity.depth, 'DEPTH');
+          ancestor = s.reg.getTask(ancestor.parent);
+        }
+        ensure(depth < s.capacity.depth, 'DEPTH');
+      }
       const p = Reflect.get(input, 'task') as Proposal;
       check('Proposal', p);
       const next = profiles.find((v) => v.id === p.profile);

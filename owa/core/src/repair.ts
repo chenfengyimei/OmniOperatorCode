@@ -1,4 +1,4 @@
-import { validate } from '@omnioperator/ow-contracts/record-v1';
+import { registerIntervention } from './intervention-request.js';
 import type { Allocation, Autonomy, Task, WorkerOutput } from '@omnioperator/ow-contracts';
 import { move } from './graph.js';
 import { canAttempt } from './capacity.js';
@@ -49,18 +49,21 @@ export function repair(db: Unit, s: ReturnType<typeof scheduler>, t: Task) {
     (replan === 0 || repeats.length < replan);
   db.command(db.owner, fingerprint(['repair', a.id]), ['repair', t.id, t.revision], (emit) => {
     if (!possible) {
-      const ref = validate('ow18', {
-        id: hold,
-        taskId: t.id,
-        kind: 'human',
-        initiator: db.owner,
-        reason: 'verification',
-        state: 'requested',
-        depth: 1,
-        deadline: a.contract.deadline,
-      });
-      db.put('intervention', ref.id, ref);
-      emit('InterventionRequested', ref.id);
+      const ref = registerIntervention(
+        db,
+        emit,
+        t,
+        s.capacity.interventions,
+        {
+          id: hold,
+          kind: 'human',
+          initiator: db.owner,
+          reason: 'verification',
+          deadline: a.contract.deadline,
+        },
+        'repair',
+      );
+      if (ref.id !== hold) emit('VerificationReferred', ref.id);
       return false;
     }
     db.put('repairs', t.id, [...repeats, result]);

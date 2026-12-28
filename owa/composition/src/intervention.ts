@@ -2,7 +2,7 @@ import { prepareHandoff } from './handoff.js';
 import { proofFor } from './control-store.js';
 import { validate } from '@omnioperator/ow-contracts/record-v1';
 import { transition, type Intervention, type Allocation, type Handoff } from '@omnioperator/ow-contracts';
-import { ensure, fingerprint, move, type scheduler } from '@omnioperator/owa-core';
+import { ensure, fingerprint, move, registerIntervention, type scheduler } from '@omnioperator/owa-core';
 import type { Store } from '@omnioperator/project-store';
 import type { Handle } from '@omnioperator/owa-adapters';
 
@@ -36,34 +36,21 @@ export function interventions(
       const t = s.reg.getTask(taskId),
         g = s.reg.getGoal(t.goalId);
       ensure(t.revision === expected && t.goalRevision === g.revision && g.deadline > now(), 'STALE');
-      const previous = parent ? get(parent) : undefined;
-      const depth = (previous?.depth ?? 0) + 1;
-      ensure(depth <= 2 && (!previous || previous.taskId === taskId), 'DEPTH');
-      const current = db.list<Intervention>('intervention').filter((i) => i.taskId === taskId);
-      ensure(
-        current.length < 8 &&
-          !current.some(
-            (i) =>
-              i.kind === kind &&
-              i.reason === reason &&
-              !['rejected', 'cancelled', 'resolved'].includes(i.state),
-          ),
-        'LIMIT',
+      ensure(t.planId === s.reg.getPlanHead(g.id)?.id, 'STALE');
+      return registerIntervention(
+        db,
+        emit,
+        t,
+        s.capacity.interventions,
+        {
+          kind,
+          reason,
+          initiator: owner,
+          deadline: g.deadline,
+          ...(parent !== undefined ? { parent } : {}),
+        },
+        'client',
       );
-      const r = validate('ow18', {
-        id: db.id(),
-        taskId,
-        kind,
-        reason,
-        initiator: owner,
-        state: 'requested',
-        depth,
-        deadline: g.deadline,
-      });
-      if (kind === 'takeover' && t.assignment) db.put('takeover-source', r.id, t.assignment);
-      db.put('intervention', r.id, r);
-      emit('InterventionRequested', r.id);
-      return r;
     });
   }
   function change(key: string, id: string, state: Intervention['state'], target?: string, proof?: string) {

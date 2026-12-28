@@ -11,5 +11,10 @@ export function watchdog(now: () => number, threshold = 30000) {
     before.warned = true;
     return true;
   }
-  return { check, release: (id: string) => seen.delete(id), size: () => seen.size };
+  return {
+    check,
+    stalled: (id: string) => seen.get(id)?.warned === true,
+    release: (id: string) => seen.delete(id),
+    size: () => seen.size,
+  };
 }
