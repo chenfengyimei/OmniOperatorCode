@@ -307,6 +307,13 @@
 - `node scripts/check-phase4.mjs`、`pnpm run check:owa`、OWA 189 项、通信 6 项和 `owa:smoke` 通过。已有 Web Main 组合也重新通过，未改变 P09 数据、授权、去重或恢复语义。
 - 这是兼容边界修复，未把新子入口伪装成历史快照。真实外部渠道、真实模型和三平台仍按未取证范围处理。
 
+## O07 Webhook 身份类型收敛
+
+基于 `e8d0cc0` 后的全仓 lint 修复，见 [ADR-352](../decisions/README.md#adr-352-webhook-持久身份显式收敛)。`pnpm run verify` 已越过 OWA 兼容检查，随后发现 Webhook 适配器的 `deliveryId!` 非空断言。
+
+- 适配器现在显式计算并验证 `durableDeliveryId`。body-only 仍使用签名正文摘要，delivery-body 仍使用受认证的投递头。没有改变协议字段、HMAC 输入、去重键或路由快照。
+- `pnpm --filter @omnioperator/product-daemon run typecheck`、Webhook 8 项回归和 Biome lint 通过。完整 verify 需在该节点提交后继续执行。
+
 ## O08 App 恢复冒烟选择器
 
 基于 `9bc8058` 工作树的后续测试修复，见 [ADR-349](../decisions/README.md#adr-349-app-冒烟测试会话选择器)。本次先复现桌面恢复脚本的失败，再核对页面真实 DOM 和工作台会话目录。

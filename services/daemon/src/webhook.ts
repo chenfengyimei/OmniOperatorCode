@@ -109,16 +109,18 @@ export function createHmacJsonAdapter(options: {
       );
       const event = parseJson(body);
       const thread = options.thread?.(event);
+      const durableDeliveryId =
+        options.signatureScope === 'body'
+          ? `body-${createHash('sha256').update(body).digest('hex')}`
+          : deliveryId;
+      requireThat(typeof durableDeliveryId === 'string', 'INVALID');
       const result = snapshotWebhookDelivery({
         kind: options.kind,
         source: options.source,
         // A body-only MAC does not authenticate the delivery header. Derive
         // the durable identity from the bytes that were actually signed so a
         // redelivery with a changed header remains the same event.
-        deliveryId:
-          options.signatureScope === 'body'
-            ? `body-${createHash('sha256').update(body).digest('hex')}`
-            : deliveryId!,
+        deliveryId: durableDeliveryId,
         ...(thread === undefined ? {} : { thread }),
         event,
         receivedAt: Date.now(),

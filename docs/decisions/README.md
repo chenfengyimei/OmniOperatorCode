@@ -1765,3 +1765,11 @@ CP12 固定参数按文件路径运行 `node --test`。客机先执行原有检�
 - **决定**　路由身份读取只从专用 `@omnioperator/owa-adapters/channel-binding` 子入口提供。根 `owa-adapters` 继续保留 Phase 4 冻结的公开声明，`channel()` 仍在内部绑定同一 `WeakMap`。OWA composition 的投递和通信实现只依赖该专用适配器入口，不能把内部恢复元数据扩散到 SDK 或根门面。
 - **范围与回退**　只调整 OWA adapter 的导出面和两个内部消费者，不改变 P09 消息、交付状态、授权、去重或持久化格式。回退到根导出会再次破坏 `public-1.0.0` 指纹。新入口需继续经过架构允许表和 Phase 4 公共 API 检查。
 - **验证**　`node scripts/check-phase4.mjs`、`pnpm run check:owa`、`pnpm run test:owa`、`pnpm run test:communication`、`pnpm run owa:smoke` 和 `pnpm run test:web-main` 通过。
+
+## ADR-352 Webhook 持久身份显式收敛
+
+2026-12-28。完整 `pnpm run verify` 在全仓 lint 处发现 Webhook HMAC 适配器使用 `deliveryId!` 非空断言。body-only 分支确实不读取投递头，但 delivery-body 分支的身份来自受认证的头部，原实现依赖前置分支推断而没有在代码层表达这一事实。
+
+- **决定**　先计算 `durableDeliveryId`，body-only 由签名正文的 SHA-256 生成，delivery-body 使用经过 `header()` 校验的投递 ID，再以 `requireThat` 显式证明字符串后交给 `snapshotWebhookDelivery`。不使用非空断言，不改变 HMAC 覆盖范围、去重键或 GitHub 适配器语义。
+- **范围与回退**　仅修改 `services/daemon/src/webhook.ts` 的内部类型收敛，不改 Webhook 协议、签名格式、路由快照或持久化。回退会重新引入 lint 阻断和隐式的分支依赖。
+- **验证**　Webhook 适配器类型检查、8 项产品 Webhook 回归和全仓 lint 通过。
