@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import ts from 'typescript';
+import { originalLines, reviewedSources } from './reviewed-source.js';
 
 // git ls-tree -r 6566ec30726bfe1b1a7408dff1d7871fd53a2928, verified against Git blobs.
 // Git is not needed to verify a fresh source archive.
@@ -20,13 +21,22 @@ function sources(dir: string): string[] {
     return [file];
   });
 }
-test('N17 V1 kernel, SDK, contracts and protocol locks still match the frozen source', () => {
-  for (const [root, expected] of Object.entries(frozen)) {
-    const files = root.startsWith('kernel/')
+test('N17 V1 baseline and each exact kernel maintenance change match the reviewed source', () => {
+  const groups = Object.entries(frozen).map(([root, expected]) => ({
+    root,
+    expected,
+    files: root.startsWith('kernel/')
       ? [root + '/package.json', root + '/tsconfig.json', ...sources(root + '/src')]
-      : [root + '/1.0.0.lock.json'];
+      : [root + '/1.0.0.lock.json'],
+  }));
+  const baseline = reviewedSources(groups.flatMap(({ files }) => files));
+  for (const { root, expected, files } of groups) {
     const h = createHash('sha256');
-    for (const file of files.sort()) h.update(file).update('\0').update(readFileSync(file)).update('\0');
+    for (const file of files.sort()) {
+      const bytes = baseline.get(file);
+      if (!bytes) throw Error(file);
+      h.update(file).update('\0').update(bytes).update('\0');
+    }
     expect(h.digest('hex'), root).toBe(expected);
   }
 });
@@ -44,4 +54,13 @@ test('N17 trusted isolation declarations have a separate, reviewed signature', (
     const data = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
     expect(createHash('sha256').update(printer.printFile(data)).digest('hex'), path).toBe(signature);
   }
+});
+
+test('maintenance checks reject drift within a hunk and preserve unreviewed bytes for the frozen digest', () => {
+  const diff = '@@ -1 +0,0 @@\n-old\n@@ -2 +1 @@\n-left\n+right\n@@ -3,0 +3 @@\n+extra\n';
+  expect(originalLines('right\nkeep\nextra\n', diff)).toBe('old\nleft\nkeep\n');
+  expect(originalLines('right\ndrift\nextra\n', diff)).not.toBe('old\nleft\nkeep\n');
+  expect(() => originalLines('changed\nkeep\nextra\n', diff)).toThrow();
+  expect(() => originalLines('prefix\nright\nkeep\nextra\n', diff)).toThrow();
+  expect(() => originalLines('right\nkeep\nextra\n', diff.replace('+3', '+20'))).toThrow();
 });

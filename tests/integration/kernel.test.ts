@@ -116,6 +116,7 @@ it('K11 validates durable body, round, receiver and consumption, then deduplicat
   if (!second) throw new Error();
   expect(second.number).toBe(2);
   expect(status(await bob.ack(a))).toBe('STALE');
+  expect(status(await bob.ack({ ...a, number: second.number }))).toBe('STALE');
   const ack = unwrap(await bob.consume(second));
   unwrap(await bob.ack(ack));
   unwrap(await bob.ack(ack));
@@ -125,6 +126,41 @@ it('K11 validates durable body, round, receiver and consumption, then deduplicat
   expect(unwrap(await bob.receive(receive.id, channel))).toBeUndefined();
   expect(unwrap(await alice.messageStatus(next)).state).toBe('failed');
   unwrap(await host.close());
+});
+it('K11 a rejected late ack cannot re-open the same round if wall time lags', async () => {
+  const clock = new ManualClock();
+  const host = createKernel({ ...testOptions(new TestBackend(), clock), instance: { ackMs: 20 } });
+  unwrap(await host.start());
+  try {
+    const api = unwrap(host.management());
+    const admin = unwrap(api.admin('grants', 'lab'));
+    const { sender, recipient, body, channel } = f.Message;
+    const alice = await testClient(api, sender),
+      bob = await testClient(api, recipient);
+    const policy = { targetId: channel, approval: false, until: 5000 };
+    const send = unwrap(
+      await api.grant(admin, { ...policy, action: 'send', subject: sender, peer: recipient }),
+    );
+    const receive = unwrap(
+      await api.grant(admin, { ...policy, action: 'receive', subject: recipient, peer: sender }),
+    );
+    const id = unwrap(await alice.send(send.id, 'm', recipient, channel, body, 1000));
+    const first = unwrap(await bob.receive(receive.id, channel));
+    if (!first) throw Error('Missing delivery');
+    const old = unwrap(await bob.consume(first));
+    clock.advance(0, 20);
+    expect(status(await bob.ack(old))).toBe('STALE');
+    expect(status(await bob.ack(old))).toBe('STALE');
+    const second = unwrap(await bob.receive(receive.id, channel));
+    if (!second) throw Error('Missing redelivery');
+    expect(second.number).toBe(2);
+    const next = unwrap(await bob.consume(second));
+    clock.advance(0, 19);
+    unwrap(await bob.ack(next));
+    expect(unwrap(await alice.messageStatus(id))).toEqual({ state: 'acked', number: 2 });
+  } finally {
+    unwrap(await host.close());
+  }
 });
 it('K12 serializes competing writers, renews and holds a slot until a matching proof', async () => {
   const clock = new ManualClock(),

@@ -10,7 +10,7 @@
 | --- | --- | --- | --- | --- |
 | O00 | 快照与范围 | testing, tests | 双端快照、干净导出、故障探针、引用核对及 Super 基线 | 已建立基线，浏览器失败转 O01 |
 | O01 | 共用工作台 | workbench-client, workbench-ui, web-ui | 多会话与多 Worker 并发、跨页、审批、暂停、失败和恢复，刷新后状态与宿主一致 | [活动与复用已复验](../acceptance/OPTIMIZATION.md#o01-会话目录活动状态与复用)，会话大文件待拆分 |
-| O02 | 微内核与协议 | protocols, contracts, core, services, sdk, storage, diagnostics, platform, composition | P01–20 和 K16，重入、租约过期、审计、断电、双请求与恢复，未知写入不重放 | 待复核 |
+| O02 | 微内核与协议 | protocols, contracts, core, services, sdk, storage, diagnostics, platform, composition | P01–20 和 K16，重入、租约过期、审计、断电、双请求与恢复，未知写入不重放 | [消息确认与恢复已修正](../acceptance/OPTIMIZATION.md#o02-持久消息与恢复)，继续复核授权与执行 |
 | O03 | 隔离与执行 | execution, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk | SB、P15、命令树、网络和凭证撤销、资源耗尽与停止证明，真实隔离单列 | 待复核 |
 | O04 | 长程运行 | rt-contracts, rt-core, rt-session, rt-events, rt-persistence, rt-model, rt-gateway, rt-providers, rt-context, rt-budget, rt-tools, rt-adapters, rt-loop, rt-recovery, rt-worker, rt-sdk, rt-composition | RT、模型流、上下文、排队和引导、工具错误、额度结算、未知用量与中断接续 | 待复核 |
 | O05 | 协调与协作 | ow-contracts, ar-contracts, project-store, owa-core, arcs-core, arcs-sdk, contract-governance, acceptance-governance, owa-adapters, owa-sdk, owa-composition | OW、AR、任务依赖、并发、复用、跨模块接口、超时迟报和人工介入 | 待复核 |

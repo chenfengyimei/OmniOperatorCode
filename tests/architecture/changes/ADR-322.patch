@@ -1,0 +1,69 @@
+diff --git a/kernel/services/src/messaging.ts b/kernel/services/src/messaging.ts
+index 9ceae749c2456871ae52885ef21619f1d45071c1..8fdcc78adc90c8e94d02c6415bc067b8b1c240cf 100644
+--- a/kernel/services/src/messaging.ts
++++ b/kernel/services/src/messaging.ts
+@@ -27,0 +28,5 @@ type Envelope = {
++type Consumption = { message: P.Message; consumedAt: number; ackRound?: number };
++// A failed transaction must not clear the current deadline, nor can a
++// redelivery inherit the old round's expired timer.
++const ackDeadline = (id: string, number: number) => 'ack:' + id + ':' + number;
++const messageDeadline = (id: string) => 'msg:' + id;
+@@ -40,2 +45,2 @@ export class Messages implements P.Messaging {
+-        this.e.c.forget('ack.' + item.message.id);
+-        this.e.c.forget('msg.' + item.message.id);
++        this.e.c.forget(ackDeadline(item.message.id, item.number));
++        this.e.c.forget(messageDeadline(item.message.id));
+@@ -52 +57 @@ export class Messages implements P.Messaging {
+-      const expired = this.e.c.expired(t, 'msg.' + id, m.until);
++      const expired = this.e.c.expired(t, messageDeadline(id), m.until);
+@@ -55,0 +61,7 @@ export class Messages implements P.Messaging {
++      // Persist stricter restart settings for future deliveries. A packet
++      // already issued keeps the exact ackUntil its receiver was given.
++      const { maxDeliveries, ackMs } = this.e.c.settings;
++      const tightened = item.limit > maxDeliveries || item.ackMs > ackMs;
++      item.limit = Math.min(item.limit, maxDeliveries);
++      item.ackMs = Math.min(item.ackMs, ackMs);
++      const alarm = ackDeadline(id, item.number);
+@@ -57,8 +69,2 @@ export class Messages implements P.Messaging {
+-        item.state === 'inflight' &&
+-        item.delivery &&
+-        this.e.c.expired(t, 'ack.' + id, item.delivery.ackUntil);
+-      if (
+-        expired ||
+-        denied ||
+-        (timed && item.number >= Math.min(item.limit, this.e.c.settings.maxDeliveries))
+-      ) {
++        item.state === 'inflight' && item.delivery && this.e.c.expired(t, alarm, item.delivery.ackUntil);
++      if (expired || denied || ((timed || item.state === 'pending') && item.number >= item.limit)) {
+@@ -73,2 +79,2 @@ export class Messages implements P.Messaging {
+-        this.e.c.forget('ack.' + id);
+-      }
++        t.after.push(() => this.e.c.forget(alarm));
++      } else if (tightened) t.set('message', id, item);
+@@ -130 +136 @@ export class Messages implements P.Messaging {
+-      this.e.c.limit(t, 'msg.' + message.id, message.until);
++      t.after.push(() => this.e.c.limit(t, messageDeadline(message.id), message.until));
+@@ -151 +157 @@ export class Messages implements P.Messaging {
+-        ackUntil: Math.min(item.message.until, t.now + Math.min(item.ackMs, this.e.c.settings.ackMs)),
++        ackUntil: Math.min(item.message.until, t.now + item.ackMs),
+@@ -156 +162 @@ export class Messages implements P.Messaging {
+-      this.e.c.limit(t, 'ack.' + item.message.id, delivery.ackUntil);
++      t.after.push(() => this.e.c.limit(t, ackDeadline(item.message.id, delivery.number), delivery.ackUntil));
+@@ -178 +184,2 @@ export class Messages implements P.Messaging {
+-      if (!t.get('inbox', k)) {
++      const prior = t.get<Consumption>('inbox', k);
++      if (!prior) {
+@@ -182 +189,6 @@ export class Messages implements P.Messaging {
+-        t.insert('inbox', k, { message: item.message, consumedAt: t.now });
++        t.insert('inbox', k, { message: item.message, consumedAt: t.now, ackRound: d.number });
++      } else {
++        // Old inbox rows prove the effect, never the current round. Only
++        // consume can issue a fresh ack, without repeating that effect.
++        requireThat(hash('message', prior.message) === hash('message', item.message), 'CONFLICT');
++        if (prior.ackRound !== d.number) t.set('inbox', k, { ...prior, ackRound: d.number });
+@@ -191 +203,2 @@ export class Messages implements P.Messaging {
+-      requireThat(t.get('inbox', owner(b.subject, a.messageId)), 'DENIED');
++      const consumed = t.get<Consumption>('inbox', owner(b.subject, a.messageId));
++      requireThat(consumed, 'DENIED');
+@@ -193,0 +207 @@ export class Messages implements P.Messaging {
++      requireThat(consumed.ackRound === a.number, 'STALE');

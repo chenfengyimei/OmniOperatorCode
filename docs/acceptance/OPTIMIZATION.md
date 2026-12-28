@@ -31,3 +31,12 @@
 - `pnpm run generate`、`check:protocols`、`app:build`、`check:web`、`check:product-api`、根类型检查、格式和 lint 通过。WB 1.0–1.40 锁无改动。Web、客户端、存储和契约 665 项通过。修正复用优先级后复跑其中 262 项全部通过。128 行分页与旧客户端切换复验通过。
 - `test:web-main`、`web:model`、`web:smoke` 12 个检查点通过，`test:web-arcs` 选中 1 项通过、其余 4 项未选。本地模型、合成执行端和临时项目验证了丢失响应、重启、双 Worker、分批与六路并发、插队、子代理中断续接、复验、写回和 Main 单次总结。
 - `pnpm run app:journey` 前台复制用例超时。单独确认测试窗口未取得焦点，宿主按预期拒绝复制。保留正常用例，另以 `pnpm run app:journey --background` 在测试进程中模拟前后台焦点和剪贴板，拒绝与允许两种结果以及后续完整 Electron 旅程均通过。未触碰系统剪贴板或削弱正式窗口保护。真实前台焦点、实网模型、真实隔离和其他平台未在此节点取证。
+
+## O02 持久消息与恢复
+
+基于 `4a93d4d`，同 O00 环境，见 [ADR-322](../decisions/README.md#adr-322-收件证明与投递轮次)。只影响 K11 私有实现。
+
+- 修改前运行契约、安全、集成、恢复和平台用例，335 项通过、4 项跳过。P09 替身已拒绝未经消费的轮次，真实 K15 客户端的内存与 SQLite 测试均返回了成功。另在墙钟不动、单调时间前进 20 毫秒后，连续两次提交旧确认，第二次成功。将已投递一次且正在等待重投的消息上限降到一次，恢复后仍为 pending。四个新增断言分别复现。
+- 修正后复核旧格式收件记录、两次重启、补发确认、已确认重复响应、两轮计时、发送撤权、恢复时额度先减后增，以及 OWA 与 ARCS 丢失发送响应和丢失确认的组合。SQLite 中只保留一条原始消费记录，首次时间未改。独立内核驱动以 Mock 执行一次、无残留关闭。
+- 第一次扩展回归的 N17 源码检查按预期拒绝 K11 差异。增加逐行差异与历史指纹双重检查，原始补丁用 `git diff --full-index -U0 microkernel -- kernel/services/src/messaging.ts` 比对一致。未登记行、行号漂移、已登记内容被更换均有反例。
+- `pnpm run check:protocols`、全工作区构建、根类型检查、格式、lint、依赖表通过。`pnpm exec vitest run tests/security tests/integration tests/resilience tests/contracts tests/platform tests/architecture tests/owa/communication.test.ts` 387 项通过、4 项跳过。真实隔离专用环境和其他平台未计入。P03、P04 和 P07 的组合仍需复核。

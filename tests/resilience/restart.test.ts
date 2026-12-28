@@ -59,64 +59,154 @@ it('P20 persisted time high water rejects a clock rollback without losing the lo
     unwrap(await later.start());
     unwrap(await later.close());
   }));
-it('P09 SQLite keeps a single inbox record when the ack is lost across a restart', () =>
+it.each([false, true])(
+  'P09 SQLite keeps a single inbox record when the ack is lost across a restart (legacy=%s)',
+  (legacy) =>
+    withTempDirectory(async (directory) => {
+      const clock = new ManualClock();
+      const options = {
+        ...testOptions(new TestBackend(), clock),
+        storage: { kind: 'sqlite' as const, directory },
+        instance: { ackMs: 10, maxDeliveries: 2 },
+      };
+      const first = createKernel(options);
+      unwrap(await first.start());
+      const api = unwrap(first.management()),
+        admin = unwrap(api.admin('grants', 'lab'));
+      const { sender, recipient, channel, body } = f.Message;
+      const s = await testClient(api, sender),
+        r = await testClient(api, recipient);
+      const send = unwrap(
+        await api.grant(admin, {
+          subject: sender,
+          action: 'send',
+          targetId: channel,
+          peer: recipient,
+          until: 5000,
+          approval: false,
+        }),
+      );
+      const receive = unwrap(
+        await api.grant(admin, {
+          subject: recipient,
+          action: 'receive',
+          targetId: channel,
+          peer: sender,
+          until: 5000,
+          approval: false,
+        }),
+      );
+      const id = unwrap(await s.send(send.id, 'once', recipient, channel, body, 3000));
+      const d = unwrap(await r.receive(receive.id, channel));
+      if (!d) throw new Error();
+      const firstAck = unwrap(await r.consume(d));
+      expect(firstAck.number).toBe(1);
+      unwrap(await first.close());
+      if (legacy) {
+        const old = new DatabaseSync(join(directory, 'kernel.db'));
+        try {
+          old.exec("UPDATE entries SET value=json_remove(value,'$.ackRound') WHERE bucket='inbox'");
+        } finally {
+          old.close();
+        }
+      }
+      clock.advance(10);
+      const second = createKernel(options);
+      unwrap(await second.start());
+      const rebound = await testClient(unwrap(second.management()), recipient);
+      const redelivery = unwrap(await rebound.receive(receive.id, channel));
+      if (!redelivery) throw new Error();
+      expect(redelivery.number).toBe(2);
+      expect(redelivery.message.id).toBe(id);
+      expect(status(await rebound.ack(firstAck))).toBe('STALE');
+      expect(status(await rebound.ack({ ...firstAck, number: redelivery.number }))).toBe('STALE');
+      const ack = unwrap(await rebound.consume(redelivery));
+      unwrap(await second.close());
+      const third = createKernel(options);
+      unwrap(await third.start());
+      try {
+        const receiver = await testClient(unwrap(third.management()), recipient);
+        unwrap(await receiver.ack(ack));
+        unwrap(await receiver.ack(ack));
+      } finally {
+        unwrap(await third.close());
+      }
+      const db = new DatabaseSync(join(directory, 'kernel.db'), { readOnly: true });
+      try {
+        const rows = db.prepare("SELECT value FROM entries WHERE bucket='inbox'").all();
+        expect(rows.length).toBe(1);
+        expect(JSON.parse(String(rows[0]?.['value']))).toEqual({
+          message: d.message,
+          consumedAt: 1000,
+          ackRound: 2,
+        });
+      } finally {
+        db.close();
+      }
+    }),
+);
+
+it('P09/P17 lowering the delivery budget survives a later increase and keeps issued deadlines', () =>
   withTempDirectory(async (directory) => {
     const clock = new ManualClock();
     const options = {
       ...testOptions(new TestBackend(), clock),
       storage: { kind: 'sqlite' as const, directory },
-      instance: { ackMs: 10, maxDeliveries: 2 },
     };
-    const first = createKernel(options);
-    unwrap(await first.start());
-    const api = unwrap(first.management()),
-      admin = unwrap(api.admin('grants', 'lab'));
+    const start = async (ackMs: number, maxDeliveries: number) => {
+      const host = createKernel({ ...options, instance: { ackMs, maxDeliveries } });
+      unwrap(await host.start());
+      const api = unwrap(host.management());
+      return { host, api, alice: await testClient(api), bob: await testClient(api, f.Message.recipient) };
+    };
     const { sender, recipient, channel, body } = f.Message;
-    const s = await testClient(api, sender),
-      r = await testClient(api, recipient);
+    const first = await start(20, 3);
+    const admin = unwrap(first.api.admin('grants', 'lab'));
+    const policy = { targetId: channel, approval: false, until: 5000 };
     const send = unwrap(
-      await api.grant(admin, {
-        subject: sender,
-        action: 'send',
-        targetId: channel,
-        peer: recipient,
-        until: 5000,
-        approval: false,
-      }),
+      await first.api.grant(admin, { ...policy, action: 'send', subject: sender, peer: recipient }),
     );
     const receive = unwrap(
-      await api.grant(admin, {
-        subject: recipient,
-        action: 'receive',
-        targetId: channel,
-        peer: sender,
-        until: 5000,
-        approval: false,
-      }),
+      await first.api.grant(admin, { ...policy, action: 'receive', subject: recipient, peer: sender }),
     );
-    const id = unwrap(await s.send(send.id, 'once', recipient, channel, body, 3000));
-    const d = unwrap(await r.receive(receive.id, channel));
-    if (!d) throw new Error();
-    const firstAck = unwrap(await r.consume(d));
-    expect(firstAck.number).toBe(1);
-    unwrap(await first.close());
+    const post = (key: string) => first.alice.send(send.id, key, recipient, channel, body, 3000).then(unwrap);
+    const older = await post('older');
+    const current = await post('current');
+    const pending = await post('pending');
+    const read = (boot: typeof first) => boot.bob.receive(receive.id, channel).then(unwrap);
+    expect((await read(first))?.message.id).toBe(older);
     clock.advance(10);
-    const second = createKernel(options);
-    unwrap(await second.start());
-    const rebound = await testClient(unwrap(second.management()), recipient);
-    const redelivery = unwrap(await rebound.receive(receive.id, channel));
-    if (!redelivery) throw new Error();
-    expect(redelivery.number).toBe(2);
-    expect(redelivery.message.id).toBe(id);
-    expect(status(await rebound.ack(firstAck))).toBe('STALE');
-    unwrap(await rebound.ack(unwrap(await rebound.consume(redelivery))));
-    unwrap(await second.close());
-    const db = new DatabaseSync(join(directory, 'kernel.db'), { readOnly: true });
+    expect((await read(first))?.message.id).toBe(current);
+    clock.advance(10);
+    expect(unwrap(await first.alice.messageStatus(older)).state).toBe('pending');
+    unwrap(await first.host.close());
+    const strict = await start(5, 1);
     try {
-      const rows = db.prepare("SELECT value FROM entries WHERE bucket='inbox'").all();
-      expect(rows.length).toBe(1);
-      expect(JSON.parse(String(rows[0]?.['value'])).consumedAt).toBe(1000);
+      expect(unwrap(await strict.alice.messageStatus(older))).toEqual({
+        state: 'failed',
+        number: 1,
+        code: 'LIMIT',
+      });
+      expect(unwrap(await strict.alice.messageStatus(current)).state).toBe('inflight');
     } finally {
-      db.close();
+      unwrap(await strict.host.close());
+    }
+    const later = await start(40, 4);
+    try {
+      const last = await read(later);
+      expect(last?.message.id).toBe(pending);
+      expect(last?.ackUntil).toBe(clock.sample().wallMs + 5);
+      clock.advance(5);
+      expect(unwrap(await later.alice.messageStatus(pending)).state).toBe('failed');
+      expect(unwrap(await later.alice.messageStatus(current)).state).toBe('inflight');
+      clock.advance(5);
+      expect(await read(later)).toBeUndefined();
+      expect(unwrap(await later.alice.messageStatus(current))).toEqual({
+        state: 'failed',
+        number: 1,
+        code: 'LIMIT',
+      });
+    } finally {
+      unwrap(await later.host.close());
     }
   }));

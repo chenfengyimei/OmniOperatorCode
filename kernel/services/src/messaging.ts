@@ -25,6 +25,11 @@ type Envelope = {
   delivery?: P.Delivery;
   receiverGrant?: string;
 };
+type Consumption = { message: P.Message; consumedAt: number; ackRound?: number };
+// A failed transaction must not clear the current deadline, nor can a
+// redelivery inherit the old round's expired timer.
+const ackDeadline = (id: string, number: number) => 'ack:' + id + ':' + number;
+const messageDeadline = (id: string) => 'msg:' + id;
 export class Messages implements P.Messaging {
   readonly e: Engine;
   constructor(e: Engine) {
@@ -37,8 +42,8 @@ export class Messages implements P.Messaging {
     if (state === 'acked' || state === 'failed') {
       t.rows.remove('outbox', item.message.id);
       t.after.push(() => {
-        this.e.c.forget('ack.' + item.message.id);
-        this.e.c.forget('msg.' + item.message.id);
+        this.e.c.forget(ackDeadline(item.message.id, item.number));
+        this.e.c.forget(messageDeadline(item.message.id));
       });
     }
   }
@@ -49,19 +54,20 @@ export class Messages implements P.Messaging {
         m = item.message;
       const grant = t.get<P.Grant>('grant', item.grantId);
       const sender = { subject: m.sender, bootId: this.e.c.boot, epoch: item.epoch, expiresAt: m.until };
-      const expired = this.e.c.expired(t, 'msg.' + id, m.until);
+      const expired = this.e.c.expired(t, messageDeadline(id), m.until);
       const denied =
         !grant ||
         !this.e.auth.allows(t, sender, grant, { action: 'send', targetId: m.channel, peer: m.recipient });
+      // Persist stricter restart settings for future deliveries. A packet
+      // already issued keeps the exact ackUntil its receiver was given.
+      const { maxDeliveries, ackMs } = this.e.c.settings;
+      const tightened = item.limit > maxDeliveries || item.ackMs > ackMs;
+      item.limit = Math.min(item.limit, maxDeliveries);
+      item.ackMs = Math.min(item.ackMs, ackMs);
+      const alarm = ackDeadline(id, item.number);
       const timed =
-        item.state === 'inflight' &&
-        item.delivery &&
-        this.e.c.expired(t, 'ack.' + id, item.delivery.ackUntil);
-      if (
-        expired ||
-        denied ||
-        (timed && item.number >= Math.min(item.limit, this.e.c.settings.maxDeliveries))
-      ) {
+        item.state === 'inflight' && item.delivery && this.e.c.expired(t, alarm, item.delivery.ackUntil);
+      if (expired || denied || ((timed || item.state === 'pending') && item.number >= item.limit)) {
         item.failure = expired ? 'TIMEOUT' : denied ? 'DENIED' : 'LIMIT';
         this.#move(t, item, 'failed');
         continue;
@@ -70,8 +76,8 @@ export class Messages implements P.Messaging {
         delete item.delivery;
         delete item.receiverGrant;
         this.#move(t, item, 'pending');
-        this.e.c.forget('ack.' + id);
-      }
+        t.after.push(() => this.e.c.forget(alarm));
+      } else if (tightened) t.set('message', id, item);
       items.push(item);
     }
     return items.sort((a, b) => a.order - b.order);
@@ -127,7 +133,7 @@ export class Messages implements P.Messaging {
       t.insert('message-key', k, message.id);
       t.insert('message', message.id, record);
       t.insert('outbox', message.id, message.id);
-      this.e.c.limit(t, 'msg.' + message.id, message.until);
+      t.after.push(() => this.e.c.limit(t, messageDeadline(message.id), message.until));
       return message.id;
     });
   }
@@ -148,12 +154,12 @@ export class Messages implements P.Messaging {
       const delivery = checked('Delivery', {
         message: item.message,
         number: ++item.number,
-        ackUntil: Math.min(item.message.until, t.now + Math.min(item.ackMs, this.e.c.settings.ackMs)),
+        ackUntil: Math.min(item.message.until, t.now + item.ackMs),
       });
       item.delivery = delivery;
       item.receiverGrant = grantId;
       this.#move(t, item, 'inflight');
-      this.e.c.limit(t, 'ack.' + item.message.id, delivery.ackUntil);
+      t.after.push(() => this.e.c.limit(t, ackDeadline(item.message.id, delivery.number), delivery.ackUntil));
       return delivery;
     });
   }
@@ -175,11 +181,17 @@ export class Messages implements P.Messaging {
       const item = this.#current(t, b, d.message.id, d.number);
       requireThat(hash('delivery', item.delivery) === hash('delivery', d), 'CONFLICT');
       const k = owner(b.subject, d.message.id);
-      if (!t.get('inbox', k)) {
+      const prior = t.get<Consumption>('inbox', k);
+      if (!prior) {
         const result = apply(immutable(item.message));
         requireThat(result?.ok === true || result?.ok === false);
         take(result);
-        t.insert('inbox', k, { message: item.message, consumedAt: t.now });
+        t.insert('inbox', k, { message: item.message, consumedAt: t.now, ackRound: d.number });
+      } else {
+        // Old inbox rows prove the effect, never the current round. Only
+        // consume can issue a fresh ack, without repeating that effect.
+        requireThat(hash('message', prior.message) === hash('message', item.message), 'CONFLICT');
+        if (prior.ackRound !== d.number) t.set('inbox', k, { ...prior, ackRound: d.number });
       }
       return checked('Ack', { messageId: d.message.id, recipient: b.subject, number: d.number });
     });
@@ -188,9 +200,11 @@ export class Messages implements P.Messaging {
     return this.e.auth.withUser(h, true, (t, b) => {
       const a = checked('Ack', ack);
       requireThat(P.sameSubject(a.recipient, b.subject), 'DENIED');
-      requireThat(t.get('inbox', owner(b.subject, a.messageId)), 'DENIED');
+      const consumed = t.get<Consumption>('inbox', owner(b.subject, a.messageId));
+      requireThat(consumed, 'DENIED');
       const existing = t.need<Envelope>('message', a.messageId);
       if (existing.state === 'acked' && existing.number === a.number) return;
+      requireThat(consumed.ackRound === a.number, 'STALE');
       this.#move(t, this.#current(t, b, a.messageId, a.number), 'acked');
     });
   }
