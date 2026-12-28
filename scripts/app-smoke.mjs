@@ -3,24 +3,24 @@ import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import {
-  writeFileSync,
   existsSync,
-  mkdtempSync,
-  realpathSync,
   mkdirSync,
-  rmSync,
+  mkdtempSync,
   readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { chromium } from 'playwright-core';
-import { limits, messageFocusContrast } from '../tests/web/contrast.ts';
-import { launchDesktop, closeDesktop, desktopEnvironment } from './app-fixture.mjs';
+import { pathToFileURL } from 'node:url';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { connect } from '@omnioperator/product-sdk';
+import { chromium } from 'playwright-core';
+import { limits, messageFocusContrast } from '../tests/web/contrast.ts';
+import { closeDesktop, desktopEnvironment, launchDesktop } from './app-fixture.mjs';
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'omni-app-')));
 const root = join(dir, 'state'),
@@ -248,7 +248,7 @@ try {
   await page.locator('main .composer textarea').waitFor({ timeout: 12000 });
   assert.equal(new URL(page.url()).origin, owner.origin);
   if (!(await page.getByText(continued, { exact: true }).isVisible()))
-    await page.locator('.rail .session-trigger, .rail .session').first().click();
+    await page.locator('.rail .sessions [data-session], .rail .sessions .worker-row .nav').first().click();
   await page.getByText(continued, { exact: true }).waitFor({ timeout: 6000 });
   await page.getByText(answer, { exact: true }).waitFor({ timeout: 6000 });
   await page.screenshot({ path: resolve('dist/app-restored.png') });
@@ -286,7 +286,7 @@ try {
   assert.equal(await page.locator('meta[name=workbench]').getAttribute('content'), meta.build);
   assert.equal(await page.evaluate(async () => (await window.omniHost.capabilities()).appBuild), meta.build);
   if (!(await page.getByText(continued, { exact: true }).isVisible()))
-    await page.locator('.rail .session-trigger, .rail .session').first().click();
+    await page.locator('.rail .sessions [data-session], .rail .sessions .worker-row .nav').first().click();
   await page.getByText(continued, { exact: true }).waitFor();
   await page.reload();
   await page.getByText(answer, { exact: true }).waitFor();

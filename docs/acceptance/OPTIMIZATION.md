@@ -264,3 +264,12 @@
 - 修正后，已启动进程的 `error` 不再释放项目槽位，只有真实 `exit` 才移除宿主。`disconnect` 会立即拒绝在途请求为 `REVIEW`，禁止新调用，并忽略迟到消息。重新打开项目仍按原运行键复用持久记录，异文继续返回 `CONFLICT`，不会发起第二次模型请求。
 - `pnpm --filter @omnioperator/product-daemon run build` 通过。`node scripts/product-host-fault.mjs` 通过，覆盖加速 IPC 超时、迟到回包、EPERM、EPIPE、已受理后断线、两次真实强停和相邻项目不受影响。`pnpm exec vitest run tests/product/integration.test.ts tests/product/recovery.test.ts tests/product/contracts.test.ts` 为 43 项通过。两处改动通过 Biome 检查和 `git diff --check`。
 - 本次仅使用本机子进程、回环模型和故障注入，未联测真实供应商、第三方渠道或其他平台。主机派工到 Worker、子代理续聊和完整跨层旅程仍是 O07/O09 的后续组合项。
+
+## O08 App 恢复冒烟选择器
+
+基于 `9bc8058` 工作树的后续测试修复，见 [ADR-349](../decisions/README.md#adr-349-app-冒烟测试会话选择器)。本次先复现桌面恢复脚本的失败，再核对页面真实 DOM 和工作台会话目录。
+
+- 改前 `pnpm run app:smoke` 在桌面已经加载完成、历史消息已可见时，仍等待不存在的旧 `.rail .session-trigger, .rail .session` 选择器，12 秒后失败。该失败来自测试定位器过时，不是 App 恢复链路。
+- 修正后脚本使用当前会话目录的 `[data-session]` 标记和 Worker 行回退，不依赖下拉菜单的实现 class。`pnpm run app:smoke` 通过，输出 `restart: true`、`borrowedGateway: true`、`differentBuild: true`、`offline: true`、`reconnect: true`、`reload: true`。
+- 同轮 `pnpm run test:app-default` 通过。`pnpm run app:verify` 需要显式 `--directory` 和独立 `--pin`，未将缺少参数误记为验证失败。
+- 本次使用 macOS 本机 Electron/Chromium 和本地模型替身，未联测 Windows、Linux、真实供应商或签名安装包。
