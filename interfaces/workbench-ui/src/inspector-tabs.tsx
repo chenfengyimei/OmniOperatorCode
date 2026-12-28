@@ -64,7 +64,7 @@ export function placeLabel(place: Place, en: boolean) {
   if (place.page === 'chat' && place.source?.session) return en ? 'Conversation' : '会话';
   return labels[place.page][en ? 2 : 1];
 }
-function tabLabel(tab: InspectorTab, en: boolean) {
+export function tabLabel(tab: InspectorTab, en: boolean) {
   if (!tab.id) return en ? 'Main' : '主会话';
   const place = tab.path[tab.at];
   return (

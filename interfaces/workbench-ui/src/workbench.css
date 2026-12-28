@@ -9,11 +9,12 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 textarea{resize:vertical}
 /* A file transition can move focus after pointer input, before the next Tab. */
 :focus-visible,:where(.files) :focus,:where(.composer .chip):focus{outline:2px solid var(--brand);outline-offset:2px}
-/* The surrounding surface changes immediately with the theme. Interpolating
-   only the buttons can make their text and focus border disappear mid-frame. */
-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:8px;cursor:pointer;font-size:13px;line-height:1.4;min-height:32px;min-width:32px;padding:5px 8px;background:none;color:var(--muted)}
+/* Keep theme changes immediate. Interaction transitions are scoped to ordinary
+   feedback below so text and focus rings never lag behind the surface. */
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:8px;cursor:pointer;font-size:13px;line-height:1.4;min-height:32px;min-width:32px;padding:5px 8px;background:none;color:var(--muted);transition:color .16s ease,background-color .16s ease,border-color .16s ease,box-shadow .16s ease,opacity .16s ease,transform .08s ease}
 button:hover:not(:disabled){background:var(--hover);color:var(--text)}
 button:disabled{opacity:.48;cursor:default}
+button:active:not(:disabled){transform:translateY(1px)}
 button.active,button[aria-pressed=true],button.selected{color:var(--brand);background:var(--tint);font-weight:550}
 button.primary{background:var(--btn);color:white;font-weight:550;padding:7px 15px}
 button.primary:hover:not(:disabled){background:#1644bd;color:white}
@@ -169,6 +170,10 @@ main,.chat,.thread{display:flex;flex-direction:column;flex:1;min-width:0;min-hei
 .warning{font-size:13px;border-radius:9px;padding:10px 13px;margin:10px 14px;line-height:1.6}
 .workspace-frame{position:relative;display:flex;flex:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain}
 .side .workspace-frame>main,.inspector-group{position:absolute}
+.pane-selector{position:absolute;inset:0 0 auto;height:36px;display:flex;align-items:center;gap:3px;padding:3px 6px;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth;background:var(--nav);border-bottom:1px solid var(--line);transition:background-color .16s ease,border-color .16s ease}
+.pane-selector button{display:block;flex:1 0 auto;min-height:28px;max-width:60%;padding:3px 12px;border-radius:7px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pane-selector button[aria-pressed=true]{background:var(--bg);color:var(--text);box-shadow:0 1px 3px #11182719}
+.pane-selector button:focus-visible{outline-offset:-2px}
 .inspector-group,.pane-content,.pane-slot{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg)}
 .pane-content,.pane-slot{flex:1;overflow:hidden}
 .inspector-group[data-active=true]>header.tabs{box-shadow:inset 0 2px color-mix(in srgb,var(--brand) 50%,transparent)}
@@ -420,10 +425,18 @@ dialog>input{margin-bottom:12px}
 .top>button:hover:not(:disabled){background:var(--hover)}
 /* A docked panel shares the remaining space with the main editor. */
 .inspector-divider{position:absolute;z-index:3;border:0;margin:0;cursor:col-resize;touch-action:none;user-select:none}
-.inspector-divider::after{content:"";position:absolute;inset:0 3px 0 4px;background:var(--line)}
+.inspector-divider::after{content:"";position:absolute;inset:0 3px 0 4px;background:var(--line);transition:background-color .14s ease,box-shadow .14s ease}
 .inspector-divider[aria-orientation=horizontal]{cursor:row-resize}
 .inspector-divider[aria-orientation=horizontal]::after{inset:4px 0 3px}
 .inspector-divider:is(:focus-visible,:active,:hover)::after{background:var(--brand)}
+
+/* Keep feedback quiet and immediate while giving ordinary navigation a
+   polished response. Geometry itself stays outside transitions so resizing
+   never trails behind the pointer. */
+.rail .nav,.top>button,.inspector-group>header.tabs,.status,.record,details,.settings-card,.change-summary{transition:color .16s ease,background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
+.composer{transition:border-color .16s ease,box-shadow .16s ease}
+@keyframes live-pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--brand) 18%,transparent)}50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--brand) 0%,transparent)}}
+.status[data-state=running]{animation:live-pulse 2.2s ease-in-out infinite}
 .inspector-divider:focus-visible{outline:none}
 .side main :is(.feed,.composeWrap){padding-inline:min(var(--gap),clamp(14px,1.6vw,24px))}
 @media(max-width:719px){

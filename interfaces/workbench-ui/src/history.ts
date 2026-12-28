@@ -144,6 +144,9 @@ export function useHistory({
 
   const followTail = useCallback(
     (node: HTMLDivElement) => {
+      // An empty conversation has no message tail. Resizing must never
+      // scroll the welcome actions off the top of a short window.
+      if (node.firstElementChild?.querySelector(':scope > .welcome')) return;
       const active = node.ownerDocument.activeElement;
       // A reply can grow between keyboard focus and the browser's scroll event.
       // Don't move an actionable control above the pane while it still has focus.

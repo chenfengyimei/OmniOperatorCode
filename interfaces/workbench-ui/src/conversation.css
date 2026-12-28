@@ -1,7 +1,7 @@
 /* A single title row. Size it against the remaining column when the inspector is open. */
 .conversation-view{
  --chat-surface:#f4f4f5;--chat-edge:var(--line);--chat-ink:#173c65;
- --chat-width:calc(736px + 2 * var(--gap));
+ --chat-width:calc(clamp(736px,65cqw,1000px) + 2 * var(--gap));
  --chat-shadow:0 2px 6px #17181b06,0 8px 36px #17181b08
 }
 :root[data-theme=dark] .conversation-view{
@@ -45,7 +45,9 @@
 .session-actions .clear-action svg{color:inherit}
 .session-actions .clear-action:hover:not(:disabled){background:var(--danger)}
 
-/* Messages and composer share the same reading column. */
+/* Use each editor's available width, including on large external displays. */
+.conversation-view .thread{container-type:inline-size}
+.conversation-view .scroll:has(.welcome){container:welcome-space / size}
 .conversation-view .feed,.conversation-view .composeWrap{width:min(100%,var(--chat-width))}
 .conversation-view .feed{padding-inline:var(--gap);padding-bottom:8px}
 .conversation-view .turn{font-size:14px;line-height:1.66;padding:18px 0 8px}
@@ -390,3 +392,24 @@ dialog>.reply-image{display:block;max-width:calc(94vw - 32px);max-height:70dvh;p
 .worker-roster .worker-links span{font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .worker-roster .worker-links code{color:var(--muted);font-size:11px}
 .worker-roster .worker-links small{margin-left:auto;white-space:nowrap}
+
+
+/* A short editor may be a split pane even when the window is tall. */
+@container welcome-space (max-height:310px){
+ .conversation-view .feed>.welcome{padding-block:10px}
+ .conversation-view .feed>.welcome>svg{width:30px;height:30px}
+ .conversation-view .feed>.welcome h1{font-size:21px;margin:6px 0 3px}
+ .conversation-view .feed>.welcome p{font-size:13px}
+ .conversation-view .feed>.welcome :is(.workspace-links,.prompts){margin-top:6px;gap:4px}
+ .conversation-view .feed>.welcome .prompts button{min-height:32px;padding:5px 9px}
+}
+@container welcome-space (max-height:215px){
+ .conversation-view .feed>.welcome{padding-block:4px}
+ .conversation-view .feed>.welcome>svg{display:none}
+ .conversation-view .feed>.welcome h1{font-size:19px;margin:0 0 2px}
+ .conversation-view .feed>.welcome .workspace-links button{min-height:30px;padding-block:3px}
+}
+@container welcome-space (max-height:150px){
+ .conversation-view .feed>.welcome .mode-description{display:none}
+ .conversation-view .feed>.welcome h1{font-size:16px}
+}

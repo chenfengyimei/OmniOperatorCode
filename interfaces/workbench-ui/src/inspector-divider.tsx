@@ -1,124 +1,178 @@
-import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  memo,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
-import { useNarrow } from './focus.js';
-import { type GroupTabs, InspectorHeader, type Tabs } from './inspector-tabs.js';
-import type { Split } from './workspace-model.js';
+import { type GroupTabs, InspectorHeader, type Tabs, tabLabel } from './inspector-tabs.js';
+import { type Cut, type Exact, paneLayout, stripHeight } from './pane-layout.js';
 
-type Box = { left: number; top: number; width: number; height: number };
-type Cut = {
-  box: Box;
-  split: Split;
-  vertical: boolean;
-  size: number;
-  min: number;
-  max: number;
-  first: boolean;
-};
-
-export function usePaneFrames(workspace: Tabs, visible: boolean) {
+function usePaneFrames(workspace: Tabs, visible: boolean) {
   const frame = useRef<HTMLDivElement>(null);
   const [size, measure] = useState({ width: 0, height: 0 });
-  const narrow = useNarrow(719);
-  const [exact, remember] = useState<{ id: string; size: number; space: number; ratio: number }>();
+  const [exact, remember] = useState<Exact>();
   useLayoutEffect(() => {
     const el = frame.current;
     if (!el || !visible) return;
-    const sync = () => measure({ width: el.clientWidth, height: el.clientHeight });
-    sync();
-    const observer = new ResizeObserver(sync);
+    let width = el.clientWidth;
+    let height = el.clientHeight;
+    measure((last) => (last.width === width && last.height === height ? last : { width, height }));
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      const { width: w, height: h } = entry.contentRect;
+      if (!w || !h || (width === w && height === h)) return;
+      width = w;
+      height = h;
+      // Only frame consumers update. Editors, menus and gateway subscriptions
+      // stay still while the native window is being resized.
+      measure({ width, height });
+    });
     observer.observe(el);
     return () => observer.disconnect();
   }, [visible]);
   const { desk, groups } = workspace;
-  const first = desk.splits[0];
   const primary = groups.find((g) => g.tabs.some((t) => !t.id));
   const inspecting = groups.find((g) => !g.tabs.some((t) => !t.id)) ?? groups[0];
-  const single = desk.zoom;
-  const vertical = (s: Split) => s.axis === 'vertical' && !narrow;
-  // Measure bottom up so no deeply nested pane or its controls can be clipped.
-  const minimum = new Map(
-    groups.map((g) => {
-      const page = g.current?.path[g.current.at]?.page;
-      // Stacked panes can scroll together. Keep both the comment editor and
-      // the lines it refers to visible, even with two Worker groups open.
-      const height = !narrow ? 216 : page === 'changes' || page === 'results' ? 468 : 328;
-      return [g.id, { width: Math.min(size.width, 286), height: Math.min(size.height, height) }];
-    }),
-  );
-  const needs = new Map<string, { min: number; after: number }>();
-  if (!single)
-    for (const s of [...desk.splits].reverse()) {
-      const a = minimum.get(s.parent),
-        b = minimum.get(s.id);
-      if (!a || !b) continue;
-      const x = vertical(s);
-      const min = x ? Math.max(a.width, s === first ? 390 : 0) : a.height;
-      const after = x ? Math.max(b.width, s === first ? 310 : 0) : b.height;
-      needs.set(s.id, { min, after });
-      minimum.set(s.parent, {
-        width: x ? min + after : Math.max(a.width, b.width),
-        height: x ? Math.max(a.height, b.height) : min + after,
-      });
-    }
-  const need = minimum.get(desk.root);
-  const canvas = {
-    width: Math.max(need?.width ?? 0, size.width),
-    height: Math.max(need?.height ?? 0, size.height),
-  };
-  const frames = new Map<string, Box>([[single || desk.root, { ...canvas, left: 0, top: 0 }]]);
-  const cuts: Cut[] = [];
-  if (!single)
-    for (const s of desk.splits) {
-      const box = frames.get(s.parent),
-        required = needs.get(s.id);
-      if (!box || !required) continue;
-      const x = vertical(s),
-        space = x ? box.width : box.height;
-      const min = required.min,
-        max = space - required.after;
-      const review = ['changes', 'results'].includes(
-        workspace.current?.path[workspace.current.at]?.page ?? '',
-      );
-      const auto = review && x ? Math.round(space * 0.55) : Math.min(560, Math.round(space * 0.43));
-      const preferred =
-        desk.automatic && s === first
-          ? space - auto
-          : exact?.id === s.id && exact.space === space && exact.ratio === s.ratio
-            ? exact.size
-            : Math.round((space * s.ratio) / 100);
-      const length = Math.max(min, Math.min(max, preferred));
-      frames.set(s.parent, x ? { ...box, width: length } : { ...box, height: length });
-      frames.set(
-        s.id,
-        x
-          ? { ...box, left: box.left + length, width: space - length }
-          : { ...box, top: box.top + length, height: space - length },
-      );
-      cuts.push({ box, split: s, vertical: x, size: length, min, max, first: s === first });
-    }
-  function resize(cut: Cut, to?: number) {
+  const review = ['changes', 'results'].includes(workspace.current?.path[workspace.current.at]?.page ?? '');
+  const layout = useMemo(() => paneLayout(desk, size, review, exact), [desk, size, review, exact]);
+  function resize(cut: Cut, to?: number, preview = false) {
     const space = cut.vertical ? cut.box.width : cut.box.height;
     const px = Math.max(cut.min, Math.min(cut.max, Math.round(to ?? space / 2)));
-    const ratio = Math.round((px / space) * 100);
-    remember(to === undefined ? undefined : { id: cut.split.id, space, size: px, ratio });
-    workspace.resizeSplit(cut.split.id, ratio, to === undefined);
+    const ratio = Math.max(15, Math.min(85, Math.round((px / space) * 100)));
+    remember(
+      to === undefined
+        ? undefined
+        : {
+            id: cut.split.id,
+            vertical: cut.vertical,
+            space,
+            size: px,
+            ratio,
+            preview,
+          },
+    );
+    if (!preview) workspace.resizeSplit(cut.split.id, ratio, to === undefined);
   }
-  const main = primary && frames.get(primary.id);
+  const main = primary && layout.frames.get(primary.id);
   const showMain = !visible || !!(main && !primary?.current?.id);
   const mainStyle =
-    visible && main ? { ...main, top: main.top + 42, height: Math.max(0, main.height - 42) } : undefined;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reveal the active pane on group, orientation and zoom changes only.
-  useLayoutEffect(() => {
-    if (!visible) return;
-    const el = frame.current?.querySelector<HTMLElement>('[data-active=true].inspector-group');
-    el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [visible, workspace.activeGroup, single, narrow]);
-  return { frame, mainStyle, showMain, primary, inspecting, frames, cuts, resize };
+    visible && main
+      ? { ...main, top: main.top + stripHeight, height: Math.max(0, main.height - stripHeight) }
+      : undefined;
+  return { frame, mainStyle, showMain, primary, inspecting, ...layout, resize };
 }
 type Frames = ReturnType<typeof usePaneFrames>;
+const Geometry = createContext<Frames | null>(null);
+function useGeometry() {
+  const value = useContext(Geometry);
+  if (!value) throw Error('Missing workspace frame');
+  return value;
+}
+
+function PaneSelector({ workspace, en, blocked }: { workspace: Tabs; en: boolean; blocked: boolean }) {
+  const strip = useRef<HTMLDivElement>(null);
+  const activeGroup = workspace.activeGroup;
+  useLayoutEffect(() => {
+    strip.current
+      ?.querySelector(`[data-pane="${activeGroup}"]`)
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [activeGroup]);
+  return (
+    <nav className="pane-selector" ref={strip} aria-label={en ? 'Switch panes' : '切换分屏'} inert={blocked}>
+      {workspace.groups.map((g) => {
+        const label = g.current ? tabLabel(g.current, en) : g.id;
+        return (
+          <button
+            type="button"
+            key={g.id}
+            title={label}
+            data-pane={g.id}
+            aria-pressed={g.id === workspace.activeGroup}
+            onClick={() => workspace.focusGroup(g.id)}
+          >
+            {label}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+export function WorkspaceFrame({
+  workspace,
+  visible,
+  blocked,
+  en,
+  children,
+}: {
+  workspace: Tabs;
+  visible: boolean;
+  blocked: boolean;
+  en: boolean;
+  children: ReactNode;
+}) {
+  const frames = usePaneFrames(workspace, visible);
+  return (
+    <Geometry.Provider value={frames}>
+      <div className="workspace-frame" ref={frames.frame}>
+        {visible && frames.compact && <PaneSelector workspace={workspace} en={en} blocked={blocked} />}
+        {children}
+      </div>
+    </Geometry.Provider>
+  );
+}
+
+export function MainPane({
+  children,
+  blocked,
+  synced,
+  workspace,
+}: {
+  children: ReactNode;
+  blocked: boolean;
+  synced: number;
+  workspace: Tabs;
+}) {
+  const frames = useGeometry();
+  return (
+    <main
+      hidden={!frames.showMain}
+      style={frames.mainStyle}
+      inert={blocked}
+      data-events-through={synced}
+      onFocusCapture={(e) => {
+        if (frames.mainStyle && frames.primary && e.target.matches('textarea,input'))
+          workspace.focusGroup(frames.primary.id);
+      }}
+    >
+      {children}
+    </main>
+  );
+}
+const StableHeader = memo(InspectorHeader);
 
 function InspectorDivider({ cut, resize, en }: { cut: Cut; resize: Frames['resize']; en: boolean }) {
-  const drag = useRef<{ id: number; start: number; size: number } | undefined>(undefined);
+  const drag = useRef<
+    { id: number; start: number; size: number; next?: number; frame?: number | undefined } | undefined
+  >(undefined);
+  function cancel() {
+    if (drag.current?.frame !== undefined) cancelAnimationFrame(drag.current.frame);
+    drag.current = undefined;
+  }
+  useLayoutEffect(
+    () => () => {
+      if (drag.current?.frame !== undefined) cancelAnimationFrame(drag.current.frame);
+      drag.current = undefined;
+    },
+    [],
+  );
   const { box, first, vertical, size, min, max } = cut;
   const label = first
     ? en
@@ -150,11 +204,25 @@ function InspectorDivider({ cut, resize, en }: { cut: Cut; resize: Frames['resiz
       }}
       onPointerMove={(event) => {
         const from = drag.current;
-        if (from?.id === event.pointerId)
+        if (!from || from.id !== event.pointerId) return;
+        from.next = from.size + (vertical ? event.clientX : event.clientY) - from.start;
+        if (from.frame !== undefined) return;
+        from.frame = requestAnimationFrame(() => {
+          from.frame = undefined;
+          if (drag.current === from) resize(cut, from.next, true);
+        });
+      }}
+      onPointerUp={(event) => {
+        const from = drag.current;
+        if (!from || from.id !== event.pointerId) return;
+        cancel();
+        if (from.next !== undefined)
           resize(cut, from.size + (vertical ? event.clientX : event.clientY) - from.start);
       }}
       onLostPointerCapture={() => {
-        drag.current = undefined;
+        const from = drag.current;
+        cancel();
+        if (from?.next !== undefined) resize(cut, from.size, true);
       }}
       onKeyDown={(event) => {
         const step = event.shiftKey ? 64 : 24;
@@ -186,7 +254,6 @@ function TabSlot({ target, active, children }: { target: string; active: boolean
 
 export function InspectorGroupLayout({
   workspace: w,
-  frames: f,
   en,
   visible,
   blocked,
@@ -195,7 +262,6 @@ export function InspectorGroupLayout({
   render,
 }: {
   workspace: Tabs;
-  frames: Frames;
   en: boolean;
   visible: boolean;
   blocked: boolean;
@@ -203,7 +269,26 @@ export function InspectorGroupLayout({
   closeInspector: RefObject<HTMLButtonElement | null>;
   render: (g: GroupTabs, active: boolean) => ReactNode;
 }) {
-  const target = (g: GroupTabs) => 'pane-content-' + g.id;
+  const f = useGeometry();
+  // Portal contents are physical descendants of the pane, not React children.
+  const target = useCallback((g: GroupTabs) => `pane-content-${g.id}`, []);
+  // Pixel-only changes do not invalidate the mounted tab contents.
+  const single = f.compact ? w.activeGroup : w.desk.zoom;
+  const slots = useMemo(
+    () =>
+      w.groups.flatMap((g) =>
+        g.tabs.flatMap((tab) => {
+          if (!tab.id) return [];
+          const active = visible && (!single || single === g.id) && tab === g.current;
+          return [
+            <TabSlot key={tab.id} active={active} target={target(g)}>
+              {render({ ...g, tabs: [tab], current: active ? tab : undefined }, active)}
+            </TabSlot>,
+          ];
+        }),
+      ),
+    [w.groups, single, render, target, visible],
+  );
   return (
     <>
       {w.groups.map((g) => {
@@ -216,7 +301,7 @@ export function InspectorGroupLayout({
             hidden={!visible || !box}
             inert={blocked || !visible || !box}
             id={visible && g === f.inspecting ? 'inspector' : undefined}
-            className={'inspector-group ' + (main ? 'primary-strip' : 'inspector')}
+            className={`inspector-group ${main ? 'primary-strip' : 'inspector'}`}
             data-active={active || undefined}
             aria-label={main ? (en ? 'Main tabs' : '主会话标签页') : en ? 'Inspector' : '会话侧栏'}
             ref={(el) => {
@@ -229,10 +314,10 @@ export function InspectorGroupLayout({
                 el.removeEventListener('focusin', focus, true);
               };
             }}
-            style={main ? { ...box, height: 42 } : box}
+            style={main ? { ...box, height: stripHeight } : box}
           >
-            {visible && box && (
-              <InspectorHeader
+            {visible && (box || f.compact) && (
+              <StableHeader
                 group={g}
                 workspace={w}
                 en={en}
@@ -244,17 +329,7 @@ export function InspectorGroupLayout({
           </aside>
         );
       })}
-      {w.groups.flatMap((g) =>
-        g.tabs.flatMap((tab) => {
-          if (!tab.id) return [];
-          const active = visible && f.frames.has(g.id) && tab === g.current;
-          return [
-            <TabSlot key={tab.id} active={active} target={target(g)}>
-              {render({ ...g, tabs: [tab], current: active ? tab : undefined }, active)}
-            </TabSlot>,
-          ];
-        }),
-      )}
+      {slots}
       {visible &&
         !blocked &&
         f.cuts.map((cut) => <InspectorDivider key={cut.split.id} cut={cut} resize={f.resize} en={en} />)}

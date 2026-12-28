@@ -24,7 +24,7 @@ import { Chat, type ComposerDraft } from './conversation.js';
 import { panelSemantics, useNarrow, wrapTab } from './focus.js';
 import { type Bookmark, mergeTimeline } from './history.js';
 import { Files, Inbox, type Item, Recovery } from './inspect.js';
-import { InspectorGroupLayout, usePaneFrames } from './inspector-divider.js';
+import { InspectorGroupLayout, MainPane, WorkspaceFrame } from './inspector-divider.js';
 import { InspectorPages } from './inspector-pages.js';
 import { useInspectorTabs } from './inspector-tabs.js';
 import { activeMode, modeInfo, roleName } from '@omnioperator/workbench-client';
@@ -269,7 +269,6 @@ function ProjectView({
   });
   const { forget } = shortcuts;
   const inspectorOpen = page === 'chat' && !!panel;
-  const frames = usePaneFrames(shortcuts, inspectorOpen);
   // Only a navigation opens a deep link. Ordinary tab changes are page-local,
   // so switching tabs cannot select a review again on a later refresh.
   const openPanel = useEffectEvent(() => {
@@ -1225,13 +1224,8 @@ function ProjectView({
           </button>
         </footer>
       </div>
-      <div className="workspace-frame" ref={frames.frame}>
-        <main
-          hidden={!frames.showMain}
-          style={frames.mainStyle}
-          inert={covered || menuOpen}
-          data-events-through={synced}
-        >
+      <WorkspaceFrame workspace={shortcuts} visible={inspectorOpen} blocked={covered || menuOpen} en={en}>
+        <MainPane workspace={shortcuts} blocked={covered || menuOpen} synced={synced}>
           <header className="top">
             <button
               type="button"
@@ -1707,11 +1701,10 @@ function ProjectView({
                 .map((row) => button(row))}
             </nav>
           )}
-        </main>
+        </MainPane>
         {board && (
           <InspectorGroupLayout
             workspace={shortcuts}
-            frames={frames}
             visible={inspectorOpen}
             blocked={covered || menuOpen}
             hide={hideInspector}
@@ -1758,7 +1751,7 @@ function ProjectView({
             )}
           />
         )}
-      </div>
+      </WorkspaceFrame>
       {board && target && !covered && (
         <Details
           key={trail.length + target.run + target.task}

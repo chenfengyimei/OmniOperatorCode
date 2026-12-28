@@ -173,3 +173,35 @@ git diff --check                                            通过
 2026-12-29 在同一 macOS arm64 环境复测共享侧栏。构建 `1bbfbabe600bd4fd2fe93b0e9885ea3a3652c5d5033ffae18004f21161d46e8b`。顶层会话标题与项目文件夹图标左缘对齐，Worker 名称相对父标题缩进 38 像素。置顶、分叉和合并标记跟在标题后。仅调整展示，调度和授权不变。
 
 新增的位置检查在旧界面复现错位。新版通过 Chromium 和本地签名 App 的 `web:sessions`，覆盖普通与合并会话。桌面跨组拖动首次超时，测试改为等待拖动标记及目标位置后松手，在装配目录与最终路径均复测通过。`web:sidebar`、`web:board`、`web:smoke`、`app:smoke`、`check:web`、类型、格式和 lint 检查通过。使用临时档案和本地模型，其他平台未实测。
+
+## P8-N05 · 工作台视觉质感与窗口自适应
+
+2026-12-29 在 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、Electron 45.8.2 和 Chromium 149.0.7827.55 下完成共享 Web/App 工作台的视觉与响应式专项。改动仍在 `workbench-ui` 单一实现中，Web 和 App 没有新增平行界面。
+
+### 交付
+
+- 新增 `pane-layout.ts`，按 `ResizeObserver` 的实际可用尺寸计算分屏。宽度不足时把无法容纳的垂直分屏转为上下排列，更窄时进入紧凑模式，仅展示当前 pane 并提供可滚动的分屏切换条。拉宽窗口后恢复原分屏树和保存比例。
+- 分隔线拖动采用 `requestAnimationFrame` 预览，松手后才写入最终比例。窗口缩放不会在每个指针事件中触发持久化和完整会话重渲染。
+- 短高度 pane 使用容器查询收缩欢迎区，依次缩小图标、标题和快捷入口并隐藏次要说明，避免输入框被欢迎区推出可视范围。空会话的历史跟随逻辑不会在缩放时把欢迎区滚出顶部。
+- 普通按钮、导航项、状态标签、编辑器焦点和分隔线增加 120–180ms 的颜色、阴影和按下反馈。运行状态保留低频提示动画。几何布局不使用滞后动画，`prefers-reduced-motion` 仍会关闭全部过渡和动画。
+
+### 验证
+
+```text
+pnpm --filter @omnioperator/workbench-ui run typecheck       通过
+pnpm run lint                                                通过
+pnpm run format:check                                        通过
+pnpm run check:web                                           通过，含 Architecture OK
+pnpm exec vitest run tests/web --maxWorkers=1                20 个文件，395 项通过
+node dist/ui-probe.mjs after                                 通过，覆盖 460–1420px 宽度及短窗口
+pnpm run app:build                                           通过，Web build 7dbfe112…
+codesign --verify --deep --strict                             通过，独立 staging
+pnpm run app:smoke <独立 App>                                通过，requests: 2，离线、重连、重启和借用网关通过
+node scripts/web-sessions.mjs --desktop <独立 App>            通过，折叠、拖动、恢复、合并与刷新通过
+```
+
+独立 App 路径为 `dist/OmniOperatorCode-darwin-arm64-kj7X7d/mac-arm64/OmniOperatorCode.app`。验证使用临时档案和本地回环模型，没有调用付费模型或写入远端。
+
+### 未测范围
+
+本轮没有把 Chromium 缩放探针当作 Windows/Linux 原生窗口证据，也未在原生触屏设备或系统高对比度模式下联验。Windows/Linux 的原生窗口缩放、系统字体替换和触控分隔线仍需平台专项记录。
