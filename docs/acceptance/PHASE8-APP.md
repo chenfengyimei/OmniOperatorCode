@@ -139,3 +139,13 @@ git diff --check                                            通过
 - `pnpm run web:model`、`web:keyboard`、`web:keyboard --composition-keys`、`web:contrast`、`web:focus` 通过。中英文、320 和 1400 像素、明暗主题共八组外框聚焦对比度约为 6.09∶1 和 9.84∶1。另用构建后的 CSS 在 Chromium 合成表单上检查普通和强制颜色模式，消息框无内框，嵌套批注与按钮仍有焦点提示。
 - `pnpm run web:build`、`check:web`、`web:smoke`、`test:web-arcs` 的浏览器协作用例及 `pnpm exec vitest run tests/web --maxWorkers=1`（19 个文件，387 项）通过。
 - 初测发现键盘检查要求内框、分屏检查沿用旧标签顺序。已分别改为检查外框与按实际布局双向遍历。并行复测一度遇到临时目录空间不足和源码扫描等待超时，按顺序重跑桌面及键盘流程通过。未覆盖已发布安装包、其他原生平台或系统输入法。
+
+## P8-A2 / P8-A6 · 不同构建同时启动
+
+基于 `7b43e6d`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、Electron 45.8.2。已运行的 Web 网关保留先前构建，App 请求复用时收到 `VERSION`，在创建窗口前退出。按 ADR-316 分开两个构建的回环连接。
+
+- `pnpm run test:app-default`、`pnpm run web:startup` 和 `pnpm exec vitest run tests/web/window.test.ts --maxWorkers=1`（12 项）通过。覆盖首次启动、同版复用、损坏的构建记录、异版取消授信和原有 CLI 行为。
+- `pnpm run app:smoke` 在源码与本地应用包中均通过。临时档案中由 Electron 发送 Super 消息，Chromium 续聊，本地回环模型共收到两次请求。另用修改页面标题并重新计算摘要的测试构建启动浏览器，确认 App 仍使用随包构建，可读回原对话，刷新和退出不改变共享登记与守护进程标识。退出后专用端口关闭，浏览器可刷新。
+- 测试脚本初次等待子进程的 `close` 时未能结束，改用有超时的 `exit` 等待。架构检查发现测试目录跨层导入，已将临时浏览器入口移至桌面测试脚本目录。`pnpm run check:web` 复测通过。
+- 磁盘空间有限，本地应用复用经检查的同版本 Electron 框架，重新装配 ASAR、内置产品与 Linux 环境包。产品清单 SHA-256 为 `6e828db0ce95972b5d24fd3635f5fa356a10d56d4f38c8e8f639aa7b9721ff3a`。已核对 Electron 开关、ASAR 摘要、产品清单和 `codesign --verify --deep --strict`。本地临时签名仅用于试用。
+- 在原先的 Edge 页面保持连接时打开本地 App，确认主会话、Worker 会话、历史结果及两处消息输入区可见。两个进程分别监听不同回环端口，CLI 仍指向原网关。未在现有用户会话发送测试消息，未调用外部模型，未更改公开安装包。Windows、Linux 及不同后端协议版本的组合未测。

@@ -257,6 +257,47 @@ try {
   await tab.reload();
   await tab.locator('main .composer textarea').waitFor({ timeout: 12000 });
   assert.equal(JSON.parse(readFileSync(join(root, 'web.json'), 'utf8')).instance, owner.instance);
+  await tab.close();
+  const stopped = once(reader, 'exit', { signal: AbortSignal.timeout(8000) });
+  reader.disconnect();
+  await stopped;
+
+  // Keep another build open in Chromium. The desktop must retain its own
+  // build, share the project history and leave the browser's writer alone.
+  reader = fork(resolve('scripts/app-browser-fixture.mjs'), [project], {
+    env,
+    stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+  });
+  const [alternate] = await once(reader, 'message', { signal: AbortSignal.timeout(12000) });
+  assert.equal(alternate.owned, true);
+  assert.notEqual(alternate.build, meta.build);
+  const entry = join(root, 'web.json');
+  const original = readFileSync(entry, 'utf8');
+  const otherTab = await browser.newPage();
+  await otherTab.goto(pathToFileURL(alternate.file).href);
+  await otherTab.locator('main .composer textarea').waitFor({ timeout: 12000 });
+  assert.equal(await otherTab.locator('meta[name=workbench]').getAttribute('content'), alternate.build);
+  app = await launchDesktop(root, args[0]);
+  page = await app.firstWindow({ timeout: 14000 });
+  page.setDefaultTimeout(12000);
+  await page.locator('main .composer textarea').waitFor();
+  const origin = new URL(page.url()).origin;
+  assert.notEqual(origin, alternate.origin);
+  assert.equal(await page.locator('meta[name=workbench]').getAttribute('content'), meta.build);
+  assert.equal(await page.evaluate(async () => (await window.omniHost.capabilities()).appBuild), meta.build);
+  if (!(await page.getByText(continued, { exact: true }).isVisible()))
+    await page.locator('.rail .session-trigger, .rail .session').first().click();
+  await page.getByText(continued, { exact: true }).waitFor();
+  await page.reload();
+  await page.getByText(answer, { exact: true }).waitFor();
+  assert.equal(readFileSync(entry, 'utf8'), original);
+  await closeDesktop(app);
+  app = undefined;
+  await assert.rejects(fetch(origin + '/info', { signal: AbortSignal.timeout(1500) }), { name: 'TypeError' });
+  assert.equal(readFileSync(entry, 'utf8'), original);
+  await otherTab.reload();
+  await otherTab.locator('main .composer textarea').waitFor({ timeout: 12000 });
+  assert.equal(new URL(otherTab.url()).origin, alternate.origin);
   assert.equal((await client.call('daemon.status', {})).id, running.id);
   assert.equal(requests, 2);
   assert.deepEqual(errors, []);
@@ -271,6 +312,7 @@ try {
       webFollowUp: sawPriorTurn,
       restart: true,
       borrowedGateway: true,
+      differentBuild: true,
       markdown: true,
       web: true,
       offline: true,

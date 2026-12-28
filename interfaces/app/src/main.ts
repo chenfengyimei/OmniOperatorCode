@@ -202,7 +202,7 @@ async function start(directory?: string) {
       dialog.showErrorBox(
         '无法打开工作台',
         code === 'VERSION'
-          ? '本机工作台版本与应用不同。请先关闭旧版网关。'
+          ? '无法验证工作台版本。请重新打开应用，若仍有问题，请检查安装包是否完整。'
           : '连接本机工作台失败，请检查项目目录和权限。',
       );
     if (!window) app.quit();

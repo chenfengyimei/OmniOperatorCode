@@ -61,7 +61,12 @@ function readEntry(entry: string) {
   return { origin, instance, build };
 }
 
-async function reopen(root: string, entry: string, options: Options, target: ReturnType<typeof localTarget>) {
+async function reopen(
+  root: string,
+  entry: string,
+  options: Options,
+  target: ReturnType<typeof localTarget>,
+): Promise<'opened' | 'private'> {
   const { directory, output, assets, native } = options;
   // A racing writer may still be starting the daemon. Do not probe a
   // possibly recycled port. Only the live writer can answer a fresh marker.
@@ -72,7 +77,15 @@ async function reopen(root: string, entry: string, options: Options, target: Ret
   }
   ensure(current, 'CONFLICT');
   const { instance, build } = current;
-  if (!build || build !== JSON.parse(readFileSync(join(assets, 'manifest.json'), 'utf8')).build) {
+  const requested = JSON.parse(readFileSync(join(assets, 'manifest.json'), 'utf8')).build;
+  if (native) {
+    // A native window can serve its own verified assets without claiming
+    // the shared launcher. Never borrow a grant from a different build.
+    ensure(typeof build === 'string' && /^[a-f0-9]{64}$/.test(build), 'VERSION');
+    ensure(typeof requested === 'string' && /^[a-f0-9]{64}$/.test(requested), 'VERSION');
+    if (build !== requested) return 'private';
+  }
+  if (!build || build !== requested) {
     output('旧版工作台仍在运行。请保存编辑，在原终端输入 stop，再重新运行启动命令。');
     throw Error('VERSION');
   }
@@ -119,6 +132,7 @@ async function reopen(root: string, entry: string, options: Options, target: Ret
         native.signal.throwIfAborted();
         native.present({ file, origin: current.origin, instance, build, owned: false });
       } else await present(target, file, output);
+      return 'opened';
     } catch {
       rmSync(file, { force: true });
       output('未能打开窗口。请核对项目与本机档案权限后重新启动。');
@@ -196,13 +210,16 @@ export async function launchWeb(options: Options) {
   }
   const target = native ? undefined : localTarget(options.open === 'desktop');
   const manual = options.open === 'manual';
-  let release: () => void;
+  let release: (() => void) | undefined;
   try {
     release = exclusive(lock);
   } catch (error) {
     if (manual || !(error instanceof Error && error.message === 'CONFLICT')) throw error;
-    return reopen(root, entry, options, target);
+    if ((await reopen(root, entry, options, target)) === 'opened') return;
+    ensure(native, 'VERSION');
+    native.signal.throwIfAborted();
   }
+  const shared = !!release;
   async function prepareEnvironment() {
     let unlock: () => void;
     try {
@@ -221,7 +238,7 @@ export async function launchWeb(options: Options) {
     const web = await startWeb({
       root,
       assets,
-      ...(!manual && (target || native) ? { confirmBrowser } : {}),
+      ...(shared && !manual && (target || native) ? { confirmBrowser } : {}),
       invalidated: (id) => {
         native?.invalidate();
         output('项目入口已失效 ' + id + ' · 含此项目的旧页面已撤权，请核对目录与授信后重新加入。');
@@ -281,21 +298,28 @@ export async function launchWeb(options: Options) {
     // be controlled by its stop marker or SIGTERM instead of treating EOF as
     // a failed startup.
     if (process.stdin.isTTY) rl?.once('close', () => lifetime.abort());
-    const check = setInterval(() => {
-      if (lstatSync(stop, { throwIfNoEntry: false })) end();
-      else if (!lifetime.signal.aborted)
-        void requests?.poll().catch(() => output('另一个终端的打开请求已失效，请核对项目与授信。'));
-    }, 300);
+    let check: NodeJS.Timeout | undefined;
     process.once('SIGTERM', end);
     process.once('SIGINT', end);
     try {
-      requests = windowRequests(root, web.instance, web.registerTrusted, prepare);
-      const temp = entry + '.' + web.instance;
-      writeFileSync(temp, JSON.stringify({ origin: web.origin, instance: web.instance, build: web.build }), {
-        mode: 0o600,
-        flag: 'wx',
-      });
-      renameSync(temp, entry);
+      if (shared) {
+        requests = windowRequests(root, web.instance, web.registerTrusted, prepare);
+        const temp = entry + '.' + web.instance;
+        writeFileSync(
+          temp,
+          JSON.stringify({ origin: web.origin, instance: web.instance, build: web.build }),
+          {
+            mode: 0o600,
+            flag: 'wx',
+          },
+        );
+        renameSync(temp, entry);
+        check = setInterval(() => {
+          if (lstatSync(stop, { throwIfNoEntry: false })) end();
+          else if (!lifetime.signal.aborted)
+            void requests?.poll().catch(() => output('另一个终端的打开请求已失效，请核对项目与授信。'));
+        }, 300);
+      }
       let pending: ReturnType<typeof pendingDirectory> | undefined;
       let auto = !manual;
       let preferred: string | undefined;
@@ -343,7 +367,7 @@ export async function launchWeb(options: Options) {
           if (auto && !lifetime.signal.aborted) {
             auto = false;
             initial = undefined;
-            if ((target || native) && !process.env['CI'])
+            if (shared && (target || native) && !process.env['CI'])
               void prepareEnvironment().catch(() => output('无法读取构建设置。请核对本机档案权限。'));
             await open(info.id);
           }
@@ -524,10 +548,12 @@ export async function launchWeb(options: Options) {
       native?.stopping();
       await web.close();
       requests?.close();
-      rmSync(stop, { force: true });
-      rmSync(entry, { force: true });
+      if (shared) {
+        rmSync(stop, { force: true });
+        rmSync(entry, { force: true });
+      }
     }
   } finally {
-    release();
+    release?.();
   }
 }

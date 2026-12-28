@@ -1,7 +1,7 @@
 import { fork, spawn } from 'node:child_process';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, readdirSync, readFileSync, renameSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -391,6 +391,43 @@ test('a non-terminal host reuses the locked Web writer and cannot stop its owner
     expect(documents(root)).toEqual([]);
     expect(readdirSync(root)).not.toContain('web.json');
     expect(await client.call('daemon.status', {})).toHaveProperty('id');
+  }));
+
+test('native launch rejects a broken build record and still requires trust with a different build', () =>
+  lab(async ({ root, path, client }) => {
+    const project = path + '-untrusted';
+    mkdirSync(project);
+    const owner = nativeHost(root, path);
+    try {
+      const grant = await owner.receive();
+      expect(grant).toMatchObject({ type: 'ready', owned: true });
+      const entry = join(root, 'web.json');
+      const record = JSON.parse(readFileSync(entry, 'utf8'));
+      const before = documents(root);
+      for (const build of ['invalid', 'a'.repeat(64)]) {
+        const simulated = JSON.stringify({ ...record, build });
+        writeFileSync(entry, simulated);
+        const host = nativeHost(root, project);
+        try {
+          const first = await host.receive();
+          if (build === 'invalid') {
+            expect(first).toMatchObject({ type: 'failure', code: 'VERSION' });
+          } else {
+            expect(first).toMatchObject({ type: 'confirm', path: project });
+            const failure = host.receive();
+            host.child.send({ id: first.id, answer: false });
+            expect(await failure).toMatchObject({ type: 'failure', code: 'CANCELLED' });
+          }
+        } finally {
+          await host.close();
+        }
+        expect(readFileSync(entry, 'utf8')).toBe(simulated);
+        expect(documents(root)).toEqual(before);
+        expect((await client.projects.open({ path: project })).info.trusted).toBe(false);
+      }
+    } finally {
+      await owner.close();
+    }
   }));
 
 test('native start never trusts a path argument or a directory swapped after confirmation', () =>

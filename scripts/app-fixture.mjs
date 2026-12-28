@@ -9,9 +9,13 @@ import { _electron } from 'playwright-core';
 const appDir = resolve('interfaces/app');
 const require = createRequire(join(appDir, 'package.json'));
 
-export function desktopEnvironment(root, packaged) {
+export function assertDesktopProfile(root) {
   const path = relative(realpathSync(tmpdir()), realpathSync(root));
   assert(!isAbsolute(path) && /^(omni-app-|web-main-ui-)[^/\\]+[/\\](state|profile)$/.test(path));
+}
+
+export function desktopEnvironment(root, packaged) {
+  assertDesktopProfile(root);
   const env = { OMNICODE_HOME: root, CI: '1', OMNICODE_AUTO_BUILD: '0' };
   for (const key of [
     'HOME',
