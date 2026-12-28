@@ -49,10 +49,12 @@ test('N205 treats omitted, dynamic and overridden form restoration settings as u
 });
 
 test('N205 every workbench form and control opts out of browser session restoration', () => {
-  const dir = fileURLToPath(new URL('../../interfaces/web/src/', import.meta.url));
-  const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((file) =>
-    file.endsWith('.tsx'),
-  );
-  expect(files).toContain('conversation.tsx');
-  expect(files.flatMap((file) => unprotected(file, readFileSync(join(dir, file), 'utf8')))).toEqual([]);
+  for (const folder of ['web', 'workbench-ui']) {
+    const dir = fileURLToPath(new URL('../../interfaces/' + folder + '/src/', import.meta.url));
+    const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((file) =>
+      file.endsWith('.tsx'),
+    );
+    if (folder === 'workbench-ui') expect(files).toContain('conversation.tsx');
+    expect(files.flatMap((file) => unprotected(file, readFileSync(join(dir, file), 'utf8')))).toEqual([]);
+  }
 });

@@ -1,3 +1,4 @@
+import { useHost } from './host.js';
 import type { DevelopmentTeam, WorkerThread } from '@omnioperator/wb-contracts';
 import { useEffect, useRef, useState } from 'react';
 import { key, type Request } from './channel.js';
@@ -200,6 +201,7 @@ export function WorkerIdentity({
   en: boolean;
   run: string;
 }) {
+  const { writeText } = useHost();
   const [copied, set] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -215,7 +217,7 @@ export function WorkerIdentity({
         type="button"
         title={member.workerId}
         onClick={() =>
-          void navigator.clipboard.writeText(member.workerId).then(
+          void writeText(member.workerId).then(
             () => set(true),
             () => set(false),
           )

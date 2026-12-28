@@ -15,10 +15,10 @@ import {
   resultStatus,
   taskName,
   workStatus,
-} from '../interfaces/web/src/board/progress.ts';
-import { buildPreflightIssue, buildPreflightText } from '../interfaces/web/src/build-preflight.ts';
-import { changedText, layout, parseChange, visible } from '../interfaces/web/src/change-lines.ts';
-import type { Request, Run, Thread } from '../interfaces/web/src/channel.ts';
+} from '../interfaces/workbench-ui/src/board/progress.ts';
+import { buildPreflightIssue, buildPreflightText } from '../interfaces/workbench-ui/src/build-preflight.ts';
+import { changedText, layout, parseChange, visible } from '../interfaces/workbench-ui/src/change-lines.ts';
+import type { Request, Run, Thread } from '../interfaces/workbench-ui/src/channel.ts';
 import {
   type Approval,
   canApproveSubmission,
@@ -26,8 +26,8 @@ import {
   type Grant,
   readTurnApproval,
   rememberSubmission,
-} from '../interfaces/web/src/chat-approval.ts';
-import { bindWrite, type RecentIntent } from '../interfaces/web/src/intent.ts';
+} from '../interfaces/workbench-ui/src/chat-approval.ts';
+import { bindWrite, type RecentIntent } from '../interfaces/workbench-ui/src/intent.ts';
 import { activeMode, engineeringMode, modes, textModes } from '@omnioperator/workbench-client';
 import {
   parseCustomWindow,
@@ -44,7 +44,7 @@ import {
   conversationName,
   discussion,
   requestText,
-} from '../interfaces/web/src/request-text.ts';
+} from '../interfaces/workbench-ui/src/request-text.ts';
 import { pairOperations } from '@omnioperator/workbench-client';
 import {
   continuation,
@@ -53,7 +53,7 @@ import {
   reasonText,
   recoverableTurn,
   referenceStart,
-} from '../interfaces/web/src/turn-recovery.ts';
+} from '../interfaces/workbench-ui/src/turn-recovery.ts';
 
 const project = { id: 'project', trust: 8, name: 'Test' };
 const base: Run = {

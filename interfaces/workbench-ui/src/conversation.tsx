@@ -1,3 +1,4 @@
+import { useHost } from './host.js';
 import type {
   BranchPage,
   BuildOptions,
@@ -230,6 +231,7 @@ export function CopyMessage({
   en: boolean;
   question?: boolean;
 }) {
+  const { writeText } = useHost();
   const [result, show] = useState<'copied' | 'failed'>();
   useEffect(() => {
     if (!result) return;
@@ -238,7 +240,7 @@ export function CopyMessage({
   }, [result]);
   async function copy() {
     try {
-      await navigator.clipboard.writeText(text);
+      await writeText(text);
       show('copied');
     } catch {
       show('failed');

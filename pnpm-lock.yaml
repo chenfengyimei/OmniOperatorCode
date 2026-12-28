@@ -551,6 +551,27 @@ importers:
       '@omnioperator/workbench-client':
         specifier: workspace:*
         version: link:../workbench-client
+      '@omnioperator/workbench-ui':
+        specifier: workspace:*
+        version: link:../workbench-ui
+
+  interfaces/workbench-client:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      '@omnioperator/wb-contracts':
+        specifier: workspace:*
+        version: link:../../product/web
+
+  interfaces/workbench-ui:
+    dependencies:
+      '@omnioperator/wb-contracts':
+        specifier: workspace:*
+        version: link:../../product/web
+      '@omnioperator/workbench-client':
+        specifier: workspace:*
+        version: link:../workbench-client
       react:
         specifier: 19.2.4
         version: 19.2.4
@@ -564,15 +585,6 @@ importers:
       '@types/react-dom':
         specifier: 19.2.3
         version: 19.2.3(@types/react@19.2.14)
-
-  interfaces/workbench-client:
-    dependencies:
-      '@omnioperator/protocols':
-        specifier: workspace:*
-        version: link:../../protocols
-      '@omnioperator/wb-contracts':
-        specifier: workspace:*
-        version: link:../../product/web
 
   kernel/composition:
     dependencies:

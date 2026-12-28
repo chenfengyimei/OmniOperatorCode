@@ -62,6 +62,7 @@ if (
     'scripts/web-build.mjs',
     'interfaces/web/index.html',
     ...sources('interfaces/web/src'),
+    ...sources('interfaces/workbench-ui/src'),
     ...sources('interfaces/workbench-client/src'),
   ].some((file) => modified(file) > manifest)
 ) {

@@ -95,7 +95,7 @@ const phaseSix = [
   'omnicode',
 ];
 const phaseSeven = ['wb-contracts', 'web-gateway', 'web-ui'];
-const phaseEight = ['workbench-client'];
+const phaseEight = ['workbench-client', 'workbench-ui'];
 const names = [
   ...phaseEight,
   ...phaseSeven,
@@ -153,11 +153,13 @@ for (const [name, targets] of reachable) {
     assert.deepEqual([...targets].sort(), ['protocols', 'wb-contracts']);
     continue;
   }
-  if (name === 'wb-contracts' || name === 'web-ui') {
+  if (['wb-contracts', 'workbench-ui', 'web-ui'].includes(name)) {
+    const allowed = ['protocols', 'wb-contracts', 'workbench-client'];
+    if (name === 'web-ui') allowed.push('workbench-ui');
     assert.deepEqual(
       [...targets].sort(),
-      name === 'web-ui' ? ['protocols', 'wb-contracts', 'workbench-client'] : [],
-      '浏览器只允许共享客户端与纯协议',
+      name === 'wb-contracts' ? [] : allowed,
+      '浏览器只允许共享工作台与纯协议',
     );
     continue;
   }

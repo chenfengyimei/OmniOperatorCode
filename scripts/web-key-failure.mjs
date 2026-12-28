@@ -2,7 +2,7 @@
 // command while investigating a failed delivery. Keep unknown observations null.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { resolvedIntent } from '../interfaces/web/src/intent.ts';
+import { resolvedIntent } from '../interfaces/workbench-ui/src/intent.ts';
 
 const stages = [
   'setup',

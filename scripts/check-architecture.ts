@@ -211,7 +211,8 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
     const location = at(offset);
     checkLibrary(layer, spec, location);
     if (
-      layer.name === 'web-ui' &&
+      ['web-ui', 'workbench-ui'].includes(layer.name) &&
+      !(layer.name === 'web-ui' && spec === '@omnioperator/workbench-ui') &&
       !spec.startsWith('.') &&
       !(spec === 'react-dom' && portalImport(node)) &&
       !['react', 'react-dom/client', '@omnioperator/wb-contracts', '@omnioperator/workbench-client'].includes(

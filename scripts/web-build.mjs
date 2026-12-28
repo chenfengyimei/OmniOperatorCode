@@ -8,7 +8,7 @@ import { build } from 'vite';
 import { candidateLimits, catalogue } from '../product/web/src/schema.ts';
 
 const root = fileURLToPath(new URL('../interfaces/web/', import.meta.url));
-const require = createRequire(join(root, 'package.json'));
+const require = createRequire(join(root, '../workbench-ui/package.json'));
 const outDir = join(root, '../cli/dist/web');
 const hash = (b) => createHash('sha256').update(b).digest('hex');
 const protocol = hash(

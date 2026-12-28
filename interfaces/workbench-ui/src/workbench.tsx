@@ -14,22 +14,10 @@ import {
 import { ApprovalSource, ChatStatus, Decisions, InterruptedTurns, Subnav } from './board/home.js';
 import { Details, Workspace } from './board/index.js';
 import { workStatus } from './board/progress.js';
-import { BrowserPending } from './browser-access.ts';
+import { Host, useHost, type HostServices } from './host.js';
 import { useBuildDefaults } from './build-defaults.js';
 import { appendReference } from './change-feedback.js';
-import {
-  type Access,
-  type Channel,
-  manualPairing,
-  nativePairing,
-  type Project,
-  type Reference,
-  type Request,
-  type Run,
-  type Snapshot,
-  start,
-  type Timeline,
-} from './channel.js';
+import type { Access, Channel, Project, Reference, Request, Run, Snapshot, Timeline } from './channel.js';
 import type { Grant } from './chat-approval.js';
 import { Collaboration, type GraphRequest } from './collaboration.js';
 import { Chat, type ComposerDraft } from './conversation.js';
@@ -64,12 +52,12 @@ const commandsList: [Page, IconName, string, string][] = [
 ];
 
 function LaunchHelp({ en, projectId }: { en: boolean; projectId?: string | undefined }) {
+  const { writeText } = useHost();
   const command = projectId ? `open ${projectId}` : 'open';
   const [copied, setCopied] = useState(false);
   const copy = async () => {
-    if (!navigator.clipboard) return;
     try {
-      await navigator.clipboard.writeText(command);
+      await writeText(command);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
@@ -296,6 +284,15 @@ function ProjectView({
     !covered,
   );
   const total = overview.data?.pending ?? snapshot?.pending ?? 0;
+  const { notify } = useHost();
+  const previousPending = useRef(0);
+  useEffect(() => {
+    if (notify && total > previousPending.current && !document.hasFocus())
+      void notify('decision').catch(() => {
+        /* Badges remain available without desktop notifications. */
+      });
+    previousPending.current = total;
+  }, [total, notify]);
   const selectedApproval = usePage(
     { request, project, generation, epoch, cursor: snapshot?.cursor ?? 0 },
     { action: 'overview', session, run },
@@ -1833,6 +1830,7 @@ function ProjectView({
 }
 
 function App() {
+  const { start, manualPairing, nativePairing, watchPending } = useHost();
   const [en, language] = useState(false),
     [dark, theme] = useState(matchMedia('(prefers-color-scheme: dark)').matches);
   const [session, set] = useState<Channel>(),
@@ -1919,8 +1917,8 @@ function App() {
         void poll();
       } catch (e) {
         lock(e instanceof Error ? e.message : 'LOCKED');
-        if (active && !attempt && e instanceof BrowserPending)
-          stopWatching = e.watch(() => {
+        if (active && !attempt)
+          stopWatching = watchPending(e, () => {
             fail('');
             void pair();
           });
@@ -1946,7 +1944,7 @@ function App() {
       window.removeEventListener('pagehide', reset);
       clearTimeout(timer);
     };
-  }, [write, attempt]);
+  }, [write, attempt, start, watchPending]);
   useEffect(() => {
     bind(undefined);
     setRetry(undefined);
@@ -2211,5 +2209,12 @@ function App() {
     </div>
   );
 }
-const root = document.getElementById('root');
-if (root) createRoot(root).render(<App />);
+export function mountWorkbench(element: HTMLElement, host: HostServices) {
+  const root = createRoot(element);
+  root.render(
+    <Host value={host}>
+      <App />
+    </Host>,
+  );
+  return () => root.unmount();
+}

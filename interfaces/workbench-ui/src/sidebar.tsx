@@ -1,3 +1,4 @@
+import { useHost } from './host.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Conversation, Tools } from './channel.js';
 import type { useBranchCreation, useChatCommands } from './receipt.js';
@@ -93,6 +94,7 @@ export function SessionOptions({
   blocked,
   sessionOptions,
 }: RowActions) {
+  const { writeText } = useHost();
   const en = tools.lang;
   const title = conversationName(row, en);
   const [editing, edit] = useState<{ original: Conversation; value: string }>();
@@ -129,7 +131,7 @@ export function SessionOptions({
       name: en ? 'Copy session ID' : '复制 Session ID',
       run: async () => {
         try {
-          await navigator.clipboard.writeText(row.id);
+          await writeText(row.id);
           showCopy('copied');
         } catch {
           showCopy('manual');

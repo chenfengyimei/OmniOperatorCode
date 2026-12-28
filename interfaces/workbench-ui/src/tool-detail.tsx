@@ -1,3 +1,4 @@
+import { useHost } from './host.js';
 import type { WorkerStep, WorkerThread } from '@omnioperator/wb-contracts';
 import { useEffect, useMemo, useState } from 'react';
 import { Hunk } from './change-code.js';
@@ -14,6 +15,7 @@ export type StepSource = Pick<
 export type Step = WorkerThread['calls'][number];
 
 function Copy({ value, en }: { value: string; en: boolean }) {
+  const { writeText } = useHost();
   const [state, set] = useState<'ok' | 'error'>();
   useEffect(() => {
     if (!state) return;
@@ -28,7 +30,7 @@ function Copy({ value, en }: { value: string; en: boolean }) {
       aria-label={label}
       onClick={async () => {
         try {
-          await navigator.clipboard.writeText(value);
+          await writeText(value);
           set('ok');
         } catch {
           set('error');

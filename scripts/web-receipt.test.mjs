@@ -2,7 +2,7 @@
 // an engine. Physical outcomes are tested separately on disposable projects.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { checkedClaim, matchesSource } from '../interfaces/web/src/channel.ts';
+import { checkedClaim, matchesSource } from '../interfaces/workbench-ui/src/channel.ts';
 import {
   bindWrite,
   deliveryHint,
@@ -15,7 +15,7 @@ import {
   resolvedIntent,
   validRecent,
   verifiedIntent,
-} from '../interfaces/web/src/intent.ts';
+} from '../interfaces/workbench-ui/src/intent.ts';
 import { assertCorrection } from './web-recheck.mjs';
 
 for (const kinds of [[], ['apply'], ['undo', 'commit']]) {

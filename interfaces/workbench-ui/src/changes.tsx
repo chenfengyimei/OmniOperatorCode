@@ -1,3 +1,4 @@
+import { useHost } from './host.js';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Feedback, Hunk, type Link, type Patch } from './change-code.js';
 import { useChangeFeedback } from './change-feedback.js';
@@ -210,6 +211,7 @@ function FileChange({
   check: () => void;
   focusOnly: () => void;
 }) {
+  const { writeText } = useHost();
   const { file, hunk } = change;
   const path = visible(file, false),
     cut = path.lastIndexOf('/') + 1;
@@ -218,7 +220,7 @@ function FileChange({
   const [copy, setCopy] = useState<'ok' | 'failed'>();
   async function copyText(text: string) {
     try {
-      await navigator.clipboard.writeText(text);
+      await writeText(text);
       setCopy('ok');
     } catch {
       setCopy('failed');

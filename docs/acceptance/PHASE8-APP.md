@@ -50,3 +50,9 @@ pnpm exec vitest run tests/unit/app-host.test.ts
 基于 2928b63，将版本协商、能力判定、项目绑定、临时读取重试、变更分页校验、路由和主要会话选择器移至 workbench-client。Web 只为这些方法提供签名传输、摘要和时钟。回退时将适配器和客户端一起回到前一提交，不改变 WB 版本。
 
 macOS ARM64 上两个包的构建、`node scripts/web-build.mjs`、`pnpm run check:docs`、`pnpm run check:web`、宿主和客户端 7 项单测以及 `node scripts/web-patch-pages.test.mjs` 均通过，覆盖 16 MiB 以上差异和未知写入不重发。
+
+## P8-A4 / P8-A5 · 共用 React 工作台与 Web 装配
+
+基于 9983460，组件、主题、分屏和设置整体移入 workbench-ui，Web 入口只注入传输与宿主服务。迁移和 Web 切换原子提交，避免出现双实现。回退时一起恢复原目录与构建脚本。
+
+macOS ARM64、Chromium 149.0.7827.55，构建 dca9e55d3ececf50ac44fdef0d6edce6973917fd9b2730208c2aa15e7a154805。两个 UI 包类型检查、`pnpm run check:docs`、`pnpm run check:web`、`pnpm run web:smoke`、`pnpm run test:web-arcs`、`pnpm run web:contrast` 通过。Web 与依赖边界测试首次 422/423，launcher 源码比编译结果新，重建网关后窗口组 11/11，新增浏览器依赖检查通过。`pnpm run web:keyboard` 最初在默认 Super 等待构建，改为用键盘明确选择 Chat 以匹配只读引用旅程，320 和 1400 宽度的中英文四组都通过。仅临时项目、回环模拟模型。

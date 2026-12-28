@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { bindWrite } from '../interfaces/web/src/intent.ts';
-import { layoutWriter } from '../interfaces/web/src/workspace-layout.ts';
+import { bindWrite } from '../interfaces/workbench-ui/src/intent.ts';
+import { layoutWriter } from '../interfaces/workbench-ui/src/workspace-layout.ts';
 import {
   choose,
   decodeDesk,
@@ -14,7 +14,7 @@ import {
   removeTab,
   sameWorker,
   tileWorkers,
-} from '../interfaces/web/src/workspace-model.ts';
+} from '../interfaces/workbench-ui/src/workspace-model.ts';
 
 function check(desk) {
   const reached = new Set([desk.root]);

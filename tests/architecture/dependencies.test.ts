@@ -621,6 +621,7 @@ test('the browser accepts UI imports and rejects platform and privileged SDK ent
     'interfaces/web/src/demo.ts':
       "import {createPortal as portal} from 'react-dom'; export { icon } from './icons.js'",
     'interfaces/web/src/icons.ts': 'export const icon=1;',
+    'interfaces/workbench-ui/src/demo.ts': "import {createPortal} from 'react-dom';",
   });
   expect(allowed.status, allowed.stderr).toBe(0);
   const denied = await check({
@@ -630,12 +631,14 @@ test('the browser accepts UI imports and rejects platform and privileged SDK ent
       exports: './index.d.ts',
     }),
     'node_modules/react-dom/index.d.ts': 'export declare function createPortal(): void;',
+    'interfaces/workbench-ui/src/demo.ts': "import 'electron'; import 'node:fs';",
     'interfaces/web/src/demo.ts':
       "import 'node:fs'; import '@omnioperator/product-sdk/workbench-v1';import {createPortal,flushSync} from 'react-dom';",
   });
   expect(denied.status).not.toBe(0);
   expect(denied.stderr).toContain('[browser]');
   expect(denied.stderr).toContain('workbench-v1');
+  expect(denied.stderr).toContain('[browser] interfaces/workbench-ui/src/demo.ts');
   expect(denied.stderr).toContain('react-dom');
 });
 

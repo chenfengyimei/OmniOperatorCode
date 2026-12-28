@@ -206,6 +206,13 @@ async function journey(width, height, en) {
       : page.locator('.composer .context-trigger');
     const completed = page.locator(kit ? '.turn .status[data-state=completed]' : '.turn .response-actions');
     await reach('compose', editor);
+    // This read-only quote journey uses a chat-only grant and no build environment.
+    if (!kit) {
+      const chat = page.locator('.composer .seg').getByRole('button', { name: 'Chat', exact: true });
+      await reach('chat mode', chat);
+      await key('Enter');
+      await reach('return to editor', editor, true);
+    }
     await page.keyboard.type('Explain');
     await key('Shift+Enter');
     await page.keyboard.type('subtotal');
