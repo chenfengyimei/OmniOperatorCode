@@ -28,6 +28,8 @@ import {
   reply,
   replyFile,
   threadPage,
+  sessionDirectory,
+  mergedHistory,
   threadPage36,
   toolTrace,
   turnPoint,
@@ -46,13 +48,14 @@ export { decode, pairing } from './security.js';
 
 const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 const fileCountFor = (version: string) =>
-  version === '1.39.0' ? candidateFileLimit : version === '1.38.0' ? 1024 : 128;
+  version === '1.39.0' || version === '1.40.0' ? candidateFileLimit : version === '1.38.0' ? 1024 : 128;
 const isCurrentVersion = (version: string) =>
   version === '1.35.0' ||
   version === '1.36.0' ||
   version === '1.37.0' ||
   version === '1.38.0' ||
-  version === '1.39.0';
+  version === '1.39.0' ||
+  version === '1.40.0';
 function assets(dir: string) {
   const base = realpathSync(dir);
   const manifest = JSON.parse(readFileSync(join(base, 'manifest.json'), 'utf8')) as {
@@ -132,7 +135,9 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
     case 'review':
       // Older clients cannot distinguish a page manifest from a complete diff.
       ensure(
-        version === '1.39.0' || !(value && typeof value === 'object' && 'patchPages' in value),
+        version === '1.39.0' ||
+          version === '1.40.0' ||
+          !(value && typeof value === 'object' && 'patchPages' in value),
         'VERSION',
       );
       return value;
@@ -206,7 +211,7 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
     }
     case 'workerStep': {
       const result =
-        version === '1.37.0' || version === '1.38.0' || version === '1.39.0'
+        version === '1.37.0' || version === '1.38.0' || version === '1.39.0' || version === '1.40.0'
           ? workerStep37(value)
           : workerStep(value);
       if (!isCurrentVersion(version)) {
@@ -224,11 +229,17 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
       const result = workerThread37(value);
       ensure(result.files.length <= fileCountFor(version), 'VERSION');
       ensure((result.page?.offset ?? 0) === (body.offset ?? 0), 'CONFLICT');
-      if (version !== '1.37.0' && version !== '1.38.0' && version !== '1.39.0') {
+      if (version !== '1.37.0' && version !== '1.38.0' && version !== '1.39.0' && version !== '1.40.0') {
         delete result.page;
         workerThread36(result);
       }
-      if (version !== '1.36.0' && version !== '1.37.0' && version !== '1.38.0' && version !== '1.39.0') {
+      if (
+        version !== '1.36.0' &&
+        version !== '1.37.0' &&
+        version !== '1.38.0' &&
+        version !== '1.39.0' &&
+        version !== '1.40.0'
+      ) {
         legacyInput(result);
         for (const lane of [result.developer, result.reviewer]) {
           if (lane?.assignment) lane.assignment.objective = legacyText(lane.assignment.objective, 8192);
@@ -264,7 +275,7 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
         result.files.length <= fileCountFor(version) && result.writable.length <= fileCountFor(version),
         'VERSION',
       );
-      if (version !== '1.39.0') delete result.duration;
+      if (version !== '1.39.0' && version !== '1.40.0') delete result.duration;
       return result;
     }
     case 'setPreferences': {
@@ -375,7 +386,13 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
     }
     case 'thread': {
       const page28 = threadPage36(value);
-      if (version !== '1.36.0' && version !== '1.37.0' && version !== '1.38.0' && version !== '1.39.0') {
+      if (
+        version !== '1.36.0' &&
+        version !== '1.37.0' &&
+        version !== '1.38.0' &&
+        version !== '1.39.0' &&
+        version !== '1.40.0'
+      ) {
         page28.items.forEach(legacyInput);
         page28.branch.forEach(legacyInput);
         threadPage(page28);
@@ -405,9 +422,22 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
       if (version === '1.21.0' || version === '1.22.0') return { ...page, items };
       return { ...page, items: items.map(({ delivery: _, ...row }) => row) };
     }
+    case 'sessionDirectory':
+      return sessionDirectory(value);
+    case 'mergedHistory': {
+      const page = mergedHistory(value);
+      ensure(page.session === body.session, 'CONFLICT');
+      return page;
+    }
     case 'branchHistory': {
       const page = branchPage36(value);
-      if (version === '1.36.0' || version === '1.37.0' || version === '1.38.0' || version === '1.39.0')
+      if (
+        version === '1.36.0' ||
+        version === '1.37.0' ||
+        version === '1.38.0' ||
+        version === '1.39.0' ||
+        version === '1.40.0'
+      )
         return page;
       page.items.forEach(legacyInput);
       return branchPage(page);
@@ -420,7 +450,7 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
     case 'toolTrace': {
       const t = toolTrace37(value);
       ensure((t.page?.offset ?? 0) === (body.offset ?? 0), 'CONFLICT');
-      if (version !== '1.37.0' && version !== '1.38.0' && version !== '1.39.0') {
+      if (version !== '1.37.0' && version !== '1.38.0' && version !== '1.39.0' && version !== '1.40.0') {
         ensure(!t.page, 'BUDGET');
         toolTrace(t);
       }
@@ -667,6 +697,7 @@ export async function startWeb(options: {
               '1.37.0',
               '1.38.0',
               '1.39.0',
+              '1.40.0',
             ],
             build,
           });
@@ -1056,6 +1087,8 @@ export async function startWeb(options: {
       }
       if (
         [
+          'sessionDirectory',
+          'mergedHistory',
           'overview',
           'activity',
           'tasks',

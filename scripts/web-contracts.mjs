@@ -142,6 +142,9 @@ const {
   catalogue36,
   catalogue37,
   catalogue38,
+  catalogue39,
+  sessionDirectorySchema,
+  mergedHistorySchema,
   currentCatalogue,
   clearPreviewSchema,
   eighth,
@@ -203,7 +206,7 @@ const {
   wire,
 } = await import('../product/web/src/schema.ts');
 
-const latest = '1.39.0';
+const latest = '1.40.0';
 await check('1.0.0', original, originalRequest, originalIPC);
 await check('1.1.0', second, secondRequest, secondIPC);
 await check('1.2.0', third, thirdRequest, thirdIPC);
@@ -243,6 +246,7 @@ await check('1.35.0', latestCatalogue, wire('1.35.0', latestCatalogue), local(la
 await check('1.36.0', catalogue36, wire('1.36.0', catalogue36), local(catalogue36));
 await check('1.37.0', catalogue37, wire('1.37.0', catalogue37), local(catalogue37));
 await check('1.38.0', catalogue38, wire('1.38.0', catalogue38), local(catalogue38));
+await check('1.39.0', catalogue39, wire('1.39.0', catalogue39), local(catalogue39));
 await check(latest, currentCatalogue, requestSchema, ipcSchema);
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(new Set(catalogue.map((c) => c.protocol)).size, 20);
@@ -285,6 +289,7 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
         })
       : '';
   const projections = projection({
+    ...(minor >= 40 && { SessionDirectory: sessionDirectorySchema, MergedHistory: mergedHistorySchema }),
     ...(minor >= 27 && { BudgetCenter: budgetCenterSchema, BudgetPolicy: budgetPolicySchema }),
     ...(minor >= 31 && {
       Layout: minor >= 34 ? layoutSchema : minor >= 32 ? layoutSchema32 : layoutSchema31,

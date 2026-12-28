@@ -38,7 +38,9 @@ import { useBranchCreation, useChatCommands, useDelivery, useOperationReceipt } 
 import { conversationName } from './request-text.js';
 import { ConversationMatches } from './search.js';
 import { ProfileMenu, SettingsOverlay, type SettingsSection } from './settings.js';
-import { RailMenu, SessionOptions } from './sidebar.js';
+import { SessionTree } from './session-tree.js';
+import { useSessionDirectory, type WorkerRow } from './session-directory.js';
+import { RailMenu } from './sidebar.js';
 import { Confirm, describe, Icon, type IconName, Mark, Modal } from './ui.js';
 import { useWorkbenchLayout } from './workspace-layout.js';
 
@@ -326,7 +328,7 @@ function ProjectView({
     sessionModels.has(session) ? (sessionModels.get(session) ?? undefined) : models.selected,
     channel.contextPresets,
   );
-  const controls = {
+  const baseControls = {
     project,
     generation,
     request,
@@ -342,6 +344,15 @@ function ProjectView({
     routing: channel.routing,
     workerStep: channel.workerStep,
     annotations: channel.annotations,
+  };
+  const directory = useSessionDirectory(baseControls, channel.directory && !covered, snapshot?.cursor);
+  const controls = {
+    ...baseControls,
+    ...(directory.rows && {
+      mergedSessions: new Map(directory.rows.sessions.map((s) => [s.id, s.title])),
+      isMerged: (id: string) => !!directory.rows?.sessions.some((row) => row.id === id && row.merged),
+      workerLinked: (id: string) => !!directory.rows?.workers.some((row) => row.linked === id),
+    }),
   };
   const edits = useOperationReceipt(controls);
   const scan = useOperationReceipt(controls);
@@ -499,6 +510,7 @@ function ProjectView({
         branch.entries.size > 0 ||
         !!commands.entries.length ||
         decisions.entries.size > 0 ||
+        directory.receipt.busy ||
         edits.busy ||
         scan.busy ||
         delivery.busy ||
@@ -909,6 +921,16 @@ function ProjectView({
     if (place?.page !== 'worker' || !place.source || place.cleared) return [];
     return [{ tab, place, source: place.source }];
   });
+  function workerTab(w: WorkerRow) {
+    return openWorkers.find(
+      ({ place, source }) =>
+        !!(w.linked && place.workerSession === w.linked) ||
+        (source.session === w.session &&
+          source.run === w.run &&
+          !!source.reviewer === (w.role === 'reviewer') &&
+          (!w.workerId || (source.workerId ?? place.memberId) === w.workerId)),
+    );
+  }
   function focusWorker(id: number) {
     shortcuts.select(id);
     if (!inspectorOpen || panel !== 'tabs') showInspector();
@@ -1145,84 +1167,41 @@ function ProjectView({
         </div>
         {folderButton}
         <div className="sessions">
-          {!older && openWorkers.length > 0 && (
-            <section className="open-workers" aria-label={en ? 'Open Workers' : '打开的 Worker'}>
-              <small>{en ? 'Open Workers' : '已打开的 Worker'}</small>
-              {openWorkers.map(({ tab, place, source }) => {
-                const id = source.workerId ?? place.memberId;
-                const signal = place.workerSession && signals.get(place.workerSession);
-                const name = place.title || (source.reviewer ? (en ? 'Reviewer' : '评审') : 'Worker');
-                return (
-                  <button
-                    type="button"
-                    key={tab.id}
-                    className="nav"
-                    title={signal || name}
-                    aria-description={signal || undefined}
-                    aria-pressed={
-                      inspectorOpen &&
-                      shortcuts.groups.some((g) => g.id === shortcuts.activeGroup && g.current?.id === tab.id)
-                    }
-                    onClick={() => focusWorker(tab.id)}
-                  >
-                    <Icon name="branch" size={14} />
-                    <span>{name}</span>
-                    <code>{(id ?? source.run).slice(0, 8)}</code>
-                    {signal && <Icon name="bell" size={14} />}
-                  </button>
-                );
-              })}
-            </section>
-          )}
-          {list.map((s) => {
-            const indicator = signals.get(s.id);
-            const linked = openWorkers.find((w) => w.place.workerSession === s.id);
-            return (
-              <div className="session-row" key={s.id} data-pinned={s.pinned || undefined}>
-                <button
-                  type="button"
-                  data-session={s.id}
-                  title={conversationName(s, en)}
-                  aria-description={
-                    [s.pinned && (en ? 'Pinned' : '已置顶'), indicator].filter(Boolean).join(' · ') ||
-                    undefined
-                  }
-                  aria-current={session === s.id && page === 'chat' ? 'page' : undefined}
-                  className={'nav ' + (session === s.id && page === 'chat' ? 'active' : '')}
-                  onClick={() => (linked ? focusWorker(linked.tab.id) : openChat(s.id))}
-                >
-                  {s.pinned ? <Icon name="pin" size={14} /> : s.parent && <Icon name="branch" size={15} />}
-                  <span>{conversationName(s, en)}</span>
-                  {indicator && (
-                    <span
-                      className="session-signal"
-                      data-state="approval"
-                      title={indicator}
-                      aria-hidden="true"
-                    >
-                      <Icon name="bell" size={14} />
-                    </span>
-                  )}
-                </button>
-                {!covered && (
-                  <SessionOptions
-                    row={s}
-                    tools={controls}
-                    sessionOptions={channel.sessionOptions}
-                    commands={commands}
-                    branch={branch}
-                    followChat={followChat}
-                    current={session === s.id && page === 'chat'}
-                    blocked={
-                      s.state === 'open' && ((session === s.id && chatBusy) || !!drafts.get(s.id)?.pending)
-                    }
-                  />
-                )}
-              </div>
-            );
-          })}
-          {!list.length && <p className="muted">{en ? 'No conversations yet' : '暂无会话'}</p>}
-          {snapshot?.next != null && (
+          <SessionTree
+            directory={directory}
+            tools={controls}
+            options={{ commands, branch, followChat, sessionOptions: channel.sessionOptions }}
+            covered={covered}
+            older={older}
+            signals={signals}
+            fallback={list}
+            active={page === 'chat' ? session : ''}
+            open={openChat}
+            busy={(id) => (session === id && chatBusy) || !!drafts.get(id)?.pending}
+            currentWorker={(w) => {
+              const found = workerTab(w);
+              return (
+                !!found &&
+                inspectorOpen &&
+                shortcuts.groups.some((g) => g.id === shortcuts.activeGroup && g.current?.id === found.tab.id)
+              );
+            }}
+            openWorker={(w) => {
+              const found = workerTab(w);
+              if (found) focusWorker(found.tab.id);
+              else
+                shortcuts.openView('worker', {
+                  session: w.session,
+                  run: w.run,
+                  ...(w.workerId && { workerId: w.workerId }),
+                  ...(w.role === 'reviewer' && { reviewer: true }),
+                });
+              if (page !== 'chat') navigate({ ...home, session: w.group ?? session, panel: 'tabs' });
+              else if (!inspectorOpen || panel !== 'tabs') showInspector();
+              drawer(false);
+            }}
+          />
+          {!directory.rows && snapshot?.next != null && (
             <button type="button" onClick={() => void more()} disabled={loading}>
               {en ? 'More' : '加载更多'}
             </button>

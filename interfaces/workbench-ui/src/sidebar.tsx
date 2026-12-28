@@ -82,6 +82,8 @@ type RowActions = {
   current: boolean;
   blocked: boolean;
   sessionOptions: boolean;
+  merge?: () => void;
+  mergeDisabled?: boolean;
 };
 
 export function SessionOptions({
@@ -93,6 +95,8 @@ export function SessionOptions({
   current,
   blocked,
   sessionOptions,
+  merge,
+  mergeDisabled,
 }: RowActions) {
   const { writeText } = useHost();
   const en = tools.lang;
@@ -150,6 +154,16 @@ export function SessionOptions({
           disabled,
           run: () => void followChat(branch.create(row)),
         },
+    ...(merge
+      ? [
+          {
+            icon: 'graph' as const,
+            name: en ? 'Merge Super conversations' : '合并 Super 会话',
+            disabled: disabled || !!mergeDisabled,
+            run: merge,
+          },
+        ]
+      : []),
     {
       icon: archived ? 'restore' : 'archive',
       name: archived ? (en ? 'Restore conversation' : '恢复会话') : en ? 'Archive conversation' : '归档会话',

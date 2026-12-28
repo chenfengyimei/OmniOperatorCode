@@ -233,6 +233,8 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       assert.deepEqual(
         body.tools.map((t) => t.function.name),
         [
+          'list_super_sessions',
+          'get_super_records',
           'list_worker_sessions',
           'get_worker_records',
           'get_worker_activity',
@@ -240,6 +242,34 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
           'get_worker_checks',
         ],
       );
+      if (data.includes('请问' + chatIntro)) {
+        const steps = body.messages.filter((m) => m.role === 'tool');
+        const first = steps[0] && JSON.parse(steps[0].content).records[0];
+        if (steps.length < 2) {
+          const name = first ? 'get_super_records' : 'list_super_sessions';
+          const args = first ? { session: first.session } : {};
+          const call = {
+            index: 0,
+            id: 'super-query-' + steps.length,
+            type: 'function',
+            function: { name, arguments: JSON.stringify(args) },
+          };
+          res.writeHead(200, { 'content-type': 'text/event-stream' });
+          for (const frame of [
+            { choices: [{ index: 0, delta: { tool_calls: [call] }, finish_reason: null }] },
+            { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] },
+            { choices: [], usage: { prompt_tokens: 64, completion_tokens: 32, total_tokens: 96 } },
+          ])
+            res.write('data: ' + JSON.stringify(frame) + '\n\n');
+          res.end('data: [DONE]\n\n');
+          return;
+        }
+        const cross = JSON.parse(steps[1].content).records;
+        assert(
+          cross.length &&
+            cross.every((row) => row.session === first.session && !('text' in row) && !('answer' in row)),
+        );
+      }
       if (data.includes(progressQuestion) && !data.includes(secondQuestion)) {
         const steps = body.messages.filter((m) => m.role === 'tool');
         const previous = steps.length ? JSON.parse(steps.at(-1).content).records[0] : null;
@@ -412,8 +442,10 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     if (progress || (hello && data.includes('请问')))
       assert(body.messages[0].content.includes('Main in Super mode'));
     const editing = [firstEdit, nextEdit].find((e) => data.includes(e.text));
-    if (hello) assert(!body.tools?.length);
-    else if (combined || question || many) assert(groupReply);
+    if (hello) {
+      if (data.includes('请问' + chatIntro)) assert(lookups);
+      else assert(!body.tools?.length);
+    } else if (combined || question || many) assert(groupReply);
     else if (progress) {
       assert(data.includes(progressQuestion) && data.includes('running'));
       if (data.includes(secondQuestion)) assert(data.includes(progressAnswer));
@@ -1503,7 +1535,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     assert.equal(await right.locator('textarea').inputValue(), '仅第二个模块');
     for (const [index, member] of roster.members.entries()) {
       await page
-        .locator('.open-workers button')
+        .locator('.worker-group button.nav')
         .filter({ hasText: member.workerId.slice(0, 8) })
         .click();
       await panelFor(member).locator('.tool-activity').waitFor();
@@ -1847,6 +1879,9 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await page.reload();
     await superDiscussion.turn.getByText(chatAnswer, { exact: true }).waitFor();
     await modes(['Super']);
+    await superDiscussion.turn.locator('.tool-disclosure').click();
+    await superDiscussion.turn.locator('.tool-step').filter({ hasText: '查询 Super 会话' }).waitFor();
+    await superDiscussion.turn.locator('.tool-step').filter({ hasText: '查看 Super 调度记录' }).waitFor();
     await capture('16-super-only');
     await newSession();
     for (const [file, value] of large.base) writeFileSync(join(path, file), value);

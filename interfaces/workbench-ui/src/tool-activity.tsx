@@ -108,11 +108,23 @@ function modelTool(kind: string): Tool | undefined {
 }
 
 const queries = {
+  'main.supers': [
+    '查询 Super 会话',
+    'Listed Super conversations',
+    '本项目的主会话及其最近状态。',
+    'Latest request status by Main conversation in this project.',
+  ],
+  'main.requests': [
+    '查看 Super 调度记录',
+    'Looked up Super assignments',
+    '核对来源会话的请求、状态与派工。',
+    'Request states and assignments in the selected conversation.',
+  ],
   'main.sessions': [
     '查询 Worker 会话',
     'Listed Worker sessions',
-    '本次主会话中的 Worker 和最近派工。',
-    'Workers and latest assignments in this conversation.',
+    '本项目的 Worker 和最近派工。',
+    'Workers and latest assignments in this project.',
   ],
   'main.records': [
     '查看 Worker 派工记录',

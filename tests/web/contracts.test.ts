@@ -68,6 +68,16 @@ test.each(descriptions())(
     const current = { ...command(body), version: '1.34.0' };
     const longVersion = { ...current, version: '1.36.0' };
     const paged = { ...current, version: '1.37.0' };
+    if (['sessionDirectory', 'mergedHistory', 'mergeSessions', 'organizeSessions'].includes(action)) {
+      if (body.action === 'organizeSessions')
+        body.update = { kind: 'collapse', session: 'ok', collapsed: true };
+      const latest = { ...current, version: '1.40.0' };
+      expect(write).toBe('key' in body);
+      expect(envelope(latest)).toEqual(latest);
+      expect(() => envelope({ ...latest, version: '1.39.0' })).toThrow('INVALID');
+      expect(() => envelope({ ...latest, body: { ...body, extra: true } })).toThrow('INVALID');
+      return;
+    }
     if (body.action === 'review') {
       expect(write).toBe(false);
       expect(envelope({ ...paged, version: '1.39.0' }).body).toEqual(body);

@@ -156,3 +156,14 @@ git diff --check                                            通过
 
 - `pnpm run web:board` 覆盖两个会话、503 项任务、1,000 条关联、320 至 2496 像素宽度、明暗主题和分屏。首屏仅取摘要。修复首次查询取到旧任务、活动任务误显空闲的问题。复测覆盖快捷访问保留搜索条件。候选交付使用模拟响应。
 - `pnpm run web:direct` 覆盖连接管理、取消和断开窗口。嵌套的确认窗口收到 Escape 时保持设置开启。开发期间另跑过 `web:smoke`、`web:privacy`、共享界面类型检查、`check:web` 与 `lint`。未做其他平台原生联验。
+
+### P8-N04 会话分组、跨会话调度及合并
+
+2026-12-28 在 macOS arm64、Node 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55 和 Electron 45.8.2 下验证。WB 1.40，最终 Web 构建 `161be751b2f366c1b840a663f4ce95c3505531be7d2dbc3bff6a43547bc2c38b`。全部使用临时项目档案。
+
+- `pnpm run check:protocols`、`pnpm run test:contracts` 的 253 项契约、`pnpm run check:web`、共享界面类型检查、格式和 lint 通过。先前新表单的两个控件漏设自动恢复选项，已补齐。磁盘不足和源码构建过期导致的两轮失败均在重新装配后复测。`pnpm exec vitest run tests/web --maxWorkers=1` 最终 20 个文件、395 项全部通过。
+- 130 个会话跨页移动后无重复和遗漏，旧水位被拒绝。604 条合并历史逐页比对顺序和唯一性，覆盖嵌套合并、清空来源、不同授信、重复回执、活动任务拒绝和重启恢复。
+- `pnpm run web:sessions` 通过真实网关验证折叠、拖动排序、跨组移动、来源、短期标记、回收、恢复、归档后未分组、合并、双向翻页和刷新。触控模拟首次发现浏览器接管纵向拖动，修复后长按与 Alt 加方向键均通过。合并后实际从输入框发送一次 Super 消息，本地回环模型只收到一次请求，且含两边的历史。刷新后仍能看到回复。
+- `node scripts/web-main-ui.test.mjs` 和 `node scripts/web-team.test.mjs` 覆盖 Main 查询 Super 与 Worker、并发、队列、重启、短期复用边界和指名派工恢复。派工链路使用本地脚本模型和合成工程回执。另在开发过程中通过 `test:web-arcs` 的浏览器协作专项和 `node scripts/web-arcs-keys.mjs` 的中英文键盘操作。
+- `pnpm run app:build` 后复用同版 Electron 框架，在独立目录重新装配 ASAR、产品和客机内容。产品清单 SHA-256 为 `6fac1924163768565a8f953ccfc6c3b614eb1ac272a03b12512dd1426685d0f9`。清单、ASAR、Electron 开关与 `codesign --verify --deep --strict` 均通过。对包内程序执行 `app:smoke` 和 `web:sessions --desktop`，桌面启动、浏览器续聊、重启、共享网关、不同构建、离线重连与桌面会话流程均通过。
+- macOS 本地临时签名仅供测试。没有调用付费模型，未对用户档案、原生触屏设备、Windows 或 Linux 桌面做本轮联验，未更新公开安装包。

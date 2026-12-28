@@ -15,6 +15,8 @@ import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import {
   branchPage36 as branchPage,
   clearPreview,
+  mergedHistory,
+  type MergedHistory,
   modelScope,
   threadPage36 as threadPage,
   turnPoint,
@@ -54,6 +56,8 @@ import {
   recentReviews,
   reviewPart,
 } from './review.js';
+import { readDirectory, organize, mergeSessions } from './session-directory.js';
+import { mergeHead, mergedRefs } from './session-merge.js';
 import { conversationMode, type Family, sessionFamily } from './session-mode.js';
 import { modelCheck } from './settings.js';
 import { requestRetry, viewTeam } from './team-records.js';
@@ -253,6 +257,39 @@ export async function dispatch(
       'DENIED',
     );
   }
+  function projectTurn(id: string, session: string) {
+    const r = visible(id);
+    requireThat(r.id === id && r.project === p.id && r.session === session, 'DENIED');
+    const input = db.need<ProductInput>('input', r.id);
+    requireThat(input.project === p.id && input.session === r.session && input.key === r.key, 'DENIED');
+    const result = buildResult(db, r);
+    const delivery = saveResult(db, r);
+    const routed = db.get<{ reason: 'guided' | 'removed' }>('message-route', r.id)?.reason;
+    const assignment = dispatchView(db, trust, r);
+    const noChange = result === 'empty';
+    const interrupted = interruptedBuild(db, r);
+    const shown = interrupted
+      ? {
+          ...r,
+          state: 'failed' as const,
+          reason: r.reason === 'REQUEST_LIMIT' ? r.reason : 'BRIDGE_LOST',
+        }
+      : noChange
+        ? { ...r, state: 'failed' as const, reason: 'NO_CHANGE' }
+        : r;
+    return {
+      ...publicRun(shown),
+      ...(assignment ? { dispatch: assignment } : routed && { routed }),
+      ...(delivery && { delivery }),
+      // A batch has its own Worker and review links but no new user message.
+      input: db.get('module-source', r.id) ? '' : input.text,
+      ...(!interrupted && !noChange && result === 'candidate'
+        ? buildReply(db, r, input, trust, true, delivery)
+        : { answer: interrupted ? interruptionReply(input.text) : noChange ? '' : (r.answer ?? '') }),
+      review: result === 'candidate',
+      terminal: !!db.get('terminal', r.id),
+    };
+  }
   async function execute(): Promise<unknown> {
     switch (b.action) {
       case 'overview':
@@ -266,6 +303,64 @@ export async function dispatch(
         return readWorkbenchLayout(db, p.id, trust, generation);
       case 'setLayout':
         return saveWorkbenchLayout(db, p.id, trust, generation, b);
+      case 'sessionDirectory':
+        matches(b.watermark, b.after);
+        return readDirectory(db, trust, b.after, cursor);
+      case 'organizeSessions':
+        return db.command(b.key, [p.id, trust, b], () => {
+          verify();
+          return organize(db, trust, b);
+        });
+      case 'mergeSessions': {
+        const id = db.command(b.key, [p.id, trust, b], () => {
+          verify();
+          return mergeSessions(db, trust, b);
+        });
+        return display(db.need<Conversation>('conversation', id));
+      }
+      case 'mergedHistory': {
+        matches(b.watermark, b.after);
+        const c = db.need<Conversation>('conversation', b.session);
+        const head = mergeHead(db, b.session, trust);
+        requireThat(
+          head && c.id === b.session && c.project === db.project && c.state !== 'cleared',
+          'DENIED',
+        );
+        const items: MergedHistory['items'] = [];
+        let next: number | null = null;
+        const known = new Map<string, ReturnType<typeof projectTurn>>();
+        for (const { ref, run, offset } of mergedRefs(db, c.id, trust, b.after)) {
+          const turn = known.get(run.id) ?? projectTurn(run.id, ref.session);
+          known.set(run.id, turn);
+          const text = ref.role === 'user' ? turn.input : turn.answer;
+          const item = {
+            session: ref.session,
+            run: ref.run,
+            at: ref.at,
+            role: ref.role,
+            text,
+            state: turn.state,
+          };
+          if (
+            items.length >= 16 ||
+            (items.length && !fits({ items: [...items, item], padding: ' '.repeat(1024) }))
+          ) {
+            next = offset - 1;
+            break;
+          }
+          items.push(item);
+        }
+        return mergedHistory({
+          project: p.id,
+          trust,
+          generation,
+          session: c.id,
+          cursor,
+          total: head.total,
+          next,
+          items,
+        });
+      }
       case 'snapshot': {
         matches(b.watermark, b.after);
         const rows = db.list<Conversation>('conversation').reverse();
@@ -527,39 +622,7 @@ export async function dispatch(
           );
         }
         const { ids, total } = db.sessionRuns(b.session, trust, b.after, 4);
-        const items = ids.map((id) => {
-          const r = visible(id);
-          requireThat(r.id === id && r.project === p.id && r.session === b.session, 'DENIED');
-          const input = db.need<ProductInput>('input', r.id);
-          requireThat(input.project === p.id && input.session === r.session && input.key === r.key, 'DENIED');
-          const result = buildResult(db, r);
-          const delivery = saveResult(db, r);
-          const routed = db.get<{ reason: 'guided' | 'removed' }>('message-route', r.id)?.reason;
-          const assignment = dispatchView(db, trust, r);
-          const noChange = result === 'empty';
-          const interrupted = interruptedBuild(db, r);
-          const shown = interrupted
-            ? {
-                ...r,
-                state: 'failed' as const,
-                reason: r.reason === 'REQUEST_LIMIT' ? r.reason : 'BRIDGE_LOST',
-              }
-            : noChange
-              ? { ...r, state: 'failed' as const, reason: 'NO_CHANGE' }
-              : r;
-          return {
-            ...publicRun(shown),
-            ...(assignment ? { dispatch: assignment } : routed && { routed }),
-            ...(delivery && { delivery }),
-            // A batch has its own Worker and review links but no new user message.
-            input: db.get('module-source', r.id) ? '' : input.text,
-            ...(!interrupted && !noChange && result === 'candidate'
-              ? buildReply(db, r, input, trust, true, delivery)
-              : { answer: interrupted ? interruptionReply(input.text) : noChange ? '' : (r.answer ?? '') }),
-            review: result === 'candidate',
-            terminal: !!db.get('terminal', r.id),
-          };
-        });
+        const items = ids.map((id) => projectTurn(id, b.session));
         const branch = b.after ? [] : branchHistory(db, b.session, trust);
         const family = sessionFamily(db, b.session, trust);
         const active = b.after ? undefined : activeWork(db, trust, b.session);
@@ -1012,7 +1075,7 @@ export async function dispatch(
         // Large manifests and patches are bounded independently of the candidate.
         (['turnPreview', 'inbox', 'developmentTeam', 'workerThread', 'review', 'source'].includes(b.action) &&
           Buffer.byteLength(JSON.stringify(value)) <= 16 * 1024 * 1024 - 4096) ||
-        (['thread', 'branchHistory'].includes(b.action) &&
+        (['thread', 'branchHistory', 'mergedHistory'].includes(b.action) &&
           Buffer.byteLength(JSON.stringify(value)) <= conversationLimit),
       'BUDGET',
     );

@@ -1808,7 +1808,7 @@ export const buildOptionsSchema39 = record(
 export const developmentTeamSchema39 = developmentTeamView(maxTeamSize, candidateFileLimit);
 export const turnPreviewSchema39 = turnPreviewView(candidateFileLimit);
 export const workerThreadSchema39 = workerManifest(candidateFileLimit);
-export const currentCatalogue = manifestCatalogue(candidateFileLimit).map((command) => {
+export const catalogue39 = manifestCatalogue(candidateFileLimit).map((command) => {
   const fields = command.schema.properties;
   if (command.action === 'configureBuild')
     return { ...command, schema: record({ ...fields, duration: duration39 }) };
@@ -1822,7 +1822,94 @@ export const currentCatalogue = manifestCatalogue(candidateFileLimit).map((comma
     };
   return command;
 });
-export const requestSchema = wire('1.39.0', currentCatalogue);
+// WB08 directory keys identify a presentation row only. The project host
+// resolves immutable sources and permissions independently for every read.
+const directoryPage = {
+  project: id,
+  trust: pos,
+  generation: pos,
+  cursor: nat,
+  total: nat,
+  next: nullable(pos),
+};
+const lifetime = choice('long', 'short');
+export const sessionDirectorySchema = record({
+  ...directoryPage,
+  revision: nat,
+  sessions: list(
+    record(
+      {
+        ...current.properties,
+        family: choice('super', 'direct', 'new'),
+        pinned: yes,
+        collapsed: yes,
+        merged: yes,
+      },
+      ['parent'],
+    ),
+    128,
+  ),
+  workers: list(
+    record(
+      {
+        id: digest,
+        session,
+        run,
+        role: choice('developer', 'reviewer'),
+        workerId: id,
+        title: text(128),
+        group: nullable(session),
+        linked: nullable(session),
+        recycled: yes,
+        lifetime,
+      },
+      ['workerId'],
+    ),
+    128,
+  ),
+});
+export const mergedHistorySchema = record({
+  ...directoryPage,
+  session,
+  items: list(
+    record({
+      session,
+      run,
+      at: amount,
+      role: choice('user', 'assistant'),
+      text: longText(),
+      state: turn.properties['state'],
+    }),
+    16,
+  ),
+});
+const update = {
+  oneOf: [
+    record({ kind: { const: 'order' }, session, before: nullable(session) }),
+    record({ kind: { const: 'group' }, worker: digest, group: nullable(session), before: nullable(digest) }),
+    record({ kind: { const: 'collapse' }, session, collapsed: yes }),
+    record({ kind: { const: 'recycle' }, worker: digest, recycled: yes }),
+    record({ kind: { const: 'lifetime' }, worker: digest, lifetime }),
+  ],
+};
+const command40 = (action: string, fields: Shape, write = false) => ({
+  action,
+  protocol: 'WB08',
+  write,
+  schema: record({ action: { const: action }, ...(write ? { key: uuid } : {}), ...fields }),
+});
+export const currentCatalogue = [
+  ...catalogue39,
+  command40('sessionDirectory', { after, watermark: nat }),
+  command40('organizeSessions', { revision: nat, update }, true),
+  command40(
+    'mergeSessions',
+    { session, revision, other: session, otherRevision: revision, title: text(120) },
+    true,
+  ),
+  command40('mergedHistory', { session, after, watermark: nat }),
+];
+export const requestSchema = wire('1.40.0', currentCatalogue);
 export const ipcSchema = local(currentCatalogue);
 export const replySchema = {
   oneOf: [

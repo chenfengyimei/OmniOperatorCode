@@ -151,6 +151,7 @@
     "web:boundaries": "node scripts/web-boundaries.mjs",
     "web:stream-faults": "node scripts/web-stream-faults.mjs",
     "web:board": "node scripts/web-board.mjs",
+    "web:sessions": "node scripts/web-sessions.mjs",
     "web:permissions": "node --experimental-test-module-mocks scripts/web-permissions.mjs",
     "web:sidebar": "node scripts/web-sidebar.mjs",
     "web:scale": "node scripts/web-scale.mjs",

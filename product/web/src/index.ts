@@ -23,6 +23,8 @@ import type {
   ReplyFile,
   TasksPage,
   ThreadPage,
+  SessionDirectory,
+  MergedHistory,
   ToolTrace,
   TurnPoint,
   TurnPreview,
@@ -45,6 +47,9 @@ import {
   catalogue36,
   catalogue37,
   catalogue38,
+  catalogue39,
+  sessionDirectorySchema,
+  mergedHistorySchema,
   currentCatalogue,
   clearPreviewSchema,
   developmentTeamSchema39,
@@ -143,6 +148,8 @@ export type {
   ReplyFile,
   TasksPage,
   ThreadPage,
+  SessionDirectory,
+  MergedHistory,
   ToolTrace,
   TurnPoint,
   TurnPreview,
@@ -192,7 +199,8 @@ export type Envelope = {
     | '1.36.0'
     | '1.37.0'
     | '1.38.0'
-    | '1.39.0';
+    | '1.39.0'
+    | '1.40.0';
   request: string;
   build: string;
   instance: string;
@@ -303,7 +311,10 @@ const priorCurrent = byAction<Envelope>(latestCatalogue, '1.35.0');
 const v136 = byAction<Envelope>(catalogue36, '1.36.0');
 const v137 = byAction<Envelope>(catalogue37, '1.37.0');
 const v138 = byAction<Envelope>(catalogue38, '1.38.0');
-const current = byAction<Envelope>(currentCatalogue, '1.39.0');
+const v139 = byAction<Envelope>(catalogue39, '1.39.0');
+const current = byAction<Envelope>(currentCatalogue, '1.40.0');
+export const sessionDirectory = checker<SessionDirectory>(sessionDirectorySchema);
+export const mergedHistory = checker<MergedHistory>(mergedHistorySchema);
 
 export { candidateLimits, candidateFileLimit, maxRequests, maxTeamSize, minRequests } from './schema.js';
 export const budgetPolicy = checker<BudgetPolicy>(budgetPolicySchema);
@@ -441,7 +452,8 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.36.0') return v136(raw);
     if (raw.version === '1.37.0') return v137(raw);
     if (raw.version === '1.38.0') return v138(raw);
-    if (raw.version === '1.39.0') return current(raw);
+    if (raw.version === '1.40.0') return current(raw);
+    if (raw.version === '1.39.0') return v139(raw);
     if (raw.version === '1.30.0') return v130(raw);
     if (raw.version === '1.22.0') return v122(raw);
     if (raw.version === '1.21.0') return v121(raw);

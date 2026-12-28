@@ -119,8 +119,17 @@ export async function browserEditor(root: string, path: string, phase?: 'interru
       .locator('.rail .links')
       .getByRole('button', { name: 'Workbench', exact: true })
       .count();
+    const unified =
+      dashboard &&
+      !(await page.locator('.links').getByRole('button', { name: 'Collaboration', exact: true }).count());
+    const dashboardHome = () =>
+      page.locator('.links').getByRole('button', { name: 'Workbench', exact: true }).click();
     async function collaboration() {
-      await page.locator('.links').getByRole('button', { name: 'Collaboration', exact: true }).click();
+      if (unified) await dashboardHome();
+      await page
+        .locator(unified ? '.wb-utilities' : '.links')
+        .getByRole('button', { name: 'Collaboration', exact: true })
+        .click();
       if (dashboard)
         await page.getByRole('button', { name: 'Advanced collaboration settings', exact: true }).click();
     }
@@ -142,7 +151,8 @@ export async function browserEditor(root: string, path: string, phase?: 'interru
     async function recover(original: string) {
       if (phase !== 'recover') throw Error('Expected a new read-only page');
       const button = (name: string) => page.getByRole('button', { name, exact: true }).first();
-      if (dashboard) await button('Project status').click();
+      if (unified) await dashboardHome();
+      else if (dashboard) await button('Project status').click();
       await button('Recovery').click();
       const row = page.locator('.recent-row button.nav[data-intent="' + original + '"]');
       await row.waitFor();

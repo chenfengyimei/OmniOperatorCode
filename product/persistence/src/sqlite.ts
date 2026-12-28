@@ -200,6 +200,61 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       .all(session, trust, JSON.stringify(pendingStates))
       .map((r) => String(r['id']));
   }
+  // The rail reads only identifiers and role flags, never tool output or
+  // conversation bodies. A Worker may be assigned before its first call.
+  function workerSources(trust: number) {
+    return prepare(`SELECT r.id, json_extract(r.body,'$.session') AS session,
+          json_type(t.body,'$.payload.reviewer')='object' AS reviewer, w.id AS roster
+      FROM (SELECT id FROM records WHERE kind='worker-thread'
+            UNION SELECT id FROM records WHERE kind='worker-roster') AS source
+      JOIN records r ON r.kind='run' AND r.id=source.id
+      JOIN records b ON b.kind='binding' AND b.id=r.id
+      LEFT JOIN records t ON t.kind='worker-thread' AND t.id=r.id
+      LEFT JOIN records w ON w.kind='worker-roster' AND w.id=r.id
+      WHERE json_extract(b.body,'$.trust')=? AND json_extract(r.body,'$.project')=?
+        AND json_extract(r.body,'$.id')=r.id AND json_extract(r.body,'$.mode')='build'
+        AND NOT coalesce(json_extract(b.body,'$.inspect'),0)
+        AND NOT coalesce(json_extract(b.body,'$.direct'),0)
+        AND NOT EXISTS(SELECT 1 FROM records c WHERE c.kind='recheck' AND c.id=r.id)
+      ORDER BY r.rowid DESC`)
+      .all(trust, project)
+      .map((r) => ({
+        run: String(r['id']),
+        session: String(r['session']),
+        reviewer: !!r['reviewer'],
+        roster: !!r['roster'],
+      }));
+  }
+  // Build the chronological index once, in the same transaction that
+  // archives the two originals. Return no prompts, answers or tool payloads.
+  function mergeTurns(left: string, right: string, trust: number) {
+    requireThat(db.isTransaction, 'CONFLICT');
+    return prepare(`WITH times AS (
+      SELECT json_extract(body,'$.run') AS run,session,min(seq) AS first,max(seq) AS last
+      FROM events WHERE session IN (?,?) AND json_extract(body,'$.kind') GLOB 'run.*'
+      GROUP BY session,run
+    )
+    SELECT r.id,r.rowid AS ordinal,json_extract(r.body,'$.session') AS source,
+       json_extract(r.body,'$.created') AS created, times.first,times.last,
+       json_extract(e.body,'$.at') AS finished,
+       EXISTS(SELECT 1 FROM records m WHERE m.kind='module-source' AND m.id=r.id) AS batch
+      FROM records r JOIN records b ON b.kind='binding' AND b.id=r.id
+      LEFT JOIN times ON times.run=r.id AND times.session=json_extract(r.body,'$.session')
+      LEFT JOIN events e ON e.seq=times.last
+      WHERE r.kind='run' AND json_extract(r.body,'$.session') IN (?,?)
+        AND json_extract(b.body,'$.trust')=? AND json_extract(r.body,'$.project')=?
+        AND NOT EXISTS(SELECT 1 FROM records c WHERE c.kind='recheck' AND c.id=r.id)`)
+      .all(left, right, left, right, trust, project)
+      .map((r) => ({
+        session: String(r['source']),
+        run: String(r['id']),
+        created: Number(r['created']),
+        finished: Math.max(Number(r['created']), Number(r['finished'] ?? 0)),
+        first: Number(r['first'] ?? r['ordinal']),
+        last: Number(r['last'] ?? r['ordinal']),
+        batch: !!r['batch'],
+      }));
+  }
   // The thread window and a recovery locator must use identical trust,
   // ordering and user-facing run rules. Recheck workers are internal runs
   // linked to an original candidate and must not appear as duplicate turns.
@@ -371,6 +426,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     // Remove all overflow pages in the same clear transaction. Deletion must
     // not depend on trusting a potentially damaged transcript or its count.
     if (pageField(kind)) prepare('DELETE FROM records WHERE kind=?').run(kind + '-pages:' + id);
+    if (kind === 'merged-index') prepare('DELETE FROM records WHERE kind=?').run('merged-pages:' + id);
     if (kind === 'review') prepare('DELETE FROM records WHERE kind=?').run('review-pages:' + id);
     if (kind === 'worker-thread') prepare('DELETE FROM records WHERE kind=?').run('worker-pages:' + id);
   }
@@ -499,6 +555,8 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     latestRecheck,
     pendingRuns,
     sessionRuns,
+    workerSources,
+    mergeTurns,
     turnPoint,
     modelSteps,
     put,

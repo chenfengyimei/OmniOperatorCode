@@ -1,6 +1,7 @@
 import { useHost } from './host.js';
 import type {
   BranchPage,
+  MergedHistory,
   BuildOptions,
   ClearPreview,
   Readiness,
@@ -914,6 +915,132 @@ function Turn({
     </MessageTurn>
   );
 }
+function MergedMessages({
+  session,
+  tools,
+  choose,
+  cursor,
+}: {
+  session: string;
+  tools: Tools;
+  choose: (id: string) => void;
+  cursor: number;
+}) {
+  const { request, project, generation, lang: en } = tools;
+  const [trail, move] = useState([0]);
+  const [result, set] = useState<MergedHistory>();
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    const after = trail.at(-1) ?? 0;
+    const controller = new AbortController();
+    const { signal } = controller;
+    fail(false);
+    void request<MergedHistory>(
+      { action: 'mergedHistory', session, watermark: after ? cursor : 0, after },
+      signal,
+    )
+      .then((page) => {
+        if (signal.aborted) return;
+        if (
+          page.project !== project.id ||
+          page.trust !== project.trust ||
+          page.generation !== generation ||
+          page.session !== session ||
+          (after > 0 && page.cursor !== cursor) ||
+          (page.next !== null && page.next <= after)
+        )
+          throw Error('CONFLICT');
+        set(page);
+      })
+      .catch(() => {
+        if (!signal.aborted) fail(true);
+      });
+    return () => controller.abort();
+  }, [request, project.id, project.trust, generation, session, trail, cursor]);
+  const after = trail.at(-1) ?? 0;
+  if (failed)
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          move([0]);
+          tools.refresh();
+        }}
+      >
+        {en ? 'Reload merged history' : '重新读取合并记录'}
+      </button>
+    );
+  if (!result) return <p className="muted">{en ? 'Loading messages…' : '正在读取合并记录…'}</p>;
+  const next = result.next;
+  return (
+    <section className="merged-history" aria-label={en ? 'Merged history' : '合并记录'}>
+      {next !== null && (
+        <button
+          type="button"
+          className="older"
+          onClick={() => {
+            set(undefined);
+            move([...trail, next]);
+          }}
+        >
+          {en ? 'Earlier messages' : '更早的合并消息'} ↑
+        </button>
+      )}
+      {result.items.toReversed().map((item) => {
+        const user = item.role === 'user';
+        const id = item.run + '-' + item.role;
+        const name = tools.mergedSessions?.get(item.session) ?? (en ? 'Source conversation' : '来源会话');
+        return (
+          <MessageTurn
+            key={id}
+            id={'merged-' + id}
+            en={en}
+            created={item.at}
+            question={user ? requestText(item.text, en) : ''}
+            sender={
+              <button
+                type="button"
+                className="merged-source"
+                title={when(item.at)}
+                onClick={() => choose(item.session)}
+              >
+                <Icon name="history" size={13} />
+                <span>{name}</span> · {user ? (en ? 'You' : '你') : 'Super'} · {messageClock.format(item.at)}
+                <Icon name="arrow" size={12} />
+              </button>
+            }
+          >
+            {!user &&
+              (item.text ? (
+                <>
+                  <Text value={item.text} />
+                  <div className="response-actions">
+                    <CopyMessage text={item.text} en={en} />
+                  </div>
+                </>
+              ) : (
+                <Status state={item.state} en={en} />
+              ))}
+          </MessageTurn>
+        );
+      })}
+      {after > 0 && (
+        <button
+          type="button"
+          className="older"
+          onClick={() => {
+            set(undefined);
+            move(trail.slice(0, -1));
+          }}
+        >
+          {en ? 'Newer messages' : '较新的合并消息'} ↓
+        </button>
+      )}
+      <div className="merge-line">{en ? 'Merged history ends here' : '以上为合并记录'}</div>
+    </section>
+  );
+}
+
 function BranchContext({ thread, tools }: { thread: ThreadPage; tools: Tools }) {
   const { lang: en, request, error, refresh } = tools;
   const count = thread.branchCount ?? thread.branch.length;
@@ -995,6 +1122,7 @@ function SessionActions({
   choose,
   canBranch,
   canArchive,
+  worker,
   change,
   thread,
   tools,
@@ -1005,6 +1133,7 @@ function SessionActions({
 }: Pick<Props, 'tools' | 'commands' | 'followChat' | 'menu' | 'branch' | 'choose'> & {
   canBranch: boolean;
   canArchive: boolean;
+  worker: boolean;
   change: (state: 'archive' | 'resume') => Promise<void>;
   thread: ThreadPage;
   draftRevision: number | undefined;
@@ -1086,31 +1215,36 @@ function SessionActions({
         <Icon name="branch" size={16} />
         {en ? 'Branch' : '分支'}
       </button>
-      <button
-        type="button"
-        role="menuitem"
-        disabled={!canArchive}
-        onClick={() => {
-          dismiss();
-          void change(archived ? 'resume' : 'archive');
-        }}
-      >
-        <Icon name={archived ? 'restore' : 'archive'} size={16} />
-        {archived ? (en ? 'Restore' : '恢复') : en ? 'Archive' : '归档'}
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        className="clear-action"
-        disabled={disabled}
-        onClick={() => {
-          dismiss();
-          void open();
-        }}
-      >
-        <Icon name="trash" size={16} />
-        {label}
-      </button>
+      {!worker && (
+        <>
+          {' '}
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!canArchive}
+            onClick={() => {
+              dismiss();
+              void change(archived ? 'resume' : 'archive');
+            }}
+          >
+            <Icon name={archived ? 'restore' : 'archive'} size={16} />
+            {archived ? (en ? 'Restore' : '恢复') : en ? 'Archive' : '归档'}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="clear-action"
+            disabled={disabled}
+            onClick={() => {
+              dismiss();
+              void open();
+            }}
+          >
+            <Icon name="trash" size={16} />
+            {label}
+          </button>
+        </>
+      )}
     </>
   );
   return (
@@ -2717,6 +2851,7 @@ function ChatBody(props: Props) {
                 change={change}
                 canBranch={!unavailable && tools.allow('chat')}
                 canArchive={canArchive}
+                worker={!!worker || !!tools.workerLinked?.(session)}
                 draftRevision={rev}
                 disabled={
                   unavailable ||
@@ -2763,6 +2898,15 @@ function ChatBody(props: Props) {
             <button type="button" className="older" disabled={paging} onClick={() => void page(true)}>
               {en ? 'Load earlier' : '加载更早记录'} ↑
             </button>
+          )}
+          {thread && thread.next === null && tools.isMerged?.(session) && (
+            <MergedMessages
+              key={session}
+              session={session}
+              tools={tools}
+              choose={choose}
+              cursor={thread.cursor}
+            />
           )}
           {thread && <BranchContext key={session + '-' + thread.cursor} thread={thread} tools={tools} />}
           {sent?.session === session && !thread && (
@@ -2864,7 +3008,7 @@ function ChatBody(props: Props) {
               )}
             </Turn>
           ))}
-          {!worker && (!session || thread?.items.length === 0) && (
+          {!worker && !tools.isMerged?.(session) && (!session || thread?.items.length === 0) && (
             <div className="welcome">
               <Mark size={46} />
               <h1>

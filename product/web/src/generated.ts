@@ -1271,6 +1271,58 @@ export type WebCommand =
         collapsed?: boolean;
         automatic?: boolean;
       };
+    }
+  | {
+      action: 'sessionDirectory';
+      after: number;
+      watermark: number;
+    }
+  | {
+      action: 'organizeSessions';
+      key: string;
+      revision: number;
+      update:
+        | {
+            kind: 'order';
+            session: string;
+            before: string | null;
+          }
+        | {
+            kind: 'group';
+            worker: string;
+            group: string | null;
+            before: string | null;
+          }
+        | {
+            kind: 'collapse';
+            session: string;
+            collapsed: boolean;
+          }
+        | {
+            kind: 'recycle';
+            worker: string;
+            recycled: boolean;
+          }
+        | {
+            kind: 'lifetime';
+            worker: string;
+            lifetime: 'long' | 'short';
+          };
+    }
+  | {
+      action: 'mergeSessions';
+      key: string;
+      session: string;
+      revision: number;
+      other: string;
+      otherRevision: number;
+      title: string;
+    }
+  | {
+      action: 'mergedHistory';
+      session: string;
+      after: number;
+      watermark: number;
     };
 
 export interface ModelScope {
@@ -1435,6 +1487,71 @@ export interface ModelScope {
     promptUnits: number;
     contextUnits: number | null;
   } | null;
+}
+
+export interface SessionDirectory {
+  project: string;
+  trust: number;
+  generation: number;
+  cursor: number;
+  total: number;
+  next: number | null;
+  revision: number;
+  /**
+   * @minItems 0
+   * @maxItems 128
+   */
+  sessions: {
+    id: string;
+    project: string;
+    revision: number;
+    created: number;
+    title: string;
+    state: 'open' | 'archived';
+    parent?: string;
+    family: 'super' | 'direct' | 'new';
+    pinned: boolean;
+    collapsed: boolean;
+    merged: boolean;
+  }[];
+  /**
+   * @minItems 0
+   * @maxItems 128
+   */
+  workers: {
+    id: string;
+    session: string;
+    run: string;
+    role: 'developer' | 'reviewer';
+    workerId?: string;
+    title: string;
+    group: string | null;
+    linked: string | null;
+    recycled: boolean;
+    lifetime: 'long' | 'short';
+  }[];
+}
+
+export interface MergedHistory {
+  project: string;
+  trust: number;
+  generation: number;
+  cursor: number;
+  total: number;
+  next: number | null;
+  session: string;
+  /**
+   * @minItems 0
+   * @maxItems 16
+   */
+  items: {
+    session: string;
+    run: string;
+    at: number;
+    role: 'user' | 'assistant';
+    text: string;
+    state: 'queued' | 'approval' | 'paused' | 'running' | 'completed' | 'cancelled' | 'failed' | 'review';
+  }[];
 }
 
 export interface BudgetCenter {

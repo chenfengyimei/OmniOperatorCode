@@ -180,6 +180,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
       const sid = command(a.key, () => {
         const c = session(a.session);
         requireThat(c.state !== 'cleared' && c.revision === a.revision, 'CONFLICT');
+        requireThat(a.action === 'resume' || !db.get('worker-source', c.id), 'DENIED');
         const all = runs.all().filter((r) => r.session === c.id);
         requireThat(!all.some(pending), 'CONFLICT');
         if (a.action === 'clear') {
@@ -201,6 +202,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
           db.remove('session-tuning', c.id);
           db.remove('context-usage', c.id);
           db.remove('branch', c.id);
+          db.remove('merged-index', c.id);
           db.remove('branch-scope', c.id);
           db.remove('title-scope', c.id);
           db.remove('session-pin', c.id);

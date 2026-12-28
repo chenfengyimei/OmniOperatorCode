@@ -28,6 +28,7 @@ import { moduleGoals, taskGroups } from '../product/composition/dist/development
 import { diagnosticOutput, diagnostics } from '../product/composition/dist/diagnostics.js';
 import {
   mainRecords,
+  superRecords,
   queryRecords,
   queryTools,
   queryEvent,
@@ -42,7 +43,13 @@ import {
   startedWork,
   unlink,
 } from '../product/composition/dist/work-queue.js';
-import { chooseWorkers, saveRoster, workerHistory } from '../product/composition/dist/worker-directory.js';
+import {
+  chooseWorkers,
+  saveRoster,
+  workerHistory,
+  workerPreference,
+  workerRowId,
+} from '../product/composition/dist/worker-directory.js';
 import { detailKey, saveMessages } from '../product/composition/dist/worker-pages.js';
 import {
   checkReceipt,
@@ -271,7 +278,15 @@ try {
     round('继续登录系统\n\n[Source reference {}]\n@worker:' + pay.id, [['index.html']]).id,
     auth.id,
   );
-  assert.throws(() => round('@worker:' + pay.id + ' 继续', [['index.html']], other));
+  assert.equal(round('@worker:' + pay.id + ' 继续', [['index.html']], other).id, pay.id);
+  assert.throws(() => round('@worker:' + pay.id + ' 继续', [['index.html']], other, 2), /DENIED/);
+  const temporary = round('新任务', [['temporary.ts']]);
+  const tempRow = workerRowId(db, 1, 'developer', temporary.id);
+  db.atomic(() => db.put('worker-preference', tempRow, { lifetime: 'short', recycled: true }));
+  assert.notEqual(round('继续', [['temporary.ts']], other).id, temporary.id);
+  assert(workerPreference(db, tempRow).recycled);
+  assert.equal(round('@worker:' + temporary.id, [['temporary.ts']], other).id, temporary.id);
+  assert.deepEqual(workerPreference(db, tempRow), { recycled: false, lifetime: 'short' });
   const restored = round('新任务', [['orphan.ts']]);
   db.atomic(() => db.put('applied', restored.source.run, { state: 'restored' }));
   assert.notEqual(round('调整文件', [['orphan.ts']], other).id, restored.id);
@@ -287,11 +302,19 @@ try {
     Math.min(list.total, 10),
   );
   const records = queryRecords(snapshot, 'get_worker_records', JSON.stringify({ workerId: a.id }));
-  assert.equal(records.total, workerHistory(db, 1, session).filter((x) => x.member.workerId === a.id).length);
+  assert.equal(records.total, workerHistory(db, 1).filter((x) => x.member.workerId === a.id).length);
   assert(!JSON.stringify(snapshot).includes('private-text'));
-  assert(!snapshot.some((row) => row.run === c.source.run));
+  assert(snapshot.some((row) => row.run === c.source.run && row.session === other));
+  const supers = superRecords(db, 1, db.list('run'), '');
+  const mains = queryRecords(snapshot, 'list_super_sessions', '{}', supers);
+  assert.deepEqual(new Set(mains.records.map((r) => r.session)), new Set([session, other]));
+  const details = queryRecords(snapshot, 'get_super_records', JSON.stringify({ session: other }), supers);
+  assert(details.records.every((row) => row.session === other));
+  assert(details.records.some((row) => row.workerIds.includes(pay.id)));
+  assert(!JSON.stringify(supers).includes('private-text'));
+  assert.throws(() => queryRecords(snapshot, 'get_super_records', '{}', supers), /DENIED/);
   assert.deepEqual(
-    mainRecords(db, session, 2, db.list('run'), () => undefined),
+    mainRecords(db, session, 2, db.list('run'), () => undefined).filter((r) => r.session === session),
     [],
   );
   assert.throws(() => queryRecords(snapshot, 'get_worker_records', '{"session":"foreign"}'));

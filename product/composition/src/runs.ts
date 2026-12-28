@@ -23,7 +23,7 @@ import { environmentLimit, environmentView } from './environment.js';
 import { conversationHistory, localHistory } from './history.js';
 import { type Inspection, investigation, isInvestigation } from './investigation.js';
 import { checksum, restricted } from './link.js';
-import { type MainRecords, mainRecords } from './main-queries.js';
+import { type MainRecords, mainRecords, type SuperRecords, superRecords } from './main-queries.js';
 import { explanation, reportInput, storeReport } from './main-report.js';
 import {
   historyLimit,
@@ -257,8 +257,11 @@ export function coordinator(
     work?: ReturnType<typeof prepareBuild>,
     inspection?: Inspection,
     records?: MainRecords,
+    supers?: SuperRecords,
   ) {
     if (records) text += '\nApproved read-only Worker records (snapshot): ' + JSON.stringify(records);
+    if (supers?.length)
+      text += '\nApproved read-only Super request states (snapshot): ' + JSON.stringify(supers);
     const hash = approvalDigest(run, text, s, project().revision, work?.spec ?? inspection ?? null);
     const existing = db.get<ProductApproval>('approval', run.id);
     const source = db.get<{ run: string }>('recheck', run.id)?.run;
@@ -299,6 +302,7 @@ export function coordinator(
       db.put('disclosure', run.id, {
         prompt: text,
         ...(records && { records }),
+        ...(supers?.length && { supers }),
         model: s.model,
         endpoint: s.endpoint,
         ...(work ? { spec: work.spec } : {}),
@@ -516,13 +520,20 @@ export function coordinator(
           ...(readOnly && { inspect: true as const }),
         };
     const directoryRead = conversation?.discussion && !conversation.role && !readOnly;
-    const priorDisclosure = directoryRead && db.get<{ records?: MainRecords }>('disclosure', run.id);
-    const snapshot = directoryRead
-      ? priorDisclosure
+    const priorDisclosure =
+      directoryRead && db.get<{ records?: MainRecords; supers?: SuperRecords }>('disclosure', run.id);
+    const scope = directoryRead && !priorDisclosure ? all() : undefined;
+    const supers = scope
+      ? superRecords(db, p.revision, scope, run.id)
+      : priorDisclosure
+        ? priorDisclosure.supers
+        : undefined;
+    const snapshot = scope
+      ? mainRecords(db, run.session, p.revision, scope, (r) => saveResult(db, r))
+      : priorDisclosure
         ? priorDisclosure.records
-        : mainRecords(db, run.session, p.revision, all(), (r) => saveResult(db, r))
-      : undefined;
-    const records = snapshot?.length ? snapshot : undefined;
+        : undefined;
+    const records = snapshot?.length || supers?.length ? (snapshot ?? []) : undefined;
     // A named target is a new assignment. Do not invite an old project
     // objective to supersede it, or include unrelated history in its approval.
     if (!readOnly && !check) {
@@ -632,7 +643,7 @@ export function coordinator(
     if ((work || readOnly) && !disclosure(run, text, s, work, readOnly?.inspection)) return;
     let credential: string | undefined;
     if (!check && s.provider !== 'local') {
-      if (!work && !readOnly && !disclosure(run, text, s, undefined, undefined, records)) return;
+      if (!work && !readOnly && !disclosure(run, text, s, undefined, undefined, records, supers)) return;
       credential = models.key(run.id);
       requireThat(credential, 'UNAVAILABLE');
     }
@@ -967,6 +978,7 @@ export function coordinator(
           ...conversation,
           ...(records && {
             records,
+            ...(supers && { supers }),
             reserveQuery: remaining,
             queried: (kind: string) =>
               db.atomic(() =>

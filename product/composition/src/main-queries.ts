@@ -1,7 +1,8 @@
-import type { ProductApproval, ProductRun } from '@omnioperator/pd-contracts';
+import type { Conversation, ProductApproval, ProductRun } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import { buildReviewRequiresInspection } from './build-recovery.js';
+import { sessionFamily } from './session-mode.js';
 import { pendingBudget } from './dispatch-budget.js';
 import { readSteps, reportedMembers } from './team-records.js';
 import { roster } from './worker-directory.js';
@@ -85,7 +86,10 @@ export function mainRecords(
   for (const run of runs.toReversed()) {
     if (
       run.project !== db.project ||
-      run.session !== session ||
+      (run.session !== session &&
+        (!['open', 'archived'].includes(db.get<Conversation>('conversation', run.session)?.state ?? '') ||
+          !!db.get('worker-source', run.session) ||
+          db.get<{ direct?: boolean }>('binding', run.id)?.direct)) ||
       run.mode !== 'build' ||
       db.get<{ trust: number }>('binding', run.id)?.trust !== trust ||
       db.get('recheck', run.id)
@@ -93,7 +97,7 @@ export function mainRecords(
       continue;
     const team = roster(db, trust, run.id);
     if (!team) continue;
-    requireThat(team.session === session, 'DENIED');
+    requireThat(team.session === run.session, 'DENIED');
     const steps = readSteps(db, run.id);
     // Unavailable evidence is different from a Worker that has made no calls.
     let unavailable = false;
@@ -189,6 +193,7 @@ export function mainRecords(
       const needsIntervention = needsUserDecision || needsMainIntervention;
       records.push({
         workerId: m.workerId,
+        session: run.session,
         module: cleanText(m.module),
         run: run.id,
         state: run.state,
@@ -229,9 +234,41 @@ export function mainRecords(
 }
 export type MainRecords = ReturnType<typeof mainRecords>;
 
+// Cross-conversation lookup exposes execution facts, never another chat's
+// text, draft, provider settings, commands or grants. Freeze it at approval.
+export function superRecords(db: Journal, trust: number, runs: ProductRun[], current: string) {
+  const sessions = new Map<string, boolean>();
+  return runs.toReversed().flatMap((run) => {
+    if (
+      run.id === current ||
+      run.project !== db.project ||
+      db.get<{ trust: number }>('binding', run.id)?.trust !== trust ||
+      db.get('recheck', run.id)
+    )
+      return [];
+    if (!sessions.has(run.session)) {
+      const c = db.get<Conversation>('conversation', run.session);
+      sessions.set(
+        run.session,
+        !!c &&
+          c.project === db.project &&
+          c.state !== 'cleared' &&
+          sessionFamily(db, c.id, trust) === 'super',
+      );
+    }
+    if (!sessions.get(run.session)) return [];
+    return [{ session: run.session, run: run.id, at: run.created, mode: run.mode, state: run.state }];
+  });
+}
+export type SuperRecords = ReturnType<typeof superRecords>;
+
 const queries = {
+  list_super_sessions:
+    'List Main conversations in the trusted project, newest first. Includes archived sources. Status only, no private messages.',
+  get_super_records:
+    'Page through the request states and Worker assignments of a Super session by full session id. Check Worker delivery before claiming a change was saved.',
   list_worker_sessions:
-    'List Workers in this Main chat, latest assignment per workerId. Use next as offset. Only delivery saved proves writeback.',
+    'List Workers in this trusted project across Main chats, latest assignment per workerId. Use next as offset. Only delivery saved proves writeback.',
   get_worker_records:
     'Get assignments by full workerId, newest first. Activity is a sample. runCalls is run-wide. Use get_worker_activity for all personal calls or get_worker_checks for failures and shared checks.',
   get_worker_activity:
@@ -243,6 +280,8 @@ const queries = {
 };
 // Never turn an arbitrary model-supplied tool name into a journal event.
 const events: Record<keyof typeof queries, string> = {
+  list_super_sessions: 'main.supers',
+  get_super_records: 'main.requests',
   list_worker_sessions: 'main.sessions',
   get_worker_records: 'main.records',
   get_worker_activity: 'main.activity',
@@ -257,6 +296,7 @@ export const queryTools = Object.entries(queries).map(([name, description]) => {
   const assignment = name === 'get_worker_checks' || name === 'get_worker_activity';
   const detail = assignment || name === 'get_worker_records';
   const id = { type: 'string', minLength: 1, maxLength: 128 };
+  const superDetail = name === 'get_super_records';
   return {
     name,
     description,
@@ -264,11 +304,12 @@ export const queryTools = Object.entries(queries).map(([name, description]) => {
       type: 'object',
       additionalProperties: false,
       properties: {
+        ...(superDetail && { session: id }),
         ...(detail && { workerId: id }),
         ...(assignment && { run: id }),
         offset: { type: 'integer', minimum: 0 },
       },
-      required: assignment ? ['workerId', 'run'] : detail ? ['workerId'] : [],
+      required: superDetail ? ['session'] : assignment ? ['workerId', 'run'] : detail ? ['workerId'] : [],
     }),
   };
 });
@@ -315,12 +356,13 @@ function checkPage(rows: MainRecords, workerId: string, run: string, offset: num
   return { available: true, records, total, next: a + b < total ? a + b : null };
 }
 
-export function queryRecords(records: MainRecords, name: string, raw: string) {
+export function queryRecords(records: MainRecords, name: string, raw: string, supers: SuperRecords = []) {
   const args = JSON.parse(raw);
   const activity = name === 'get_worker_activity';
   const assignment = activity || name === 'get_worker_checks';
   const detail = name === 'get_worker_records';
   const attention = name === 'list_worker_attention';
+  const superDetail = name === 'get_super_records';
   const id = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 128;
   requireThat(
     Object.hasOwn(queries, name) &&
@@ -328,14 +370,37 @@ export function queryRecords(records: MainRecords, name: string, raw: string) {
       typeof args === 'object' &&
       !Array.isArray(args) &&
       Object.keys(args).every(
-        (k) => k === 'offset' || ((detail || assignment) && k === 'workerId') || (assignment && k === 'run'),
+        (k) =>
+          k === 'offset' ||
+          (superDetail && k === 'session') ||
+          ((detail || assignment) && k === 'workerId') ||
+          (assignment && k === 'run'),
       ) &&
+      (!superDetail || id(args.session)) &&
       (!(detail || assignment) || id(args.workerId)) &&
       (!assignment || id(args.run)),
     'DENIED',
   );
   const offset = Object.hasOwn(args, 'offset') ? args.offset : 0;
   requireThat(Number.isSafeInteger(offset) && offset >= 0, 'DENIED');
+  if (superDetail || name === 'list_super_sessions') {
+    const seen = new Set<string>();
+    const all = supers.filter((row) => {
+      if (superDetail) return row.session === args.session;
+      if (seen.has(row.session)) return false;
+      seen.add(row.session);
+      return true;
+    });
+    const rows = all.slice(offset, offset + 6).map((row) => ({
+      ...row,
+      ...(superDetail && { workerIds: records.filter((r) => r.run === row.run).map((r) => r.workerId) }),
+    }));
+    return {
+      records: rows,
+      total: all.length,
+      next: offset + rows.length < all.length ? offset + rows.length : null,
+    };
+  }
   if (assignment) return (activity ? activityPage : checkPage)(records, args.workerId, args.run, offset);
   const seen = new Set<string>();
   const rows = records.filter((row) => {

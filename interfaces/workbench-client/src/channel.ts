@@ -104,6 +104,10 @@ export type Tools = {
   projectResults?: boolean;
   teams?: boolean;
   families?: boolean;
+  mergedSessions?: ReadonlyMap<string, string>;
+  isMerged?: (id: string) => boolean;
+  workerLinked?: (id: string) => boolean;
+
   routing?: boolean;
   budgets?: boolean;
   openBudget?: () => void;
@@ -120,6 +124,7 @@ export type Tools = {
 export function negotiate(versions: readonly unknown[]) {
   const negotiated = (
     [
+      '1.40.0',
       '1.39.0',
       '1.38.0',
       '1.37.0',
@@ -190,6 +195,8 @@ export function sessionBindings(
             'review',
             'readiness',
             'thread',
+            'sessionDirectory',
+            'mergedHistory',
             'developmentTeam',
             'workerThread',
             'workerStep',
@@ -242,6 +249,7 @@ export function sessionBindings(
     turnPreview: direct && minor >= 19,
     longTurns: minor >= 36,
     sessionOptions: minor >= 16,
+    directory: minor >= 40,
     sessionPermissions: direct && minor >= 17,
     defaults: direct && Boolean(versions.includes('1.12.0')),
     setup: direct && Boolean(versions.includes('1.11.0')),

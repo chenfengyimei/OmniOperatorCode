@@ -464,3 +464,38 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
  .wb-navigation .wb-tabs{width:100%}
  .wb-utilities{width:100%;justify-content:flex-end;padding-bottom:3px}
 }
+
+/* Session groups are display-only. The menu and fold target have distinct hit areas. */
+.shell .rail .sessions .session-row .nav{flex:1;min-width:0;width:auto;padding-right:5px;user-select:none;-webkit-user-select:none;touch-action:pan-y}
+.shell .rail .sessions .session-row .rail-more{margin-left:0}
+.shell .rail .sessions .session-row:has(.active){background:var(--rail-active)}
+.shell .rail .sessions .session-row:hover{background:var(--rail-hover)}
+.shell .rail .sessions .session-row .tree-fold{min-height:26px;min-width:22px;padding:3px;color:var(--muted);flex:none}
+.shell .rail .sessions .tree-fold[aria-expanded=false] svg{transform:rotate(-90deg)}
+.shell .worker-group{margin:2px 0 4px 19px;padding-left:5px;border-left:1px solid var(--line)}
+.shell .rail .sessions .worker-row .nav{padding-left:22px;gap:5px}
+.shell .rail .sessions .worker-row .nav>svg:first-child{left:5px}
+.shell .rail .sessions .worker-row .nav>svg:not(:first-child){position:static;flex:none}
+.shell .worker-row .nav code{margin-left:auto;color:var(--muted);font-size:10px;flex:none}
+.shell .worker-row .nav[aria-pressed=true]{background:var(--tint);color:var(--brand)}
+.shell .worker-section{display:flex;width:100%;align-items:center;justify-content:flex-start;gap:5px;font-size:12px;font-weight:500;color:var(--muted);margin-top:6px;padding:7px 9px;border-radius:8px}
+.shell .sessions [data-drop=moving]{opacity:.55;cursor:grabbing}
+.shell .sessions [data-drop=inside]{background:var(--tint);box-shadow:inset 0 0 0 1px var(--brand)}
+.shell .sessions [data-drop=before]{box-shadow:0 -2px 0 var(--brand)}
+.shell .sessions [data-drop=after]{box-shadow:0 2px 0 var(--brand)}
+.tree-picker,.merge-conversations,.merge-conversations label{display:grid;gap:10px;min-width:0}
+.tree-picker{max-height:48vh;overflow:auto}
+.tree-picker button{justify-content:flex-start;text-align:start;overflow-wrap:anywhere}
+.merge-conversations{gap:16px;width:min(400px,100%);overflow-wrap:anywhere}
+.merge-conversations :is(input,select){width:100%;min-width:0}
+.merge-conversations p,.merged-source,.merge-line{color:var(--muted);font-size:12px}
+.merge-conversations .wrap{justify-content:flex-end}
+.merged-source{max-width:100%;padding:2px 4px;gap:6px;white-space:nowrap}
+.merged-source span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.merged-history .turn:has(.question-group) .message-sender{text-align:end}
+.merge-line{margin:18px 0;display:flex;align-items:center;gap:12px}
+.merge-line::before,.merge-line::after{content:"";height:1px;flex:1;background:var(--line)}
+@media(pointer:coarse){
+ .shell .rail .sessions .session-row .tree-fold{min-width:36px;min-height:44px}
+ .shell .rail .sessions .session-row .nav{min-height:44px}
+}

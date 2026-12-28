@@ -4,6 +4,7 @@ import { cleanText, pageLimit, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { Exchange } from './model-context.js';
 import { buildAnswer } from './main-report.js';
+import { mergedRefs } from './session-merge.js';
 import { saveResult } from './project-save.js';
 
 // The caller owns the command transaction, including any branch or Worker binding.
@@ -81,44 +82,53 @@ export function saveBranch(db: Journal, session: string, trust: number, exchange
 // uses a separately bounded read. Only the branch snapshot is fixed at twelve.
 export function conversationHistory(db: Journal, session: string, trust: number, limit = 12) {
   const history: Exchange[] = [];
+  function append(run: ProductRun, id: string) {
+    if (run.state !== 'completed' || run.answer === undefined || db.get('recheck', id)) return;
+    const next = db.get<string>('module-next', id);
+    const child = next && db.get<ProductRun>('run', next);
+    if (
+      child &&
+      child.session === run.session &&
+      child.state === 'completed' &&
+      saveResult(db, child) === 'saved'
+    )
+      return;
+    const review = db.get<{ payload?: { changes?: unknown[] } }>('review', id);
+    if (
+      run.mode === 'build' &&
+      Array.isArray(review?.payload?.changes) &&
+      review.payload.changes.length === 0
+    )
+      return;
+    const input = db.need<ProductInput>('input', id);
+    requireThat(
+      input.project === db.project && input.session === run.session && input.key === run.key,
+      'DENIED',
+    );
+    // Continue from verified effects only. Neither the private Worker
+    // transcript nor the generated Main narrative goes into a new branch.
+    const answer =
+      run.mode === 'build' && review?.payload?.changes?.length
+        ? buildAnswer(db, run, input, trust, false)
+        : run.answer;
+    history.push({ input: input.text, answer });
+  }
+
   let offset: number | null = 0;
   while (offset !== null) {
     const batch = db.sessionRuns(session, trust, offset, pageLimit);
     for (const id of batch.ids) {
       const run = db.need<ProductRun>('run', id);
       requireThat(run.id === id && run.project === db.project && run.session === session, 'DENIED');
-      if (run.state !== 'completed' || run.answer === undefined || db.get('recheck', id)) continue;
-      const next = db.get<string>('module-next', id);
-      const child = next && db.get<ProductRun>('run', next);
-      if (
-        child &&
-        child.session === session &&
-        child.state === 'completed' &&
-        saveResult(db, child) === 'saved'
-      )
-        continue;
-      const review = db.get<{ payload?: { changes?: unknown[] } }>('review', id);
-      if (
-        run.mode === 'build' &&
-        Array.isArray(review?.payload?.changes) &&
-        review.payload.changes.length === 0
-      )
-        continue;
-      const input = db.need<ProductInput>('input', id);
-      requireThat(
-        input.project === db.project && input.session === session && input.key === run.key,
-        'DENIED',
-      );
-      // Continue from verified effects only. Neither the private Worker
-      // transcript nor the generated Main narrative goes into a new branch.
-      const answer =
-        run.mode === 'build' && review?.payload?.changes?.length
-          ? buildAnswer(db, run, input, trust, false)
-          : run.answer;
-      history.push({ input: input.text, answer });
+      append(run, id);
       if (history.length === limit) return history.reverse();
     }
     offset = batch.next;
+  }
+  for (const { ref, run } of mergedRefs(db, session, trust)) {
+    if (ref.role !== 'assistant') continue;
+    append(run, ref.run);
+    if (history.length === limit) return history.reverse();
   }
   const branch = branchHistory(db, session, trust);
   return [...branch.slice(Math.max(0, branch.length + history.length - limit)), ...history.reverse()];

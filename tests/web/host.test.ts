@@ -17,6 +17,7 @@ import type {
   ReplyFile,
   ThreadPage,
   WebCommand,
+  SessionDirectory,
   WorkbenchRequest,
   WorkerThread,
 } from '@omnioperator/wb-contracts';
@@ -182,10 +183,12 @@ test('Worker messages stay bound to one Super run and disappear when its thread 
           key: randomUUID(),
         }),
       ).rejects.toThrow('DENIED');
-      await call({ action: 'change', session: child.id, state: 'clear', revision: 1, key: randomUUID() });
-      expect(await call(resolve)).toMatchObject({ id: null });
-      const next = await call<{ id: string }>({ ...create, key: randomUUID() });
-      expect(next.id).not.toBe(child.id);
+      for (const state of ['archive', 'clear'] as const)
+        await expect(
+          call({ action: 'change', session: child.id, state, revision: 1, key: randomUUID() }),
+        ).rejects.toThrow('DENIED');
+      expect(await call(resolve)).toMatchObject({ id: child.id });
+      await expect(call({ ...create, key: randomUUID() })).rejects.toThrow('CONFLICT');
       await c.change('clear');
       await expect(call(resolve)).rejects.toThrow('DENIED');
       await expect(call(body)).rejects.toThrow('DENIED');
@@ -343,6 +346,33 @@ test('WF13–16 an old snapshot cannot skip intervening events or advance beyond
     );
     await expect(events(last.cursor + 1)).rejects.toThrow('CONFLICT');
     expect(await events(last.cursor)).toMatchObject({ cursor: last.cursor, events: [], more: false });
+  }));
+test('WB08 sorts the whole directory before paging and rejects mixed revisions', () =>
+  lab(async ({ root, p }) => {
+    const call = await session(root, p.id, p.info.revision);
+    const first = await p.conversations.create({ title: 'First' });
+    for (let i = 0; i < 129; i++) await p.conversations.create({ title: 'Session ' + i });
+    const read = (after = 0, watermark = 0) =>
+      call<SessionDirectory>({ action: 'sessionDirectory', after, watermark });
+    const original = await read();
+    expect(original).toMatchObject({ total: 130, next: 128 });
+    const tail = await read(128, original.cursor);
+    expect(tail.next).toBeNull();
+    expect(tail.sessions.at(-1)?.id).toBe(first.id);
+    const before = original.sessions[0]?.id;
+    if (!before) throw Error('Missing first page');
+    await call({
+      action: 'organizeSessions',
+      revision: original.revision,
+      update: { kind: 'order', session: first.id, before },
+      key: randomUUID(),
+    });
+    await expect(read(128, original.cursor)).rejects.toThrow('CONFLICT');
+    const updated = await read();
+    const rest = await read(128, updated.cursor);
+    const ids = [...updated.sessions, ...rest.sessions].map((s) => s.id);
+    expect(ids.slice(0, 2)).toEqual([first.id, before]);
+    expect(new Set(ids).size).toBe(130);
   }));
 test('WB08 pins before paging and renames the selected revision without changing history or drafts', () =>
   lab(async ({ root, p, client, path }) => {

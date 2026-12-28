@@ -1,5 +1,5 @@
 import type { Conversation, ProductRun } from '@omnioperator/pd-contracts';
-import { requireThat } from '@omnioperator/product-core';
+import { requireThat, pending } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { creationRoots, behaviorTest, type Regression, testEntry, withinRoots } from './build-files.js';
 import { requestBody } from './build-target.js';
@@ -46,6 +46,18 @@ export function roster(db: Journal, trust: number, run: string) {
   return r;
 }
 
+export function workerRowId(db: Journal, trust: number, role: string, identity: string) {
+  return digest([db.project, trust, role, identity]);
+}
+export function workerPreference(db: Journal, id: string) {
+  return (
+    db.get<{ recycled: boolean; lifetime: 'long' | 'short' }>('worker-preference', id) ?? {
+      recycled: false,
+      lifetime: 'long' as const,
+    }
+  );
+}
+
 export function workerHistory(db: Journal, trust: number, session?: string) {
   return db
     .list<Stored>('worker-roster')
@@ -64,7 +76,7 @@ export function workerHistory(db: Journal, trust: number, session?: string) {
         job.session !== r.session ||
         job.project !== r.project ||
         db.get<{ trust: number }>('binding', job.id)?.trust !== trust ||
-        db.get<Conversation>('conversation', r.session)?.state !== 'open' ||
+        !['open', 'archived'].includes(db.get<Conversation>('conversation', r.session)?.state ?? '') ||
         !db.get('worker-thread', job.id)
       )
         return [];
@@ -172,18 +184,16 @@ export function chooseWorkers(
       ({ member: m, job: previous }) =>
         !selected.has(m.workerId) &&
         (previous.session === job.session ||
-          (previous.state === 'completed' &&
+          (!!explicit && !pending(previous)) ||
+          (workerPreference(db, workerRowId(db, trust, 'developer', m.workerId)).lifetime === 'long' &&
+            previous.state === 'completed' &&
             ['applied', 'committed'].includes(
               db.get<{ state: string }>('applied', previous.id)?.state ?? '',
             ))),
     );
     const candidates = matches.filter(({ member: m }) => (explicit ? m.workerId.startsWith(explicit) : true));
     if (explicit && !linked)
-      requireThat(
-        new Set(candidates.filter((c) => c.job.session === job.session).map((c) => c.member.workerId))
-          .size === 1,
-        'DENIED',
-      );
+      requireThat(new Set(candidates.map((c) => c.member.workerId)).size === 1, 'DENIED');
     const next = /新任务|另外一个|另开|重新派|new (?:task|worker)/i.test(text);
     const follow = /^(?:请)?(?:继续|接着|再试|重试|接下来|刚才|上次|continue\b|retry\b)/i.test(text.trim());
     let best = 0,
@@ -201,7 +211,7 @@ export function chooseWorkers(
         if (!explicit && !overlap && m.module !== name && !(follow && local && groups.length === 1)) continue;
         const score =
           (local ? 100 : 0) + (m.module === name ? 20 : 0) + (exact ? 40 : 0) + Math.min(10, overlap);
-        if (score > best) {
+        if (explicit || score > best) {
           best = score;
           id = m.workerId;
         }
@@ -216,6 +226,12 @@ export function chooseWorkers(
 export function saveRoster(db: Journal, r: Roster) {
   const old = roster(db, r.trust, r.run);
   requireThat(!old || digest(old) === digest(r), 'CONFLICT');
+  if (!old)
+    for (const member of r.members) {
+      const id = workerRowId(db, r.trust, 'developer', member.workerId);
+      const pref = workerPreference(db, id);
+      if (pref.recycled) db.put('worker-preference', id, { ...pref, recycled: false });
+    }
   db.put('worker-roster', r.run, { roster: r, seal: digest(r) });
 }
 
