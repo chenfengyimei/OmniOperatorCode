@@ -1,4 +1,4 @@
-import { assertSafe, ensure, hash, type ModelRequest } from '@omnioperator/rt-contracts';
+import { assertSafe, ensure, hash, type ModelRequest, validate } from '@omnioperator/rt-contracts';
 import { MeteredCallLimit } from '@omnioperator/rt-contracts/call-limit-v1';
 import type { Gateway } from './index.js';
 
@@ -43,10 +43,13 @@ export function assignedObjective(gate: Gateway, objective: string) {
 
 // Host-added history, tool instructions and corrections follow the same
 // message bounds and redaction checks as the original gateway request.
-export function checkTurnMessages({ messages }: ModelRequest) {
+export function checkTurnMessages(request: ModelRequest) {
+  const { messages } = request;
   ensure(messages.length <= 1024, 'LIMIT');
   for (const { content } of messages) {
     ensure(content.isWellFormed() && Array.from(content).length <= 65536, 'LIMIT');
     assertSafe(content);
   }
+  // Validate before the host consumes steering or marks the provider contacted.
+  validate('rt06', request);
 }

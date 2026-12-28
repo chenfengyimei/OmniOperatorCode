@@ -1,7 +1,11 @@
-import { hash, type Frame, type Message, type ModelRequest } from '@omnioperator/rt-contracts';
+import { type Frame, hash, type Message, type ModelRequest } from '@omnioperator/rt-contracts';
 import { argumentProof, closedCalls } from '@omnioperator/rt-gateway/observation-v1';
 
-type PrivateFields = { reasoning: string; signatures: ReadonlyMap<string, string> };
+type PrivateFields = {
+  reasoning: string;
+  signatures: ReadonlyMap<string, string>;
+  providerIds: ReadonlySet<string>;
+};
 type Entry = {
   content: string;
   calls: { id: string; name: string; proof: ReturnType<typeof argumentProof> }[];
@@ -69,7 +73,8 @@ export class ProviderReplay {
     fields: PrivateFields,
     signal: AbortSignal,
   ) {
-    if (!fields.reasoning && !fields.signatures.size && !this.#entries.length) return;
+    if (!fields.reasoning && !fields.signatures.size && !fields.providerIds.size && !this.#entries.length)
+      return;
     const message = await closedCalls(frames, request, signal);
     if (!message?.calls || signal.aborted) return;
     const entry = {

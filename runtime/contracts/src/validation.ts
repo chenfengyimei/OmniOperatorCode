@@ -1,13 +1,13 @@
-import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
 import { digest } from '@omnioperator/protocols';
+import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
 import {
   commonSchemas,
-  runtimeSchemas,
-  runtimeVersion,
-  type RecordsByProtocol,
   type FaultCode,
+  type RecordsByProtocol,
   type RunState,
   type RunView,
+  runtimeSchemas,
+  runtimeVersion,
 } from './generated.js';
 import transitions from './transitions.json' with { type: 'json' };
 
@@ -114,6 +114,14 @@ export function check(name: string, value: unknown): void {
   data(value);
   ensure(checks.get(name)?.(value));
 }
+function messageFields(m: RecordsByProtocol['rt04']) {
+  ensure(
+    (m.role === 'tool') === (m.callId !== undefined) &&
+      (!m.calls || m.role === 'assistant') &&
+      (m.content.length || m.calls),
+  );
+  if (m.calls) ensure(new Set(m.calls.map((c) => c.id)).size === m.calls.length);
+}
 export function validate<K extends keyof RecordsByProtocol>(
   kind: K,
   value: unknown,
@@ -122,14 +130,22 @@ export function validate<K extends keyof RecordsByProtocol>(
   ensure(version === runtimeVersion && Object.hasOwn(runtimeSchemas, kind), 'VERSION');
   check(kind, value);
   const copy = structuredClone(value) as RecordsByProtocol[K];
-  if (kind === 'rt04') {
-    const m = copy as RecordsByProtocol['rt04'];
-    ensure(
-      (m.role === 'tool') === (m.callId !== undefined) &&
-        (!m.calls || m.role === 'assistant') &&
-        (m.content.length || m.calls),
-    );
-    if (m.calls) ensure(new Set(m.calls.map((c) => c.id)).size === m.calls.length);
+  if (kind === 'rt04') messageFields(copy as RecordsByProtocol['rt04']);
+  if (kind === 'rt06') {
+    // A provider may reuse an ID in a later step. Only the current
+    // assistant batch owns replies, in any completion order.
+    const pending = new Set<string>();
+    for (const [index, m] of (copy as RecordsByProtocol['rt06']).messages.entries()) {
+      messageFields(m);
+      ensure(index === 0 || m.role !== 'system', 'DENIED');
+      if (m.role === 'tool') {
+        ensure(m.callId && pending.delete(m.callId));
+        continue;
+      }
+      ensure(!pending.size);
+      for (const c of m.calls ?? []) pending.add(c.id);
+    }
+    ensure(!pending.size);
   }
   if (kind === 'rt07') {
     const f = copy as RecordsByProtocol['rt07'];

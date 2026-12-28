@@ -160,3 +160,122 @@ test.each(providers)(
     expect(body.match(/private-/g)).toHaveLength(2);
   },
 );
+
+test('Gemini matches parallel same-name results by original id, preserving steering as a later message', async () => {
+  const { sent, pending, send } = fixture('google');
+  pending.push(stream('google', 'signed', [call(1, 'left'), call(2, 'right')]));
+  const { message } = await send();
+  await send([
+    message,
+    { role: 'tool', callId: 'right', content: 'result 2' },
+    { role: 'tool', callId: 'left', content: 'result 1' },
+    { role: 'user', content: 'continue' },
+  ]);
+  const { contents } = JSON.parse(sent.at(-1) ?? '{}');
+  expect(contents.slice(-3)).toEqual([
+    {
+      role: 'model',
+      parts: [1, 2].map((n) => {
+        const id = n === 1 ? 'left' : 'right';
+        return { thoughtSignature: 'signed-' + id, functionCall: { id, name: 'read', args: { n } } };
+      }),
+    },
+    {
+      role: 'user',
+      parts: ['left', 'right'].map((id, i) => ({
+        functionResponse: { id, name: 'read', response: { result: 'result ' + (i + 1) } },
+      })),
+    },
+    { role: 'user', parts: [{ text: 'continue' }] },
+  ]);
+});
+
+test('unsigned Gemini calls keep provider IDs without inventing IDs for anonymous calls', async () => {
+  const { sent, pending, send } = fixture('google');
+  pending.push(
+    new Response(
+      'data: ' +
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { functionCall: { name: 'read', args: { n: 1 } } },
+                  { functionCall: { id: 'native', name: 'read', args: { n: 2 } } },
+                ],
+              },
+              finishReason: 'STOP',
+            },
+          ],
+        }) +
+        '\n\n',
+      { headers: { 'content-type': 'text/event-stream' } },
+    ),
+  );
+  const { message } = await send();
+  await send(exchange(message));
+  const { contents } = JSON.parse(sent.at(-1) ?? '{}');
+  expect(contents.at(-2).parts[0].functionCall).not.toHaveProperty('id');
+  expect(contents.at(-2).parts[1].functionCall.id).toBe('native');
+  expect(contents.at(-1).parts[0].functionResponse).not.toHaveProperty('id');
+  expect(contents.at(-1).parts[1].functionResponse.id).toBe('native');
+});
+
+test('Anthropic pairs all results of a parallel tool batch in one user message', async () => {
+  const post = vi.fn(async (_url: URL, _init: RequestInit) =>
+    Response.json({
+      type: 'message',
+      content: [{ type: 'text', text: 'ok' }],
+      stop_reason: 'end_turn',
+    }),
+  );
+  vi.stubGlobal('fetch', post);
+  const source = providerSession('anthropic', model, () => 'fixture-only', scope, false);
+  const messages: Message[] = [
+    ...request.messages,
+    { role: 'assistant', content: '', calls: [call(1, 'one'), call(2, 'two')] },
+    { role: 'tool', callId: 'two', content: 'second' },
+    { role: 'tool', callId: 'one', content: 'first' },
+    { role: 'user', content: 'follow up' },
+  ];
+  await gateway(source, { binding: 'test', allow: () => true }).decide(
+    { ...request, messages, model },
+    signal,
+  );
+  const body = JSON.parse(String(post.mock.calls[0]?.[1].body));
+  expect(body.messages.at(-2)).toEqual({
+    role: 'user',
+    content: [
+      { type: 'tool_result', tool_use_id: 'one', content: 'first' },
+      { type: 'tool_result', tool_use_id: 'two', content: 'second' },
+    ],
+  });
+  expect(body.messages.at(-1)).toEqual({ role: 'user', content: 'follow up' });
+});
+
+test.each(providers)(
+  '%s refuses unmatched tool histories before either gateway approval or dispatch',
+  async (provider) => {
+    const { source, sent } = fixture(provider);
+    const approval = vi.fn(() => true);
+    const gate = gateway(source, { binding: 'test', allow: approval });
+    const batch: Message = { role: 'assistant', content: '', calls: [call(1), call(2, 'other')] };
+    const a: Message = { role: 'tool', callId: 'shared', content: 'first' };
+    const b: Message = { role: 'tool', callId: 'other', content: 'second' };
+    const user: Message = { role: 'user', content: 'interrupt' };
+    for (const extra of [
+      [batch],
+      [a],
+      [batch, a, a],
+      [batch, a, user, b],
+      [batch, a, b, a],
+      [batch, a, b, batch, b],
+    ]) {
+      const raw = { ...request, model, messages: [...request.messages, ...extra] };
+      await expect(gate.decide(raw, signal)).rejects.toThrow('INVALID');
+      await expect(source.stream(raw, signal)[Symbol.asyncIterator]().next()).rejects.toThrow('INVALID');
+    }
+    expect(approval).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(0);
+  },
+);

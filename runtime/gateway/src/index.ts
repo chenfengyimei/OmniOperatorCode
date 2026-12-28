@@ -1,14 +1,15 @@
-import { assemble } from '@omnioperator/rt-model';
 import {
-  ensure,
-  RuntimeFault,
-  codeOf,
-  validate,
   assertSafe,
+  codeOf,
   type Decision,
+  ensure,
   type ModelRequest,
   type ModelSource,
+  RuntimeFault,
+  validate,
 } from '@omnioperator/rt-contracts';
+import { assemble } from '@omnioperator/rt-model';
+
 export type { ModelSource } from '@omnioperator/rt-contracts';
 export interface Gateway {
   readonly model: string;
@@ -59,9 +60,7 @@ export function gateway(source: ModelSource, policy: Egress): Gateway {
     async decide(raw: ModelRequest, signal: AbortSignal, delta?: (text: string) => void) {
       const request = validate('rt06', raw);
       ensure(request.model === model && source.model === model, 'DENIED');
-      for (const [i, m] of request.messages.entries()) {
-        validate('rt04', m);
-        ensure(!i || m.role !== 'system', 'DENIED');
+      for (const m of request.messages) {
         assertSafe(m.content);
         for (const c of m.calls ?? []) assertSafe(c.arguments);
       }

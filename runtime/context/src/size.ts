@@ -1,4 +1,5 @@
-import { type Message, type ToolSpec, type ModelRequest, validate } from '@omnioperator/rt-contracts';
+import { type Message, type ModelRequest, type ToolSpec, validate } from '@omnioperator/rt-contracts';
+
 const bytes = new TextEncoder();
 
 export function messageSize(m: Message) {
@@ -13,9 +14,7 @@ export const estimate = (messages: readonly Message[], tools: readonly ToolSpec[
 
 /** Validate the fully assembled RT06 envelope, including the model name and tool definitions. */
 export function requestSize(raw: ModelRequest) {
-  const request = validate('rt06', raw);
-  for (const m of request.messages) validate('rt04', m);
-  return envelopeSize(request);
+  return envelopeSize(validate('rt06', raw));
 }
 
 export function envelopeSize(request: ModelRequest) {

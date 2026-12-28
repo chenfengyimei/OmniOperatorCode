@@ -1,16 +1,10 @@
-import { checkError, responseFault } from './failures.js';
-import {
-  ensure,
-  type Frame,
-  type Message,
-  type ModelRequest,
-  RuntimeFault,
-  validate,
-} from '@omnioperator/rt-contracts';
+import { ensure, type Frame, type ModelRequest, RuntimeFault, validate } from '@omnioperator/rt-contracts';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import type { Effort } from './capabilities.js';
 import { go, type ProviderProtocol } from './catalogue.js';
+import { checkError, responseFault } from './failures.js';
 import { ProviderReplay } from './replay.js';
+import { anthropicMessages, chatMessage, geminiContents } from './request-messages.js';
 import { sessions } from './session.js';
 export function providerHeaders(protocol: ProviderProtocol, key?: string): Record<string, string> {
   if (!key) return {};
@@ -23,23 +17,6 @@ type Obj = Record<string, unknown>;
 function object(x: unknown): Obj {
   ensure(x && typeof x === 'object' && !Array.isArray(x));
   return x as Obj;
-}
-function messages(m: Message, reasoning?: string) {
-  return {
-    role: m.role,
-    content: m.content,
-    ...(reasoning && { reasoning_content: reasoning }),
-    ...(m.callId ? { tool_call_id: m.callId } : {}),
-    ...(m.calls
-      ? {
-          tool_calls: m.calls.map((c) => ({
-            id: c.id,
-            type: 'function',
-            function: { name: c.name, arguments: c.arguments },
-          })),
-        }
-      : {}),
-  };
 }
 // Some providers return one complete tool argument instead of SSE deltas.
 // Preserve the exact text in RT07 fragments so that the assembler can read
@@ -117,68 +94,6 @@ function sseData(event: string) {
     .filter((line) => line.startsWith('data:'))
     .map((line) => line.slice(5).replace(/^ /, ''))
     .join('\n');
-}
-function anthropicMessages(request: ModelRequest) {
-  let system = '';
-  const messages: unknown[] = [];
-  for (const m of request.messages) {
-    if (m.role === 'system') {
-      system += (system ? '\n' : '') + m.content;
-      continue;
-    }
-    if (m.role === 'tool') {
-      messages.push({
-        role: 'user',
-        content: [{ type: 'tool_result', tool_use_id: m.callId, content: m.content }],
-      });
-      continue;
-    }
-    if (m.calls?.length) {
-      messages.push({
-        role: 'assistant',
-        content: [
-          ...(m.content ? [{ type: 'text', text: m.content }] : []),
-          ...m.calls.map((call) => ({
-            type: 'tool_use',
-            id: call.id,
-            name: call.name,
-            input: object(JSON.parse(call.arguments)),
-          })),
-        ],
-      });
-      continue;
-    }
-    messages.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content });
-  }
-  return { system, messages };
-}
-function geminiContents(request: ModelRequest, replay: ReturnType<ProviderReplay['match']>) {
-  const names = new Map<string, string>();
-  const contents = request.messages
-    .filter((m) => m.role !== 'system')
-    .map((m) => {
-      const parts: Obj[] = [];
-      if (m.role === 'tool') {
-        const name = m.callId && names.get(m.callId);
-        ensure(name);
-        parts.push({ functionResponse: { name, response: { result: m.content } } });
-      } else {
-        if (m.content || !m.calls) parts.push({ text: m.content });
-        for (const call of m.calls ?? []) {
-          names.set(call.id, call.name);
-          parts.push({
-            thoughtSignature: replay.get(m)?.signatures.get(call.id),
-            functionCall: { name: call.name, args: object(JSON.parse(call.arguments)) },
-          });
-        }
-      }
-      return { role: m.role === 'assistant' ? 'model' : 'user', parts };
-    });
-  const system = request.messages
-    .filter((m) => m.role === 'system')
-    .map((m) => m.content)
-    .join('\n');
-  return { contents, system };
 }
 function toolDefinitions(request: ModelRequest) {
   return request.tools.map((t) => ({
@@ -329,7 +244,7 @@ function anthropicParser(stream: boolean): EventParser {
     return [];
   };
 }
-function geminiParser(signatures?: Map<string, string>): EventParser {
+function geminiParser(providerIds: Set<string>, signatures: Map<string, string>): EventParser {
   let calls = 0,
     finished = false;
   return (data) => {
@@ -349,8 +264,9 @@ function geminiParser(signatures?: Map<string, string>): EventParser {
       else {
         const fn = object(part['functionCall']);
         const id = fn['id'] ?? 'gemini-' + crypto.randomUUID();
-        if (typeof id === 'string' && typeof part['thoughtSignature'] === 'string')
-          signatures?.set(id, part['thoughtSignature']);
+        ensure(typeof id === 'string');
+        if (fn['id'] != null) providerIds.add(id);
+        if (typeof part['thoughtSignature'] === 'string') signatures.set(id, part['thoughtSignature']);
         out.push(
           ...callFrames({
             kind: 'call',
@@ -397,8 +313,9 @@ async function* decode(
   response: Response,
   stream: boolean,
   protocol: ProviderProtocol,
+  providerIds: Set<string>,
+  signatures: Map<string, string>,
   collect?: (part: string) => void,
-  signatures?: Map<string, string>,
 ): AsyncGenerator<Frame> {
   ensure(response.body, 'INTERRUPTED');
   const read = response.body.getReader(),
@@ -407,7 +324,7 @@ async function* decode(
     protocol === 'anthropic-messages'
       ? anthropicParser(stream)
       : protocol === 'gemini'
-        ? geminiParser(signatures)
+        ? geminiParser(providerIds, signatures)
         : (data) => parse(data, stream, collect);
   let buffer = '',
     bytes = 0;
@@ -490,7 +407,10 @@ export function transport(
   ensure(Number.isInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= 3600000);
   return Object.freeze({
     model,
-    async *stream(request: ModelRequest, signal: AbortSignal) {
+    async *stream(raw: ModelRequest, signal: AbortSignal) {
+      // Engineering roles may append observations or steering after the
+      // gate's first check. Validate the final snapshot before credentials.
+      const request = validate('rt06', raw);
       ensure(request.model === model && !signal.aborted, 'DENIED');
       const timeout = AbortSignal.timeout(timeoutMs);
       const active = AbortSignal.any([timeout, signal]);
@@ -546,7 +466,7 @@ export function transport(
             ...(url.hostname === 'api.openai.com'
               ? { max_completion_tokens: request.maxTokens }
               : { max_tokens: request.maxTokens }),
-            messages: request.messages.map((m) => messages(m, prior?.get(m)?.reasoning)),
+            messages: request.messages.map((m) => chatMessage(m, prior?.get(m)?.reasoning)),
             ...(request.tools.length
               ? {
                   ...(config.serialTools && { parallel_tool_calls: false }),
@@ -582,6 +502,7 @@ export function transport(
         );
         let privateParts = '';
         let first: Frame | undefined;
+        const providerIds = new Set<string>();
         const signatures = new Map<string, string>();
         const frames: Frame[] = [];
         const collect =
@@ -590,7 +511,7 @@ export function transport(
                 privateParts += part;
               }
             : undefined;
-        for await (const frame of decode(response, stream, protocol, collect, signatures)) {
+        for await (const frame of decode(response, stream, protocol, providerIds, signatures, collect)) {
           if (replay && frames.length <= 32768) {
             if (!first && frame.kind === 'call' && frame.index === 0) first = frame;
             frames.push({ ...frame });
@@ -601,7 +522,13 @@ export function transport(
         // consumer never reaches this point either.
         active.throwIfAborted();
         if (replay && first && frames.length <= 32768)
-          await replay.remember(request, frames, first, { reasoning: privateParts, signatures }, active);
+          await replay.remember(
+            request,
+            frames,
+            first,
+            { reasoning: privateParts, signatures, providerIds },
+            active,
+          );
         active.throwIfAborted();
       } catch (e) {
         if (signal.aborted) throw new RuntimeFault('ABORTED');

@@ -406,6 +406,23 @@ globalThis.fetch = async (url, options) => {
     { headers: { 'content-type': 'text/event-stream' } },
   );
 };
+// An invalid transport envelope is rejected before the provider sees it.
+// Then test a paired envelope with a stale inner receipt independently.
+async function staleReceipt(adapter = source) {
+  const previous = body;
+  const reply = messages.at(-1);
+  const original = reply.callId;
+  reply.callId = 'unrelated';
+  await assert.rejects(
+    Array.fromAsync(
+      adapter.stream({ model, messages, tools, maxTokens: 8192 }, new AbortController().signal),
+    ),
+    /INVALID/,
+  );
+  assert.equal(body, previous);
+  reply.callId = original;
+  reply.content = JSON.stringify({ ...JSON.parse(reply.content), callId: 'unrelated' });
+}
 async function step(expected, frames = [{ content: 'done' }], adapter = source) {
   chunks = frames;
   const result = await Array.fromAsync(
@@ -766,7 +783,7 @@ try {
     messages.splice(2);
     receipt('read', { file }, { file, text, digest });
     readTest();
-    messages.at(-1).callId = 'wrong';
+    await staleReceipt(solo);
     await step(['read', 'test'], undefined, solo);
     messages.splice(2);
     receipt('read', { file }, { file, text, digest });
@@ -853,7 +870,7 @@ try {
     else {
       assert.equal(JSON.parse(first.arguments).file, helper);
       receipt('read', { file: helper }, { file: helper, text: 'function title(){}', digest }, first.id);
-      if (mode === 'stale') messages.at(-1).callId = 'wrong';
+      if (mode === 'stale') await staleReceipt(adapter);
       const following = await next();
       if (mode === 'valid') {
         assert.equal(JSON.parse(following.arguments).file, file);
@@ -947,7 +964,7 @@ try {
           candidate: digest,
         },
       );
-      if (mode === 'mismatch') messages.at(-1).callId = 'other';
+      if (mode === 'mismatch') await staleReceipt(solo);
       chunks = call('read', { file });
       const frames = await Array.fromAsync(
         solo.stream({ model, messages, tools, maxTokens: 8192 }, new AbortController().signal),
@@ -1129,7 +1146,7 @@ try {
   }
   messages.splice(2);
   receipt('read', { file }, { file, text, digest });
-  messages.at(-1).callId = 'unrelated';
+  await staleReceipt();
   await step(['read']);
   const db = openJournal(':memory:', 'project');
   try {
@@ -1506,7 +1523,7 @@ try {
       receipt('edit', { file: page, before: 'a', after: 'b', expected: digest }, {});
       receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
       receipt(name, name === 'edit' ? { file: page } : { suite: 'unit' }, {});
-      if (mismatch) messages.at(-1).callId = 'unrelated';
+      if (mismatch) await staleReceipt(stalePass);
       else
         messages.at(-1).content = JSON.stringify({
           callId: messages.at(-1).callId,
