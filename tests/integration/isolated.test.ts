@@ -365,3 +365,93 @@ test.skipIf(!real)(
   },
   60000,
 );
+
+test.skipIf(!real)(
+  'I13 a proved pre-launch capacity rejection settles without a phantom write or retained lease',
+  async () => {
+    const f = await fixture();
+    try {
+      Object.assign(f.plan, { capacity: { ...f.plan.capacity, outputBytes: 1 } });
+      const h = await f.start();
+      try {
+        for (const key of ['first-denial', 'next-denial']) {
+          const request = h.request(key);
+          const op = unwrap(await h.client.submit(h.grant.id, request));
+          await h.approve(op);
+          const result = await eventually(async () => {
+            const v = await h.get(op.id);
+            return v.receipt ? v : undefined;
+          });
+          const rows = unwrap(f.journal.load()).filter((r) => r.environment.attempt.operationId === op.id);
+          expect(rows.map((r) => r.environment.state)).toEqual(['creating', 'stopping', 'destroyed']);
+          expect(rows.at(-1)?.evidence).toMatchObject({ stopped: true, effect: 'none', code: 'LIMIT' });
+          expect(result).toMatchObject({
+            phase: 'settled',
+            cleanup: 'clear',
+            receipt: { effect: 'none', code: 'LIMIT' },
+          });
+          expect(result.reviewId).toBeUndefined();
+          expect(unwrap(await h.client.submit(h.grant.id, request))).toEqual(result);
+          expect(f.written()).toBe(false);
+        }
+      } finally {
+        await h.close();
+      }
+    } finally {
+      f.clean();
+    }
+  },
+  30000,
+);
+
+test.skipIf(!real)(
+  'I13 a changed ready snapshot returns a bounded no-effect result',
+  async () => {
+    const f = await fixture();
+    const original = f.limits.host.budget.outputBytes;
+    const append = f.journal.append.bind(f.journal);
+    let changed = false;
+    f.journal.append = (row) => {
+      const result = append(row);
+      if (result.ok && !changed && row.environment.state === 'ready') {
+        changed = true;
+        f.limits.host.budget.outputBytes = original - 1;
+      }
+      return result;
+    };
+    try {
+      const h = await f.start();
+      try {
+        const op = unwrap(await h.client.submit(h.grant.id, h.request('ready-denial')));
+        await h.approve(op);
+        const result = await eventually(async () => {
+          const view = await h.get(op.id);
+          return view.receipt ? view : undefined;
+        });
+        expect(unwrap(f.journal.load()).map((r) => r.environment.state)).toEqual([
+          'creating',
+          'ready',
+          'stopping',
+          'destroyed',
+        ]);
+        expect(result).toMatchObject({
+          phase: 'settled',
+          cleanup: 'clear',
+          receipt: { effect: 'none', code: 'STALE' },
+        });
+        expect(f.written()).toBe(false);
+        f.limits.host.budget.outputBytes = original;
+        const next = unwrap(await h.client.submit(h.grant.id, h.request('new-approval')));
+        await h.approve(next);
+        expect((await h.completed(next.id)).receipt?.reason).toBe('succeeded');
+        expect(f.written()).toBe(true);
+        expect(unwrap(f.journal.load()).filter((r) => r.environment.state === 'running')).toHaveLength(1);
+      } finally {
+        await h.close();
+      }
+    } finally {
+      f.clean();
+    }
+  },
+  30000,
+);

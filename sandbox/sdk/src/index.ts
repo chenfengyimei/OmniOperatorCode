@@ -133,23 +133,54 @@ export async function createSandbox(input: Assembly): Promise<Result<Host>> {
           return fail('AUDIT');
         return admit;
       }
-      const created = await bound(provider.create(structuredClone(a), policy), 15000);
-      if (!created.ok) {
-        store.held(a);
-        unresolved++;
-        return created;
-      }
-      const backend = created.value;
-      const resource = options.resourceId?.(backend);
-      const managed = supervisor.bind(a, backend);
-      if ((resource && !resource.ok) || !managed.ok || !store.ready(a, resource?.value).ok) {
-        await bound(provider.destroy(backend), 15000);
+      function hold() {
         store.held(a);
         unresolved++;
         return fail('BLOCKED');
       }
+      let created: Result<S.Handle>;
+      try {
+        created = await bound(provider.create(structuredClone(a), policy), 15000);
+      } catch {
+        return hold();
+      }
+      if (!created.ok) {
+        hold();
+        return created;
+      }
+      const backend = created.value;
+      const managed = supervisor.bind(a, backend);
+      // A conflicting backend handle may belong to another attempt. Never destroy it here.
+      if (!managed.ok) return hold();
       const processHandle = managed.value;
       let recorded = false;
+      async function dispose(): Promise<Result<S.Evidence>> {
+        const stopped = await bound(supervisor.destroy(processHandle), 15000);
+        if (!stopped.ok) return stopped;
+        const proof = stopped.value;
+        if (!recorded) {
+          const { stopDigest: _, ...receipt } = proof;
+          if (!store.result({ ...receipt, stopped: false }).ok) return fail('AUDIT');
+          recorded = true;
+        }
+        if (!store.stopped(proof).ok) return fail('AUDIT');
+        if (!pool.release(proof).ok) return fail('BLOCKED');
+        return ok(proof);
+      }
+      // From this point the supervisor owns the handle, even if registration
+      // fails or the attempt expires while the provider is creating it.
+      let ready: Result<void>;
+      try {
+        const resource = options.resourceId?.(backend);
+        ready = resource && !resource.ok ? resource : store.ready(a, resource?.value);
+      } catch {
+        ready = fail('UNAVAILABLE');
+      }
+      if (!ready.ok) {
+        const cleanup = await dispose();
+        if (!cleanup.ok) return hold();
+        return ready;
+      }
       return ok({
         async run(signal, cancelled) {
           if (cancelled()) return fail('CANCELLED');
@@ -166,20 +197,9 @@ export async function createSandbox(input: Assembly): Promise<Result<Host>> {
         },
         cancel: () => bound(supervisor.cancel(processHandle), 6000),
         async dispose() {
-          const stopped = await bound(supervisor.destroy(processHandle), 15000);
-          if (!stopped.ok) {
-            store.held(a);
-            return stopped;
-          }
-          const proof = stopped.value;
-          if (!recorded) {
-            const { stopDigest: _, ...receipt } = proof;
-            if (!store.result({ ...receipt, stopped: false }).ok) return fail('AUDIT');
-            recorded = true;
-          }
-          if (!store.stopped(proof).ok) return fail('AUDIT');
-          if (!pool.release(proof).ok) return fail('BLOCKED');
-          return ok(proof);
+          const cleanup = await dispose();
+          if (!cleanup.ok) store.held(a);
+          return cleanup;
         },
       });
     }

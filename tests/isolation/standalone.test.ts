@@ -31,6 +31,7 @@ test.skipIf(process.platform !== 'darwin')(
       let approved = '',
         revoked = false;
       const events: string[] = [];
+      let refuseResource = false;
       const host = unwrap(
         await createSandbox({
           provider,
@@ -40,6 +41,7 @@ test.skipIf(process.platform !== 'darwin')(
           now: Date.now,
           bound: bounded,
           journal,
+          resourceId: () => (refuseResource ? fail('STALE') : ok(hash)),
           capacity: p.budget,
           enforcement: { concurrent: 'enforced', wallMs: 'enforced', outputBytes: 'enforced' },
           authority: () => ok(issuer),
@@ -77,6 +79,26 @@ test.skipIf(process.platform !== 'darwin')(
       expect((await s.execute(changed, signal)).ok).toBe(false);
       unwrap(await s.destroy(changed));
       expect(existsSync(join(f.root, 'report'))).toBe(false);
+      // The native handle already exists, but the trusted resource lookup fails.
+      // No execution may occur and a fresh attempt must immediately fit the pool.
+      refuseResource = true;
+      const interrupted = sign();
+      expect(await s.create(interrupted.a, interrupted.handle)).toMatchObject({ error: { code: 'STALE' } });
+      expect(unwrap(await s.inspect(interrupted.a))).toMatchObject({
+        status: 'error',
+        effect: 'none',
+        stopped: true,
+        attempt: interrupted.a,
+      });
+      expect(
+        unwrap(journal.load())
+          .filter((row) => row.environment.attempt.operationId === interrupted.a.operationId)
+          .map((row) => row.environment.state),
+      ).toEqual(['creating', 'stopping', 'destroyed']);
+      expect(host.occupancy().concurrent).toBe(0);
+      expect(host.pending()).toEqual([]);
+      expect(existsSync(join(f.root, 'report'))).toBe(false);
+      refuseResource = false;
       const final = sign();
       const accepted = unwrap(await s.create(final.a, final.handle));
       const [x, y] = await Promise.all([s.execute(accepted, signal), s.execute(accepted, signal)]);

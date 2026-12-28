@@ -491,3 +491,71 @@ test('a service requires enough remaining permission for readiness and shutdown 
   expect(f.history).toEqual([]);
   unwrap(await host.close());
 });
+
+test.each([
+  ['expired', 'TIMEOUT'],
+  ['resource', 'STALE'],
+  ['throws', 'UNAVAILABLE'],
+  ['wrongOwner', 'BLOCKED'],
+  ['residual', 'BLOCKED'],
+  ['audit', 'BLOCKED'],
+  ['unexpectedSuccess', 'BLOCKED'],
+] as const)(
+  'allocation interrupted before ready (%s) only releases with a matching, durable stop proof',
+  async (mode, code) => {
+    const f = fixture();
+    let now = 5;
+    const { provider, journal } = f.options;
+    const create = provider.create.bind(provider);
+    const destroy = provider.destroy.bind(provider);
+    provider.create = async (a, p) => {
+      const handle = await create(a, p);
+      if (mode === 'expired') now = a.until;
+      return handle;
+    };
+    f.state.residual = mode === 'residual';
+    f.state.wrongOwner = mode === 'wrongOwner';
+    provider.destroy = async (h) => {
+      const result = await destroy(h);
+      if (!result.ok || mode === 'unexpectedSuccess') return result;
+      const { attempt, stopDigest } = result.value;
+      return ok({
+        attempt,
+        status: 'error',
+        code: 'CANCELLED',
+        effect: 'none',
+        stopped: true,
+        stopDigest: stopDigest ?? hash,
+      });
+    };
+    const append = journal.append.bind(journal);
+    journal.append = (r) => (mode === 'audit' && r.environment.state === 'ready' ? fail('AUDIT') : append(r));
+    const host = unwrap(
+      await createWorkloadHost({
+        ...f.options,
+        now: () => now,
+        resourceId() {
+          if (mode === 'throws') throw Error('resource lookup unavailable');
+          return mode === 'expired' || mode === 'audit' ? ok(hash) : fail('STALE');
+        },
+      }),
+    );
+    const handle = unwrap(host.prepare(f.p));
+    f.state.approved = unwrap(host.fingerprint(handle));
+    const attempt = { ...fixtures().sb01, policyDigest: handle.digest };
+    const response = await host.run(attempt, handle, signal);
+    expect(f.calls).toEqual(['permit-create', 'create', 'cancel', 'destroy']);
+    const released = code !== 'BLOCKED';
+    expect(response).toMatchObject({ error: { code } });
+    expect(host.occupancy().concurrent).toBe(released ? 0 : 1);
+    expect(host.pending()).toHaveLength(released ? 0 : 1);
+    if (released)
+      expect(unwrap(await host.inspect(attempt))).toMatchObject({
+        attempt,
+        stopped: true,
+        effect: 'none',
+        status: 'error',
+      });
+    expect((await host.close()).ok).toBe(released);
+  },
+);

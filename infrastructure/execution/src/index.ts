@@ -99,7 +99,32 @@ type Ticket = {
   step: 'create' | 'created' | 'execute' | 'running' | 'closed';
   signal?: P.Signal;
 };
-type Entry = { ticket: Ticket; handle: S.Handle };
+type Entry = { ticket: Ticket } & (
+  | { handle: S.Handle }
+  | { refusal: { outcome: P.Outcome; proof: P.StopProof } }
+);
+
+// An allocation or pre-launch rejection can be settled only if SB12
+// independently confirms both no effect and a stop for this exact SB01.
+function refusal(a: S.Attempt, evidence: S.Evidence | undefined, code: P.Code) {
+  if (
+    evidence?.status !== 'error' ||
+    evidence.effect !== 'none' ||
+    !S.sameAttempt(a, evidence.attempt) ||
+    code === 'UNKNOWN'
+  )
+    return;
+  const proof = stopped(evidence);
+  const outcome = P.validate('Outcome', {
+    operationId: a.operationId,
+    bootId: a.bootId,
+    fence: a.fence,
+    status: 'error',
+    effect: 'none',
+    code,
+  });
+  return proof.ok && outcome.ok ? { proof: proof.value, outcome: outcome.value } : undefined;
+}
 
 function stopped(e: S.Evidence): P.Result<P.StopProof> {
   if (!e.stopped || !e.stopDigest) return P.fail('BLOCKED');
@@ -247,24 +272,37 @@ function connect(
       if (watch && provider) ticket.supervision = offer(provider, attempt, lease);
       active.set(operationId, ticket);
       const created = await sandbox.create(attempt, prepared.value);
+      const env = Object.freeze({}) as P.Environment;
       if (!created.ok) {
         active.delete(operationId);
-        return created;
-      }
-      const env = Object.freeze({}) as P.Environment;
-      environments.set(env, { ticket, handle: created.value });
+        if (ticket.step !== 'created') return created;
+        const record = await sandbox.inspect(attempt);
+        const rejected = record.ok && refusal(attempt, record.value, created.error.code);
+        if (!rejected) return created;
+        // This private P15 reference carries only the two recorded receipts.
+        // No SB handle exists and no provider action may be issued through it.
+        environments.set(env, { ticket, refusal: rejected });
+      } else environments.set(env, { ticket, handle: created.value });
       return P.ok(env);
     },
     async execute(env, signal) {
       const entry = environments.get(env);
       if (entry?.ticket.step !== 'created') return P.fail('DENIED');
-      const { ticket, handle } = entry;
-      const a = ticket.attempt;
-      if (signal.aborted || now() >= a.until) return P.fail('TIMEOUT');
-      ticket.signal = signal;
+      const { ticket } = entry;
       ticket.step = 'execute';
-      const report = await sandbox.execute(handle, signal);
-      if (!report.ok) return report;
+      if ('refusal' in entry) return P.ok(entry.refusal.outcome);
+      const a = ticket.attempt;
+      ticket.signal = signal;
+      const report =
+        signal.aborted || now() >= a.until ? P.fail('TIMEOUT') : await sandbox.execute(entry.handle, signal);
+      if (!report.ok) {
+        // Only a gate refusal before the execute permit was consumed can be
+        // resolved here. Never infer the effect of a dispatched write from a stop.
+        if (ticket.step !== 'execute') return report;
+        const released = await sandbox.destroy(entry.handle);
+        const rejected = released.ok && refusal(a, released.value, report.error.code);
+        return rejected ? P.ok(rejected.outcome) : report;
+      }
       const e = report.value.evidence;
       if (!S.sameAttempt(a, e.attempt) || e.stopped || e.status === 'pending') return P.fail('UNKNOWN');
       return P.validate('Outcome', {
@@ -280,14 +318,15 @@ function connect(
       const entry = environments.get(env);
       if (!entry) return P.fail('DENIED');
       entry.ticket.step = 'closed';
-      return sandbox.cancel(entry.handle);
+      return 'refusal' in entry ? P.ok(undefined) : sandbox.cancel(entry.handle);
     },
     async destroy(env) {
       const entry = environments.get(env);
       if (!entry) return P.fail('DENIED');
-      const { ticket, handle } = entry;
+      const { ticket } = entry;
       ticket.step = 'closed';
-      const result = await sandbox.destroy(handle);
+      if ('refusal' in entry) return P.ok(entry.refusal.proof);
+      const result = await sandbox.destroy(entry.handle);
       if (!result.ok) return result;
       if (!S.sameAttempt(ticket.attempt, result.value.attempt)) return P.fail('STALE');
       const proof = stopped(result.value);
