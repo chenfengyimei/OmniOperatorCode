@@ -61,6 +61,7 @@ import {
   selectInputs,
 } from './build-inputs.js';
 import { ownsDefault } from './build-setup.js';
+import { registeredEngine } from './profile.js';
 import { plainName, requestBody, requestedTarget, TargetError, targetFiles } from './build-target.js';
 import { summarizeCases } from './cases.js';
 import { teamDriver } from './development-team.js';
@@ -70,6 +71,7 @@ import {
   boundEngine,
   declaration,
   extensionFiles,
+  isNativeWindowsEngine,
   managedDeclaration,
   matchesIndex,
   projectPins,
@@ -182,9 +184,12 @@ export function prepareBuild(
     if (!recheck) requireThat(link.inventory === inventoryStamp(journal, p.path), 'CONFLICT');
   } else
     requireThat(cfg['managed'] !== 'wb-1' || matchesIndex(config, workspaceRevision, delivered), 'CONFLICT');
-  if (process.platform === 'linux') boundEngine(directory, config, p.revision);
+  const nativeWindows = isNativeWindowsEngine(directory, config, p.revision);
+  if (process.platform === 'linux' || nativeWindows) boundEngine(directory, config, p.revision);
   const bridge =
-    process.platform === 'linux' ? undefined : projectPins(directory, config, p.revision).environment;
+    process.platform === 'linux' || nativeWindows
+      ? undefined
+      : projectPins(directory, config, p.revision).environment;
   const development =
     automatic &&
     !recheck &&
@@ -261,7 +266,12 @@ export function prepareBuild(
       : undefined;
   const spec = {
     ...(units && { units }),
-    ...(development && permitted.length && { diagnostic: 'bash-v1' as const }),
+    ...(development &&
+      permitted.length && {
+        diagnostic: (process.platform === 'win32' ? 'powershell-v1' : 'bash-v1') as
+          | 'bash-v1'
+          | 'powershell-v1',
+      }),
     ...(regression && { regression }),
 
     ...(supporting.length && { supporting }),
@@ -381,10 +391,12 @@ export async function build(
   signal: AbortSignal,
   upstream?: ModelSource,
 ) {
-  requireThat(process.platform === 'linux', 'UNAVAILABLE');
   const { spec, content, chunks } = plan;
   requireThat(!spec.direct || (!spec.mandate && !spec.independentReview), 'DENIED');
   const { image, executableDigest } = spec;
+  const nativeWindows =
+    process.platform === 'win32' && registeredEngine(directory)?.kind === 'windows-powershell-v1';
+  requireThat(process.platform === 'linux' || nativeWindows, 'UNAVAILABLE');
   const ticket = checkRecord('pd12', db.need('approval', id));
   requireThat(
     ticket.run === id &&
@@ -538,9 +550,10 @@ export async function build(
       denied: [],
     }),
   );
+  const backendId = nativeWindows ? 'windows-appcontainer' : 'linux-container';
   const policy: Policy = {
     revision: 1,
-    backendId: 'linux-container',
+    backendId,
     backendRevision: 1,
     mode: 'workspace-write',
     requirements: {
@@ -553,8 +566,8 @@ export async function build(
         'outputBytes',
         'concurrent',
         'write',
-        'scratchBytes',
         'memoryBytes',
+        ...(nativeWindows ? [] : ['scratchBytes' as const]),
       ],
     },
     workspace: { ...workspace, writable: ['out'] },
@@ -568,7 +581,8 @@ export async function build(
           : 55000,
       outputBytes: 4096,
       concurrent: 1,
-      ...developmentResources,
+      memoryBytes: developmentResources.memoryBytes,
+      ...(nativeWindows ? {} : { scratchBytes: developmentResources.scratchBytes }),
     },
     network: { mode: 'offline', routes: [] },
     credentials: [],
@@ -608,7 +622,15 @@ export async function build(
       },
       {
         version: '2.0.0',
-        source: { kind: 'linux-container', options },
+        source: nativeWindows
+          ? {
+              kind: 'windows-appcontainer' as const,
+              options: {
+                ...options,
+                nodePath: join(registeredEngine(directory)?.path ?? '', 'bin', 'node.exe'),
+              },
+            }
+          : { kind: 'linux-container' as const, options },
         policy,
         inputDigest,
         identity,
@@ -944,7 +966,7 @@ export async function build(
       validator: {
         id: 'receipts',
         author: 'validator',
-        environment: 'linux-container',
+        environment: process.platform === 'win32' ? 'windows-appcontainer' : 'linux-container',
         version: '1.0.0',
         verify: ({ operations, allocation, task, output: result }) => {
           try {
@@ -1135,7 +1157,7 @@ export async function build(
             scope: () => capacity.scope,
             available: () => ({
               authorized: live() && ticket.expires > Date.now(),
-              environment: 'linux-container',
+              environment: process.platform === 'win32' ? 'windows-appcontainer' : 'linux-container',
               requests: capacity.requests,
             }),
             snapshot(allocation) {
@@ -1475,7 +1497,8 @@ export async function build(
           requireThat(
             proof.author === 'validator' &&
               proof.validator === 'receipts' &&
-              proof.environment === 'linux-container' &&
+              proof.environment ===
+                (process.platform === 'win32' ? 'windows-appcontainer' : 'linux-container') &&
               proof.until > Date.now(),
             'REVIEW',
           );

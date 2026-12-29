@@ -23,7 +23,7 @@ export function createDevelopmentKernel(
     const p = capture(source);
     if (!p.ok) return p;
     if (
-      p.value.source.kind !== 'linux-container' ||
+      !['linux-container', 'windows-appcontainer'].includes(p.value.source.kind) ||
       p.value.policy.program.executable !== 'node' ||
       p.value.policy.program.args.length !== 1
     )

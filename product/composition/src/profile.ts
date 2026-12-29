@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lstatSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { requireThat } from '@omnioperator/product-core';
 import { exclusive } from '@omnioperator/product-store';
@@ -120,9 +120,11 @@ export function registeredEngine(directory: string) {
   );
   const data = restricted(join(path, 'fixture.json'), 4096);
   requireThat(checksum(data) === manifest, 'CONFLICT');
-  if (process.platform !== 'linux')
-    requireThat(checksum(restricted(join(path, 'bridge.json'), 4096)) === bridge, 'CONFLICT');
-  const { image, executableDigest } = JSON.parse(data.toString('utf8'));
+  const { kind, image, executableDigest } = JSON.parse(data.toString('utf8')) as {
+    kind?: unknown;
+    image?: unknown;
+    executableDigest?: unknown;
+  };
   requireThat(
     typeof image === 'string' &&
       /^sha256:[a-f0-9]{64}$/.test(image) &&
@@ -130,6 +132,17 @@ export function registeredEngine(directory: string) {
       /^[a-f0-9]{64}$/.test(executableDigest),
     'INVALID',
   );
+  if (kind === 'windows-powershell-v1') {
+    requireThat(process.platform === 'win32' && process.arch === 'x64', 'UNAVAILABLE');
+    const node = join(path, 'bin', 'node.exe');
+    const nodeStat = lstatSync(node);
+    requireThat(
+      nodeStat.isFile() && realpathSync(node) === node && checksum(readFileSync(node)) === executableDigest,
+      'CONFLICT',
+    );
+  } else if (process.platform !== 'linux') {
+    requireThat(checksum(restricted(join(path, 'bridge.json'), 4096)) === bridge, 'CONFLICT');
+  }
   const { automatic } = JSON.parse(raw.toString('utf8'));
   requireThat(
     automatic === undefined || (typeof automatic === 'string' && /^[a-f0-9]{64}$/.test(automatic)),
@@ -139,6 +152,7 @@ export function registeredEngine(directory: string) {
     path,
     image,
     executableDigest,
+    kind: kind === 'windows-powershell-v1' ? kind : undefined,
     stamp: checksum(raw),
     automatic: !!automatic,
     installation: (automatic ?? checksum(raw)) as string,

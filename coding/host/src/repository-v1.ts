@@ -32,7 +32,8 @@ export function observeDirectory(
   raw: Scope,
   access: DirectoryAccess,
 ) {
-  must(process.platform !== 'win32' && root === realpathSync(root));
+  const windows = process.platform === 'win32';
+  must(root === realpathSync(root));
   const scope = structuredClone(raw),
     guard = bindScope(
       scope,
@@ -40,7 +41,7 @@ export function observeDirectory(
       () => access.current(),
     );
   const base = lstatSync(root, { bigint: true });
-  must(base.isDirectory() && base.uid === BigInt(process.getuid?.() ?? -1));
+  must(base.isDirectory() && (windows || base.uid === BigInt(process.getuid?.() ?? -1)));
   const identity = hash([String(base.dev), String(base.ino), guard.binding]);
   const names = manifest.map(pathOf).sort();
   must(names.length > 0 && names.length <= developmentLimits.files, 'LIMIT');
@@ -72,7 +73,10 @@ export function observeDirectory(
     must(realpathSync.native(file) === file, 'ALIAS');
     const s = lstatSync(file, { bigint: true });
     must(
-      s.isFile() && s.nlink === 1n && s.uid === base.uid && s.size <= developmentLimits.fileBytes,
+      s.isFile() &&
+        s.nlink === 1n &&
+        (windows || s.uid === base.uid) &&
+        s.size <= developmentLimits.fileBytes,
       'ALIAS',
     );
     const stamp = (x: typeof s) => [x.dev, x.ino, x.ctimeNs, x.mtimeNs, x.size, x.nlink].join('.');
@@ -205,7 +209,9 @@ export function repositoryClient(input: RepositoryOptions) {
     author.every((x) => typeof x === 'string' && /^[^<>\n\r\0]{1,128}$/u.test(x)) && author[1].includes('@'),
   );
   const dir = lstatSync(outputs);
-  must(dir.isDirectory() && outputs === realpathSync(outputs) && process.platform === 'linux');
+  must(
+    dir.isDirectory() && outputs === realpathSync(outputs) && ['linux', 'win32'].includes(process.platform),
+  );
   const location = dir.dev + '/' + dir.ino;
   must(/^[a-z][a-z0-9_-]{0,63}$/.test(repository), 'INVALID');
   const checkId = (s: string) => typeof s === 'string' && /^[0-9a-f]{40}$/.test(s);

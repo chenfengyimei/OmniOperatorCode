@@ -45,7 +45,7 @@ test('N17 trusted isolation declarations have a separate, reviewed signature', (
     'kernel/composition/dist/isolated': '8adc807e6d1ec2650eebfd5b21d6f75cb0e0670223fc74068e067cf979c7f311',
     'protocols/dist/probe-scope': 'b8088cdbd5cd15821896449afd58b632659346b7f30f926545860f5b199d298b',
     'protocols/dist/isolation-v2': 'df2bff38a197c79031e682731f4963ce2c6bebb5d46c76ff9f1f9db78eae43f5',
-    'infrastructure/execution/dist/index': 'c17518851ec478f81121014bbc810774e35404a7ef604159bdc95da2d7e2455b',
+    'infrastructure/execution/dist/index': '8cefc765bbcb55a043ec7a746a9407ec204ebcb849471b97e7608f1b3260b902',
     'sandbox/recovery/dist/settlement': '0ee6a97f212ec67f59faf715f9e0df1aea72aaba2c06219cbe034e91c5e9e209',
   };
   const printer = ts.createPrinter({ newLine: ts.NewLineKind.LineFeed, removeComments: true });

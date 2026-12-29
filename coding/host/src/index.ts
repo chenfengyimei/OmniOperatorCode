@@ -149,7 +149,7 @@ export function createCodingHost(input: Options) {
   if (ledger) must(ledger.project === scope.project);
   const guard = candidateScope(scope, now, current);
   const root = lstatSync(outputs);
-  must(root.isDirectory() && outputs === realpathSync(outputs) && !process.platform.startsWith('win'));
+  must(root.isDirectory() && outputs === realpathSync(outputs));
   const id = root.dev + '/' + root.ino;
   const live = () => current() === guard.binding && now() < scope.expires;
   must(input.entries.every(([path]) => guard.original(pathOf(path))));
@@ -543,7 +543,13 @@ export function createCodingHost(input: Options) {
       }),
     );
   if (diagnosticOutput) {
-    must(snapshot && stateFile && process.platform === 'linux' && scope.tools.includes('edit'), 'DENIED');
+    must(
+      snapshot &&
+        stateFile &&
+        (process.platform === 'linux' || process.platform === 'win32') &&
+        scope.tools.includes('edit'),
+      'DENIED',
+    );
     bindings.push(
       diagnosticBinding(
         input,

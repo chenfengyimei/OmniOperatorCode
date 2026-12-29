@@ -16,6 +16,7 @@ export {
 export { httpsTransport, substitutionPort, type SecretStore, type TlsOptions } from './https.js';
 export { openJournal, type JournalDriver } from './journal.js';
 export { inputLimits, developmentResources } from './input-limits.js';
+export { openWindows, type WindowsOptions, type WindowsCandidate } from './windows.js';
 
 /** Bound a trusted port call without claiming its work has stopped on timeout. */
 export function bounded<T>(pending: Promise<Result<T>>, ms: number): Promise<Result<T>> {

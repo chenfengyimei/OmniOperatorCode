@@ -51,7 +51,9 @@ export function prepareIsolatedAction(
       scope.project === ledger.project,
   );
   const dir = lstatSync(outputs);
-  must(dir.isDirectory() && outputs === realpathSync(outputs) && process.platform === 'linux');
+  must(
+    dir.isDirectory() && outputs === realpathSync(outputs) && ['linux', 'win32'].includes(process.platform),
+  );
   const location = dir.dev + '/' + dir.ino;
   const guard = bindScope(scope, now, current);
   const before = treeDigest(entries);

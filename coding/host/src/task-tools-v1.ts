@@ -58,7 +58,7 @@ export function bindTaskTools(options: Options, ports: Contributions) {
   const original = treeDigest(entries),
     guard = bindScope(scope, now, current);
   must(
-    process.platform === 'linux' &&
+    (process.platform === 'linux' || process.platform === 'win32') &&
       ledger.project === scope.project &&
       subject.spaceId === scope.project &&
       subject.principalId === scope.actor,

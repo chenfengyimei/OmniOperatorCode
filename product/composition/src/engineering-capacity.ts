@@ -30,7 +30,7 @@ export interface CapacitySpec {
   createRoots?: string[];
   checkBase?: string[];
   regression?: Regression;
-  diagnostic?: 'bash-v1';
+  diagnostic?: 'bash-v1' | 'powershell-v1';
   verification?: string;
   expires: number;
   units?: unknown;
@@ -90,7 +90,7 @@ export function buildCapacity(
     mode: 'change',
     primary: 'developer',
     advisors: spec.independentReview ? ['reviewer'] : [],
-    environment: 'linux-container',
+    environment: process.platform === 'win32' ? 'windows-appcontainer' : 'linux-container',
     approval,
     targets: spec.files,
     required: spec.units ? [] : required,

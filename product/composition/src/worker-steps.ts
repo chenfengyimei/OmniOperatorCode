@@ -170,7 +170,7 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
           !spec?.files.includes(path) && withinRoots(path, spec?.createRoots);
         if (name === 'bash') {
           if (
-            spec?.diagnostic !== 'bash-v1' ||
+            !['bash-v1', 'powershell-v1'].includes(spec?.diagnostic ?? '') ||
             typeof args.command !== 'string' ||
             !validCheck('bash', result)
           )
@@ -188,7 +188,9 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
             args.suite !== 'unit' ||
             !validCheck('test', result) ||
             (result.output !== undefined &&
-              (spec?.diagnostic !== 'bash-v1' || spec.verification || !extendedRegression(spec.regression)))
+              (!['bash-v1', 'powershell-v1'].includes(spec?.diagnostic ?? '') ||
+                spec?.verification ||
+                !extendedRegression(spec?.regression)))
           )
             return false;
           detail.test = digest([result.candidate, result.status, result.exit, result.outputDigest]);
@@ -444,7 +446,7 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
   const inCreateRoots = (path: string) => !spec.files.includes(path) && withinRoots(path, spec.createRoots);
   if (file) requireThat(publicPath(file) && (spec.files.includes(file) || inCreateRoots(file)), 'DENIED');
   if (item?.auxiliary && ['symbols', 'skill', 'mcp_query'].includes(call.name)) result.status = 'returned';
-  if (call.name === 'other' && item?.bash && spec.diagnostic === 'bash-v1') {
+  if (call.name === 'other' && item?.bash && ['bash-v1', 'powershell-v1'].includes(spec.diagnostic ?? '')) {
     result.command = cleanText(item.bash.command);
     result.exit = item.bash.exit;
     result.status = 'returned';

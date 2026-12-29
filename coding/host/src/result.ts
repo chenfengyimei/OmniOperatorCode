@@ -10,7 +10,13 @@ export function readResult(root: string, id: string, key: string, digest: string
   const fd = openSync(join(root, key), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const f = fstatSync(fd);
-    must(f.isFile() && f.nlink === 1 && f.size > 0 && f.size <= 4000 && f.uid === dir.uid);
+    must(
+      f.isFile() &&
+        f.nlink === 1 &&
+        f.size > 0 &&
+        f.size <= 4000 &&
+        (process.platform === 'win32' || f.uid === dir.uid),
+    );
     const buf = Buffer.alloc(f.size);
     must(
       readSync(fd, buf) === f.size && createHash('sha256').update(buf).digest('hex') === digest,
@@ -39,7 +45,13 @@ export function readCandidateState(root: string, id: string, unchanged?: string)
   );
   try {
     const f = fstatSync(fd);
-    must(f.isFile() && f.nlink === 1 && f.uid === dir.uid && f.size > 0 && f.size <= developmentLimits.bytes);
+    must(
+      f.isFile() &&
+        f.nlink === 1 &&
+        (process.platform === 'win32' || f.uid === dir.uid) &&
+        f.size > 0 &&
+        f.size <= developmentLimits.bytes,
+    );
     // Read-only operations have an exact, already authenticated input. Hash
     // all file bytes again in bounded chunks without trusting the guest's
     // description, retaining a second tree or accepting a reordered manifest.

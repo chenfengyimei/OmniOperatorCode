@@ -14,7 +14,8 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { isDeepStrictEqual } from 'node:util';
@@ -23,21 +24,28 @@ import { isDeepStrictEqual } from 'node:util';
 const inputLimits = { count: 16384, file: 64 * 1024 * 1024, total: 512 * 1024 * 1024 } as const;
 const diagnosticTimeoutMs = 55 * 60_000;
 const extendedTestWindowMs = 30 * 60_000;
+const windows = process.platform === 'win32';
+const workRoot = process.cwd();
+const outputRoot = join(workRoot, 'out');
+const systemRoot = process.env['SystemRoot'] ?? 'C:\\Windows';
+const systemPowerShell = join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const nodeDirectory = dirname(process.execPath);
+const windowsPath = [nodeDirectory, join(systemRoot, 'System32')].join(';');
 
 function localCandidate(root: string, files: [string, string][]) {
   // A disposable branch inside the guest only. No host object database, config, hooks or remotes.
   const env = {
-    PATH: '/usr/bin:/bin',
-    HOME: '/tmp',
+    PATH: windows ? windowsPath : '/usr/bin:/bin',
+    HOME: windows ? (process.env['TEMP'] ?? workRoot) : '/tmp',
     GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_GLOBAL: windows ? 'NUL' : '/dev/null',
     GIT_TERMINAL_PROMPT: '0',
     GIT_AUTHOR_DATE: '2000-01-01T00:00:00Z',
     GIT_COMMITTER_DATE: '2000-01-01T00:00:00Z',
   };
   const git = (cwd: string, ...args: string[]) => {
     const r = spawnSync(
-      '/usr/bin/git',
+      windows ? 'git.exe' : '/usr/bin/git',
       [
         '-c',
         'user.name=Fixture',
@@ -49,7 +57,7 @@ function localCandidate(root: string, files: [string, string][]) {
         'protocol.allow=never',
         ...args,
       ],
-      { cwd, env, encoding: 'utf8', timeout: 1300, maxBuffer: 8192 },
+      { cwd, env, encoding: 'utf8', timeout: 1300, maxBuffer: 8192, windowsHide: true },
     );
     if (r.status !== 0 || r.error) throw Error();
     return r.stdout.trim();
@@ -58,7 +66,7 @@ function localCandidate(root: string, files: [string, string][]) {
   git(root, 'add', '-Af', '--', '.');
   git(root, 'commit', '-qm', 'base');
   const base = git(root, 'rev-parse', 'HEAD');
-  const wt = mkdtempSync('/tmp/task-');
+  const wt = mkdtempSync(join(tmpdir(), 'task-'));
   git(root, 'worktree', 'add', '--quiet', '-b', 'task', wt, base);
   git(wt, 'rm', '-qrf', '--', '.');
   for (const [path, text] of files) {
@@ -119,7 +127,7 @@ function readWindow(bytes: Buffer, offset: number, limit: number) {
 // potentially half-gigabyte JS string. Publish only a fully flushed state.
 function writeState(key: string, files: [string, string][]) {
   if (files.length > inputLimits.count) throw Error();
-  const temp = '/work/out/candidate-state.' + key;
+  const temp = join(outputRoot, 'candidate-state.' + key);
   rmSync(temp, { force: true });
   const fd = openSync(temp, 'wx');
   let size = 0;
@@ -145,7 +153,7 @@ function writeState(key: string, files: [string, string][]) {
   } finally {
     closeSync(fd);
   }
-  renameSync(temp, '/work/out/candidate-state.json');
+  renameSync(temp, join(outputRoot, 'candidate-state.json'));
 }
 
 function candidateFiles(value: unknown): [string, string][] {
@@ -161,9 +169,13 @@ function candidateFiles(value: unknown): [string, string][] {
 }
 
 async function stdio(root: string, server: string, config: { schema: unknown; tool: string; args: unknown }) {
-  const child = spawn('/usr/bin/node', [server], {
+  const child = spawn(process.execPath, [server], {
     cwd: root,
-    env: { HOME: '/tmp', PATH: '/usr/bin:/bin' },
+    env: {
+      HOME: windows ? (process.env['TEMP'] ?? workRoot) : '/tmp',
+      PATH: windows ? windowsPath : '/usr/bin:/bin',
+    },
+    windowsHide: true,
     stdio: ['pipe', 'pipe', 'ignore'],
   });
   const end = setTimeout(() => child.kill('SIGKILL'), 2800);
@@ -223,6 +235,7 @@ async function language(
   request: { file: string; line: number; character: number; method: string },
   paths: string[],
 ) {
+  if (windows) throw Error('language service unavailable');
   const child = spawn(
     '/usr/bin/clangd-18',
     [
@@ -330,7 +343,7 @@ async function runCheck(
   env: NodeJS.ProcessEnv,
   output: ReturnType<typeof createHash>,
 ) {
-  const child = spawn(program, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(program, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   let tail: Buffer = Buffer.alloc(0),
     truncated = false,
     reason: string | undefined;
@@ -358,11 +371,13 @@ async function runCheck(
 }
 async function execute() {
   if (
-    process.platform !== 'linux' ||
-    process.cwd() !== '/work' ||
-    !process.getuid?.() ||
-    !existsSync('/.dockerenv') ||
-    process.argv[1] !== '/work/start.mjs'
+    (!windows &&
+      (process.platform !== 'linux' ||
+        process.cwd() !== '/work' ||
+        !process.getuid?.() ||
+        !existsSync('/.dockerenv') ||
+        process.argv[1] !== '/work/start.mjs')) ||
+    (windows && (process.platform !== 'win32' || basename(process.argv[1] ?? '') !== 'start.mjs'))
   )
     throw Error('container only');
   let plan = JSON.parse(process.argv.slice(2).join(''));
@@ -386,13 +401,13 @@ async function execute() {
   if (!files && plan.state) {
     if (plan.state.file !== 'candidate-state.json' || !/^[a-f0-9]{64}$/.test(plan.state.digest))
       throw Error();
-    const source = readFileSync('/work/out/candidate-state.json');
+    const source = readFileSync(join(outputRoot, 'candidate-state.json'));
     if (createHash('sha256').update(source).digest('hex') !== plan.state.digest) throw Error();
     files = candidateFiles(JSON.parse(source.toString('utf8')));
   } else if (!files && plan.snapshot) {
     if (plan.snapshot.file !== 'candidate.json' || !/^[a-f0-9]{64}$/.test(plan.snapshot.digest))
       throw Error();
-    const source = readFileSync('/work/candidate.json');
+    const source = readFileSync(join(workRoot, 'candidate.json'));
     if (createHash('sha256').update(source).digest('hex') !== plan.snapshot.digest) throw Error();
     files = candidateFiles(JSON.parse(source.toString('utf8')));
   }
@@ -434,7 +449,7 @@ async function execute() {
     if (createHash('sha256').update(JSON.stringify(expanded)).digest('hex') !== checksSha256) throw Error();
     plan = expanded;
   }
-  let root = mkdtempSync('/tmp/job-');
+  let root = mkdtempSync(join(tmpdir(), 'job-'));
   const file = (path: string) => {
     if (
       !path ||
@@ -494,19 +509,29 @@ async function execute() {
     );
   else if (plan.kind === 'stdio') result = await stdio(root, file(plan.rpc.server), plan.rpc);
   else if (plan.kind === 'test' || plan.kind === 'command') {
-    const diagnostic = plan.kind === 'command' && plan.diagnostic === 'bash-v1';
+    const diagnostic =
+      plan.kind === 'command' && (plan.diagnostic === 'bash-v1' || plan.diagnostic === 'powershell-v1');
     if (
       diagnostic &&
       (!plan.command.shell ||
-        plan.command.program !== 'bash' ||
+        (windows
+          ? !['bash', 'powershell'].includes(plan.command.program)
+          : plan.command.program !== 'bash') ||
         plan.command.cwd !== '.' ||
-        !isDeepStrictEqual(plan.command.args.slice(0, -1), [
-          '--noprofile',
-          '--norc',
-          '-o',
-          'pipefail',
-          '-c',
-        ]) ||
+        (windows
+          ? !isDeepStrictEqual(plan.command.args.slice(0, -1), [
+              '-NoLogo',
+              '-NoProfile',
+              '-NonInteractive',
+              '-Command',
+            ])
+          : !isDeepStrictEqual(plan.command.args.slice(0, -1), [
+              '--noprofile',
+              '--norc',
+              '-o',
+              'pipefail',
+              '-c',
+            ])) ||
         plan.command.timeoutMs !== diagnosticTimeoutMs ||
         plan.command.environmentRefs.length ||
         !(plan.state || plan.snapshot))
@@ -531,36 +556,50 @@ async function execute() {
     for (const { program, args, timeoutMs, cwd } of commands) {
       if (expanded && regression({ program, args })) {
         rmSync(root, { recursive: true, force: true });
-        root = mkdtempSync('/tmp/job-');
+        root = mkdtempSync(join(tmpdir(), 'job-'));
         materialize();
       }
-      const executable = diagnostic
-        ? '/usr/bin/bash'
-        : new Map([
-            ['node', '/usr/bin/node'],
-            ['sh', '/usr/bin/dash'],
-            ['python', '/usr/bin/python3'],
-            ['go', '/usr/bin/go'],
-            ['rustc', '/usr/bin/rustc'],
-            ['gcc', '/usr/bin/gcc'],
-          ]).get(program);
+      const executable = windows
+        ? diagnostic
+          ? systemPowerShell
+          : program === 'node'
+            ? process.execPath
+            : undefined
+        : diagnostic
+          ? '/usr/bin/bash'
+          : new Map([
+              ['node', '/usr/bin/node'],
+              ['sh', '/usr/bin/dash'],
+              ['python', '/usr/bin/python3'],
+              ['go', '/usr/bin/go'],
+              ['rustc', '/usr/bin/rustc'],
+              ['gcc', '/usr/bin/gcc'],
+            ]).get(program);
       if (!executable) throw Error();
       const r = await runCheck(
         executable,
         args,
         cwd === '.' ? root : file(cwd),
         Math.max(1, Math.min(timeoutMs, until - Date.now())),
-        {
-          GOROOT: '/usr/lib/go-1.22',
-          GOCACHE: '/tmp/cache',
-          GOPROXY: 'off',
-          GOSUMDB: 'off',
-          CI: '1',
-          LANG: 'C',
-          TZ: 'UTC',
-          HOME: '/tmp',
-          PATH: '/usr/local/bin:/usr/bin:/bin',
-        },
+        windows
+          ? {
+              CI: '1',
+              LANG: 'C',
+              TZ: 'UTC',
+              HOME: process.env['TEMP'] ?? workRoot,
+              PATH: windowsPath,
+            }
+          : {
+              GOROOT: '/usr/lib/go-1.22',
+              GOCACHE: '/tmp/cache',
+              GOPROXY: 'off',
+              GOSUMDB: 'off',
+              CI: '1',
+              LANG: 'C',
+              TZ: 'UTC',
+              HOME: '/tmp',
+              PATH: '/usr/local/bin:/usr/bin:/bin',
+            },
         output,
       );
       result = {
@@ -571,7 +610,9 @@ async function execute() {
       if (diagnostic || (expanded && plan.failureOutput === true && r.status !== null && r.status !== 0)) {
         const message =
           r.reason === 'ENOENT'
-            ? 'Bash unavailable in this image.'
+            ? windows
+              ? 'PowerShell unavailable on this system.'
+              : 'Bash unavailable in this image.'
             : r.reason === 'ETIMEDOUT'
               ? 'Command timed out.'
               : r.reason
@@ -626,7 +667,7 @@ async function execute() {
   const text = JSON.stringify({ key: plan.key, result });
   if (Buffer.byteLength(text) > 4000) throw Error();
   // The host compares the bounded file against the exact receipt digest after proof of stop.
-  writeFileSync('/work/out/' + plan.key, text, { flag: 'wx', flush: true });
+  writeFileSync(join(outputRoot, plan.key), text, { flag: 'wx', flush: true });
   process.stdout.write(text);
 }
 try {

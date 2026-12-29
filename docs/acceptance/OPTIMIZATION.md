@@ -613,3 +613,14 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 
 - 默认工作区测试在旧版通过。对实际项目子进程增加隐藏窗口断言后旧版在项目打开时报 FAILED。重建 daemon 和 SDK 后宿主故障脚本、默认工作区、产品 API 检查、架构及集成与交付 16 项通过。Electron 45.8.2 和 Chromium 经过本地脚本模型两次请求、重启、离线与重连通过。
 - 在 verify 纳入独立档案的首启用例。Windows 额外核对真实网关、后台服务和项目子进程的控制台状态。此处没有 Windows 桌面或安装包实测，默认工作区检查仍关闭外部安装。
+
+## O08 Windows 原生首次启动与隔离
+
+2026-12-29，`optimize` 工作树继续完善 Windows x64 原生路径。此节点把干净 Windows 首次启动和工程执行的默认环境固定为随包 Node + PowerShell + AppContainer，不再依赖 Bash、WSL 或 Docker，也不恢复旧版 WSL 自动登记。
+
+- `services/web` 在 Windows x64 首次启动创建 `.omni-windows-native-v1`，复制随包 Node，写入带 `windows-powershell-v1` 标识的 fixture，并自动登记默认环境。已有旧版 WSL 登记会保留原目录，同时迁移到新的原生目录。没有 `bridge.key` 时仍可使用原生路径，手动选择环境的入口保持不变。
+- `sandbox/providers` 新增 `windows-appcontainer`。固定 PowerShell helper 使用 AppContainer SID、Job Object、隐藏控制台、清洁环境变量、临时目录、进程数、内存、输出和墙钟限制。ACL 只授予候选工作目录、输出目录、随包 Node 目录和本次临时目录，任务结束撤销并清理。资格证明到期后只在没有活动运行时重新探测，并再次核对候选摘要，输入变化不会被刷新掩盖。
+- 开发客机在 Windows 使用系统 PowerShell 执行诊断和 Node 行为测试，所有子进程设置 `windowsHide`。工程宿主的结果和目录观察入口不再使用 Linux `uid` 门禁，仍保留真实路径、硬链接数、文件身份、清单和候选摘要核对。内部工具名仍为 `bash`，协议回执不变，Windows 客机映射到 PowerShell。
+- 新增 `node scripts/windows-native-smoke.mjs` 并接入 `pnpm run verify`。Windows runner 会实际打开 AppContainer，执行一次 Node 写入，核对输出，再销毁任务。非 Windows 平台跳过该专用步骤，不把跳过当作 Windows 证据。`pnpm run build`、`pnpm run format:check`、`pnpm run lint`、`pnpm run typecheck`、`pnpm run check:arch`、`pnpm run check:engineering`、`pnpm run check:sandbox`、`pnpm run test:sandbox`、`pnpm run test:engineering`、`pnpm run test:integration` 和 `pnpm run test:web` 已在本机 macOS ARM64 通过。
+
+本节点尚未在当前机器运行 Windows AppContainer。Windows 2025 runner 的完整 `verify` 和独立原生 smoke 是必要证据，需区分 helper/ACL/Token 失败、桌面安装流程和模型实网结果。没有该运行记录前，不宣称 Windows 真机隔离或三平台发行完成。

@@ -1987,3 +1987,13 @@ CP12 固定参数按文件路径运行 `node --test`。客机先执行原有检�
 2026-12-29。桌面网关、守护进程和各项目宿主均明确隐藏控制台。Windows 后台服务仅用忽略标准流与 unref 保持独立生命周期，其他平台继续分离进程组。保留项目 IPC 与诊断管道，SDK 与 PD 协议不变。回退仅涉及子进程参数。
 
 - **验证**　见[O08 Windows 后台进程与控制台](../acceptance/OPTIMIZATION.md#o08-windows-后台进程与控制台)。
+
+## ADR-380 Windows 原生环境与 AppContainer 执行
+
+2026-12-29。Windows 新电脑不应被要求安装 Bash、WSL 或 Docker。旧路径会在首次启动提示环境核对，且 Windows 工程入口仍保留 Linux `uid` 门禁，导致默认安装无法执行开发任务。
+
+- **决定**　Windows x64 的自动环境固定为随包 Node、系统 PowerShell 和 `windows-appcontainer`。首次启动只创建 `.omni-windows-native-v1`，旧 WSL 自动登记不再恢复，旧目录保留供用户手动选择。原生 provider 使用短期资格证明，每次刷新都重新运行隐藏的 AppContainer probe 并校验同一候选摘要。正在运行的任务不在中途刷新，未知或失败结果仍按原有 UNKNOWN/REVIEW 语义处理。
+- **隔离边界**　helper 为每次运行创建独立 AppContainer SID 和 kill-on-close Job Object，使用清洁 Unicode 环境变量、`CREATE_NO_WINDOW` 和临时目录。只向候选目录、`out`、随包 Node 目录和临时目录授予必要 ACL，结束时撤销规则、删除临时目录和 AppContainer profile。没有通过 token、Job、ACL 或输入身份核对时 fail closed。
+- **工程适配**　Windows 客机用 PowerShell 执行原诊断工具，用随包 Node 执行行为测试。内部工具名保持 `bash` 以避免修改公共回执和恢复记录。工程目录、结果和候选状态读取在 Windows 跳过不可用的 Linux `uid` 比较，但继续检查 canonical path、硬链接、文件大小、摘要和当前授权绑定。
+- **回退与兼容**　不改变 SB、CP、PD 或 WB 公开 Schema，不把 Windows 模拟执行标为真实隔离。回退需先停止 Windows 运行并清理自动登记，再整体恢复 provider、工程适配和启动路径，不能重放旧 WSL 任务。
+- **验证**　本机 `pnpm run build`、`pnpm run format:check`、`pnpm run lint`、`pnpm run typecheck`、`pnpm run check:arch`、`pnpm run check:engineering`、`pnpm run check:sandbox`、`pnpm run test:sandbox`、`pnpm run test:engineering`、`pnpm run test:integration`、`pnpm run test:web` 和 `pnpm run check:docs` 通过。Windows 原生 smoke 已接入 `pnpm run verify`，真实 Windows 2025 runner、安装包、非管理员账户、签名和外部模型仍待取证。

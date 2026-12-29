@@ -312,9 +312,24 @@ export function engineRegistration(path: string) {
   };
   const sha = (value: Buffer) => createHash('sha256').update(value).digest('hex');
   const manifest = read('fixture.json');
-  const { image, executableDigest } = JSON.parse(manifest.toString('utf8'));
-  if (!/^sha256:[a-f0-9]{64}$/.test(image) || !/^[a-f0-9]{64}$/.test(executableDigest))
+  const { kind, image, executableDigest } = JSON.parse(manifest.toString('utf8')) as {
+    kind?: unknown;
+    image?: unknown;
+    executableDigest?: unknown;
+  };
+  if (
+    typeof image !== 'string' ||
+    typeof executableDigest !== 'string' ||
+    !/^sha256:[a-f0-9]{64}$/.test(image) ||
+    !/^[a-f0-9]{64}$/.test(executableDigest)
+  )
     throw Error('INVALID');
+  if (kind === 'windows-powershell-v1') {
+    if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('UNAVAILABLE');
+    const node = join(path, 'bin', 'node.exe');
+    if (!privateItem(node).isFile() || realpathSync(node) !== node) throw Error('DENIED');
+    return { path, manifest: sha(manifest), kind };
+  }
   if (process.platform === 'linux') return { path, manifest: sha(manifest) };
   const key = privateItem(join(path, 'bridge.key'));
   if (!key.isFile() || key.size !== 32 || key.nlink !== 1) throw Error('DENIED');

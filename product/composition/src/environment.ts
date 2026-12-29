@@ -164,6 +164,11 @@ export function boundEngine(directory: string, d: Declaration, trust: number) {
   );
   return engine.path;
 }
+export function isNativeWindowsEngine(directory: string, d: Declaration, trust: number) {
+  if (process.platform !== 'win32' || d.cfg['managed'] !== 'wb-1') return false;
+  boundEngine(directory, d, trust);
+  return registeredEngine(directory)?.kind === 'windows-powershell-v1';
+}
 export function projectPins(directory: string, d: Declaration, trust: number) {
   const cfg = pins(boundEngine(directory, d, trust));
   requireThat(d.cfg['managed'] !== 'wb-1' || d.cfg['bridge'] === cfg.environment.proof, 'DENIED');

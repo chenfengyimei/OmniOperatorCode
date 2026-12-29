@@ -61,10 +61,14 @@ export function diagnosticBinding(
             script.isWellFormed() &&
             !script.includes('\0'),
         );
+        const shellArgs =
+          process.platform === 'win32'
+            ? ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script]
+            : ['--noprofile', '--norc', '-o', 'pipefail', '-c', script];
         const command = prepareCommand(
           {
             program: 'bash',
-            args: ['--noprofile', '--norc', '-o', 'pipefail', '-c', script],
+            args: shellArgs,
             cwd: '.',
             shell: true,
             timeoutMs: diagnosticTimeoutMs,

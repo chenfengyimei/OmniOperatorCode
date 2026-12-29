@@ -718,8 +718,10 @@ export function coordinator(
           : undefined;
       let answer: string | FailedTest;
       if (work) {
-        requireThat(engineering && bridge, 'UNAVAILABLE');
-        answer = await (work.spec.bridge ? bridge.remoteBuild : engineering.build)(
+        requireThat(engineering && (!work.spec.bridge || bridge), 'UNAVAILABLE');
+        const execute = work.spec.bridge ? bridge?.remoteBuild : engineering.build;
+        requireThat(execute, 'UNAVAILABLE');
+        answer = await execute(
           directory,
           db,
           run.id,

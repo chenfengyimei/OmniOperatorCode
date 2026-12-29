@@ -2,7 +2,17 @@
 // supply a command, download URL, executable, destination or archive.
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  copyFileSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
@@ -19,7 +29,9 @@ export function defaultGuest(root: string) {
   // Lima's Unix socket paths must be short and contain no spaces.
   return process.platform === 'darwin'
     ? join(realpathSync(homedir()), '.omni-vz-' + hash(root).slice(0, 12))
-    : join(root, 'guest');
+    : windows
+      ? join(root, '.omni-windows-native-v1')
+      : join(root, 'guest');
 }
 
 function privateText(file: string) {
@@ -117,6 +129,32 @@ function launcher() {
     return stdout.trim();
   };
   return {
+    async installNative(dest: string) {
+      ensure(windows && process.arch === 'x64');
+      const node = packaged ? join(install, 'bin', 'node.exe') : process.execPath;
+      ensure(realpathSync(node) === node && lstatSync(node).isFile());
+      mkdirSync(dest, { recursive: true, mode: 0o700 });
+      const bin = join(dest, 'bin');
+      mkdirSync(bin, { recursive: true, mode: 0o700 });
+      copyFileSync(node, join(bin, 'node.exe'));
+      const sourceCompiler = packaged
+        ? join(scripts, 'compiler')
+        : join(source, 'node_modules', 'typescript');
+      if (lstatSync(sourceCompiler, { throwIfNoEntry: false })?.isDirectory())
+        cpSync(sourceCompiler, join(dest, 'compiler'), { recursive: true, force: false });
+      const executableDigest = hash(readFileSync(join(bin, 'node.exe')));
+      const image = 'sha256:' + hash('omni-windows-appcontainer-v1');
+      const fixture = JSON.stringify({ kind: 'windows-powershell-v1', image, executableDigest });
+      writeFileSync(join(dest, 'fixture.json'), fixture, { flag: 'wx', mode: 0o600, flush: true });
+      // The native provider does not use a bridge secret. Keep a small,
+      // non-secret marker so a partially provisioned directory is diagnosable
+      // without ever treating an old WSL installation as this engine.
+      writeFileSync(
+        join(dest, 'native.json'),
+        JSON.stringify({ kind: 'windows-powershell-v1', node: join(bin, 'node.exe') }),
+        { flag: 'wx', mode: 0o600, flush: true },
+      );
+    },
     async install(dest: string) {
       let archive: string, sha: string;
       if (packaged) {
@@ -154,7 +192,7 @@ function launcher() {
   };
 }
 
-type Registration = { path: string; manifest: string; bridge?: string };
+type Registration = { path: string; manifest: string; bridge?: string; kind?: string };
 export async function ensureDefault(
   root: string,
   register: (path: string) => Registration,
@@ -179,7 +217,7 @@ export async function ensureDefault(
     if (!previous && !exists(dest)) state('disabled');
     return;
   }
-  if (!previous && exists(dest) && !linux) {
+  if (!previous && exists(dest) && !linux && !(windows && exists(join(dest, 'fixture.json')))) {
     state('review');
     output('检测到未完成登记的专用环境，已保留原目录，请在设置中核查。');
     return;
@@ -194,10 +232,31 @@ export async function ensureDefault(
     await outsideProjects(root, dest);
     let path = dest;
     if (previous) {
-      const base = hash(JSON.stringify(register(dest)));
-      ensure(existing.automatic === base);
-      ensure(JSON.stringify({ ...register(existing.path), automatic: base }) === previous);
-      if (!linux) path = await launcher().resume(dest, existing.path, join(root, 'pair-' + randomUUID()));
+      if (windows) {
+        if (existing.kind === 'windows-powershell-v1') {
+          const base = hash(JSON.stringify(register(dest)));
+          ensure(existing.automatic === base);
+          ensure(JSON.stringify({ ...register(existing.path), automatic: base }) === previous);
+          path = existing.path;
+        } else {
+          // A profile created by an older Windows build may point at the WSL
+          // guest. Keep that installation intact, but provision the native
+          // PowerShell engine at the new default path instead of reviving WSL.
+          output('正在把旧版 Windows 环境迁移到原生隔离环境，可继续使用工作台。');
+          if (!exists(join(dest, 'fixture.json'))) await launcher().installNative(dest);
+          path = dest;
+        }
+      } else if (!linux) {
+        const base = hash(JSON.stringify(register(dest)));
+        ensure(existing.automatic === base);
+        ensure(JSON.stringify({ ...register(existing.path), automatic: base }) === previous);
+        path = await launcher().resume(dest, existing.path, join(root, 'pair-' + randomUUID()));
+      }
+    } else if (windows && exists(join(dest, 'fixture.json'))) {
+      path = dest;
+    } else if (windows) {
+      output('首次启动正在准备 Windows 原生隔离环境，可继续使用工作台。');
+      await launcher().installNative(dest);
     } else if (!linux) {
       output('首次启动正在后台安装专用构建环境，可继续使用工作台。');
       await launcher().install(dest);

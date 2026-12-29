@@ -14,13 +14,16 @@ import {
   containerInspector,
   openContainer,
   openNative,
+  openWindows,
   type ContainerOptions,
   type NativeOptions,
+  type WindowsOptions,
 } from '@omnioperator/sb-providers';
 
 type Source =
   | { readonly kind: 'linux-container'; readonly options: Omit<ContainerOptions, 'bootId'> }
-  | { readonly kind: 'macos-seatbelt'; readonly options: Omit<NativeOptions, 'bootId'> };
+  | { readonly kind: 'macos-seatbelt'; readonly options: Omit<NativeOptions, 'bootId'> }
+  | { readonly kind: 'windows-appcontainer'; readonly options: Omit<WindowsOptions, 'bootId'> };
 export interface ExecutionPlan extends Pick<Assembly, 'registry' | 'journal' | 'capacity'> {
   readonly version: '2.0.0';
   readonly source: Source;
@@ -76,6 +79,23 @@ async function qualify(plan: ExecutionPlan, bootId: string): P.Reply<Ports> {
         : {}),
       inspector: containerInspector(settings),
       workspace: opened.value.workspace,
+    });
+  }
+  if (source.kind === 'windows-appcontainer') {
+    const candidate = await openWindows({ ...source.options, bootId });
+    if (!candidate.ok) return candidate;
+    if (candidate.value.inputDigest !== plan.inputDigest || candidate.value.identity !== plan.identity)
+      return P.fail('STALE');
+    return P.ok({
+      provider: candidate.value.provider,
+      inspector: {
+        async stop() {
+          return P.fail('BLOCKED');
+        },
+      },
+      resourceId: candidate.value.resourceId,
+      workspace: candidate.value.workspace,
+      prepareQualification: candidate.value.prepareQualification,
     });
   }
   if (source.kind !== 'macos-seatbelt') return P.fail('ISOLATION');
@@ -385,7 +405,12 @@ export function capture(plan: ExecutionPlan): P.Result<ExecutionPlan> {
     const parsed = S.validate('sb03', plan.policy);
     if (!parsed.ok) return parsed;
     const source = plan.source;
-    if (source.kind !== 'macos-seatbelt' && source.kind !== 'linux-container') return P.fail('ISOLATION');
+    if (
+      source.kind !== 'macos-seatbelt' &&
+      source.kind !== 'linux-container' &&
+      source.kind !== 'windows-appcontainer'
+    )
+      return P.fail('ISOLATION');
     const o = source.options;
     if (
       !P.validate('Id', o.spaceId).ok ||
@@ -397,8 +422,13 @@ export function capture(plan: ExecutionPlan): P.Result<ExecutionPlan> {
       return P.fail('DENIED');
     const fixed: Source =
       source.kind === 'linux-container'
-        ? { kind: source.kind, options: { ...source.options, inputs: [...source.options.inputs] } }
-        : { kind: source.kind, options: { ...o } };
+        ? { kind: 'linux-container', options: { ...source.options, inputs: [...source.options.inputs] } }
+        : source.kind === 'macos-seatbelt'
+          ? { kind: 'macos-seatbelt', options: { ...source.options } }
+          : {
+              kind: 'windows-appcontainer',
+              options: { ...source.options, inputs: [...source.options.inputs] },
+            };
     return P.ok({
       version: plan.version,
       identity: plan.identity,

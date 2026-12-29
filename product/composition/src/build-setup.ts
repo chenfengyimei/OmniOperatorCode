@@ -173,7 +173,10 @@ function saveScope(
   const model = db.need<ModelBinding>('settings', 'model');
   const engine = registeredEngine(directory);
   requireThat(engine && view.engine === 'registered' && !view.busy && view.index > 0, 'DENIED');
-  const bridge = platform === 'linux' ? undefined : pins(engine.path).environment.proof;
+  const bridge =
+    platform === 'linux' || engine.kind === 'windows-powershell-v1'
+      ? undefined
+      : pins(engine.path).environment.proof;
   const config = {
     project: p.id,
     managed: 'wb-1',

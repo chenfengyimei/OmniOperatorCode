@@ -3,8 +3,11 @@ import { privateText, safeText } from '@omnioperator/product-core';
 
 // Enable only under a matching approved engineering scope. Fixed rechecks
 // and terminal leases have separate, immutable execution policies.
-export function diagnostics(spec: { diagnostic?: 'bash-v1'; verification?: string }) {
-  return spec.diagnostic === 'bash-v1' && !spec.verification ? ['bash'] : [];
+export function diagnostics(spec: { diagnostic?: 'bash-v1' | 'powershell-v1'; verification?: string }) {
+  // `bash` remains the stable internal coding-pack tool name. On Windows the
+  // sealed guest maps that name to PowerShell, so protocol and recovery
+  // records stay compatible while the user gets the native shell.
+  return spec.diagnostic && !spec.verification ? ['bash'] : [];
 }
 export function diagnosticOutput(input: string) {
   const text = safeText(stripVTControlCharacters(input)).replaceAll(/\/tmp\/job-[\w-]+\//g, './');

@@ -96,7 +96,7 @@ export type WorkerScope = {
   create?: string;
   createFiles?: string[];
   createRoots?: string[];
-  diagnostic?: 'bash-v1';
+  diagnostic?: 'bash-v1' | 'powershell-v1';
   regression?: Regression;
   direct?: true;
   target?: BuildTarget;
