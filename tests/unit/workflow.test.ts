@@ -107,6 +107,7 @@ test('only an explicit optimize diagnostic can replace the full matrix with nati
     { run: 'pnpm run build' },
     { run: superTest },
     { run: occupiedTest },
+    { run: 'node scripts/app-default-workspace.test.mjs --packaged --super' },
   ]);
 });
 

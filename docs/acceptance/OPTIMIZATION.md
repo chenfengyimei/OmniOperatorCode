@@ -730,3 +730,11 @@ Windows x64 测试包使用 `389b9f1` 的源代码构建，和 `d794f6f` 仅有�
 - 同一入口串行运行 `OMNI_MODULE_ROUTING=1`，共享检查失败时由原 API Worker 修复，复验后保存。分别设置 `OMNI_MODULE_LANGUAGE=node|python|go|rust|java|cpp|c`，七组均实际失败、修正、复验并保存，配套文件未改动。
 - `OMNI_MODULE_LARGE=many|wide` 两组分别完成 4,608 文件、7.52 MiB 填充和 1,600 文件、39.60 MiB 填充，保存后逐文件核对通过。设置 `OMNI_MODULE_LARGE=1 OMNI_MODULE_REJECT_PLAN=role`，未批准角色在派工前被拒绝，有停止证据，文件不变。Python 的 `OMNI_MODULE_EARLY_REPORT=stop|recover` 分别验证反复提前报告按 NO_PROGRESS 停止且未落盘，以及一次提前报告后修复、复验和保存。
 - `pnpm run app:journey` 单独在 macOS 前台未打包 Electron 上通过。覆盖丢回执仅写一次、拒绝与批准增额、六路执行中继续与 Main 交谈、界面重载、队列与引导、批量反馈、子代理恢复、变更和最终回复。此项使用合成执行端与隔离剪贴板。未验证系统剪贴板写入、原生 Linux 图形桌面、实网模型、整日运行和安装向导。
+
+## O08 随包运行时冷启动
+
+2026-12-30，基于 `1847c20`。原测试从源码启动网关，先用开发 SDK 启动了守护进程。现在测试从空的私有用户目录启动网关，收到工作台入口后只使用 `start: false` 观察守护进程，重开校验同一进程。新增 `--packaged` 从当前构建生成产品目录，按当次清单核验文件和浏览器构建号，从产品目录启动随包 Node 与网关。运行阶段不传开发机的 PATH、模型凭证或 Node 选项。Windows 对三类后台进程均核对可执行文件路径和控制台归属。
+
+macOS ARM64、Node 24.16.0、pnpm 11.25.0，修改前后 `node scripts/app-default-workspace.test.mjs` 和工作流 6 项均通过。另测 `--packaged` 通过，测试产品清单为 `1d318bdca30be48aed7551403a9ecd5ffead750b4a997796a1d03458c8e80d4b`。仅在显式选择 Windows 专项时追加随包目录的首条 Super 消息检查，普通 CI 不额外下载客机。该入口没有启动 NSIS 安装向导或签发发行包。
+
+[389b9f1 三端运行](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52638240623) 的 Windows 全仓 1,732 通过、71 跳过，独立内核通过。Edge 工作台已写回，末尾脚本将正确的 PowerShell 文本与同名函数比较，作业失败，目录占用步骤未执行。macOS 与 Ubuntu 作业通过。三端修正后结果另列。
