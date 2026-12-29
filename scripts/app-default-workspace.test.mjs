@@ -64,9 +64,14 @@ public static int Check(uint pid) {
 $hosts = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = ${daemonPid} AND Name = 'node.exe'")
 if ($hosts.Count -lt 1) {throw 'Missing project process'}
 [void][Test.ConsoleCheck]::FreeConsole()
-foreach($target in (@(${daemonPid},${child.pid}) + @($hosts.ProcessId))) {
-  $code = [Test.ConsoleCheck]::Check($target)
-  if ($code -ne 6) {throw "Expected no console for desktop service, got $code"}
+$targets = @(
+  @{Name='daemon';Pid=${daemonPid}},
+  @{Name='web';Pid=${child.pid}}
+)
+foreach($pid in @($hosts.ProcessId)) {$targets += @{Name='project';Pid=$pid}}
+foreach($target in $targets) {
+  $code = [Test.ConsoleCheck]::Check($target.Pid)
+  if ($code -ne 6) {throw "Expected no console for $($target.Name) pid $($target.Pid), got $code"}
 }
 `;
       execFileSync(
