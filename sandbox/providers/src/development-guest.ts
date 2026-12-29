@@ -5,11 +5,13 @@ import { createHash } from 'node:crypto';
 import {
   closeSync,
   existsSync,
+  fstatSync,
   fsyncSync,
   mkdirSync,
   mkdtempSync,
   openSync,
   readFileSync,
+  readSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -351,6 +353,64 @@ async function language(
     child.kill('SIGKILL');
   }
 }
+// AppContainer cannot create the global named pipes used by libuv. Keep
+// stdin separate from the lease and read the exact output handle in chunks.
+// Only the inherited handles and files under the private scratch grant are used.
+async function runWindowsCheck(
+  program: string,
+  args: string[],
+  cwd: string,
+  timeout: number,
+  env: NodeJS.ProcessEnv,
+  output: ReturnType<typeof createHash>,
+) {
+  const dir = mkdtempSync(join(tmpdir(), 'streams-'));
+  const input = openSync(join(dir, 'input'), 'wx+');
+  let log: number | undefined;
+  try {
+    const fd = openSync(join(dir, 'output'), 'wx+');
+    log = fd;
+    const child = spawn(program, args, {
+      cwd,
+      env,
+      stdio: [input, fd, fd],
+      windowsHide: true,
+      detached: true,
+    });
+    let reason: string | undefined;
+    const abort = (code: string) => {
+      reason ??= code;
+      child.kill();
+    };
+    const timer = setTimeout(() => abort('ETIMEDOUT'), timeout);
+    const guard = setInterval(() => {
+      if (fstatSync(fd).size > inputLimits.total) abort('EFBIG');
+    }, 100);
+    child.once('error', (err: NodeJS.ErrnoException) => {
+      reason ??= err.code ?? 'EIO';
+    });
+    const code = await new Promise<number | null>((resolve) => child.once('close', resolve));
+    clearTimeout(timer);
+    clearInterval(guard);
+    const size = fstatSync(fd).size;
+    if (size > inputLimits.total) reason ??= 'EFBIG';
+    const buffer = Buffer.alloc(65536);
+    let tail: Buffer = Buffer.alloc(0);
+    for (let offset = 0; !reason && offset < size; ) {
+      const count = readSync(fd, buffer, 0, Math.min(buffer.length, size - offset), offset);
+      if (!count) throw Error('short log');
+      const part = buffer.subarray(0, count);
+      output.update(part);
+      tail = Buffer.concat([tail, part]).subarray(-8192);
+      offset += count;
+    }
+    return { status: reason ? null : code, reason, tail, truncated: size > 8192 };
+  } finally {
+    closeSync(input);
+    if (log !== undefined) closeSync(log);
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 // Drain noisy builds without retaining the full log or letting a pipe
 // buffer limit change the exit code. The container remains the outer
 // process-tree boundary, including when a descendant holds a pipe open.
@@ -362,6 +422,7 @@ async function runCheck(
   env: NodeJS.ProcessEnv,
   output: ReturnType<typeof createHash>,
 ) {
+  if (windows) return runWindowsCheck(program, args, cwd, timeoutMs, env, output);
   const child = spawn(program, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   let tail: Buffer = Buffer.alloc(0),
     truncated = false,
@@ -603,7 +664,9 @@ async function execute() {
         program === 'node' &&
         args[0] === '/usr/share/typescript/lib/tsc.js'
           ? [join(nodeDirectory, '..', 'compiler', 'lib', 'tsc.js'), ...args.slice(1)]
-          : args;
+          : windows && program === 'node' && args[0] === '--test'
+            ? ['--test', '--test-isolation=none', ...args.slice(1)]
+            : args;
       const r = await runCheck(
         executable,
         actual,

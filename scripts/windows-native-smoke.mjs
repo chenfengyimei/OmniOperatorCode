@@ -211,7 +211,7 @@ if (process.argv[2] === 'cancel') {
   const result=spawnSync(process.execPath,['--version'],{windowsHide:true,detached:true,stdio:[input,output,output],timeout:5000});
   fs.closeSync(input);
   fs.closeSync(output);
-  if(result.status!==0) process.stderr.write('OMNI_GUEST_file_'+(result.error?.code??result.status)+' ');
+  if(result.status!==0 || !fs.readFileSync(process.env.TEMP+'/log','utf8').startsWith(process.version)) process.exit(74);
 } else {
   fs.writeFileSync('out/result.txt', 'appcontainer-ok', {flag:'wx'});
 }
@@ -262,10 +262,13 @@ if (process.argv[2] === 'cancel') {
   async function step(plan) {
     const key = digest(randomUUID());
     const packet = JSON.stringify({ key, ...source, ...plan });
-    const receipt = await dev.execute({
-      ...dev.policy,
-      program: { ...dev.policy.program, args: ['start.mjs', ...packet.match(/.{1,1800}/gsu)] },
-    });
+    const receipt = await dev.execute(
+      {
+        ...dev.policy,
+        program: { ...dev.policy.program, args: ['start.mjs', ...packet.match(/.{1,1800}/gsu)] },
+      },
+      { watch: true },
+    );
     const raw = readFileSync(join(outputs, key));
     assert.equal(receipt.resultDigest, digest(raw));
     const response = JSON.parse(raw);
@@ -292,7 +295,7 @@ if (process.argv[2] === 'cancel') {
     kind: 'test',
     testWindowMs: 30 * 60000,
     failureOutput: true,
-    command: { ...command, args: ['--test', './test/app.test.cjs'] },
+    command: { ...command, args: ['--test', '--test-concurrency=1', './test/app.test.cjs'] },
     checks: [
       {
         ...command,

@@ -660,3 +660,5 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 [0c88669 短诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52630682935) 已通过只读脚本和临时目录检查。签名监督进程启动工具时返回 spawn EPERM。Node 24.16 的 libuv 在继承标准输出时不会使用 CREATE_NO_WINDOW，Windows 监督子进程改为独立控制台组且不分配终端，继续由外层不可脱离的作业对象和签名续租控制。补充分离标准流的比较检查。macOS 上重新构建、传输、架构、契约及短集成 52 通过、4 跳过。
 
 [a33f929 短诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52631027841) 的空设备子进程返回 EPERM，普通管道卡在创建阶段直到外层回收。Windows 的 libuv 会对拒绝创建命名管道的错误循环换名。监督进程改用已打开的专用空文件作为输入，签名标准流不传入工具，补充文件句柄运行诊断。本机重建、传输、契约和架构通过。
+
+[4391ca4 短诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52631430408) 在 Windows 通过签名监督、只读、真实取消、停止证明、原生读取、编辑和 44 KB 新建，工具检查仍遇 EPERM。Windows 检查和诊断采用私有输入输出句柄，限制暂存量并分块计算摘要。Node 测试在该次独立作业内执行，避免测试运行器另开命名管道。加强实际开发步骤的监督验证。本机重建、传输、架构、协议、Sandbox 和租约测试 67 通过、2 跳过。
