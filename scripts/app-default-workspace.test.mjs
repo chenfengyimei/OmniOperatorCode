@@ -10,6 +10,7 @@ import { once } from 'node:events';
 import { connect } from '@omnioperator/product-sdk';
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'omni app 默认-')));
+const superTest = process.argv.includes('--super');
 const digest = (data) => createHash('sha256').update(data).digest('hex');
 async function stopWindow() {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
@@ -40,6 +41,7 @@ let child;
 let client;
 let daemonPid;
 try {
+  if (superTest) assert.equal(process.platform, 'win32');
   delete process.env.OPENCODE_GO_API_KEY;
   client = await connect({ root });
   daemonPid = (await client.call('daemon.status', {})).pid;
@@ -109,6 +111,12 @@ try {
       const view = await call({ action: 'buildOptions' });
       assert.equal(view.engine, 'registered');
       assert.equal(view.platform, 'windows');
+      if (superTest) {
+        const { exerciseSuper } = await import('./windows-super.mjs');
+        await exerciseSuper({ first, call, workspace });
+        await stopWindow();
+        break;
+      }
       if (!boot) {
         installation = engine;
         nodeIdentity = identity;

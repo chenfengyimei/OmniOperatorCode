@@ -1,0 +1,178 @@
+// Windows hosted runner, disposable App profile and loopback SSE only.
+// Execute the actual desktop gateway and provider, not a fake tool host.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const file = 'index.js';
+const objective = '创建 index.js 输出数字 42';
+const source = 'console.log(42);\n';
+const summary = '已创建 index.js，运行时会输出 42。';
+
+function reply(body, actions) {
+  const system = body.messages[0].content;
+  if (system.includes('reporting a verified isolated candidate')) {
+    actions.push('summary');
+    return { content: summary };
+  }
+  if (system.includes('Main in Super mode')) {
+    actions.push('plan');
+    return {
+      content: JSON.stringify([
+        { local: 'demo', profile: 'developer', objective, criteria: 'pass unit', requires: [] },
+      ]),
+    };
+  }
+  assert(system.includes('development Worker'));
+  const prior = body.messages.filter((entry) => entry.role === 'tool');
+  const receipt = prior.length && JSON.parse(JSON.parse(prior.at(-1).content).untrustedData);
+  if (prior.length === 3) {
+    assert.equal(receipt.status, 'passed');
+    actions.push('report');
+    return {
+      content: JSON.stringify({
+        summary: '检查通过。',
+        requests: [],
+        remaining: [],
+        risks: [],
+        artifacts: [],
+      }),
+    };
+  }
+  const name = ['read', 'edit', 'test'][prior.length];
+  assert(name && body.tools.some((t) => t.function.name === name));
+  if (name === 'edit') assert(receipt.file === file && receipt.text);
+  const args =
+    name === 'read'
+      ? { file }
+      : name === 'edit'
+        ? { file, expected: 'observed', before: receipt.text, after: source }
+        : { suite: 'unit' };
+  actions.push(name);
+  return {
+    tool_calls: [
+      {
+        index: 0,
+        id: 'call' + prior.length,
+        type: 'function',
+        function: { name, arguments: JSON.stringify(args) },
+      },
+    ],
+  };
+}
+
+export async function exerciseSuper({ first, call, workspace }) {
+  const actions = [],
+    writes = [];
+  let failure, browser;
+  const server = createServer(async (req, res) => {
+    try {
+      assert.equal(req.url, '/v1/chat/completions');
+      assert(!req.headers.authorization);
+      let data = '';
+      req.setEncoding('utf8');
+      for await (const chunk of req) data += chunk;
+      const delta = reply(JSON.parse(data), actions);
+      console.log('Windows Super model', actions.at(-1));
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      for (const frame of [
+        { choices: [{ index: 0, delta, finish_reason: null }] },
+        { choices: [{ index: 0, delta: {}, finish_reason: delta.tool_calls ? 'tool_calls' : 'stop' }] },
+        { choices: [], usage: { prompt_tokens: 32, completion_tokens: 8, total_tokens: 40 } },
+      ])
+        res.write('data: ' + JSON.stringify(frame) + '\n\n');
+      res.end('data: [DONE]\n\n');
+    } catch (error) {
+      failure ??= error;
+      res.writeHead(500);
+      res.end();
+    }
+  });
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    await call({
+      action: 'modelConfigure',
+      provider: 'local',
+      name: 'Local',
+      model: 'offline',
+      port: server.address().port,
+      revision: 0,
+      key: randomUUID(),
+    });
+    browser = await chromium.launch({ channel: 'msedge', headless: true });
+    const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 930 } });
+    page.setDefaultTimeout(20000);
+    page.on('pageerror', (error) => {
+      failure ??= error;
+    });
+    const command = (r) => r.url().endsWith('/workbench/v1') && r.request().postDataJSON().body;
+    page.on('request', (r) => {
+      if (!r.url().endsWith('/workbench/v1')) return;
+      const { body } = r.postDataJSON();
+      if (body.key) writes.push(body.action);
+    });
+    const send = async (action, click) => {
+      const [response] = await Promise.all([
+        page.waitForResponse((r) => command(r)?.action === action),
+        click(),
+      ]);
+      const result = await response.json();
+      assert(result.ok, result.error);
+      return { body: command(response), data: result.result };
+    };
+    await page.goto(pathToFileURL(first.file).href, { waitUntil: 'commit' });
+    await page.waitForURL((url) => url.origin === first.origin);
+    const editor = page.locator('main .composer textarea');
+    await editor.fill(objective);
+    const { body, data } = await send('submit', () => editor.press('Enter'));
+    assert.equal(body.family, 'super');
+    assert.equal(body.mode, 'build');
+    const turn = page.locator('main .thread .chat [data-turn="' + data.id + '"]');
+    await send('decide', () => turn.getByRole('button', { name: '允许并保存', exact: true }).click());
+    const query = { session: body.session, after: 0, watermark: 0 };
+    let row;
+    for (let n = 0; n < 600; ++n) {
+      if (failure) throw failure;
+      const view = await call({ action: 'thread', ...query });
+      row = view.items.find((item) => item.id === data.id);
+      if (
+        row?.delivery === 'saved' ||
+        (!view.activeWork && row && ['failed', 'review', 'cancelled'].includes(row.state))
+      )
+        break;
+      await wait(200);
+    }
+    console.log('Windows Super outcome', row?.state, row?.reason, row?.delivery);
+    assert.equal(row?.delivery, 'saved');
+    assert(row.answer.includes(summary));
+    await turn
+      .getByText(/运行时会输出 42/)
+      .first()
+      .waitFor();
+    assert.equal(readFileSync(join(workspace, file), 'utf8'), source);
+    assert.equal((await call({ action: 'review', run: data.id })).proof.state, 'passed');
+    const trace = await call({ action: 'toolTrace', run: data.id });
+    assert(trace.operations.length >= 3 && trace.operations.every((item) => item.result && item.stop));
+    assert.deepEqual(actions, ['plan', 'read', 'edit', 'test', 'report', 'summary']);
+    for (const name of ['prepareBuild', 'submit', 'decide'])
+      assert.equal(writes.filter((x) => x === name).length, 1);
+    assert(!writes.includes('configureBuild'));
+    if (failure) throw failure;
+    console.log(
+      'Windows Super: default setup, Edge, AppContainer, verified write and Main reply passed',
+      browser.version(),
+    );
+  } finally {
+    console.log('Windows workbench writes', writes);
+    await browser?.close();
+    server.closeAllConnections();
+    server.close();
+  }
+}

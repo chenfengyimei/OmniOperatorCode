@@ -662,3 +662,7 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 [a33f929 短诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52631027841) 的空设备子进程返回 EPERM，普通管道卡在创建阶段直到外层回收。Windows 的 libuv 会对拒绝创建命名管道的错误循环换名。监督进程改用已打开的专用空文件作为输入，签名标准流不传入工具，补充文件句柄运行诊断。本机重建、传输、契约和架构通过。
 
 [4391ca4 短诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52631430408) 在 Windows 通过签名监督、只读、真实取消、停止证明、原生读取、编辑和 44 KB 新建，工具检查仍遇 EPERM。Windows 检查和诊断采用私有输入输出句柄，限制暂存量并分块计算摘要。Node 测试在该次独立作业内执行，避免测试运行器另开命名管道。加强实际开发步骤的监督验证。本机重建、传输、架构、协议、Sandbox 和租约测试 67 通过、2 跳过。
+
+### O08 与 O09 Windows 默认工作区首条消息
+
+[a1b51ed 短诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52631680277) 在 Windows 2025 x64 上通过原生监督、读写、44 KB 新建、Node 和 TypeScript。PowerShell 退出 0 但输出空白，补上显式文本格式、UTF-8、中文回执及退出 7 的反例。增加通过桌面实际入口和 Edge 工作台提交 Super、允许并保存、核对写回与回复的独立检查，仅使用本地脚本模型和一次性用户目录。手动 Windows 诊断分别验收工具和工作台，保留任一失败。工作流契约原有 2 个断言未覆盖新增诊断选择器，本机补齐并复验 6 通过。macOS 默认工作区、重建、Windows 传输、契约和架构通过，`pnpm run test:integration` 52 通过、4 跳过。Windows 浏览器取证待运行。

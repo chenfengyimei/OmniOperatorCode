@@ -4,6 +4,9 @@ import { parse } from 'yaml';
 
 const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8'));
 const job = workflow.jobs.verify;
+const nativeOnly =
+  "github.ref == 'refs/heads/optimize' && inputs.windows_native && !inputs.product_linux && !inputs.linux_recheck && !inputs.windows_recheck";
+const superTest = 'node scripts/app-default-workspace.test.mjs --super';
 
 test('remote CI is manual only and serializes acceptance runs', () => {
   expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch']);
@@ -13,7 +16,7 @@ test('remote CI is manual only and serializes acceptance runs', () => {
     default: false,
   });
   expect(workflow.concurrency).toEqual({
-    group: 'engineering-checks',
+    group: `\${{ github.ref == 'refs/heads/optimize' && inputs.windows_native && 'windows-native-check' || 'engineering-checks' }}`,
     'cancel-in-progress': false,
   });
 });
@@ -26,10 +29,15 @@ test('each promised runner builds and tests the same frozen workspace', () => {
     { runner: 'windows-2025', platform: 'win32', arch: 'x64' },
   ]);
   expect(job['runs-on']).toMatch(/^\$\{\{ matrix\.runner \}\}$/);
-  expect(job.steps.slice(-5)).toEqual([
+  expect(job.steps.slice(-6)).toEqual([
     { run: 'pnpm install --frozen-lockfile --ignore-scripts' },
     { run: 'pnpm run verify' },
     { name: 'Standalone kernel', run: 'node testing/dist/standalone.js' },
+    {
+      name: 'Default Windows Super session',
+      if: "matrix.platform == 'win32' && github.ref == 'refs/heads/optimize'",
+      run: superTest,
+    },
     {
       name: 'Disposable macOS Keychain and local TLS MCP faults',
       if: "matrix.platform == 'darwin' && github.ref == 'refs/heads/main'",
@@ -64,8 +72,8 @@ test('the optional Linux recheck shares every verification step and preserves th
     required: false,
   });
   const repeat = workflow.jobs.product_linux_recheck;
-  expect(job.if).toBe(
-    "github.ref != 'refs/heads/main' || (inputs.windows_recheck && (inputs.product_linux || inputs.linux_recheck)) || (!inputs.windows_recheck && (!inputs.product_linux || !inputs.linux_recheck))",
+  expect(job.if.replace(/\s+/g, ' ')).toBe(
+    `!(${nativeOnly}) && (github.ref != 'refs/heads/main' || (inputs.windows_recheck && (inputs.product_linux || inputs.linux_recheck)) || (!inputs.windows_recheck && (!inputs.product_linux || !inputs.linux_recheck)))`,
   );
   expect(repeat.if).toBe(
     "inputs.linux_recheck && inputs.product_linux && !inputs.windows_recheck && github.ref == 'refs/heads/main'",
@@ -73,6 +81,26 @@ test('the optional Linux recheck shares every verification step and preserves th
   expect(repeat['runs-on']).toBe('ubuntu-24.04');
   expect(repeat.strategy.matrix.include).toEqual([job.strategy.matrix.include[1]]);
   expect(repeat.steps).toEqual(job.steps);
+});
+
+test('only an explicit optimize diagnostic can replace the full matrix with native Windows', () => {
+  expect(workflow.on.workflow_dispatch.inputs.windows_native).toMatchObject({
+    type: 'boolean',
+    required: false,
+    default: false,
+  });
+  const native = workflow.jobs.windows_native;
+  expect(native.if.replace(/\s+/g, ' ')).toBe(nativeOnly);
+  expect(native['runs-on']).toBe('windows-2025');
+  expect(native.steps.slice(0, 3)).toEqual(job.steps.slice(0, 3));
+  expect(native.steps.slice(3)).toEqual([
+    { run: 'pnpm install --frozen-lockfile --ignore-scripts' },
+    { run: 'pnpm --filter "@omnioperator/sb-providers..." run build' },
+    { run: 'node scripts/windows-transport.test.mjs' },
+    { run: 'node scripts/windows-native-smoke.mjs' },
+    { name: 'Windows workbench build', id: 'desktop', if: `\${{ !cancelled() }}`, run: 'pnpm run build' },
+    { if: `\${{ !cancelled() && steps.desktop.outcome == 'success' }}`, run: superTest },
+  ]);
 });
 
 test('a Windows-only verification is opt-in on main and never changes the checks', () => {

@@ -370,7 +370,20 @@ async function runWindowsCheck(
   try {
     const fd = openSync(join(dir, 'output'), 'wx+');
     log = fd;
-    const child = spawn(program, args, {
+    // Windows PowerShell otherwise chooses its console encoding and may
+    // append serialized progress records to the redirected output.
+    const command =
+      program === systemPowerShell
+        ? [
+            ...args.slice(0, -2),
+            '-OutputFormat',
+            'Text',
+            '-Command',
+            "$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);\n" +
+              args.at(-1),
+          ]
+        : args;
+    const child = spawn(program, command, {
       cwd,
       env,
       stdio: [input, fd, fd],

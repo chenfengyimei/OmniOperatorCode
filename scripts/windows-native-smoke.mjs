@@ -312,27 +312,38 @@ if (process.argv[2] === 'cancel') {
   const errors = (r) =>
     (r.output ?? '').match(/\b(?:E[A-Z_]+|TS\d+|[a-z]+Error|lstat|scandir|readlink|spawn)\b/g)?.slice(0, 5);
   if (checked.status !== 'passed') console.log('Windows test errors', errors(checked));
-  const diagnostic = await step({
-    kind: 'command',
-    diagnostic: 'powershell-v1',
-    command: {
-      ...command,
-      program: 'bash',
-      shell: true,
-      timeoutMs: 55 * 60000,
-      args: [
-        '-NoLogo',
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        "if ((Get-Content -Raw app.js) -match '42') { Write-Output 'receipt-42' } else { exit 2 }",
-      ],
-    },
-  });
+  const shell = (text) =>
+    step({
+      kind: 'command',
+      diagnostic: 'powershell-v1',
+      command: {
+        ...command,
+        program: 'bash',
+        shell: true,
+        timeoutMs: 55 * 60000,
+        args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', text],
+      },
+    });
+  const diagnostic = await shell(
+    "if ((Get-Content -Raw app.js) -match '42') { Write-Output '回执 receipt-42' } else { exit 2 }",
+  );
+  const failed = await shell("Write-Output 'failure-7'; exit 7");
+  for (const result of [diagnostic, failed]) {
+    console.log(
+      'Windows shell capture',
+      result.exit,
+      result.truncated,
+      result.output?.length,
+      result.outputDigest === digest(''),
+    );
+  }
   if (diagnostic.exit !== 0) console.log('Windows shell errors', errors(diagnostic));
   assert.equal(checked.status, 'passed');
   assert.equal(diagnostic.exit, 0);
-  assert.match(diagnostic.output, /receipt-42/);
+  assert.match(diagnostic.output, /回执 receipt-42/);
+  assert.equal(failed.exit, 7);
+  assert.equal(failed.status, 'failed');
+  assert.match(failed.output, /failure-7/);
   console.log('Windows AppContainer: read, edit, long create, Node, TypeScript and PowerShell passed');
 } finally {
   childProcess.spawn = original;

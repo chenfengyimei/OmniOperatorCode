@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       windows_native:
-        description: Check only the Windows AppContainer provider on optimize
+        description: Check Windows AppContainer and a fresh desktop Super session on optimize
         type: boolean
         required: false
         default: false
@@ -80,6 +80,9 @@ jobs:
       - run: pnpm run verify
       - name: Standalone kernel
         run: node testing/dist/standalone.js
+      - name: Default Windows Super session
+        if: matrix.platform == 'win32' && github.ref == 'refs/heads/optimize'
+        run: node scripts/app-default-workspace.test.mjs --super
       - name: Disposable macOS Keychain and local TLS MCP faults
         if: matrix.platform == 'darwin' && github.ref == 'refs/heads/main'
         env:
@@ -142,3 +145,9 @@ jobs:
       - run: pnpm --filter "@omnioperator/sb-providers..." run build
       - run: node scripts/windows-transport.test.mjs
       - run: node scripts/windows-native-smoke.mjs
+      - name: Windows workbench build
+        id: desktop
+        if: ${{ !cancelled() }}
+        run: pnpm run build
+      - if: ${{ !cancelled() && steps.desktop.outcome == 'success' }}
+        run: node scripts/app-default-workspace.test.mjs --super
