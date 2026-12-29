@@ -180,47 +180,6 @@ async function fixture(root) {
   };
 }
 
-// Disposable guest only. Classify location and command discovery without
-// disclosing any exceptional input, execution output or profile path.
-function shellLocation(fs, spawnSync) {
-  const dir = fs.mkdtempSync(process.env.TEMP + '/location-');
-  fs.writeFileSync(dir + '/sample', 'ok');
-  const ps = process.env.SystemRoot + '/System32/WindowsPowerShell/v1.0';
-  const prefix = String.raw`$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; Import-Module ($PSHOME+'\Modules\Microsoft.PowerShell.Management\Microsoft.PowerShell.Management.psd1'); Import-Module ($PSHOME+'\Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1'); `;
-  const probe = String.raw`$d=[Environment]::CurrentDirectory; $phase=10; try {
-    $null=New-PSDrive -Name Work -PSProvider FileSystem -Root $d; $phase=11;
-    Set-Location -LiteralPath 'Work:\'; $phase=12;
-    if ($PWD.ProviderPath.TrimEnd([char]92) -ne $d) {exit 13}; $phase=14;
-    if ((Get-Content -Raw sample) -ne 'ok') {exit 15}; $phase=16;
-    node --version; if ($LASTEXITCODE -ne 0) {exit 17}
-  } catch { [Console]::Error.WriteLine($_.Exception.GetType().Name); exit $phase }`;
-  const input = fs.openSync(dir + '/sample', 'r');
-  const output = fs.openSync(dir + '/capture', 'wx+');
-  const r = spawnSync(
-    ps + '/powershell.exe',
-    ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', prefix + probe],
-    {
-      cwd: dir,
-      env: { ...process.env, PSModulePath: ps + '/Modules' },
-      windowsHide: true,
-      stdio: [input, output, output],
-      timeout: 8000,
-    },
-  );
-  fs.closeSync(input);
-  fs.closeSync(output);
-  const text = fs.readFileSync(dir + '/capture', 'utf8');
-  process.stderr.write(
-    'OMNI_GUEST_location_' +
-      (r.error?.code ?? r.status) +
-      '_' +
-      (text.includes(process.version) ? 'node' : 'none') +
-      '_' +
-      (text.match(/[A-Za-z]+(?:Exception|NotFound)/)?.[0] ?? 'clean') +
-      ' ',
-  );
-}
-
 try {
   // Report only the fixed launch stage and exit status. Never echo commands,
   // script bodies, arguments, paths or provider output.
@@ -281,7 +240,6 @@ if (process.argv[2] === 'cancel') {
 } else if (process.argv[2] === 'read') {
   try { fs.writeFileSync('out/denied','bad',{flag:'wx'}); process.exitCode=73; }
   catch (err) { if(!['EACCES','EPERM'].includes(err.code)) throw err; }
-  (${shellLocation.toString()})(fs,spawnSync);
   const input=fs.openSync('candidate.json','r');
   const output=fs.openSync(process.env.TEMP+'/log','wx+');
   const result=spawnSync(process.execPath,['--version'],{windowsHide:true,detached:true,stdio:[input,output,output],timeout:5000});
@@ -455,6 +413,13 @@ if (process.argv[2] === 'cancel') {
   );
   assert.equal(native.exit, 0);
   assert.equal(native.output.trim(), process.version);
+  const files = await shell(
+    "Set-Content -LiteralPath '临时.txt' -Value 'work-copy' -Encoding UTF8; Get-Content -LiteralPath '临时.txt'; Set-Content -LiteralPath app.js -Value 'discarded'",
+  );
+  assert.equal(files.exit, 0);
+  assert.equal(files.output.trim(), 'work-copy');
+  assert(!existsSync(join(project, '临时.txt')));
+  assert.equal((await step({ kind: 'read', file: 'app.js' })).text, 'module.exports = 42;');
   for (const [i, item] of sequential.entries()) {
     assert.equal(item.entries, before[i].entries, 'runtime access rules changed');
     assert.equal(item.flags, before[i].flags, 'runtime ACL protection changed');
