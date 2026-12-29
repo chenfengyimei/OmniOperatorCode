@@ -16,7 +16,7 @@
   "extensions/core/src/http": "9b10865de285e2a6d12871a6238d99838d5819d8bc33fcd52f4a7a26753f3c3d",
   "coding/host/src/index": "d915dbdc60bdb2893aac47fa800e3a7e5f6e93db113babc629804d470e7737b9",
   "coding/host/src/ledger": "7869005d4cfd8b1a3bf6427b6820b3680ab6572a0e351b0bf9b82b843f16ca63",
-  "coding/host/src/actions": "1eacbd77aadd60b1c1863bef3ee807d24027c1809347bc5d2a8fd361e02ae16e",
+  "coding/host/src/actions": "f1f1500f04ff83d2eb5f450220129e977081189bddd9f030c2a78b833da65775",
   "coding/host/src/options": "8821994e7caf65a29a717400a2bf2ed12ccc996eb64466750cf831c228863290",
   "coding/intelligence/src/index": "71ce5637bae191288d7b95018b434a9f0c0c673ebb397c2c95cb10c439fcd554",
   "domains/git-agent/src/index": "9a376b0608f9f09f0ab78fd0020baaf53e78c15875ec1847b8543716482f9565",

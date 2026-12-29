@@ -228,7 +228,7 @@ export function prepareIsolatedAction(
       state: 'settled' as const,
       id: v.id,
       digest: r.result,
-      kind,
+      kind: kind as 'command' | 'stdio' | 'worktree',
       result: result as Readonly<Record<string, unknown>>,
     };
   }
