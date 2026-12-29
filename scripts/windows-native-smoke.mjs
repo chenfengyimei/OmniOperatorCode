@@ -164,6 +164,7 @@ try {
   };
   childProcess.spawn = (file, args, options) => {
     assert(options.windowsHide);
+    assert.equal(args[3], realpathSync.native(args[3]), 'control path must be canonical before isolation');
     const child = original(file, args, options);
     const stage = args[0];
     let diagnostic = '';
@@ -337,7 +338,7 @@ if (process.argv[2] === 'cancel') {
       result.outputDigest === digest(''),
     );
   }
-  if (diagnostic.exit !== 0 || !failed.output.includes('failure-7')) {
+  if (diagnostic.exit !== 0 || failed.output.trim() !== 'failure-7') {
     // Only classify the fixed fixture. Never print script output, paths or input.
     const tags = (text) =>
       text
@@ -384,10 +385,10 @@ if (process.argv[2] === 'cancel') {
   }
   assert.equal(checked.status, 'passed');
   assert.equal(diagnostic.exit, 0);
-  assert.match(diagnostic.output, /回执 receipt-42/);
+  assert.equal(diagnostic.output.trim(), '回执 receipt-42');
   assert.equal(failed.exit, 7);
   assert.equal(failed.status, 'failed');
-  assert.match(failed.output, /failure-7/);
+  assert.equal(failed.output.trim(), 'failure-7');
   console.log('Windows AppContainer: read, edit, long create, Node, TypeScript and PowerShell passed');
 } finally {
   childProcess.spawn = original;

@@ -690,3 +690,7 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 基线 `69449eb`。旧逻辑在日志、扩展、候选账本与 K16 都打开之后才进入清理区间，且工作台关闭异常会跳过后续步骤。按 [ADR-383](../decisions/README.md#adr-383-工程作业装配与资源释放) 拆出运行时，逐项登记清理。首次架构检查拒绝新文件使用两个私有入口，已将产品侧唯一消费点迁移并增加原位置、其他宿主文件和内核反例。公开协议和授权模型未变。
 
 macOS ARM64、Node 24.16.0、pnpm 11.25.0。在独立目录构造无效执行身份，确认 K16 拒绝后两个实际存储仍持锁，注入另一个关闭错误，验证错误上报且两库均能重新打开，重复清理无副作用。未启动外部引擎。前后 `pnpm run test:web-modules` 与产品、工程、架构测试通过，后者各 351 通过、28 跳过。脚本模型和合成客机同一 Super 完成 HTTP、DOM、SVG 12→76、三次保存、回执丢失、原 Worker 续接、两次重启及逆序撤销。`test:integration` 52 通过、4 跳过。宿主构建、接口、架构、文档检查和 `audit:scope` 均通过，82 层、81 包、711 源文件、163 Schema、66 锁。两份无入链 Wiki 入口保留。未测进程强杀和真实供应商。
+
+## O03 与 O09 Windows 命令查找
+
+[69449eb Windows 原生诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52635584837) 从 Edge 经 Worker 发出系统终端命令并复现失败。文件与系统模块存在，PowerShell 的 CommandPathSearch 调用 .NET Directory.NewGetCurrentDirectory 时在 LongPathHelper.GetLongPathName 拒绝访问，连 Write-Output 和 node 也无法查找。宿主在授权前解析临时目录的物理长路径，避免隔离内展开上层 8.3 别名。没有向用户目录授予额外访问权。补充每次启动路径检查，并要求中文输出和退出 7 的回执全文一致，避免命令出现在错误行中被误判为成功。macOS 上 Sandbox 与工作流 72 项、提供方构建、传输、契约、架构均通过。

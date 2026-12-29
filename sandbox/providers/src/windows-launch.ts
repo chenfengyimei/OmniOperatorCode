@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fail, ok, type Code, type Result, type Signal } from '@omnioperator/protocols';
@@ -104,7 +104,11 @@ export function launch(input: Launch, signal?: Signal) {
   if (!system || !/^[a-z]:\\Windows$/i.test(system)) throw Error('UNAVAILABLE');
   const { policy, supervision } = input;
   const deadline = Math.min(input.until, Date.now() + (policy?.budget.wallMs ?? 15000));
-  const control = mkdtempSync(join(tmpdir(), 'omni-win-'));
+  // TEMP can contain an NTFS 8.3 profile alias. Resolve it in the trusted
+  // launcher. PowerShell's GetLongPathName otherwise tries to enumerate
+  // ancestors outside the AppContainer grant during command discovery.
+  const temp = realpathSync.native(tmpdir());
+  const control = mkdtempSync(join(temp, 'omni-win-'));
   const clean = () => rmSync(control, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
   try {
     const env = {
@@ -116,9 +120,9 @@ export function launch(input: Launch, signal?: Signal) {
       ProgramData: join(system.slice(0, 3), 'ProgramData'),
       ProgramFiles: join(system.slice(0, 3), 'Program Files'),
       'ProgramFiles(x86)': join(system.slice(0, 3), 'Program Files (x86)'),
-      TEMP: tmpdir(),
-      TMP: tmpdir(),
-      USERPROFILE: process.env['USERPROFILE'] ?? tmpdir(),
+      TEMP: temp,
+      TMP: temp,
+      USERPROFILE: process.env['USERPROFILE'] ?? temp,
       LOCALAPPDATA: process.env['LOCALAPPDATA'],
       APPDATA: process.env['APPDATA'],
       PATH: join(system, 'System32'),
