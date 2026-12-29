@@ -3,7 +3,17 @@ import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { execFileSync, fork } from 'node:child_process';
-import { existsSync, mkdtempSync, statSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  statSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  mkdirSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
@@ -11,6 +21,7 @@ import { connect } from '@omnioperator/product-sdk';
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'omni app 默认-')));
 const superTest = process.argv.includes('--super');
+const occupied = process.argv.includes('--occupied');
 const digest = (data) => createHash('sha256').update(data).digest('hex');
 async function stopWindow() {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
@@ -41,9 +52,14 @@ let child;
 let client;
 let daemonPid;
 try {
-  if (superTest) assert.equal(process.platform, 'win32');
+  if (superTest || occupied) assert.equal(process.platform, 'win32');
   delete process.env.OPENCODE_GO_API_KEY;
   client = await connect({ root });
+  const defaultPath = join(root, '.omni-windows-native-v1');
+  if (occupied) {
+    mkdirSync(defaultPath);
+    writeFileSync(join(defaultPath, 'fixture.json'), 'unfinished', { flag: 'wx' });
+  }
   daemonPid = (await client.call('daemon.status', {})).pid;
   const testEnv = { ...process.env, OMNICODE_HOME: root };
   // A hosted runner sets CI=true globally. This script intentionally verifies
@@ -93,10 +109,15 @@ try {
     if (process.platform === 'win32') {
       last = await installed(last);
       const engine = JSON.parse(readFileSync(join(root, 'build-engine.json'), 'utf8'));
-      const native = join(root, '.omni-windows-native-v1');
+      const native = engine.path;
+      if (occupied) {
+        assert(native.startsWith(defaultPath + '.'));
+        assert.match(native.slice(defaultPath.length + 1), /^[0-9a-f-]{36}$/);
+        assert.deepEqual(readdirSync(defaultPath), ['fixture.json']);
+        assert.equal(readFileSync(join(defaultPath, 'fixture.json'), 'utf8'), 'unfinished');
+      } else assert.equal(native, defaultPath);
       const node = join(native, 'bin', 'node.exe');
       const identity = statSync(node, { bigint: true }).ino;
-      assert.equal(engine.path, native);
       assert.equal(engine.kind, 'windows-powershell-v1');
       assert.match(engine.automatic, /^[0-9a-f]{64}$/);
       assert.equal(engine.bridge, undefined);

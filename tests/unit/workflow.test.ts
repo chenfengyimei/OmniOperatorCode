@@ -7,6 +7,7 @@ const job = workflow.jobs.verify;
 const nativeOnly =
   "github.ref == 'refs/heads/optimize' && inputs.windows_native && !inputs.product_linux && !inputs.linux_recheck && !inputs.windows_recheck";
 const superTest = 'node scripts/app-default-workspace.test.mjs --super';
+const occupiedTest = 'node scripts/app-default-workspace.test.mjs --occupied';
 
 test('remote CI is manual only and serializes acceptance runs', () => {
   expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch']);
@@ -29,7 +30,7 @@ test('each promised runner builds and tests the same frozen workspace', () => {
     { runner: 'windows-2025', platform: 'win32', arch: 'x64' },
   ]);
   expect(job['runs-on']).toMatch(/^\$\{\{ matrix\.runner \}\}$/);
-  expect(job.steps.slice(-6)).toEqual([
+  expect(job.steps.slice(-7)).toEqual([
     { run: 'pnpm install --frozen-lockfile --ignore-scripts' },
     { run: 'pnpm run verify' },
     { name: 'Standalone kernel', run: 'node testing/dist/standalone.js' },
@@ -37,6 +38,11 @@ test('each promised runner builds and tests the same frozen workspace', () => {
       name: 'Default Windows Super session',
       if: "matrix.platform == 'win32' && github.ref == 'refs/heads/optimize'",
       run: superTest,
+    },
+    {
+      name: 'Preserve occupied Windows directories',
+      if: "matrix.platform == 'win32' && github.ref == 'refs/heads/optimize'",
+      run: occupiedTest,
     },
     {
       name: 'Disposable macOS Keychain and local TLS MCP faults',
@@ -100,6 +106,7 @@ test('only an explicit optimize diagnostic can replace the full matrix with nati
     { run: 'node scripts/windows-native-smoke.mjs' },
     { name: 'Windows workbench build', id: 'desktop', if: `\${{ !cancelled() }}`, run: 'pnpm run build' },
     { if: `\${{ !cancelled() && steps.desktop.outcome == 'success' }}`, run: superTest },
+    { if: `\${{ !cancelled() && steps.desktop.outcome == 'success' }}`, run: occupiedTest },
   ]);
 });
 

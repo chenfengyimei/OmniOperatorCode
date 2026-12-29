@@ -83,6 +83,9 @@ jobs:
       - name: Default Windows Super session
         if: matrix.platform == 'win32' && github.ref == 'refs/heads/optimize'
         run: node scripts/app-default-workspace.test.mjs --super
+      - name: Preserve occupied Windows directories
+        if: matrix.platform == 'win32' && github.ref == 'refs/heads/optimize'
+        run: node scripts/app-default-workspace.test.mjs --occupied
       - name: Disposable macOS Keychain and local TLS MCP faults
         if: matrix.platform == 'darwin' && github.ref == 'refs/heads/main'
         env:
@@ -151,3 +154,5 @@ jobs:
         run: pnpm run build
       - if: ${{ !cancelled() && steps.desktop.outcome == 'success' }}
         run: node scripts/app-default-workspace.test.mjs --super
+      - if: ${{ !cancelled() && steps.desktop.outcome == 'success' }}
+        run: node scripts/app-default-workspace.test.mjs --occupied

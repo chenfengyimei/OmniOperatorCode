@@ -130,7 +130,7 @@ function launcher() {
     return stdout.trim();
   };
   return {
-    async installNative(dest: string) {
+    async installNative(dest: string, registered: boolean) {
       ensure(windows && process.arch === 'x64');
       const node = packaged ? join(install, 'bin', 'node.exe') : process.execPath;
       ensure(realpathSync(node) === node && lstatSync(node).isFile());
@@ -140,10 +140,10 @@ function launcher() {
       const fixture = JSON.stringify({ kind: 'windows-powershell-v1', image, executableDigest });
       const marker = JSON.stringify({ kind: 'windows-powershell-v1', node: join(dest, 'bin', 'node.exe') });
       if (exists(dest)) {
-        // Resume a fully published installation after a crash before
-        // registration. An unrelated directory must never become executable.
+        // Never adopt a directory that appeared after destination selection.
         ensure(
-          realpathSync(dest) === dest &&
+          registered &&
+            realpathSync(dest) === dest &&
             privateText(join(dest, 'fixture.json')) === fixture &&
             privateText(join(dest, 'native.json')) === marker,
         );
@@ -211,7 +211,7 @@ export async function ensureDefault(
   output: (message: string) => void,
 ) {
   if (process.env['CI']) return;
-  const dest = defaultGuest(root);
+  let dest = defaultGuest(root);
   const engine = join(root, 'build-engine.json');
   const record = join(root, 'build-default.json');
   const previous = privateText(engine);
@@ -229,7 +229,27 @@ export async function ensureDefault(
     if (!previous && !exists(dest)) state('disabled');
     return;
   }
-  if (!previous && exists(dest) && !linux && !(windows && exists(join(dest, 'fixture.json')))) {
+  if (windows) {
+    // An interrupted installation or unrelated directory has no registration
+    // to authenticate it. Never execute its contents or remove it. Only reuse
+    // an alternate path issued by this launcher under the same private root.
+    if (existing?.kind === 'windows-powershell-v1') {
+      const path: unknown = existing.path;
+      if (
+        typeof path !== 'string' ||
+        (path !== dest &&
+          !(
+            path.startsWith(dest + '.') &&
+            /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(path.slice(dest.length + 1))
+          ))
+      ) {
+        state('failed');
+        return;
+      }
+      dest = path;
+    } else if (exists(dest)) dest += '.' + randomUUID();
+  }
+  if (!previous && exists(dest) && !linux && !windows) {
     state('review');
     output('检测到未完成登记的专用环境，已保留原目录，请在设置中核查。');
     return;
@@ -247,7 +267,7 @@ export async function ensureDefault(
       if (!previous) output('首次启动正在准备 Windows 原生隔离环境，可继续使用工作台。');
       else if (existing.kind !== 'windows-powershell-v1')
         output('正在把旧版 Windows 环境迁移到原生隔离环境，可继续使用工作台。');
-      await launcher().installNative(dest);
+      await launcher().installNative(dest, existing?.kind === 'windows-powershell-v1');
     } else if (previous) {
       if (!linux) {
         const base = hash(JSON.stringify(register(dest)));
