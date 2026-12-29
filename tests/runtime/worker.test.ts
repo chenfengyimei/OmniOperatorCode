@@ -1,6 +1,7 @@
 import { test, expect } from 'vitest';
 import { WorkerHost } from '@omnioperator/rt-worker';
 import type { SessionClient } from '@omnioperator/rt-sdk';
+import { hash } from '@omnioperator/rt-contracts';
 import { definition, price, limits, assignment } from './fixtures.ts';
 const base = { id: 'w1', config: { definition, price, limits }, workspace: 'workspace' };
 test('reservation precedes asynchronous startup; denied expansion, cancellation and failure release', async () => {
@@ -182,4 +183,70 @@ test('an unobservable run conservatively keeps its Worker slot occupied', async 
   expect(() => other.assign({ ...assignment, assignmentId: 'other', workspaceBinding: 'other' })).toThrow(
     'LIMIT',
   );
+});
+
+test('a submit error with no returned run id remains unknown and keeps the slot occupied', async () => {
+  const host = new WorkerHost(() => 1, 1);
+  const worker = host.createWorker({
+    ...base,
+    async start() {
+      return {
+        id: 'session-submit-unknown',
+        submit: () => {
+          throw Error('reply lost after submit');
+        },
+        getRun: () => {
+          throw Error('run lookup unavailable');
+        },
+        inspect: async () => {
+          throw Error('run lookup unavailable');
+        },
+        cancel() {},
+        close: async () => {},
+      } as unknown as SessionClient;
+    },
+  });
+  await expect(worker.assign(assignment)).rejects.toThrow('reply lost after submit');
+  const other = host.createWorker({
+    ...base,
+    id: 'w2',
+    workspace: 'other',
+    start: async () => {
+      throw Error('must not start');
+    },
+  });
+  expect(() => other.assign({ ...assignment, assignmentId: 'other', workspaceBinding: 'other' })).toThrow(
+    'LIMIT',
+  );
+  await expect(worker.close()).rejects.toThrow('CONFLICT');
+  expect(hash(['session-submit-unknown', assignment.assignmentId])).toMatch(/^[a-f0-9]{64}$/);
+});
+
+test('a cleanup error after startup failure cannot strand the transient reservation', async () => {
+  const host = new WorkerHost(() => 1, 1);
+  let starts = 0;
+  const worker = host.createWorker({
+    ...base,
+    async start() {
+      starts++;
+      if (starts === 1)
+        return {
+          id: 'session-broken-close',
+          submit: () => 'unreachable',
+          getRun: () => {
+            throw Error('none');
+          },
+          inspect: async () => {
+            throw Error('none');
+          },
+          cancel() {},
+          close: async () => {
+            throw Error('close failed');
+          },
+        } as unknown as SessionClient;
+      throw Error('retry setup');
+    },
+  });
+  await expect(worker.assign({ ...assignment, deadline: 1 })).rejects.toThrow('none');
+  await expect(worker.assign(assignment)).rejects.toThrow('retry setup');
 });

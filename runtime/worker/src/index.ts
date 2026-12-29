@@ -55,8 +55,22 @@ export class WorkerHost {
       runId: string | undefined,
       closed = false,
       cancelled = false,
-      failed = false;
+      failed = false,
+      submitAttempted = false;
+    const recoverRun = () => {
+      if (runId || !submitAttempted || !session || !assigned) return runId;
+      try {
+        const old = session.getRun(hash([session.id, assigned.assignmentId]));
+        ensure(old.turnId === assigned.assignmentId, 'CONFLICT');
+        runId = old.id;
+      } catch {
+        // A submit error without a durable run is still an unknown result.
+        // Keep the claim until the caller or a restarted host can reconcile it.
+      }
+      return runId;
+    };
     const report = (): WorkerReport => {
+      recoverRun();
       ensure(session && runId && assigned, 'NOT_FOUND');
       const run = session.getRun(runId);
       let state = run.state;
@@ -84,6 +98,7 @@ export class WorkerHost {
     // workspace while the original run is unresolved.
     const busy = () => {
       if (!allocation || failed || closed) return false;
+      recoverRun();
       if (!runId || !session) return true;
       try {
         return !terminal(report().state);
@@ -136,25 +151,30 @@ export class WorkerHost {
             criteria: a.acceptanceCriteria,
             format: a.outputContract,
           });
+          submitAttempted = true;
           runId = session.submit(text, a.assignmentId);
           if (cancelled || this.#closed) session.cancel(runId);
           return runId;
         })
         .catch(async (error) => {
-          failed = true;
-          if (!runId) this.#claims.delete(a.assignmentId);
-          try {
-            await session?.close();
-          } finally {
-            // No run was admitted when startup or the initial submit failed.
-            // Clear the transient reservation so the same Worker session can
-            // retry the original assignment without changing its identity.
-            if (!runId) {
-              allocation = undefined;
-              assigned = undefined;
-              session = undefined;
-              failed = false;
+          recoverRun();
+          const transient = !runId && !submitAttempted;
+          failed = transient;
+          if (transient) this.#claims.delete(a.assignmentId);
+          // No run was admitted when startup failed. Clear only that
+          // transient reservation. A submit error remains unknown even when
+          // the SDK did not return a run id, so the claim stays occupied.
+          if (transient) {
+            try {
+              await session?.close();
+            } catch {
+              // The startup session is already unusable. Preserve the
+              // original startup error while still releasing the reservation.
             }
+            allocation = undefined;
+            assigned = undefined;
+            session = undefined;
+            failed = false;
           }
           throw error;
         });
@@ -170,6 +190,7 @@ export class WorkerHost {
       assign,
       report,
       async inspect() {
+        recoverRun();
         ensure(session && runId, 'NOT_FOUND');
         await session.inspect(runId);
         return report();
@@ -178,6 +199,8 @@ export class WorkerHost {
       async close() {
         if (closed) return;
         await cancel();
+        recoverRun();
+        ensure(!submitAttempted || runId, 'CONFLICT');
         if (session && runId) ensure(terminal((await session.inspect(runId)).state), 'CONFLICT');
         await session?.close();
         closed = true;
