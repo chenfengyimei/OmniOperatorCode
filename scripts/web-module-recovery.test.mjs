@@ -46,23 +46,41 @@ const prior = {
 };
 const many = ['alpha', 'bravo', 'charlie', 'delta', 'echo'].map((label) => label + '/entry.js');
 const shards = Array.from({ length: 12 }, (_, i) => 'area' + i + '/main.js');
+const sourceModule = Array.from({ length: 12 }, (_, i) => 'src/part' + i + '.js');
+const scoped = [...sourceModule, server];
 const instruction = () =>
-  scenario === 'shards'
-    ? '创建 ' + shards.join('、')
-    : scenario === 'many'
-      ? '创建 ' + many.join('、')
-      : scenario === 'existing'
-        ? '修改 ' + Object.keys(prior).join('、')
-        : text;
+  scenario === 'shared-source'
+    ? '创建 ' + scoped.join('、')
+    : scenario === 'shards'
+      ? '创建 ' + shards.join('、')
+      : scenario === 'many'
+        ? '创建 ' + many.join('、')
+        : scenario === 'existing'
+          ? '修改 ' + Object.keys(prior).join('、')
+          : text;
 const helper = 'frontend/assets/palette.css';
 let scenario, cut, close, invoked, elapsed;
 syntheticExecutor({
   delivery(spec, db, id) {
-    if (scenario === 'shards') {
+    if (scenario === 'shards' || scenario === 'shared-source') {
       const owner = roster(db, 2, spec.verification ?? id).members[0];
       const base = spec.files.map((file) => [file, starterContent(file)]);
       const final = base.map(([file, old]) => [file, owner.files.includes(file) ? '// ' + file : old]);
       if (!spec.verification) {
+        if (scenario === 'shared-source') {
+          const team = roster(db, 2, id);
+          const expected = [sourceModule, [server]].slice(invoked.length);
+          assert.deepEqual(
+            team.members.map((m) => m.files),
+            expected,
+          );
+          if (!invoked.length)
+            assert.deepEqual(
+              spec.units.map((unit) => unit.required),
+              expected,
+            );
+          assert(!db.get('budget-offer', id));
+        }
         if (invoked.length) {
           const original = roster(db, 2, invoked[0]).members;
           assert.deepEqual(roster(db, 2, id).members, original.slice(invoked.length));
@@ -292,7 +310,9 @@ async function exercise(name) {
         },
         () => {},
       );
-    cut = !short && !['dirty', 'shards', 'automatic', 'many', 'long', 'last-minutes'].includes(name);
+    cut =
+      !short &&
+      !['dirty', 'shards', 'shared-source', 'automatic', 'many', 'long', 'last-minutes'].includes(name);
     close = undefined;
     start();
     const intent = (key, reference, action) =>
@@ -345,11 +365,13 @@ async function exercise(name) {
       const reverted = op({ action: 'approve', ticket: ticket.id, digest: ticket.digest });
       assert.equal(reverted.state, 'restored');
     };
-    if (name === 'shards') {
-      await until(() => invoked.length === 8 && saveResult(db, host.get(invoked.at(-1))) === 'saved');
-      for (const f of shards) assert.equal(readFileSync(disk(f), 'utf8'), '// ' + f);
+    if (name === 'shards' || name === 'shared-source') {
+      const files = name === 'shards' ? shards : scoped;
+      const count = name === 'shards' ? 8 : 2;
+      await until(() => invoked.length === count && saveResult(db, host.get(invoked.at(-1))) === 'saved');
+      for (const f of files) assert.equal(readFileSync(disk(f), 'utf8'), '// ' + f);
       for (const run of invoked.toReversed()) undo(run);
-      for (const f of shards) assert(!existsSync(disk(f)));
+      for (const f of files) assert(!existsSync(disk(f)));
       return;
     }
     if (name === 'many') {
@@ -457,6 +479,7 @@ try {
     'hour-active',
     'hour-pending',
     'shards',
+    'shared-source',
     'gap',
     'queue',
     'revoked',

@@ -1297,9 +1297,16 @@ test('large single-module Super and Work requests reach approval across executio
       ['build', 256],
       ['work', 256],
     ] as const) {
-      const files = Array.from({ length: count }, (_, i) => 'backend/part' + i + '.js');
+      const dir = count === 255 ? 'backend' : 'src';
+      const files = Array.from({ length: count }, (_, i) => dir + '/part' + i + '.js');
       const text = '创建 ' + files.join('、');
-      const preview = await call<{ available: number; tools: number; required: string[]; issue: string }>({
+      const preview = await call<{
+        available: number;
+        tools: number;
+        requests: number;
+        required: string[];
+        issue: string;
+      }>({
         action: 'turnPreview',
         mode,
         text,
@@ -1307,6 +1314,7 @@ test('large single-module Super and Work requests reach approval across executio
       expect(preview.issue).toBe('none');
       expect(preview.required).toEqual(files);
       expect(preview.tools).toBe(2 * count + 1);
+      expect(preview.requests).toBe(2 * count + (mode === 'build' ? 4 : 2));
       expect(preview.available).toBeGreaterThanOrEqual(preview.tools);
       const chat = await call<{ id: string; revision: number }>({
         action: 'create',

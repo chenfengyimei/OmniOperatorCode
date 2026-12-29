@@ -50,7 +50,7 @@ export function previewTurn(
       view.files = read.inspection.files;
       view.required = view.files;
     } else {
-      const { spec } = prepareBuild(
+      const { spec, groups } = prepareBuild(
         directory,
         project,
         db.get('workspace', 'index') ?? [],
@@ -74,7 +74,7 @@ export function previewTurn(
         check: selected ? 'file' : spec.terminal?.port ? 'service' : spec.terminal ? 'terminal' : 'suite',
         environment: spec.bridge ? 'bridge' : 'container',
         tools: assessment.need.tools,
-        requests: requiredRequests(spec, b.text),
+        requests: requiredRequests(spec, groups.length),
         available: perRun.tools,
       });
       if (!assessment.fits) view.issue = assessment.issues.includes('coverage') ? 'coverage' : 'budget';

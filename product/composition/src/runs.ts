@@ -16,7 +16,6 @@ import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { blocksNewBuild } from './build-recovery.js';
 import { requestedTarget, TargetError, targetFiles } from './build-target.js';
 import { type Connections, runModel, type Selection, type TurnTuning, turnTuning } from './connections.js';
-import { taskGroups } from './development-team.js';
 import { budgetCenter, expireBudget, pendingBudget, requestWorkers } from './dispatch-budget.js';
 import type { prepareBuild } from './engineering.js';
 import { environmentLimit, environmentView } from './environment.js';
@@ -494,6 +493,8 @@ export function coordinator(
               mainReport: binding.mainReport === true,
               tuning,
               allowBatch: !!saveInstruction(db, run.id),
+              assigned:
+                check || link ? undefined : roster(db, p.revision, run.id)?.members.map((m) => m.files),
               continuation: link,
             },
           )
@@ -539,16 +540,7 @@ export function coordinator(
     if (!readOnly && !check) {
       const suffix = work ? scopeSuffix(work.spec) : '';
       const team = work
-        ? chooseWorkers(
-            db,
-            p.revision,
-            run,
-            input.text,
-            // Preserve the remaining owners even if a smaller inventory
-            // would now fit a different partition of the modules.
-            link?.units.map((u) => u.files) ?? taskGroups(work.spec, input.text),
-            linkedId(db, p.revision, run.session),
-          )
+        ? chooseWorkers(db, p.revision, run, input.text, work.groups, linkedId(db, p.revision, run.session))
         : undefined;
       const resumed = link
         ? resumeHistory(
@@ -615,8 +607,11 @@ export function coordinator(
         /^(?:继续|接着做|再试一次|重试|continue|retry)[。.！!\s]*$/i.test(text.trim())
       ) {
         const previous = requestedTarget(prior[0].input, () => db.get('workspace', 'index') ?? []);
-        if (previous && !targetFiles(previous).every((file) => work.spec.writable.includes(file)))
-          throw new TargetError('TARGET_SCOPE');
+        if (previous) {
+          const writable = new Set(work.spec.writable);
+          if (targetFiles(previous).some((file) => !writable.has(file)))
+            throw new TargetError('TARGET_SCOPE');
+        }
       }
       const current = worker + text;
       if (conversation && !main.fitsConsultation(conversation, current, tuning.window))

@@ -130,7 +130,9 @@ export function moduleSelector(text: string) {
   };
 }
 
-export function moduleName(file: string, text = '') {
+// Discovery uses semantic labels only. The assignment fallback below is
+// deliberately unavailable to discovery: mentioning src must not widen scope.
+export function moduleName(file: string, text = '', pages?: ReadonlySet<string>) {
   const parts = file.split('/');
   const path =
     parts.length > 1
@@ -143,14 +145,25 @@ export function moduleName(file: string, text = '') {
               ),
           )
       : '';
-  return (
+  const dir = file.slice(0, file.lastIndexOf('/') + 1);
+  const pageScript = pages?.has(dir) && /^(?:index|main|app|script)\.[cm]?[jt]s$/i.test(parts.at(-1) ?? '');
+  const name =
     path ||
     topics.find(([, regex]) => regex.test(parts.at(-1) ?? ''))?.[0] ||
     topics.find(([, regex]) => regex.test(text))?.[0] ||
-    (/\.(html|css)$/i.test(file) && 'frontend') ||
+    ((pageScript || /\.(html|css)$/i.test(file)) && 'frontend') ||
+    (pages && dir.slice(0, -1)) ||
     file ||
-    'project'
-  ).slice(0, 96);
+    'project';
+  return name.length <= 96 ? name : Array.from(name).slice(0, 96).join('');
+}
+
+// Run grouping and the reusable Worker directory must agree on the name.
+// Scripts belong to a page only when that page is in the same directory.
+export function assignmentNames(files: string[]) {
+  const pages = new Set<string>();
+  for (const file of files) if (/\.html$/i.test(file)) pages.add(file.slice(0, file.lastIndexOf('/') + 1));
+  return (file: string, text = '') => moduleName(file, text, pages);
 }
 
 // Workstream affinity is a hint only. File scope is always derived from the
@@ -177,8 +190,10 @@ export function chooseWorkers(
     linked ??
     /(?:@worker[:：]|worker\s+)([a-f0-9]{8}(?:-[a-f0-9-]{27})?)(?![a-z0-9-])/i.exec(text)?.[1]?.toLowerCase();
   const selected = new Set<string>();
+  const assigned = assignmentNames(groups.flat());
   const members = groups.map((files, i) => {
-    const name = moduleName(files[0] ?? '', groups.length === 1 ? text : '');
+    const name = assigned(files[0] ?? '', groups.length === 1 ? text : '');
+    const owned = new Set(files);
     const explicit = i === 0 ? preferred : undefined;
     const matches = history.filter(
       ({ member: m, job: previous }) =>
@@ -201,7 +216,8 @@ export function chooseWorkers(
     if (!id && (!next || explicit))
       for (const { member: m, job: old } of candidates) {
         const local = job.session === old.session;
-        const overlap = m.files.filter((f) => files.includes(f)).length;
+        let overlap = 0;
+        for (const file of m.files) if (owned.has(file)) overlap++;
         const exact = overlap === files.length && files.length === m.files.length;
         const wanted = moduleTopic(name),
           prior = moduleTopic(m.module);

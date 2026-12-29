@@ -5,7 +5,7 @@ import type { ProductRun } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
-import { type ModelBinding, maxTeamSize } from '@omnioperator/wb-contracts';
+import type { ModelBinding } from '@omnioperator/wb-contracts';
 import {
   companionTests,
   creationRoots,
@@ -50,7 +50,8 @@ import {
   type TeamRuntime,
 } from './team-tasks.js';
 import { engineeringTimeouts } from './turn-budget.js';
-import { type Member, moduleName, moduleSelector, ownsNewPath, roster } from './worker-directory.js';
+import { type Member, ownsNewPath, roster } from './worker-directory.js';
+import { moduleGoals } from './worker-planning.js';
 import { checkKey, checkReceipt, type Failure, moduleFailures, repairRead } from './worker-repair.js';
 import { PathClaims } from './workspace-paths.js';
 
@@ -158,13 +159,14 @@ function proposal(
     'INVALID',
   );
   const summary = cleanText(value.summary);
+  const allowed = new Set(files);
   const next = new Map(base);
   const edits = new Map<string, Patch>();
   for (const input of value.edits) {
     const { file, before, after } = input;
     const text = next.get(file);
     requireThat(
-      files.includes(file) &&
+      allowed.has(file) &&
         !edits.has(file) &&
         typeof text === 'string' &&
         Object.keys(input).length === 3 &&
@@ -195,7 +197,7 @@ function proposal(
         {
           current: () => hash([treeDigest(base), treeDigest(current), treeDigest(incoming)]),
           canRead: () => true,
-          canChange: (path) => files.includes(path),
+          canChange: (path) => allowed.has(path),
           approved: () => false,
         },
       );
@@ -379,91 +381,6 @@ function sizeProblem(command: Motion, request: Decision['request']) {
   }
   if (!fitsEditArguments(JSON.stringify(command.args))) return 'the complete bound JSON is too large';
   return undefined;
-}
-
-// OWA always binds the developer to the user's original goal. Keep only an
-// optional numbered brief from the Main proposal. It cannot alter the roster.
-export function moduleGoals(raw: string | undefined, count: number) {
-  if (!raw || count < 2) return [];
-  try {
-    const proposal = JSON.parse(raw);
-    if (!Array.isArray(proposal)) return [];
-    const developers = proposal.filter((task) => task?.profile === 'developer');
-    const assignment = developers[0];
-    if (developers.length !== 1 || typeof assignment?.objective !== 'string') return [];
-    const lines: string[] = assignment.objective.trim().split(/\r?\n/);
-    if (lines.length !== count) return [];
-    const goals = lines.map((line, i) => {
-      const match = /^(\d+)[.、)]\s*(.+)$/.exec(line.trim());
-      if (!match || Number(match[1]) !== i + 1 || !match[2]?.trim() || match[2].length > 768) return '';
-      return cleanText(match[2].trim());
-    });
-    return goals.every(Boolean) ? goals : [];
-  } catch {
-    return [];
-  }
-}
-
-export function taskGroups(spec: Pick<Scope, 'writable' | 'direct'>, text: string) {
-  const files = spec.writable;
-  if (spec.direct || files.length < 2 || /(?:@worker[:：]|worker\s+)[a-f0-9]{8}/i.test(requestBody(text)))
-    return [files];
-  const groups = new Map<string, string[]>();
-  const page = files.some((f) => /\.html$/i.test(f));
-  for (const file of files) {
-    const name =
-      page && /^(?:index|main|app|script)\.[cm]?[jt]s$/i.test(file) ? 'frontend' : moduleName(file);
-    const group = groups.get(name) ?? [];
-    group.push(file);
-    groups.set(name, group);
-  }
-  // Keep an entire module together. A very fragmented tree can share a
-  // Worker, but does not revert to a single Worker or lose surplus files.
-  const modules = [...groups];
-  if (sequential(text)) {
-    const selectors = requestBody(text)
-      .split(/然后|接着|随后|再|最后|[、，,;；。\n]|\b(?:then|finally|after that)\b/i, 32)
-      .map(moduleSelector);
-    const rank = (name: string) => {
-      const i = selectors.findIndex((matches) => matches(name));
-      return i === -1 ? selectors.length : i;
-    };
-    modules.sort(([a], [b]) => rank(a) - rank(b));
-  }
-  const buckets = modules.map(([, group]) => group);
-  if (buckets.length <= maxTeamSize) return buckets;
-  // Find the smallest peak file count achievable with consecutive whole
-  // modules. The final assignment preserves order, including dependencies.
-  let low = Math.max(...buckets.map((b) => b.length)),
-    high = files.length;
-  while (low < high) {
-    const cap = Math.floor((low + high) / 2);
-    let used = 1,
-      load = 0;
-    for (const b of buckets) {
-      if (load + b.length > cap) {
-        used++;
-        load = 0;
-      }
-      load += b.length;
-    }
-    if (used > maxTeamSize) low = cap + 1;
-    else high = cap;
-  }
-  const result: string[][] = [];
-  let current: string[] = [];
-  for (const [i, b] of buckets.entries()) {
-    if (
-      current.length &&
-      (current.length + b.length > low || buckets.length - i === maxTeamSize - result.length - 1)
-    ) {
-      result.push(current);
-      current = [];
-    }
-    current.push(...b);
-  }
-  result.push(current);
-  return result;
 }
 
 export function teamDriver(

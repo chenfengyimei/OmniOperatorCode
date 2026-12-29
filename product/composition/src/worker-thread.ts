@@ -364,13 +364,14 @@ export function workerContext(
   // Routing affinity and useful history are different. A Worker can own
   // multiple files across chats. An explicit target may only inherit an
   // exchange about that target in this conversation, never a sibling task.
+  const selected = targets && new Set(targets);
   const latest =
     workerId &&
     workerHistory(db, trust, source?.session ?? id).find(
       ({ member, job }) =>
         member.workerId === workerId &&
         job.state === 'completed' &&
-        (!targets || member.files.some((file) => targets.includes(file))),
+        (!selected || member.files.some((file) => selected.has(file))),
     );
   const ref =
     source ?? (latest ? { session: id, run: latest.job.id, role: 'developer' as const } : undefined);

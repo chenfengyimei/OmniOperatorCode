@@ -23,8 +23,8 @@ import {
   moduleChecks,
   nodeTest,
 } from '../product/composition/dist/build-files.js';
-import { existingModules } from '../product/composition/dist/module-progress.js';
-import { moduleGoals, taskGroups } from '../product/composition/dist/development-team.js';
+import { existingModules, independentUnits } from '../product/composition/dist/module-progress.js';
+import { moduleGoals, taskGroups } from '../product/composition/dist/worker-planning.js';
 import { diagnosticOutput, diagnostics } from '../product/composition/dist/diagnostics.js';
 import {
   mainRecords,
@@ -182,6 +182,52 @@ try {
     ['src/ui/a.js', 'src/ui/b.js'],
     ['src/api/a.js'],
   ]);
+  const parts = Array.from({ length: 256 }, (_, i) => 'src/part' + i + '.js');
+  const library = ['lib/a.js', 'lib/b.js'];
+  const mixedScope = [...parts, ...library, 'backend/server.js'];
+  const assigned = taskGroups({ writable: mixedScope }, '按模块开发');
+  assert.deepEqual(
+    assigned.map((group) => group.length),
+    [256, 2, 1],
+  );
+  assert.deepEqual(assigned, [parts, library, ['backend/server.js']]);
+  assert.deepEqual(
+    independentUnits(assigned, mixedScope).map((unit) => unit.required),
+    assigned,
+  );
+  assert.deepEqual(taskGroups({ writable: parts }, '并行开发'), [parts]);
+  const pinned = [[library[1]], [library[0]]];
+  assert.deepEqual(taskGroups({ writable: library }, '继续', pinned), pinned);
+  for (const invalid of [
+    [],
+    [library, []],
+    [library.slice(1)],
+    [library, [library[1]]],
+    [library, ['unlisted.js']],
+    [[library[0]], ['unlisted.js']],
+  ])
+    assert.throws(() => taskGroups({ writable: library }, '继续', invalid), /CONFLICT/);
+  assert.throws(() => taskGroups({ writable: library, direct: true }, '继续', pinned), /CONFLICT/);
+  assert.throws(() => taskGroups({ writable: library }, '@worker:deadbeef', pinned), /CONFLICT/);
+  assert.deepEqual(
+    taskGroups(
+      { writable: ['src/index.html', 'src/main.js', 'src/theme.css', 'lib/main.js', 'src/server.js'] },
+      '开发网页与后端',
+    ),
+    [['src/index.html', 'src/main.js', 'src/theme.css'], ['lib/main.js'], ['src/server.js']],
+  );
+  assert.deepEqual(taskGroups({ writable: ['src/payment.js', 'src/login.js'] }, '先开发登录，再开发支付'), [
+    ['src/login.js'],
+    ['src/payment.js'],
+  ]);
+  assert.deepEqual(
+    existingModules(
+      '请先解释 src',
+      parts.map((file) => ({ file, size: 10 })),
+      [],
+    ),
+    [],
+  );
   const many = Array.from({ length: 12 }, (_, i) => 'file' + i + '.js');
   assert.equal(taskGroups({ writable: many }, '开发').length, 8);
   assert.deepEqual(taskGroups({ writable: many }, '开发').flat(), many);
@@ -352,7 +398,36 @@ try {
     mainRecords(db, session, 1, [db.need('run', active.source.run)], () => undefined)[0].activeSubagents,
     0,
   );
-  console.log('Persistent worker identity, 3 restarts, session reuse, trust and history isolation passed.');
+  const sourceOwner = round('新任务 source-module-history', assigned);
+  assert.deepEqual(
+    sourceOwner.r.members.map((m) => m.module),
+    ['src', 'lib', 'backend'],
+  );
+  db.close();
+  db = open();
+  const original = db.need('run', sourceOwner.source.run);
+  const reopened = taskGroups(
+    { writable: mixedScope },
+    '继续',
+    sourceOwner.r.members.map((m) => m.files),
+  );
+  assert.deepEqual(chooseWorkers(db, 1, original, '继续', reopened), sourceOwner.r);
+  assert.throws(() => chooseWorkers(db, 1, original, '继续', [mixedScope]), /CONFLICT/);
+  const otherFile = ['src/sibling.js'];
+  const nextModule = round('修改同目录模块', [otherFile, library]);
+  assert.equal(nextModule.id, sourceOwner.id);
+  assert.equal(nextModule.r.members[1].workerId, sourceOwner.r.members[1].workerId);
+  assert.equal(workerContext(db, 1, session, '修改', '', sourceOwner.id, ['src/other.js']), '');
+  assert(
+    workerContext(db, 1, session, '修改', '', sourceOwner.id, [parts.at(-1)]).includes(
+      'source-module-history',
+    ),
+  );
+  assert.equal(workerContext(db, 1, other, '修改', '', sourceOwner.id, parts), '');
+  assert.notEqual(round('新任务', [parts]).id, sourceOwner.id);
+  console.log(
+    'Persistent worker identity, 4 restarts, session reuse, module grouping, trust and history isolation passed.',
+  );
 } finally {
   db.close();
   rmSync(root, { recursive: true, force: true });

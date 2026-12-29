@@ -71,7 +71,7 @@ import {
 import { ownsDefault } from './build-setup.js';
 import { plainName, requestBody, requestedTarget, TargetError, targetFiles } from './build-target.js';
 import { summarizeCases } from './cases.js';
-import { taskGroups, teamDriver } from './development-team.js';
+import { teamDriver } from './development-team.js';
 import { diagnosticOutput, diagnostics } from './diagnostics.js';
 import { parentRequests, sequential } from './dispatch-budget.js';
 import {
@@ -95,6 +95,7 @@ import { recordReview } from './review.js';
 import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
 import { developmentWindow, diagnosticWallMs, engineeringLeaseMs } from './turn-budget.js';
 import { type FailedTest, suiteController, policy as verificationPolicy } from './verification.js';
+import { taskGroups } from './worker-planning.js';
 import { matchOperations } from './worker-receipts.js';
 import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
 
@@ -129,6 +130,7 @@ export function prepareBuild(
     run?: string;
     mainReport: boolean;
     allowBatch?: boolean;
+    assigned?: string[][] | undefined;
     continuation?: Continuation | undefined;
     tuning?: import('./connections.js').TurnTuning;
   },
@@ -241,6 +243,9 @@ export function prepareBuild(
   requireThat(!mandate?.kinds.length || cfg['independentReview'] === true, 'DENIED');
   // Work never bypasses a project-mandated second reviewer or a delegation.
   if (direct && (mandate || cfg['independentReview'] === true)) throw Error('SUPER_REQUIRED');
+  const groups = recheck
+    ? []
+    : taskGroups({ writable: permitted, direct }, message, link?.units.map((u) => u.files) ?? host?.assigned);
   const units =
     !recheck &&
     !direct &&
@@ -252,10 +257,7 @@ export function prepareBuild(
     !extras.length &&
     !cfg['independentReview'] &&
     !term
-      ? independentUnits(
-          link?.units.map((u) => u.files) ?? taskGroups({ writable: permitted }, message),
-          requestedFiles,
-        )
+      ? independentUnits(groups, requestedFiles)
       : undefined;
   const spec = {
     ...(units && { units }),
@@ -304,9 +306,9 @@ export function prepareBuild(
   if (recheck) requireThat(verificationPolicy(spec) === recheck.check.policy, 'CONFLICT');
   if (!recheck && message && !fitsInstruction(spec, model, message + scopeSuffix(spec)))
     throw new TargetError('MODEL_CONTEXT');
-  return { spec, content, chunks };
+  return { spec, content, chunks, groups };
 }
-export type Plan = ReturnType<typeof prepareBuild>;
+export type Plan = Pick<ReturnType<typeof prepareBuild>, 'spec' | 'content' | 'chunks'>;
 export function inputBinding(spec: Plan['spec']) {
   return manifestBinding([spec.files, spec.mirror ?? null]);
 }
@@ -368,8 +370,7 @@ export type Instrument = {
   valid: () => boolean;
 };
 
-export function requiredRequests(spec: Plan['spec'], text: string) {
-  const groups = spec.units?.length ?? taskGroups(spec, text).length;
+export function requiredRequests(spec: Plan['spec'], groups: number) {
   return (groups > 1 ? groups : 0) + parentRequests(spec, groups) + Number(!spec.direct);
 }
 
