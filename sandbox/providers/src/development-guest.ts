@@ -381,14 +381,20 @@ async function runWindowsCheck(
     // append serialized progress records to the redirected output.
     const shell = program === systemPowerShell;
     const started = join(dir, 'started');
+    // Use the two inbox modules directly. Cold module discovery can scan
+    // other providers or wait for a desktop profile that does not exist in
+    // this job. The working copy is bound before any project input runs.
     const command = shell
       ? [
           ...args.slice(0, -2),
           '-OutputFormat',
           'Text',
           '-Command',
-          "[IO.File]::WriteAllText($env:OMNI_START,'1'); $ProgressPreference='SilentlyContinue'; " +
-            '[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);\n' +
+          "$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); " +
+            "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1') -ErrorAction Stop; " +
+            "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop; " +
+            'Set-Location -LiteralPath ([Environment]::CurrentDirectory) -ErrorAction Stop; ' +
+            "[IO.File]::WriteAllText($env:OMNI_START,'1');\n" +
             args.at(-1),
         ]
       : args;

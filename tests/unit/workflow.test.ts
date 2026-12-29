@@ -104,9 +104,9 @@ test('only an explicit optimize diagnostic can replace the full matrix with nati
     { run: 'pnpm --filter "@omnioperator/sb-providers..." run build' },
     { run: 'node scripts/windows-transport.test.mjs' },
     { run: 'node scripts/windows-native-smoke.mjs' },
-    { name: 'Windows workbench build', id: 'desktop', if: `\${{ !cancelled() }}`, run: 'pnpm run build' },
-    { if: `\${{ !cancelled() && steps.desktop.outcome == 'success' }}`, run: superTest },
-    { if: `\${{ !cancelled() && steps.desktop.outcome == 'success' }}`, run: occupiedTest },
+    { run: 'pnpm run build' },
+    { run: superTest },
+    { run: occupiedTest },
   ]);
 });
 

@@ -428,6 +428,9 @@ if (process.argv[2] === 'cancel') {
   assert.equal(failed.exit, 7);
   assert.equal(failed.status, 'failed');
   assert.equal(failed.output.trim(), 'failure-7');
+  const native = await shell('node --version');
+  assert.equal(native.exit, 0);
+  assert.equal(native.output.trim(), process.version);
   assert.equal(runtimeAcl(), before, 'development job left a runtime ACL change');
   console.log('Windows AppContainer: read, edit, long create, Node, TypeScript and PowerShell passed');
 } finally {

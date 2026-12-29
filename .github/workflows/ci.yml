@@ -148,11 +148,8 @@ jobs:
       - run: pnpm --filter "@omnioperator/sb-providers..." run build
       - run: node scripts/windows-transport.test.mjs
       - run: node scripts/windows-native-smoke.mjs
-      - name: Windows workbench build
-        id: desktop
-        if: ${{ !cancelled() }}
-        run: pnpm run build
-      - if: ${{ !cancelled() && steps.desktop.outcome == 'success' }}
-        run: node scripts/app-default-workspace.test.mjs --super
-      - if: ${{ !cancelled() && steps.desktop.outcome == 'success' }}
-        run: node scripts/app-default-workspace.test.mjs --occupied
+      # The Super fixture now calls the same native shell. Fail at the
+      # first broken prerequisite, before waiting on a second command timeout.
+      - run: pnpm run build
+      - run: node scripts/app-default-workspace.test.mjs --super
+      - run: node scripts/app-default-workspace.test.mjs --occupied
