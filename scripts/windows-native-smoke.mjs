@@ -196,6 +196,7 @@ try {
     join(root, 'start.mjs'),
     `
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 if (!process.env.TEMP || ['USERPROFILE','APPDATA','LOCALAPPDATA','HOME'].some(k=>process.env[k]!==process.env.TEMP)) process.exit(71);
 if (process.env.OMNI_HOST_SENTINEL) process.exit(72);
 fs.writeFileSync(process.env.TEMP+'/scratch-check','ok',{flag:'wx'});
@@ -205,6 +206,10 @@ if (process.argv[2] === 'cancel') {
 } else if (process.argv[2] === 'read') {
   try { fs.writeFileSync('out/denied','bad',{flag:'wx'}); process.exitCode=73; }
   catch (err) { if(!['EACCES','EPERM'].includes(err.code)) throw err; }
+  for (const stdio of ['ignore','pipe']) {
+    const result=spawnSync(process.execPath,['--version'],{windowsHide:true,stdio,timeout:5000});
+    if(result.status!==0) process.stderr.write('OMNI_GUEST_'+stdio+'_'+(result.error?.code??result.status)+' ');
+  }
 } else {
   fs.writeFileSync('out/result.txt', 'appcontainer-ok', {flag:'wx'});
 }

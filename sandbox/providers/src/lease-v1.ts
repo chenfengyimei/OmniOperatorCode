@@ -102,7 +102,9 @@ process.stdin.on('end',stop).on('error',stop).on('data',chunk=>{
   if(now()>=end||!Number.isSafeInteger(next)||next<end||next>Number(ceiling)||!verify(null,Buffer.from(raw),pub,Buffer.from(sig,'base64')))stop();
   end=next;arm();
   if(!job){
-   job=spawn(process.execPath,['--',...args],{windowsHide:true,stdio:['ignore','inherit','inherit']});
+   // With inherited descriptors libuv skips CREATE_NO_WINDOW. Detach from
+   // the console only. The enclosing Windows Job still owns every process.
+   job=spawn(process.execPath,['--',...args],{windowsHide:true,detached:process.platform==='win32',stdio:['ignore','inherit','inherit']});
    job.on('error',stop).on('exit',code=>process.exit(now()>=end?124:(code??1)));
   }
  }
