@@ -172,7 +172,7 @@ try {
     });
     child.on('close', (code) => {
       const tags = diagnostic.match(
-        /OMNI_(?:PROCESS|PROFILE|HELPER)_[A-Za-z0-9_-]+|CS[0-9]{4}|EACCES|EPERM|MODULE_NOT_FOUND|ENOENT/g,
+        /OMNI_(?:PROCESS|PROFILE|HELPER)_[A-Za-z0-9_-]+|CS[0-9]{4}|EACCES|EPERM|MODULE_NOT_FOUND|ENOENT|ERR_[A-Z_]+|\b(?:lstat|stat|readlink|open|mkdir|realpath|scandir|spawn)\b/g,
       );
       const trace = join(args[3], 'stages');
       const steps = existsSync(trace) ? readFileSync(trace, 'utf8').trim() : 'not-started';

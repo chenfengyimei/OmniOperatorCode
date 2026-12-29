@@ -648,3 +648,5 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 [0d1c3d4 短诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52629128795) 超时止于 PowerShell 的编译阶段，未进入创建配置文件的步骤。改用系统 .NET Framework x64 编译器，在私有控制目录只编译固定源程序，宿主进程只在内存复用该二进制。PowerShell 仍是用户的原生命令环境。未安装编译器时拒绝执行。本机重建、长参数、沙盒契约及架构通过。
 
 [e0ac049 短诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52629509849) 编译和配置文件创建成功，`CreateProcess` 失败，日志返回 203。调整为在访问控制台前先捕获错误码。补齐固定系统环境，作业与工具的应用数据和用户目录均指向专用临时目录，增加宿主变量不透传检查。本机重建、参数传输、Sandbox 契约和架构检查通过。
+
+[e208f23 短诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52630085919) 在 Windows 成功创建 AppContainer、核实令牌、加入 Job 并启动 Node。首个只读入口加载遇到 EPERM。为已检查无链接的临时树固定 Node 的入口和模块路径解析选项，保留宿主目录的访问限制。选项仅注入作业，宿主 pnpm 依赖树需保留原解析方式。本机重建、作业传输、契约和架构通过，补充错误分类。

@@ -178,6 +178,9 @@ public static class OmniWindowsIsolation {
         "SystemRoot=" + systemRoot, "SystemDrive=" + systemRoot.Substring(0,2), "WINDIR=" + systemRoot,
         "ComSpec=" + Path.Combine(systemRoot, "System32", "cmd.exe"), "PROCESSOR_ARCHITECTURE=AMD64",
         "APPDATA=" + tempPath, "LOCALAPPDATA=" + tempPath,
+        // Node normally stats every ancestor of the entry point. The token
+        // has access only to the checked, link-free job and runtime trees.
+        "NODE_OPTIONS=--preserve-symlinks-main --preserve-symlinks",
         "PATH=" + nodeDir + ";" + Path.Combine(systemRoot, "System32"),
         "TEMP=" + tempPath, "TMP=" + tempPath, "USERPROFILE=" + tempPath, "HOME=" + tempPath
       };

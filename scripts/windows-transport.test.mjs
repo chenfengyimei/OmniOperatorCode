@@ -37,8 +37,10 @@ try {
   assert.equal(claim(provider, attempt), undefined);
   stageArguments(base, args, controller);
   const task = join(base, 'task');
+  const env = { NODE_OPTIONS: '--preserve-symlinks-main --preserve-symlinks' };
   const run = () =>
     spawnSync(process.execPath, [join(task, 'entry.cjs')], {
+      env,
       cwd: root,
       encoding: 'utf8',
       timeout: 10000,
@@ -48,6 +50,7 @@ try {
   assert.equal(direct.status, 0);
   assert.deepEqual(JSON.parse(direct.stdout), args.slice(1));
   const child = spawn(process.execPath, [join(task, 'watch.cjs')], {
+    env,
     cwd: root,
     windowsHide: true,
     timeout: 10000,

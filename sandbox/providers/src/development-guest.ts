@@ -43,6 +43,7 @@ function windowsEnvironment() {
     PROCESSOR_ARCHITECTURE: 'AMD64',
     LOCALAPPDATA: temp,
     APPDATA: temp,
+    NODE_OPTIONS: '--preserve-symlinks-main --preserve-symlinks',
     USERPROFILE: temp,
     HOME: temp,
     TEMP: temp,
