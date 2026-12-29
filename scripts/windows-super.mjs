@@ -14,7 +14,7 @@ const file = 'index.js';
 const objective = '创建 index.js 输出数字 42';
 const source = 'console.log(42);\n';
 const summary = '已创建 index.js，运行时会输出 42。';
-const command =
+const shellCommand =
   "if ((Get-Content -Raw index.js) -match '42') { Write-Output '已读取 index-42' } else { exit 2 }";
 
 function reply(body, actions) {
@@ -67,7 +67,7 @@ function reply(body, actions) {
       : name === 'edit'
         ? { file, expected: 'observed', before: receipt.text, after: source }
         : name === 'bash'
-          ? { command }
+          ? { command: shellCommand }
           : { suite: 'unit' };
   actions.push(name);
   return {
@@ -128,7 +128,7 @@ export async function exerciseSuper({ first, call, workspace }) {
     page.on('pageerror', (error) => {
       failure ??= error;
     });
-    const command = (r) => r.url().endsWith('/workbench/v1') && r.request().postDataJSON().body;
+    const workbenchRequest = (r) => r.url().endsWith('/workbench/v1') && r.request().postDataJSON().body;
     page.on('request', (r) => {
       if (!r.url().endsWith('/workbench/v1')) return;
       const { body } = r.postDataJSON();
@@ -137,12 +137,12 @@ export async function exerciseSuper({ first, call, workspace }) {
     });
     const send = async (action, click) => {
       const [response] = await Promise.all([
-        page.waitForResponse((r) => command(r)?.action === action),
+        page.waitForResponse((r) => workbenchRequest(r)?.action === action),
         click(),
       ]);
       const result = await response.json();
       assert(result.ok, result.error);
-      return { body: command(response), data: result.result };
+      return { body: workbenchRequest(response), data: result.result };
     };
     await page.goto(pathToFileURL(first.file).href, { waitUntil: 'commit' });
     await page.waitForURL((url) => url.origin === first.origin);
@@ -179,7 +179,7 @@ export async function exerciseSuper({ first, call, workspace }) {
     assert(trace.operations.length >= 4 && trace.operations.every((item) => item.result && item.stop));
     assert.deepEqual(actions, ['plan', 'read', 'edit', 'bash', 'test', 'report', 'summary']);
     const detail = await call({ action: 'workerStep', session: body.session, run: data.id, ordinal: 3 });
-    assert.equal(detail.command, command);
+    assert.equal(detail.command, shellCommand);
     assert.equal(detail.status, 'returned');
     assert.equal(detail.exit, 0);
     for (const name of ['create', 'submit', 'decide'])

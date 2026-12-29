@@ -706,3 +706,5 @@ macOS ARM64、Node 24.16.0、pnpm 11.25.0。在独立目录构造无效执行身
 [a4f8819 Windows 复测](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52637445589) 中目录和文件的每条访问规则、顺序、继承位、保护属性不变。仅首次传播后增加系统 AI 标记，三个并发项目没有进一步变化。系统模块加载和当前目录解析得到改善，但 Set-Location 对完整路径逐级规范化时仍因无权读取上级而失败。PowerShell 改用进程内临时文件系统驱动器，验证实际提供方路径后才执行指令，初始化失败不产生成功证明。不映射宿主盘符、不改变执行策略。加入独立位置检查，仅输出步骤和异常分类。macOS 构建、传输、契约、架构、宿主短测及 72 项回归通过。
 
 [9c41fa2 Windows 原生步骤](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52637916640) 已通过，系统 PowerShell 能相对读取已编辑文件，正确返回中文、退出 7 和子程序 Node 的精确版本。并发项目、只读拒绝、真实取消和权限恢复通过。去掉临时 shellLocation 对照，加入写入中文文件、原候选不变和下一次工具重新读取原件的检查。保留独立工具、Edge 与重启三处核对。本机传输、架构、Sandbox 契约、产品短测及 Sandbox 和工作流 72 项通过。完整三端结果另列。
+
+[9c41fa2 Edge 复验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52637916640) 在 Windows 上依次完成 Main 规划、Worker 读取、编辑、PowerShell 中文回执、测试、报告和 Main 总结。已写回、页面可见、复核通过。新增的 Worker 命令详情断言使用了同名 HTTP 请求函数，实际取到的命令文本正确但比较失败。已分开变量名，继续严格核对原文、returned 和退出 0。当前完整矩阵 `389b9f1` 启动早于此修正，仍包含原断言。脚本语法、传输及 6 项工作流检查通过。
