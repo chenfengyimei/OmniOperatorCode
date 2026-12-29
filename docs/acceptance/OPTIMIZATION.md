@@ -606,3 +606,10 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 - 改前 Worker、SDK、受管组合增加回归后 7 失败、27 通过。再现异步启动取消后仍提交、旧实例未释放和并发关闭未排空。补测接管时查询不可用，修正前错误释放独占工作区，修正后仅明确 NOT_FOUND 才按未接管处理。
 - 重建 rt-worker 与 rt-composition 后，`pnpm exec vitest run tests/runtime tests/owa` 481 通过、两个平台集成项跳过。check:runtime、check:arch、根 tsc 和格式通过。测试子进程在工具提交后以 73 退出，后续两个进程从 SQLite 恢复同一运行号。一次提交、一次原键核查、一次总结。工具与模型为本地测试装配，未覆盖外部供应商。
 - [2d5661a 的第三次 macOS 调度](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52452741698/job/162292402431)也因托管 ARM64 容量不足取消，未进入任何测试步骤。Windows 和 Ubuntu 结果见 O05 三端检查复验。
+
+## O08 Windows 后台进程与控制台
+
+2026-12-29，基于 `bddd3c6`，项目宿主入口对象 `aa49c12`，SDK 启动入口对象 `88a5d1a`。macOS ARM64，Node 24.16.0、pnpm 11.25.0。
+
+- 默认工作区测试在旧版通过。对实际项目子进程增加隐藏窗口断言后旧版在项目打开时报 FAILED。重建 daemon 和 SDK 后宿主故障脚本、默认工作区、产品 API 检查、架构及集成与交付 16 项通过。Electron 45.8.2 和 Chromium 经过本地脚本模型两次请求、重启、离线与重连通过。
+- 在 verify 纳入独立档案的首启用例。Windows 额外核对真实网关、后台服务和项目子进程的控制台状态。此处没有 Windows 桌面或安装包实测，默认工作区检查仍关闭外部安装。

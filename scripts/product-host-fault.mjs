@@ -44,6 +44,9 @@ try {
     assert.equal(args[0], root);
     const project = JSON.parse(args[1]);
     assert([join(dir, 'A'), join(dir, 'B')].includes(project.path));
+    assert.equal(rest[0].windowsHide, true, 'A project child must never open a console');
+    assert.equal(rest[0].silent, true);
+    assert.notEqual(rest[0].detached, true);
     const child = fork(file, args, ...rest);
     children.set(project.id, child);
     return child;

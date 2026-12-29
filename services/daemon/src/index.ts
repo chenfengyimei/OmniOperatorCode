@@ -22,6 +22,8 @@ import { credential } from './vault.js';
 function launch(root: string, project: ProductProject, onExit: () => void, secret?: string) {
   const child = fork(new URL('./child.js', import.meta.url), [root, JSON.stringify(project)], {
     execArgv: [],
+    // Redirecting stdio alone still lets a GUI parent open a console on Windows.
+    windowsHide: true,
     silent: true,
     cwd: root,
     env: {

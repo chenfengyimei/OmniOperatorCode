@@ -1201,3 +1201,7 @@ O10-B 将工具批次的回执、超时和恢复处理提取到独立模块，�
 ### R328 Worker 接管中失联
 
 [O10-B Worker 取消与原会话恢复](../acceptance/OPTIMIZATION.md#o10-b-worker-取消与原会话恢复)对不可读的运行保持占用。恢复需原始记录重新可读，不能凭取消请求推定工具已经停止。
+
+### R329 Windows 启动窗口
+
+[O08 Windows 后台进程与控制台](../acceptance/OPTIMIZATION.md#o08-windows-后台进程与控制台)覆盖后台服务创建及故障恢复。控制台归属检测和安装后交互式桌面观察分列，不能用 macOS 或测试断言代替真机安装。
