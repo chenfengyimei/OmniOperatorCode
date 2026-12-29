@@ -48,6 +48,7 @@ import type { Policy } from '@omnioperator/sb-contracts';
 import { developmentResources, directoryPort, openContainer, openJournal } from '@omnioperator/sb-providers';
 import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
 import { candidateFileLimit, type ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
+import { developerCriteria, engineeringLimits, fitsInstruction } from './build-budget.js';
 import {
   absentFile,
   additionalChecks,
@@ -99,9 +100,9 @@ import {
 } from './environment.js';
 import { workerPrompt } from './harness-prompts.js';
 import { checksum } from './link.js';
-import { engineeringOutputLimit, engineeringSource } from './main.js';
+import { engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
-import { promptBytes, scopeSuffix } from './model-context.js';
+import { scopeSuffix } from './model-context.js';
 import {
   type Continuation,
   existingModules,
@@ -112,13 +113,7 @@ import {
 import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview } from './review.js';
 import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
-import {
-  changeTokens,
-  developmentWindow,
-  diagnosticWallMs,
-  engineeringLeaseMs,
-  engineeringTimeouts,
-} from './turn-budget.js';
+import { developmentWindow, diagnosticWallMs, engineeringLeaseMs } from './turn-budget.js';
 import {
   type FailedTest,
   type Recheck,
@@ -129,6 +124,8 @@ import { matchOperations } from './worker-receipts.js';
 import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
 import { readSource } from './workspace.js';
 import { occupiedPaths } from './workspace-paths.js';
+
+export { fitsInstruction } from './build-budget.js';
 
 // Creation roots are a separate candidate-only grant. Original files use
 // the exact read and write lists, including during restoration.
@@ -594,61 +591,6 @@ export type Instrument = {
   valid: () => boolean;
 };
 
-// RT10 deliberately keeps each segment within its frozen 1.0.0 contract.
-// Managed engineering runs continue on the same Worker after a settled
-// segment, so the total task is not capped at this number.
-const executionSlots = 512;
-export function engineeringLimits(
-  s: Pick<ModelSettings, 'provider' | 'rate'> & Partial<Pick<ModelSettings, 'tokens'>>,
-  _files = 1,
-  window = defaults.window,
-) {
-  const tools = executionSlots;
-  const tokens = s.tokens ?? changeTokens;
-  // OW24 is a closed scheduling budget. Only the runtime limits carry the
-  // provider's per-response cap, including for the Main planning request.
-  const perRun: Options['perRun'] = {
-    tokens,
-    // RT rounds individual requests up, while PD charges the settled total.
-    costMicros: Math.ceil((tokens * s.rate) / 1000000) + 512,
-    steps: executionSlots,
-    tools,
-  };
-  const limits = {
-    ...defaults,
-    ...perRun,
-    runMs: engineeringLeaseMs,
-    ...engineeringTimeouts,
-    window,
-    output: Math.min(engineeringOutputLimit(s.provider), Math.floor(window / 2)),
-    parallel: 1,
-    batch: 1,
-    retries: 0,
-  };
-  return { perRun, limits };
-}
-
-const developerSystem = workerPrompt;
-const developerCriteria = 'Verified unit suite on the final candidate.';
-
-// RT receives the scoped objective inside a JSON assignment, itself a
-// string in the model request. Both escaping layers and the full output
-// allowance are mandatory. Use a lower bound here so optional history or
-// a later tool observation cannot reject an otherwise usable instruction.
-export function fitsInstruction(
-  spec: Pick<Plan['spec'], 'context' | 'writable'>,
-  model: Pick<ModelSettings, 'provider' | 'rate'>,
-  objective: string,
-): boolean {
-  const { limits } = engineeringLimits(model, spec.writable.length, spec.context?.window);
-  const assignment = JSON.stringify({ objective, inputs: [], criteria: developerCriteria, format: 'json' });
-  return (
-    Array.from(assignment).length <= 65536 &&
-    promptBytes(assignment) + promptBytes(developerSystem) + limits.output <=
-      Math.min(limits.window, limits.tokens)
-  );
-}
-
 export function requiredRequests(spec: Plan['spec'], text: string) {
   const groups = spec.units?.length ?? taskGroups(spec, text).length;
   return (groups > 1 ? groups : 0) + parentRequests(spec, groups) + Number(!spec.direct);
@@ -660,7 +602,7 @@ export function buildCapacity(
   model: Pick<ModelSettings, 'provider' | 'rate'>,
   approval: string,
 ) {
-  const { perRun } = engineeringLimits(model, spec.writable.length);
+  const segment = engineeringLimits(model, spec.context?.window);
   const unit = spec.suite;
   const selected = spec.checkBase
     ? undefined
@@ -705,9 +647,7 @@ export function buildCapacity(
     minimum: { tokens: 1, costMicros: 0, durationMs: 1000 },
     optionalRequests: spec.mainReport ? 1 : 0,
   };
-  const assessment = assessWork(scope, {
-    ...perRun,
-    requests: perRun.steps,
+  const access = {
     remainingMs: Math.max(0, spec.expires - Date.now()),
     planning: !spec.direct,
     authorized: true,
@@ -720,14 +660,26 @@ export function buildCapacity(
       ...spec.extras,
       ...diagnostics(spec),
     ],
-  });
+  };
+  // A batch may validate one complete module and hand the remaining ones
+  // back to Main. Forecast all requested targets even when progress may be
+  // partial. OWA still checks the actual scope and ledger at dispatch.
+  const forecast = (capacity: typeof segment) =>
+    assessWork(spec.units ? { ...scope, required } : scope, {
+      ...access,
+      ...capacity.perRun,
+      requests: capacity.requests,
+    });
+  const initial = forecast(segment);
+  const reservation = initial.fits ? segment : engineeringLimits(model, spec.context?.window, initial.need);
+  const assessment = initial.fits ? initial : forecast(reservation);
   const groupCheck = groupSuite(spec.files);
   const covered = selected
     ? [selected]
     : spec.checkBase || (groupCheck && hash(timedSuite(groupCheck, spec.regression)) === hash(unit))
       ? spec.files
       : [];
-  return { scope, assessment, perRun, selected, covered };
+  return { scope, assessment, ...reservation, selected, covered };
 }
 export function requireCapacity(spec: Plan['spec'], model: Pick<ModelSettings, 'provider' | 'rate'>) {
   const { assessment } = buildCapacity(spec, model, spec.base);
@@ -1037,7 +989,8 @@ export async function build(
         until: expires,
       }),
     );
-    const { perRun, limits } = engineeringLimits(s, spec.writable.length, spec.context?.window);
+    const capacity = spec.verification ? undefined : buildCapacity(spec, s, ticket.digest);
+    const { perRun, limits } = capacity ?? engineeringLimits(s, spec.context?.window);
     const requests = spec.mandate?.kinds ?? [];
     const replacing = requests.includes('takeover');
     const checks = new Map<string, string>();
@@ -1136,7 +1089,7 @@ export async function build(
           ? 'Plan exactly TWO independent parallel tasks. Keep local, profile, criteria and requires exactly as shown. No prose or Markdown. Return only this JSON array with both objectives filled in. [{"local":"repair","profile":"developer","objective":"briefly summarize the change, paths and constraints","criteria":"pass unit","requires":[]},{"local":"review","profile":"reviewer","objective":"propose a regression check with expected behavior for this change","criteria":"independent verification strategy","requires":[]}]'
           : main
             ? 'Return only this one-task JSON array. Replace only the objective with a concrete task in the user’s language. End at the closing bracket. [{"local":"repair","profile":"developer","objective":"describe the requested change and checks","criteria":"pass unit","requires":[]}]'
-            : developerSystem;
+            : workerPrompt;
       const agent = {
         id: assignment,
         identity: subject,
@@ -1511,15 +1464,15 @@ export async function build(
       },
     };
     // A recheck uses the existing fixed, zero-model controller. Its negative exit is an independent result.
-    const scoped = !spec.verification;
+    const scoped = capacity !== undefined;
     const host = openProject(
       scoped
         ? withWorkScope(jobOptions, {
-            scope: () => buildCapacity(spec, s, ticket.digest).scope,
+            scope: () => capacity.scope,
             available: () => ({
               authorized: live() && ticket.expires > Date.now(),
               environment: 'linux-container',
-              requests: perRun.steps,
+              requests: capacity.requests,
             }),
             snapshot(allocation) {
               requireThat(primary && assigned === allocation.id && live(), 'REVIEW');

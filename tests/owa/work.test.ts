@@ -1,24 +1,24 @@
-import { test, expect } from 'vitest';
 import { join } from 'node:path';
+import { runtimeAdapter } from '@omnioperator/owa-adapters';
 import { openProject } from '@omnioperator/owa-composition';
+import * as modules from '@omnioperator/owa-composition/module-v1';
 import {
   assessWork,
-  withWorkScope,
-  workResult,
-  workProgress,
-  type WorkScope,
   type WorkAction,
+  type WorkScope,
   type WorkSnapshot,
+  withWorkScope,
+  workProgress,
+  workResult,
 } from '@omnioperator/owa-composition/work-v1';
-import * as modules from '@omnioperator/owa-composition/module-v1';
-import { runtimeAdapter } from '@omnioperator/owa-adapters';
+import { hash, type Operation } from '@omnioperator/rt-contracts';
+import { withCleanup } from '@omnioperator/rt-contracts/facts-v1';
 import { gateway } from '@omnioperator/rt-gateway';
 import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
-import { withCleanup } from '@omnioperator/rt-contracts/facts-v1';
-import { hash, type Operation } from '@omnioperator/rt-contracts';
+import { expect, test } from 'vitest';
 import { answer, calls, definition, limits, mock, owner, port, price, tool } from '../runtime/fixtures.js';
-import { budget, disk, proposal, spec } from './common.js';
 import { output, profiles } from './agents.js';
+import { budget, disk, proposal, spec } from './common.js';
 import { options, until } from './system.js';
 
 const environment = 'synthetic';
@@ -172,6 +172,8 @@ function trial(
     badOutput?: boolean;
     lost?: boolean;
     low?: boolean;
+    rolling?: boolean;
+    toolCap?: number;
     missingUsage?: boolean;
     drift?: boolean;
     dynamic?: 'covered' | 'uncovered' | 'stale' | 'replaced';
@@ -219,8 +221,13 @@ function trial(
           config: {
             definition: { ...definition, tools: main ? [] : assignedTools },
             price,
-            ...(config.longBatch && !main && { continueOnLimit: true }),
-            limits: { ...limits, window, steps: config.low ? 3 : 10 },
+            ...((config.longBatch || config.rolling) && !main && { continueOnLimit: true }),
+            limits: {
+              ...limits,
+              window,
+              steps: config.low ? 3 : 10,
+              tools: config.toolCap ?? (config.rolling ? 2 : limits.tools),
+            },
           },
           gateway: gateway(
             mock((req) => {
@@ -790,6 +797,66 @@ test('lost optional summary keeps one factual answer and never starts a second r
     expect(f.count.summary).toBe(1);
     expect(workResult(h, id).answer).toBe(result.answer);
     expect(h.usage()).toEqual(charged);
+  } finally {
+    await h.close();
+  }
+});
+
+test('only a managed renewable Worker can use the reserved steps and tools across short RT windows', async () => {
+  const f = trial(scopeOf(), { low: true, rolling: true });
+  const h = f.open();
+  try {
+    await h.ready;
+    const id = h.connect().createGoal('rolling', spec).id;
+    h.commitPlan('direct', id, 1, 0, [proposal('a')]);
+    await h.tick();
+    const [worker] = h.allocations();
+    expect(worker?.contract.budget).toMatchObject({ steps: 10, tools: 8 });
+    if (!worker) throw Error('missing allocation');
+    expect(workResult(h, id).state).not.toBe('failed');
+    await until(() => h.observe(worker.id)?.state === 'completed');
+    await h.tick();
+    const result = workResult(h, id);
+    expect(result).toMatchObject({
+      state: 'completed',
+      progress: { changed: ['a.js', 'b.js'], passed: ['unit'] },
+    });
+    expect(result.rows[0]?.receipt?.facts.calls.map((c) => c.key)).toEqual(f.actions.map((a) => a.key));
+    expect(h.allocations()).toHaveLength(1);
+    expect(h.usage()).toMatchObject({ steps: 7, tools: 6 });
+  } finally {
+    await h.close();
+  }
+});
+
+test('managed renewal cannot expand an insufficient assignment or request allowance', async () => {
+  for (const reason of ['requests', 'tools']) {
+    const f = trial(reason === 'tools' ? scopeOf(['a', 'b', 'c', 'd']) : scopeOf(), { rolling: true });
+    if (reason === 'requests') f.access.requests = 4;
+    const h = f.open();
+    try {
+      await h.ready;
+      const id = h.connect().createGoal('insufficient', spec).id;
+      expect(() => h.commitPlan('direct', id, 1, 0, [proposal('a')])).toThrow('DENIED');
+      expect(h.allocations()).toHaveLength(0);
+      expect(f.count.worker).toBe(0);
+    } finally {
+      await h.close();
+    }
+  }
+});
+
+test('continuation cannot turn a zero-tool runtime into a developer', async () => {
+  const f = trial(scopeOf(), { rolling: true, toolCap: 0 });
+  const h = f.open();
+  try {
+    await h.ready;
+    const id = h.connect().createGoal('no-tools', spec).id;
+    h.commitPlan('direct', id, 1, 0, [proposal('a')]);
+    await h.tick();
+    expect(workResult(h, id).state).toBe('failed');
+    expect(f.count.worker).toBe(0);
+    expect(h.usage().tokens).toBe(0);
   } finally {
     await h.close();
   }

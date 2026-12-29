@@ -48,7 +48,15 @@ export function runtimeAdapter(
         budget: { ...limits, ...budget },
       },
     );
-    capacities.set(handle, budget);
+    // RT10 bounds one segment. Only a tool-capable Worker explicitly
+    // configured for settled continuation can use the assignment's full
+    // step/tool reservation. Money and tokens never roll between segments.
+    const renewable =
+      'continueOnLimit' in input.config &&
+      input.config.continueOnLimit === true &&
+      budget.tools > 0 &&
+      c.capabilities.length > 0;
+    capacities.set(handle, renewable ? { ...budget, steps: c.budget.steps, tools: c.budget.tools } : budget);
     return handle;
   }
   const mainWorkspace = (project: string) => hash(['main', project]);

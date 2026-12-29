@@ -1272,6 +1272,56 @@ test('Super and Work check the complete engineering instruction before approval 
     expect(readdirSync(path)).toEqual(['main.js']);
   }));
 
+test('large single-module Super and Work requests reach approval across execution windows', () =>
+  lab(async ({ root, path, p }) => {
+    const call = await open(root, p.id, p.info.revision);
+    await call(local());
+    const guest = path + '-dedicated';
+    mkdirSync(guest, { mode: 0o700 });
+    syntheticEngine(root, guest);
+    const state = await call<{ state: string; stamp: string }>({ action: 'buildDefaults' });
+    if (state.state === 'unsupported') return;
+    expect(state.state).toBe('prepare');
+    await call({ action: 'prepareBuild', stamp: state.stamp, key: randomUUID() });
+    for (const [mode, count] of [
+      ['build', 255],
+      ['build', 256],
+      ['work', 256],
+    ] as const) {
+      const files = Array.from({ length: count }, (_, i) => 'backend/part' + i + '.js');
+      const text = '创建 ' + files.join('、');
+      const preview = await call<{ available: number; tools: number; required: string[]; issue: string }>({
+        action: 'turnPreview',
+        mode,
+        text,
+      });
+      expect(preview.issue).toBe('none');
+      expect(preview.required).toEqual(files);
+      expect(preview.tools).toBe(2 * count + 1);
+      expect(preview.available).toBeGreaterThanOrEqual(preview.tools);
+      const chat = await call<{ id: string; revision: number }>({
+        action: 'create',
+        title: mode,
+        key: randomUUID(),
+      });
+      const { id } = await call<{ id: string }>({
+        action: 'submit',
+        mode,
+        text,
+        key: randomUUID(),
+        session: chat.id,
+        revision: chat.revision,
+      });
+      expect(await p.run(id).result(AbortSignal.timeout(5000))).toMatchObject({ state: 'approval' });
+      const [approval] = await p.approvals();
+      if (!approval) throw Error('missing approval');
+      expect(approval).toMatchObject({ id, scope: { spec: { files, writable: files, createFiles: files } } });
+      await p.decide(id, approval.revision, 'reject');
+    }
+    expect(await call({ action: 'usage' })).toMatchObject({ usage: { tokens: 0, requests: 0, reserved: 0 } });
+    expect(readdirSync(path)).toEqual([]);
+  }));
+
 test('a file check cannot cover a second target and a four-file plan keeps running capacity', () =>
   lab(async ({ root, path, p }) => {
     const call = await open(root, p.id, p.info.revision);

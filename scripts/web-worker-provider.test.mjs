@@ -11,7 +11,9 @@ import { gateway } from '@omnioperator/rt-gateway';
 import { matchesObservation } from '@omnioperator/rt-gateway/observation-v1';
 import { maxRequests, maxTeamSize } from '@omnioperator/wb-contracts';
 import { inspectReceipt } from '../product/composition/dist/bridge.js';
-import { engineeringLimits, expandPlan } from '../product/composition/dist/engineering.js';
+import { engineeringLimits } from '../product/composition/dist/build-budget.js';
+import { moduleChecks } from '../product/composition/dist/build-files.js';
+import { buildCapacity, expandPlan } from '../product/composition/dist/engineering.js';
 import { engineeringSource } from '../product/composition/dist/main.js';
 import {
   attachHistory,
@@ -170,27 +172,76 @@ for (const [provider, output] of [
   ['go', 2048],
   ['local', 8192],
 ]) {
-  for (const files of [1, 2, maxTeamSize]) {
-    const { perRun, limits } = engineeringLimits({ provider, rate: 1000000 }, files);
+  const { perRun, limits } = engineeringLimits({ provider, rate: 1000000 });
+  assert.deepEqual(validate('ow24', perRun), perRun);
+  assert.equal(perRun.tokens, 262144);
+  assert.equal(perRun.costMicros, 262144 + limits.steps);
+  assert(perRun.tools >= maxRequests + maxTeamSize + 3 * maxTeamSize);
+  assert.equal(perRun.steps, perRun.tools);
+  assert.equal(limits.steps, 512);
+  assert.equal(limits.output, output);
+  const selected = engineeringLimits({ provider, rate: 1000000 }, 55501);
+  assert.equal(selected.limits.window, 55501);
+  assert.deepEqual(selected.perRun, perRun);
+  assert.throws(() => validate('ow24', { ...perRun, output }), /INVALID/);
+}
+
+// The forecast and assignment cover every explicit target without
+// widening a single RT10 segment, recheck permission or token allowance.
+for (const count of [255, 256, 1024, 16384]) {
+  const files = Array.from({ length: count }, (_, i) => 'src/a' + i + '.js');
+  const checks = moduleChecks(files);
+  const spec = {
+    files,
+    writable: files,
+    target: { file: files[0], create: false, additional: files.slice(1) },
+    suite: checks.suite,
+    checkBase: checks.primary,
+    extras: [],
+    createRoots: ['src'],
+    expires: Date.now() + 60000,
+    context: { window: 55501 },
+  };
+  const model = { provider: 'local', rate: 1, tokens: 50000000 };
+  const capacity = (override) => buildCapacity({ ...spec, ...override }, model, 'b'.repeat(64));
+  for (const options of [{ direct: true }, { mainReport: true }, { independentReview: true }]) {
+    const { assessment, scope, limits, perRun, requests } = capacity(options);
+    assert.equal(assessment.fits, true);
+    assert.deepEqual(scope.required, files);
+    assert.equal(assessment.need.tools, count * 2 + 1);
+    assert(perRun.tools >= assessment.need.tools && perRun.steps >= assessment.need.steps);
+    assert(requests >= assessment.need.requests);
     assert.deepEqual(validate('ow24', perRun), perRun);
-    assert.equal(perRun.tokens, 262144);
-    assert.equal(perRun.costMicros, 262144 + limits.steps);
-    assert(perRun.tools >= maxRequests + maxTeamSize + (files > 1 ? 3 * files : 0));
-    assert.equal(perRun.steps, perRun.tools);
+    assert.equal(perRun.tokens, model.tokens);
+    assert.equal(limits.tokens, model.tokens);
+    assert.equal(limits.tools, 512);
     assert.equal(limits.steps, 512);
-    assert.equal(limits.output, output);
-    const selected = engineeringLimits({ provider, rate: 1000000 }, files, 55501);
-    assert.equal(selected.limits.window, 55501);
-    assert.deepEqual(selected.perRun, perRun);
-    assert.throws(() => validate('ow24', { ...perRun, output }), /INVALID/);
+    assert.equal(limits.window, 55501);
   }
+  // A partially deliverable unit changes the evidence rule, not the
+  // forecast for the user's whole request.
+  const modules = capacity({ units: [{ files, required: files }], mainReport: true });
+  assert.deepEqual(modules.scope.required, []);
+  assert.equal(modules.assessment.need.tools, count * 2 + 1);
+  assert.deepEqual(capacity({ expires: 1 }).assessment.issues, ['remainingMs']);
+  assert.deepEqual(
+    capacity({
+      checkBase: undefined,
+      suite: {
+        ...checks.suite,
+        program: 'node',
+        args: ['--check', './' + files[0]],
+      },
+    }).assessment.issues,
+    ['coverage'],
+  );
 }
 
 // Use the product limits with a real runtime and offline tools. Previous
 // per-request rounding stopped step 18 or the tool count stopped step 25.
 const prolonged = 48;
 for (const rate of [1, 1000000]) {
-  const { limits } = engineeringLimits({ provider: 'local', rate }, 1);
+  const { limits } = engineeringLimits({ provider: 'local', rate });
   const runtime = createRuntime({ memory: true });
   const names = ['read', 'edit', 'test'];
   const executed = [];
