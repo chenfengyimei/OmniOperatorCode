@@ -543,3 +543,12 @@
 
 - `tests/runtime/sdk.test.ts` 覆盖关闭旧 Agent、相同 ID 新建、重新打开会话并完成请求。运行时 22 个文件、274 项测试、类型检查和架构检查通过。
 - 本节点只验证内存 Runtime 与回环模型。SQLite 跨进程接管、真实供应商、隔离后端、整日运行和三平台桌面组合仍未取证。
+
+## O10-B 结案状态门禁与 OWA 有序关闭
+
+依据 [ADR-374](../decisions/README.md#adr-374-结案状态门禁与协调器有序关闭)，补查 Worker 终态结算和项目关闭竞态。
+
+- Worker 报告已经把分配置为 `settled` 或 `cancelled` 后，即使句柄释放抛出异常，也不会再用旧分配把任务改回 `waiting-review`。异常路径会释放内存句柄和监控占用，未知或仍在运行的分配继续进入原有核查路径。
+- OWA 关闭现在等待正在执行的协调 tick，再关闭 Runtime 和 Journal，避免有序停止时发生迟到写入。关闭期间不接受新的调度，已有运行和未知结果仍按原记录恢复，不自动重放。
+- `pnpm --filter @omnioperator/owa-core --filter @omnioperator/owa-composition build`、`pnpm exec vitest run tests/owa/recovery.test.ts tests/owa/project.test.ts` 和全量 `tests/owa` 通过，共 193 项通过、1 项按环境跳过。完整 `pnpm run verify` 在该修复前已通过，最终版本验证将在收尾提交后重跑。
+- 本节点使用本机回环模型、内存 Runtime 和合成执行端。真实供应商、专用隔离、三平台原生桌面、跨进程接管和整日持续运行仍未取证。

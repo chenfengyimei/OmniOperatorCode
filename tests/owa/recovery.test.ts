@@ -164,3 +164,30 @@ it('F07 does not settle a missing operation result even after the Worker reports
     db.close();
   }
 });
+
+it('a late Worker release failure cannot reopen a settled result', () => {
+  const db = openStore(disk());
+  try {
+    const s = scheduler(db, profiles, budget, gate),
+      g = s.reg.createGoal('late-release', spec);
+    s.reg.commitPlan('late-release-plan', g.id, 1, 0, [proposal('a')]);
+    const a = s.reserve();
+    if (!a) throw Error();
+    s.start(a.id, 'worker');
+    s.report(a.id, {
+      runId: 'worker',
+      step: 1,
+      answer: JSON.stringify(output),
+      state: 'completed',
+      usage: { tokens: 5, costMicros: 1, unknown: false },
+      operations: [{ key: 'original', state: 'settled', result: { effect: 'none', status: 'ok' } }],
+    });
+    expect(s.all()[0].state).toBe('settled');
+    expect(s.reg.getTask(a.taskId).state).toBe('verifying');
+    s.suspend(a, 'late-release');
+    expect(s.all()[0].state).toBe('settled');
+    expect(s.reg.getTask(a.taskId).state).toBe('verifying');
+  } finally {
+    db.close();
+  }
+});

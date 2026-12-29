@@ -128,6 +128,7 @@ export function openProject(options: Options, detach = () => {}) {
       scheduled = false,
       busy = false,
       dirty = false;
+    let activeTick: Promise<void> | undefined;
     const autonomous = options.autonomous !== false;
     let cyclePath: string[] = [];
     const arc = (actor: string) =>
@@ -353,6 +354,15 @@ export function openProject(options: Options, detach = () => {}) {
       );
       return done && next.state !== 'waiting-review';
     }
+    function cleanupSettled(a: Allocation) {
+      const current = db.get<Allocation>('allocation', a.id);
+      if (!current || !['settled', 'cancelled'].includes(current.state)) return false;
+      // The durable result is already final. A late release failure must not
+      // retain a dead handle and repeatedly re-enter the recovery path.
+      workers.delete(a.id);
+      monitor.release(a.id);
+      return true;
+    }
     async function recover() {
       proof.recover();
       for (const a of s.pending()) {
@@ -395,7 +405,7 @@ export function openProject(options: Options, detach = () => {}) {
           if (t.state === 'paused') throw Error('REVIEW');
           await start(a, h);
         } catch {
-          suspend(a, 'recovery');
+          if (!cleanupSettled(a)) suspend(a, 'recovery');
         }
       }
       recovering = false;
@@ -403,7 +413,7 @@ export function openProject(options: Options, detach = () => {}) {
     }
     attached.add(rt);
     const ready = recover();
-    async function tick() {
+    async function runTick() {
       await ready;
       ensure(!closed, 'CLOSED');
       if (busy) return;
@@ -471,7 +481,7 @@ export function openProject(options: Options, detach = () => {}) {
               monitor.release(a.id);
             }
           } catch {
-            suspend(a, 'worker');
+            if (!cleanupSettled(a)) suspend(a, 'worker');
           }
         }
         if (gov.enabled('acceptance', 'verify'))
@@ -521,6 +531,14 @@ export function openProject(options: Options, detach = () => {}) {
           schedule();
         }
       }
+    }
+    function tick() {
+      const run = runTick();
+      const tracked = run.finally(() => {
+        if (activeTick === tracked) activeTick = undefined;
+      });
+      activeTick = tracked;
+      return tracked;
     }
     const off = db.subscribe(db.tail(), () => schedule());
     const timer = autonomous
@@ -624,6 +642,10 @@ export function openProject(options: Options, detach = () => {}) {
         clearInterval(timer);
         off();
         closing = Promise.allSettled([ready, main.idle()])
+          .then(async () => {
+            const current = activeTick;
+            if (current) await Promise.allSettled([current]);
+          })
           .then(() => rt.close())
           .finally(() => {
             controls.delete(host);

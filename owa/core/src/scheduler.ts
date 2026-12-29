@@ -385,10 +385,25 @@ export function scheduler(
     });
   }
   function suspend(a: Allocation, reason: string) {
-    const t = reg.getTask(a.taskId);
-    if (t.state === 'waiting-review' || t.assignment !== a.id) return;
     db.command(owner, db.id(), ['review', a.id], (emit) => {
-      db.put('allocation', a.id, { ...a, state: 'review' });
+      // A worker error can be reported after the same turn has already
+      // settled its allocation. Re-read both records inside the command so a
+      // stale handle cannot move a terminal result back into review.
+      const current = db.get<Allocation>('allocation', a.id),
+        t = db.get<Task>('task', a.taskId);
+      if (
+        !current ||
+        !t ||
+        current.taskId !== a.taskId ||
+        current.generation !== a.generation ||
+        ['settled', 'cancelled'].includes(current.state) ||
+        ['completed', 'failed', 'cancelled', 'waiting-review'].includes(t.state) ||
+        t.assignment !== a.id
+      ) {
+        emit('WorkerObservationIgnored', a.id);
+        return false;
+      }
+      db.put('allocation', a.id, { ...current, state: 'review' });
       const active = t.state === 'paused' ? move(t, 'running', now()) : t;
       reg.save(move(active, 'waiting-review', now(), reason), emit);
       emit('RecoveryRequired', a.id);
