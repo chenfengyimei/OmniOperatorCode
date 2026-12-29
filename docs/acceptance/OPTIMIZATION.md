@@ -560,3 +560,21 @@
 - 本地在 `13ea049` 发现首页缺第五、六阶段检查要求的入口，`72e3f1b` 补全链接。[三端检查](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52448106457)的 Linux 和 macOS 通过。Windows 在 coordinated 前三项之后触发 `src/win/fs-event.c:72` 原生断言，后两项没有回报，Vitest 子进程异常退出。
 - macOS ARM64、Node 24.16.0、pnpm 11.25.0。改前协调和争用 6 项通过。新增用例复现无关文件引发 3 次通知，以及无写入回滚后等待 2.5 秒仍未调度。改后 8 项通过，独立子进程按原所有者释放，另一连接观察到新围栏，临时锁释放后仅派发一次。
 - `pnpm run test tests/security tests/integration tests/resilience` 通过 88 项，跳过 4 项。构建后执行 `node scripts/test-isolation.mjs --integration` 通过 52 项，跳过 4 项。独立内核 Mock、架构、类型、格式、lint、产品桥接和 Wiki 检查通过。未测专用容器、断电、跨主机共享文件系统和原生桌面组合。Windows 原生断言的消除须以新矩阵复验。
+- [协调修复后复验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52450595424)的 `f1fbd20` 在三端均跑完 coordinated 的 7 项。Ubuntu 24.04 x64 通过 1,723 项、跳过 65 项，macOS 15 ARM64 通过 1,747 项、跳过 41 项，独立内核均为 Mock 一次效果、无残留。本机完整 `verify` 通过 1,747 项、跳过 41 项，独立内核通过。Windows 2025 x64 通过 1,716 项、跳过 71 项，剩余 1 项 OWA 超时，独立内核未执行。默认矩阵不含专用 Ubuntu 和 macOS 钥匙串与 TLS 专项。
+
+## O05 离线重启与失效时限
+
+Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分别为 2,191 ms 和 22,026 ms，后者超过整例 15 秒。同期另一个进程的 Web 模型用例耗时 13,767 ms。日志显示整例超时，未定位到单个操作阻塞。仅将这条串行开关三次 SQLite 项目和 Runtime 的 Windows 用例整例时限改为 60 秒。保留每次 3 秒的状态等待、所有证据和计量断言、生产超时及其他用例时限。
+
+基于 `f1fbd20`，测试文件对象 `b16d002`。本机 `pnpm exec vitest run tests/owa/work.test.ts tests/web/models.test.ts --maxWorkers=2 --reporter verbose` 前后均 53 项通过，目标项分别为 137 和 92 ms。类型与格式检查通过。Windows 结果须按新矩阵复验。
+
+## O09 与 O10-C 专用客机和桌面复验
+
+2026-12-29，`optimize` 的 `f1fbd20731842c7e94a51e0fded41cf8881e0305`。宿主 macOS ARM64，Node 24.16.0，pnpm 11.25.0。专用 Linux ARM64 客机安装清单 SHA-256 为 `4b986d359f6dfcc8b913158ca00a7ab5716ed922bf747de3f37bc15089fce693`。三个场景分别记录。
+
+- Chromium 149、产品网关、SQLite 和专用客机。使用 `OMNI_MODULE_PARALLEL=1 node scripts/web-modules.test.mjs --dedicated-guest <配对目录>`。同一 Super 从空目录开发可运行的前端、接口和图表，保留原 3 个 Worker ID 并行续改，实际启动 HTTP 服务，核对 DOM 和 SVG 从 12 变为 76。Node 测试退出码 1 → 0，Bash 7 → 0，62 秒构建和子代理 Bash 成功。Main 纠正重复操作，查询恢复记录并总结。单独恢复失败模块，未重复派出子代理，3 次编辑纠正和 10 次桥接核验通过。
+- 同一脚本单独启用 `OMNI_MODULE_ROUTING=1`。三个模块收到自然语言目标，共用测试失败，原 API Worker 修复后复验并保存。再分别设置 `OMNI_MODULE_LANGUAGE=python|rust|java|cpp|go|c|node` 串行执行 7 组独立用例，逐组复现行为失败、修复、复验、保存，配套文件未被改动。
+- 另跑合成执行端的 `test:web-main`、`test:web-modules`、`web:smoke`、`test:web-arcs`、`app:smoke` 和前台 `app:journey`。验证丢失回执仅提交一次、预算审批后六路并发、跨页状态、续聊、重启、离线重连和逆序撤销。协作专项 1 项通过、4 项未选中。Electron 45.8.2 使用真实前台窗口焦点，复制经 IPC 到测试剪贴板，未改写系统剪贴板。
+
+模型均为本地脚本。专用客机有真实的文件、进程和隔离执行，合成执行端不计入隔离结果。未覆盖实网供应商、Windows 和 Linux 原生桌面、安装包、系统剪贴板写入或整日运行。
+- 另测 `OMNI_MODULE_LARGE=wide`，1,600 个文件、39.60 MiB 填充通过。改为 `many` 时，4,608 个文件（含目标文件）两次出现 `MODEL_INVALID` 和 `bridge-lost`，未观察到目标写入。该组合保持开放。

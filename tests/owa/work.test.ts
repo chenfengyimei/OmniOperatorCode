@@ -623,7 +623,7 @@ test.each(['CONFLICT', 'INVALID', 'LIMIT', 'DENIED', 'issued', 'applied', 'late'
   },
 );
 
-test('two targets, intermediate check, final check, one answer across two offline restarts and invalidation', async () => {
+async function replayAndInvalidate() {
   const home = disk();
   const f = trial(scopeOf(), home);
   let id = '',
@@ -697,7 +697,14 @@ test('two targets, intermediate check, final check, one answer across two offlin
   } finally {
     await other.runtime.close();
   }
-});
+}
+// Three sequential project and Runtime SQLite lifecycles share this outer
+// timeout. Keep each Worker/event wait and the operation deadlines unchanged.
+test(
+  'two targets, intermediate check, final check, one answer across two offline restarts and invalidation',
+  replayAndInvalidate,
+  process.platform === 'win32' ? 60000 : 15000,
+);
 test.each([
   { length: 3, reason: 'partial', missing: ['b.js'] },
   { length: 5, reason: 'partial', missing: [] },
