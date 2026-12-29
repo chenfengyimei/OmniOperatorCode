@@ -1,0 +1,170 @@
+// Exercise the host's real journal and provider decoding without any network I/O.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { openJournal } from '@omnioperator/product-store';
+import { gateway } from '@omnioperator/rt-gateway';
+import { engineeringSource } from '../product/composition/dist/main.js';
+import { interruptCharge, projectUsage, turnMeter } from '../product/composition/dist/turn-meter.js';
+
+const model = {
+  provider: 'local',
+  endpoint: 'http://127.0.0.1:1/v1',
+  model: 'offline',
+  tokens: 500000,
+  cost: 1000,
+  rate: 1000,
+};
+
+function host(t, kind = 'change') {
+  const db = openJournal(':memory:', randomUUID());
+  t.after(() => db.close());
+  const id = randomUUID();
+  const controller = new AbortController();
+  const meter = turnMeter(db, id, model, {
+    kind,
+    tokens: 100000,
+    cost: 100,
+    window: 32768,
+    valid: () => !controller.signal.aborted,
+  });
+  db.atomic(meter.begin);
+  const usage = () => projectUsage(db);
+  const finish = () => {
+    db.atomic(meter.finish);
+    return db.get('charge', id);
+  };
+  return { db, id, controller, meter, usage, finish };
+}
+
+test('one primary response and independent child holds cannot settle each other', (t) => {
+  const { meter, usage, finish } = host(t);
+  const before = usage();
+  assert(meter.available() > 0);
+  assert.deepEqual(usage(), before);
+  const a = meter.reserve('one');
+  const b = meter.reserve('two');
+  assert(a && b);
+  meter.started();
+  assert.throws(meter.started, /BUDGET/);
+  b.settle(500);
+  assert.throws(() => b.settle(500), /DENIED/);
+  assert.equal(meter.reserve('two'), undefined);
+  for (const invalid of [-1, 1.5, Infinity, NaN]) {
+    assert.throws(() => meter.usage(invalid), /DENIED/);
+    assert.throws(() => a.settle(invalid), /DENIED/);
+  }
+  assert(meter.pending);
+  meter.usage(100);
+  assert.throws(() => meter.usage(100), /DENIED/);
+  a.settle(42);
+  assert.equal(usage().requests, 3);
+  const charge = finish();
+  assert.deepEqual(charge, { id: charge.id, state: 'settled', requests: 3, tokens: 642, cost: 1 });
+});
+
+test('cancellation blocks new calls and extensions but retains previously received usage', (t) => {
+  const { controller, meter, usage, finish } = host(t);
+  const child = meter.reserve('child');
+  meter.started();
+  controller.abort();
+  const held = usage();
+  assert.equal(meter.available(), 0);
+  assert.equal(meter.reserve('late'), undefined);
+  assert.throws(meter.started, /DENIED/);
+  assert(meter.remaining(200000) < 200000);
+  assert.deepEqual(usage(), held);
+  meter.usage(1500);
+  child.settle(100);
+  assert.equal(finish().tokens, 1600);
+  assert.equal(usage().cost, 2);
+});
+
+test('a reported overrun counts in full and never releases an unknown sibling', (t) => {
+  for (const sibling of [true, false]) {
+    const { meter, finish } = host(t);
+    if (sibling) assert(meter.reserve('worker', 0, 25000));
+    meter.started();
+    assert.throws(() => meter.usage(100001), /BUDGET/);
+    const charge = finish();
+    assert.equal(charge.state, sibling ? 'unknown' : 'settled');
+    assert.equal(charge.tokens, sibling ? 125001 : 100001);
+    assert.equal(charge.cost, sibling ? 126 : 101);
+  }
+});
+
+test('queries recheck project capacity, recovery retains the hold and verification never contacts a model', (t) => {
+  const { db, id, meter, usage } = host(t, 'query');
+  meter.started();
+  meter.usage(99900);
+  db.atomic(() =>
+    db.put('charge', 'other', {
+      id: 'other',
+      requests: 1,
+      tokens: 390000,
+      cost: 390,
+      state: 'unknown',
+    }),
+  );
+  assert.equal(meter.remaining(32768), 10100);
+  meter.started();
+  assert.equal(usage().reserved, 110000);
+  db.atomic(() => interruptCharge(db, id));
+  db.atomic(() => interruptCharge(db, id));
+  assert.equal(usage().unknown, 500000);
+  assert.equal(usage().reserved, 0);
+  const check = host(t, 'verify');
+  assert.throws(check.meter.started, /BUDGET/);
+  assert.equal(check.meter.reserve('worker'), undefined);
+  assert.equal(check.finish(), undefined);
+});
+
+test('the engineering provider distinguishes pre-stream 429 from unavailable or interrupted transport', async (t) => {
+  const request = {
+    model: model.model,
+    maxTokens: 2048,
+    tools: [],
+    messages: [
+      { role: 'system', content: 'Plan' },
+      { role: 'user', content: 'Develop' },
+    ],
+  };
+  const fetch = t.mock.method(globalThis, 'fetch');
+  for (const status of [429, 503, 200]) {
+    fetch.mock.mockImplementation(async () =>
+      status === 200
+        ? new Response('data: {"choices":[{"index":0,"delta":{"content":"partial"}}]}\n\n', {
+            headers: { 'content-type': 'text/event-stream' },
+          })
+        : Response.json({ error: { code: 'insufficient_quota' } }, { status }),
+    );
+    const { db, id, meter, finish } = host(t);
+    const faults = [];
+    const source = engineeringSource(
+      model,
+      db.project,
+      id,
+      [],
+      undefined,
+      undefined,
+      (reason, rejected) => {
+        faults.push(reason);
+        if (rejected) meter.rejected();
+      },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      meter,
+    );
+    const gate = gateway(source, { binding: id, allow: () => true });
+    await assert.rejects(gate.decide(request, new AbortController().signal));
+    if (status === 429) assert.deepEqual(faults, ['MODEL_QUOTA']);
+    if (status === 503) assert.deepEqual(faults, ['MODEL_UNAVAILABLE']);
+    const charge = finish();
+    assert.equal(charge.requests, 1);
+    assert.equal(charge.state, status === 429 ? 'settled' : 'unknown');
+    assert.equal(charge.tokens, status === 429 ? 0 : 100000);
+  }
+  assert.equal(fetch.mock.callCount(), 3);
+});

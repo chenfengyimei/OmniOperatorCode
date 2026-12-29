@@ -60,7 +60,7 @@ export function engineeringSource(
   extras: string[] = [],
   scope?: WorkerScope,
   credential?: () => string,
-  failure?: (reason: string) => void,
+  failure?: (reason: string, rejected?: boolean) => void,
   observe?: ObserveWorker,
   currentInput?: string,
   priorWorker?: string,
@@ -188,7 +188,7 @@ export function engineeringSource(
         } catch (error) {
           const fault = providerFailure(error);
           if (['main', 'developer', 'reviewer'].includes(role)) {
-            if (fault) failure?.(fault.reason);
+            if (fault) failure?.(fault.reason, fault.rejected);
             else if (error instanceof PromptOverflow) failure?.('MODEL_CONTEXT');
           }
           throw error;

@@ -1,0 +1,153 @@
+import type { ProductUsage } from '@omnioperator/pd-contracts';
+import { requireThat } from '@omnioperator/product-core';
+import type { Journal } from '@omnioperator/product-store';
+import type { ModelBinding } from '@omnioperator/wb-contracts';
+import { auxiliaryTokens, availableInput, changeTokens, extendHold } from './turn-budget.js';
+
+type Charge = {
+  id: string;
+  requests: number;
+  tokens: number;
+  cost: number;
+  state: 'reserved' | 'unknown' | 'settled';
+};
+
+export function projectUsage(db: Journal): ProductUsage {
+  const total = { project: db.project, tokens: 0, requests: 0, reserved: 0, unknown: 0, cost: 0 };
+  for (const row of db.list<Charge>('charge')) {
+    total.requests += row.requests;
+    total.cost += row.cost;
+    if (row.state === 'settled') total.tokens += row.tokens;
+    else total[row.state] += row.tokens;
+  }
+  return total;
+}
+
+// Called in the same transaction that recovers the corresponding run.
+export function interruptCharge(db: Journal, id: string) {
+  const charge = db.get<Charge>('charge', id);
+  if (charge?.state === 'reserved') db.put('charge', id, { ...charge, state: 'unknown' });
+}
+
+type Options = {
+  kind: 'change' | 'verify' | 'query' | 'consult';
+  window: number;
+  tokens: number;
+  cost: number;
+  valid: () => boolean;
+};
+
+// One serial provider lane (including the optional Main report) shares a
+// durable project hold with individually keyed parallel Worker requests.
+// begin and finish participate in the run's own state-change transaction.
+export function turnMeter(db: Journal, id: string, model: ModelBinding, options: Options) {
+  const { kind, window, valid } = options;
+  const charge: Charge = { id, requests: 0, tokens: options.tokens, cost: options.cost, state: 'reserved' };
+  const protectedTokens = Math.min(81920, window + 8192);
+  const auxiliary = new Set<string>();
+  let requests = 0;
+  let inFlight = false;
+  let outstanding = 0;
+  let spent = 0;
+
+  const balance = () => charge.tokens - spent - outstanding;
+  function remaining(room = kind === 'query' ? Math.min(options.tokens, window) : window) {
+    const free = balance();
+    if (free >= room || !(kind === 'change' || (kind === 'query' && requests)) || !valid()) return free;
+    // Re-read other conversations' reservations before every extension.
+    const increment = kind === 'change' ? Math.max(changeTokens, room) : room - free;
+    const extra = extendHold(model, projectUsage(db), charge, increment);
+    if (extra) {
+      db.atomic(() => db.put('charge', id, { ...charge, ...extra }));
+      Object.assign(charge, extra);
+    }
+    return balance();
+  }
+  function admit() {
+    const next = { ...charge, requests: charge.requests + 1 };
+    db.atomic(() => db.put('charge', id, next));
+    charge.requests = next.requests;
+  }
+  function record(n: number, release: number) {
+    requireThat(Number.isSafeInteger(n) && n >= 0 && Number.isSafeInteger(spent + n), 'DENIED');
+    spent += n;
+    outstanding -= release;
+  }
+  function usage(n: number) {
+    requireThat(inFlight, 'DENIED');
+    record(n, 0);
+    inFlight = false;
+    // A real overrun stops the turn but must still be billed at its actual size.
+    requireThat(balance() >= 0, 'BUDGET');
+  }
+  function reserve(key: string, protect = 0, amount = auxiliaryTokens) {
+    if (kind !== 'change' || !valid() || auxiliary.has(key)) return;
+    const need = protectedTokens + protect * auxiliaryTokens + amount;
+    requireThat(
+      Number.isSafeInteger(amount) &&
+        amount > 0 &&
+        Number.isSafeInteger(protect) &&
+        protect >= 0 &&
+        Number.isSafeInteger(need),
+      'INVALID',
+    );
+    if (remaining(need) < need) return;
+    admit();
+    // Retain settled keys too. A retry is a new, independently metered attempt.
+    auxiliary.add(key);
+    outstanding += amount;
+    let settled = false;
+    return {
+      settle(n: number) {
+        requireThat(!settled, 'DENIED');
+        record(n, amount);
+        settled = true;
+        requireThat(balance() >= 0, 'BUDGET');
+      },
+    };
+  }
+  return {
+    begin: () => db.put('charge', id, charge),
+    remaining,
+    reserve,
+    available() {
+      // A quote must never extend the persistent reservation.
+      if (kind !== 'change' || !valid()) return 0;
+      const free = balance() + availableInput(model, projectUsage(db), model.tokens);
+      return Math.max(0, Math.floor((free - protectedTokens) / auxiliaryTokens));
+    },
+    started() {
+      requireThat(valid(), 'DENIED');
+      requireThat(
+        !inFlight && kind !== 'verify' && (kind !== 'consult' || !requests) && remaining() > 0,
+        'BUDGET',
+      );
+      admit();
+      ++requests;
+      inFlight = true;
+    },
+    usage,
+    // Only the provider's confirmed pre-stream rejection may resolve this
+    // lane without usage. It cannot settle any concurrent Worker.
+    rejected() {
+      if (inFlight) usage(0);
+    },
+    get contacted() {
+      return requests > 0;
+    },
+    get pending() {
+      return inFlight;
+    },
+    finish() {
+      if (!charge.requests) return db.remove('charge', id);
+      const unknown = inFlight || outstanding > 0;
+      const tokens = unknown ? Math.max(charge.tokens, spent + outstanding) : spent;
+      db.put('charge', id, {
+        ...charge,
+        state: unknown ? 'unknown' : 'settled',
+        tokens,
+        cost: Math.ceil((tokens * model.rate) / 1000000),
+      });
+    },
+  };
+}

@@ -155,6 +155,9 @@ globalThis.fetch = async (url, options) => {
   assert.match(body.messages.at(-1).content, /failedChecks\\?":0/);
   assert(!prompt.includes(content.slice(0, 3)) && !prompt.includes('index.html'));
   if (fault === 'disconnect') throw Error('fixture interruption');
+  if (fault === 'report-rejection' || fault === 'report-unknown-child')
+    return Response.json({ error: { code: 'insufficient_quota' } }, { status: 429 });
+  if (fault === 'report-unavailable') return new Response('', { status: 503 });
   const frames = [
     {
       choices: [
@@ -252,6 +255,7 @@ try {
     content,
     edits: [named],
     afterFirstRequest(meter, spec) {
+      if (fault === 'report-unknown-child') assert(meter.reserve('unfinished'));
       if (fault === 'small-balance' || fault === 'short-report') {
         meter.started();
         meter.usage(262144 - 100 - (fault === 'small-balance' ? 16384 : 8192));
@@ -524,6 +528,31 @@ try {
   assert.equal(billed.state, 'settled');
   assert.equal(db.need('main-report', continued.id).text, summary);
   assert(db.get('candidate', continued.id));
+  decisions = 1;
+  for (fault of ['report-rejection', 'report-unknown-child', 'report-unavailable']) {
+    const calls = modelCalls;
+    const before = coordinator.usage();
+    const done = await approve(submit());
+    assert.equal(done.state, 'completed');
+    assert.equal(modelCalls, calls + 1);
+    assert(db.get('candidate', done.id));
+    assert.equal(db.get('main-report', done.id), undefined);
+    assert(buildAnswer(db, done, db.need('input', done.id), trust).includes(brief));
+    const charge = db.need('charge', done.id);
+    const after = coordinator.usage();
+    assert.equal(charge.requests, fault === 'report-unknown-child' ? 3 : 2);
+    assert.equal(after.reserved, before.reserved);
+    if (fault === 'report-rejection') {
+      assert.equal(charge.state, 'settled', JSON.stringify(charge));
+      assert.equal(charge.tokens, 100);
+      assert.equal(after.tokens, before.tokens + 100);
+      assert.equal(after.unknown, before.unknown);
+    } else {
+      assert.equal(charge.state, 'unknown');
+      assert(charge.tokens > 100);
+      assert.equal(after.unknown, before.unknown + charge.tokens);
+    }
+  }
   console.log(
     'Offline Super coordinator, synthetic receipts, one Main summary, Work, mismatch, fallback, read-only verification, exclusive create and undo passed.',
   );

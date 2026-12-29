@@ -5,7 +5,6 @@ import {
   type ProductInput,
   type ProductProject,
   type ProductRun,
-  type ProductUsage,
   transition,
   validate,
 } from '@omnioperator/pd-contracts';
@@ -49,14 +48,8 @@ import { candidateFacts } from './review.js';
 import { bindFamily, type Family } from './session-mode.js';
 import { issueLease } from './terminal.js';
 import { approvalDigest, decisionDeadline } from './turn-approval.js';
-import {
-  auxiliaryTokens,
-  availableInput,
-  changeTokens,
-  engineeringExpiry,
-  extendHold,
-  turnBudget,
-} from './turn-budget.js';
+import { availableInput, engineeringExpiry, turnBudget } from './turn-budget.js';
+import { interruptCharge, projectUsage, turnMeter } from './turn-meter.js';
 import {
   type FailedTest,
   pendingRecheck,
@@ -77,14 +70,6 @@ import {
 import { chooseWorkers, roster, saveRoster } from './worker-directory.js';
 import { checkWorkerMode, linkedId, workerContext, workerRole } from './worker-thread.js';
 
-type Charge = {
-  id: string;
-  requests: number;
-  tokens: number;
-  cost: number;
-  state: 'reserved' | 'unknown' | 'settled';
-};
-
 export function coordinator(
   db: Journal,
   project: () => ProductProject,
@@ -102,23 +87,7 @@ export function coordinator(
     const p = project();
     return p.trusted ? conversationHistory(db, session, p.revision) : [];
   };
-  function usage(): ProductUsage {
-    const total: ProductUsage = {
-      project: db.project,
-      tokens: 0,
-      requests: 0,
-      reserved: 0,
-      unknown: 0,
-      cost: 0,
-    };
-    for (const row of db.list<Charge>('charge')) {
-      total.requests += row.requests;
-      total.cost += row.cost;
-      if (row.state === 'settled') total.tokens += row.tokens;
-      else total[row.state] += row.tokens;
-    }
-    return total;
-  }
+  const usage = () => projectUsage(db);
   function save(run: ProductRun) {
     db.put('run', run.id, validateTurn('pd10', run));
     db.event({
@@ -373,8 +342,7 @@ export function coordinator(
     for (const r of all()) {
       if (r.state === 'running')
         change(r, 'review', { reason: r.mode === 'build' ? 'REVIEW' : 'MODEL_RESTART' });
-      const charge = db.get<Charge>('charge', r.id);
-      if (charge?.state === 'reserved') db.put('charge', r.id, { ...charge, state: 'unknown' });
+      interruptCharge(db, r.id);
     }
   });
   // A process can stop between durable delivery and insertion of the
@@ -641,20 +609,24 @@ export function coordinator(
       credential = models.key(run.id);
       requireThat(credential, 'UNAVAILABLE');
     }
-    let tokens = 0,
-      started = 0,
-      known = 0,
-      draft = '';
+    let draft = '';
     let modelFailure: string | undefined;
     let summary: string | undefined;
     let sentLength = 0;
-    // Remember settled keys too. An unknown call holds its own quoted
-    // capacity until reconciliation, even after another Worker finishes.
-    const auxiliary = new Map<string, number>();
-    let outstanding = 0;
-    const charge: Charge = { id: run.id, requests: 0, tokens: reserved, cost, state: 'reserved' };
+    const valid = () => {
+      if (closed || abort.signal.aborted || get(run.id).state !== 'running') return false;
+      const current = project();
+      return current.trusted && current.revision === p.revision && configured();
+    };
+    const account = turnMeter(db, run.id, s, {
+      kind: check ? 'verify' : work ? 'change' : records ? 'query' : 'consult',
+      tokens: reserved,
+      cost,
+      window: tuning.window,
+      valid,
+    });
     db.atomic(() => {
-      db.put('charge', run.id, charge);
+      account.begin();
       const active = change(run, 'running');
       if (work && !check && saveInstruction(db, run.id)) startedWork(db, p.revision, active);
       if (readOnly)
@@ -676,18 +648,10 @@ export function coordinator(
           !db.get('execution-ref', run.id) &&
           !db.get('execution-evidence', run.id) &&
           !db.get('candidate', run.id);
-        if (!started && !auxiliary.size) db.remove('charge', run.id);
-        else if (known === started && !outstanding)
-          db.put('charge', run.id, {
-            ...charge,
-            state: 'settled',
-            tokens,
-            cost: Math.ceil((tokens * s.rate) / 1000000),
-          });
-        else db.put('charge', run.id, { ...charge, state: 'unknown' });
+        account.finish();
         if (r.state !== 'running') return;
         if (typeof answer === 'object') {
-          requireThat(check && !started && answer.status === 'failed', 'REVIEW');
+          requireThat(check && !account.contacted && answer.status === 'failed', 'REVIEW');
           sealVerification(db, run.id, check, answer);
           change(r, 'failed', { reason: 'TEST_FAILED' });
           const result = verification(db, check.run, p.revision);
@@ -725,8 +689,8 @@ export function coordinator(
           !check &&
           engineering &&
           error instanceof engineering.BuildStopped &&
-          started > 0 &&
-          known === started &&
+          account.contacted &&
+          !account.pending &&
           !modelFailure &&
           db.get('execution-evidence', run.id) &&
           (!work.spec.bridge || db.get('bridge-stop', run.id))
@@ -739,7 +703,7 @@ export function coordinator(
         } else if (
           db.get('bridge-intent', run.id) ||
           (check && db.get('execution-ref', run.id)) ||
-          (started && (known !== started || work))
+          (account.contacted && (account.pending || work))
         )
           change(r, 'review', {
             reason:
@@ -759,32 +723,7 @@ export function coordinator(
         return false;
       }
     }
-    // Reserve in increments so a long development session can continue
-    // across many model windows. Re-read project spend before each increase.
-    const protectedTokens = Math.min(81920, tuning.window + 8192);
-    const remaining = (room = records ? Math.min(reserved, tuning.window) : tuning.window) => {
-      const used = tokens + outstanding;
-      if (
-        (work || (records && started > 0)) &&
-        !check &&
-        charge.tokens - used < room &&
-        !closed &&
-        !abort.signal.aborted &&
-        get(run.id).state === 'running'
-      ) {
-        const extra = extendHold(
-          s,
-          usage(),
-          charge,
-          work ? Math.max(changeTokens, room) : room - (charge.tokens - used),
-        );
-        if (extra) {
-          db.atomic(() => db.put('charge', run.id, { ...charge, ...extra }));
-          Object.assign(charge, extra);
-        }
-      }
-      return charge.tokens - used;
-    };
+    const { remaining } = account;
     try {
       const context: PromptContext = {
         tuning,
@@ -808,79 +747,29 @@ export function coordinator(
       };
       const meter = {
         context,
-        // Quoting parallel requests must not grow a durable hold. Actual
-        // admission rechecks free capacity and extends it synchronously.
-        available: () => {
-          if (!work || check) return 0;
-          const free = charge.tokens - tokens - outstanding + availableInput(s, usage(), s.tokens);
-          return Math.max(0, Math.floor((free - protectedTokens) / auxiliaryTokens));
-        },
-        reserve: (key: string, protect = 0, amount = auxiliaryTokens) => {
-          if (!work || check || !meter.valid() || auxiliary.has(key)) return;
-          requireThat(
-            Number.isSafeInteger(amount) && amount > 0 && Number.isSafeInteger(protect) && protect >= 0,
-            'INVALID',
-          );
-          const need = protectedTokens + protect * auxiliaryTokens + amount;
-          if (remaining(need) < need) return;
-          auxiliary.set(key, amount);
-          outstanding += amount;
-          charge.requests = started + auxiliary.size;
-          db.atomic(() => db.put('charge', run.id, charge));
-          return {
-            settle: (n: number) => {
-              requireThat(auxiliary.get(key) === amount && Number.isSafeInteger(n) && n >= 0, 'DENIED');
-              auxiliary.set(key, 0);
-              outstanding -= amount;
-              tokens += n;
-              requireThat(tokens + outstanding <= charge.tokens, 'BUDGET');
-            },
-          };
-        },
+        available: account.available,
+        reserve: account.reserve,
         credential: () => credential ?? '',
         failure: (reason: string, rejected = false) => {
           modelFailure ??= reason;
-          // Only a pre-stream HTTP 429 is a rejected attempt in RT. A
-          // partial stream, other HTTP errors or a build keep their holds.
-          if (!work && rejected && started === known + 1 && !draft) known++;
+          if (rejected && !draft) account.rejected();
         },
-        valid: () =>
-          !closed &&
-          configured() &&
-          project().trusted &&
-          project().revision === p.revision &&
-          get(run.id).state === 'running',
+        valid,
         started: () => {
-          requireThat(started === known, 'BUDGET');
           if (records) {
-            requireThat(
-              meter.valid() && db.need<Conversation>('conversation', run.session).state === 'open',
-              'DENIED',
-            );
+            requireThat(db.need<Conversation>('conversation', run.session).state === 'open', 'DENIED');
             if (s.provider !== 'local') {
               const approval = db.need<ProductApproval>('approval', run.id);
               requireThat(approval.state === 'approved' && approval.expires > db.now(), 'DENIED');
             }
           }
-          requireThat((work ? !check : !!records || started === 0) && remaining() > 0, 'BUDGET');
-          charge.requests = ++started + auxiliary.size;
-          db.atomic(() => db.put('charge', run.id, charge));
+          account.started();
         },
-        usage: (n: number) => {
-          known++;
-          tokens += n;
-          requireThat(known === started && tokens + outstanding <= charge.tokens, 'BUDGET');
-        },
+        usage: account.usage,
       };
       const guidance =
         work && !check && saveInstruction(db, run.id)
-          ? liveGuidance(
-              db,
-              p.revision,
-              run,
-              cancel,
-              () => !abort.signal.aborted && meter.valid() && started === known,
-            )
+          ? liveGuidance(db, p.revision, run, cancel, () => valid() && !account.pending)
           : undefined;
       let answer: string | FailedTest;
       if (work) {
@@ -905,8 +794,8 @@ export function coordinator(
             !facts.remaining.length &&
             work.spec.mainReport &&
             !binding.direct &&
-            started > 0 &&
-            started === known &&
+            account.contacted &&
+            !account.pending &&
             !modelFailure
           ) {
             try {
@@ -930,7 +819,9 @@ export function coordinator(
                   credential: meter.credential,
                   usage: meter.usage,
                   delta: () => {},
-                  failure: () => {},
+                  failure: (_, rejected) => {
+                    if (rejected) account.rejected();
+                  },
                   started: () => {
                     requireThat(
                       !signal.aborted &&

@@ -364,7 +364,7 @@ export type Instrument = {
   reserve?: import('./team-tasks.js').Reserve;
   available?: () => number;
   credential?: () => string;
-  failure?: (reason: string) => void;
+  failure?: (reason: string, rejected?: boolean) => void;
   started: () => void;
   usage: (n: number) => void;
   valid: () => boolean;
