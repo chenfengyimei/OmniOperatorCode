@@ -54,7 +54,8 @@ function terminal(root: string, cwd: string, form: boolean) {
   const child = spawn(process.execPath, ['--import', fixture, resolve('interfaces/cli/dist/index.js')], {
     cwd,
     env: { ...process.env, OMNICODE_HOME: root },
-    timeout: 25000,
+    timeout: process.platform === 'win32' ? 90000 : 25000,
+    windowsHide: true,
   });
   const closed = once(child, 'close');
   child.stderr.resume();
