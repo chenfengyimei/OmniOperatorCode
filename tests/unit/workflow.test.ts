@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { parse } from 'yaml';
@@ -6,6 +7,8 @@ const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8'));
 const job = workflow.jobs.verify;
 const nativeOnly =
   "github.ref == 'refs/heads/optimize' && inputs.windows_native && !inputs.product_linux && !inputs.linux_recheck && !inputs.windows_recheck";
+const linuxOnly =
+  "github.ref == 'refs/heads/optimize' && inputs.product_linux && inputs.linux_recheck && !inputs.windows_native && !inputs.windows_recheck";
 const superTest = 'node scripts/app-default-workspace.test.mjs --super';
 const occupiedTest = 'node scripts/app-default-workspace.test.mjs --occupied';
 
@@ -17,7 +20,7 @@ test('remote CI is manual only and serializes acceptance runs', () => {
     default: false,
   });
   expect(workflow.concurrency).toEqual({
-    group: `\${{ github.ref == 'refs/heads/optimize' && inputs.windows_native && 'windows-native-check' || 'engineering-checks' }}`,
+    group: `\${{ github.ref == 'refs/heads/optimize' && inputs.windows_native && 'windows-native-check' || ${linuxOnly} && 'linux-lab-check' || 'engineering-checks' }}`,
     'cancel-in-progress': false,
   });
 });
@@ -52,7 +55,7 @@ test('each promised runner builds and tests the same frozen workspace', () => {
     },
     {
       name: 'Dedicated Linux x64 product acceptance',
-      if: "inputs.product_linux && matrix.platform == 'linux' && github.ref == 'refs/heads/main'",
+      if: "inputs.product_linux && matrix.platform == 'linux' && (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/optimize' && github.job == 'product_linux_recheck'))",
       env: {
         OMNI_PRODUCT_ACCEPTANCE: 'hosted-ubuntu-x64',
         OMNI_RUNNER_KIND: expect.stringMatching(/^\$\{\{ runner\.environment \}\}$/),
@@ -79,14 +82,49 @@ test('the optional Linux recheck shares every verification step and preserves th
   });
   const repeat = workflow.jobs.product_linux_recheck;
   expect(job.if.replace(/\s+/g, ' ')).toBe(
-    `!(${nativeOnly}) && (github.ref != 'refs/heads/main' || (inputs.windows_recheck && (inputs.product_linux || inputs.linux_recheck)) || (!inputs.windows_recheck && (!inputs.product_linux || !inputs.linux_recheck)))`,
+    `!(${nativeOnly}) && !(${linuxOnly}) && (github.ref != 'refs/heads/main' || (inputs.windows_recheck && (inputs.product_linux || inputs.linux_recheck)) || (!inputs.windows_recheck && (!inputs.product_linux || !inputs.linux_recheck)))`,
   );
   expect(repeat.if).toBe(
-    "inputs.linux_recheck && inputs.product_linux && !inputs.windows_recheck && github.ref == 'refs/heads/main'",
+    `(${linuxOnly}) || (inputs.linux_recheck && inputs.product_linux && !inputs.windows_recheck && github.ref == 'refs/heads/main')`,
   );
   expect(repeat['runs-on']).toBe('ubuntu-24.04');
   expect(repeat.strategy.matrix.include).toEqual([job.strategy.matrix.include[1]]);
   expect(repeat.steps).toEqual(job.steps);
+});
+
+test('the disposable Linux lab refuses untrusted runner contexts before accessing Docker', () => {
+  const probe = (changes: Record<string, string> = {}) =>
+    spawnSync(process.execPath, ['scripts/product-platform-lab.mjs', '--check-host'], {
+      env: {
+        CI: 'true',
+        GITHUB_ACTIONS: 'true',
+        GITHUB_EVENT_NAME: 'workflow_dispatch',
+        GITHUB_REF: 'refs/heads/optimize',
+        GITHUB_JOB: 'product_linux_recheck',
+        OMNI_RUNNER_KIND: 'github-hosted',
+        OMNI_PRODUCT_ACCEPTANCE: 'hosted-ubuntu-x64',
+        RUNNER_OS: 'Linux',
+        RUNNER_ARCH: 'X64',
+        ...changes,
+      },
+      windowsHide: true,
+      timeout: 5000,
+    }).status;
+  const host = process.platform === 'linux' && process.arch === 'x64' ? 0 : 3;
+  expect(probe()).toBe(host);
+  expect(probe({ GITHUB_REF: 'refs/heads/main', GITHUB_JOB: 'verify' })).toBe(host);
+  for (const [key, value] of Object.entries({
+    GITHUB_REF: 'refs/heads/dev',
+    GITHUB_JOB: 'verify',
+    GITHUB_EVENT_NAME: 'push',
+    OMNI_RUNNER_KIND: 'self-hosted',
+    OMNI_CONTAINER_FIXTURE: 'occupied',
+    DEEPSEEK_API_KEY: 'test',
+    OPENCODE_GO_API_KEY: 'test',
+    OMNI_GIT_PROFILE: 'test',
+    RUNNER_ARCH: 'ARM64',
+  }))
+    expect(probe({ [key]: value }), key).toBe(3);
 });
 
 test('only an explicit optimize diagnostic can replace the full matrix with native Windows', () => {

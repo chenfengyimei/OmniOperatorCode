@@ -738,3 +738,7 @@ Windows x64 测试包使用 `389b9f1` 的源代码构建，和 `d794f6f` 仅有�
 macOS ARM64、Node 24.16.0、pnpm 11.25.0，修改前后 `node scripts/app-default-workspace.test.mjs` 和工作流 6 项均通过。另测 `--packaged` 通过，测试产品清单为 `1d318bdca30be48aed7551403a9ecd5ffead750b4a997796a1d03458c8e80d4b`。仅在显式选择 Windows 专项时追加随包目录的首条 Super 消息检查，普通 CI 不额外下载客机。该入口没有启动 NSIS 安装向导或签发发行包。
 
 [389b9f1 三端运行](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52638240623) 的 Windows 全仓 1,732 通过、71 跳过，独立内核通过。Edge 工作台已写回，末尾脚本将正确的 PowerShell 文本与同名函数比较，作业失败，目录占用步骤未执行。macOS 与 Ubuntu 作业通过。三端修正后结果另列。
+
+## O03 与 O10-C 专用 Linux 复验
+
+2026-12-30，基于 `ba3d3eb`，范围见 [ADR-384](../decisions/README.md#adr-384-优化分支专用-linux-复验)。`pnpm exec vitest run tests/unit/workflow.test.ts` 在更新目标断言后 3 失败、4 通过，接入后 7 通过。覆盖默认矩阵、平台冲突、手动入口、无凭据签出和专用宿主检查。macOS ARM64 实跑本机拒绝，退出 3，未接触容器服务。根类型、架构及脚本语法检查通过。专用 Linux 正例与运行结果另列。

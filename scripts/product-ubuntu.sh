@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 # Explicit, ephemeral hosted runner only. Never use a developer's Docker engine.
 set -euo pipefail
-[[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "${GITHUB_REF:-}" == refs/heads/main ]] || exit 3
-[[ "${GITHUB_ACTIONS:-}" == true && "${OMNI_RUNNER_KIND:-}" == github-hosted ]] || exit 3
-[[ "${OMNI_PRODUCT_ACCEPTANCE:-}" == hosted-ubuntu-x64 && "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 ]] || exit 3
-[[ -z "${OPENCODE_GO_API_KEY:-}" && -z "${OMNI_GIT_PROFILE:-}" && -z "${OMNI_CONTAINER_FIXTURE:-}" ]] || exit 3
+node scripts/product-platform-lab.mjs --check-host || exit 3
 [[ "$(uname -m)" == x86_64 && -d "$RUNNER_TEMP" && "$RUNNER_TEMP" == /* ]] || exit 3
 test ! -e /.dockerenv || exit 3
 umask 077
