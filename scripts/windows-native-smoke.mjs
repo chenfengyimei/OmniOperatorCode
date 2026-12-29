@@ -212,24 +212,6 @@ if (process.argv[2] === 'cancel') {
   fs.closeSync(input);
   fs.closeSync(output);
   if(result.status!==0 || !fs.readFileSync(process.env.TEMP+'/log','utf8').startsWith(process.version)) process.exit(74);
-  const system=process.env.SystemRoot+'/System32/';
-  const shell=system+'WindowsPowerShell/v1.0/powershell.exe';
-  const start="[IO.File]::WriteAllText($env:OMNI_MARK,'ok'); ";
-  const end="; [IO.File]::AppendAllText($env:OMNI_MARK,'end'); exit 7";
-  for (const [kind, script] of [
-    ['exit', "exit 7"],
-    ['stream', "[Console]::WriteLine('sample')"],
-    ['pipeline', "Write-Output 'sample' | ForEach-Object { [Console]::WriteLine($_) }"],
-    ['file', "[IO.File]::AppendAllText($env:OMNI_MARK,(Get-Content -Raw candidate.json))"],
-  ]) {
-    const argv=['-NoLogo','-NoProfile','-NonInteractive','-Command',start+script+end];
-    const path=process.env.TEMP+'/'+kind;
-    const from=fs.openSync('candidate.json','r'), to=fs.openSync(path,'wx+');
-    const r=spawnSync(shell,argv,{env:{...process.env,OMNI_MARK:path+'.ok'},windowsHide:true,detached:false,stdio:[from,to,to],timeout:4500});
-    fs.closeSync(from);
-    fs.closeSync(to);
-    process.stderr.write('OMNI_GUEST_'+kind+'_'+(r.error?.code??r.status)+'_'+(fs.statSync(path+'.ok',{throwIfNoEntry:false})?.size??0)+'_'+fs.statSync(path).size+' ');
-  }
 } else {
   fs.writeFileSync('out/result.txt', 'appcontainer-ok', {flag:'wx'});
 }
@@ -355,7 +337,46 @@ if (process.argv[2] === 'cancel') {
       result.outputDigest === digest(''),
     );
   }
-  if (diagnostic.exit !== 0) console.log('Windows shell errors', errors(diagnostic));
+  if (diagnostic.exit !== 0 || !failed.output.includes('failure-7')) {
+    // Only classify the fixed fixture. Never print script output, paths or input.
+    const tags = (text) =>
+      text
+        .match(
+          /\b(?:[a-zA-Z]+(?:Exception|Error|NotFound|Denied)|Get-Content|Write-Output|Import-Module|Add-PSSnapin|PermissionDenied|UnauthorizedAccess|ObjectNotFound|InvalidOperation|InvalidArgument|CommandNotFound|CouldNotAutoloadMatchingModule|Microsoft\.PowerShell\.\w+|True|False|receipt-42|failure-7|probe-\d+)\b/g,
+        )
+        ?.slice(0, 16) ?? [];
+    console.log('Windows shell errors', tags(diagnostic.output), tags(failed.output));
+    for (const [name, script] of [
+      [
+        'cwd',
+        "[Console]::WriteLine([IO.File]::Exists('app.js')); [Console]::WriteLine($PWD.Path -eq [Environment]::CurrentDirectory); [Console]::WriteLine([IO.File]::Exists($PSHOME+'\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1'))",
+      ],
+      ['cmdlet', "Get-Content -Raw app.js; Write-Output 'probe-1'"],
+      [
+        'import',
+        "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1') -ErrorAction Stop; Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop; Get-Content -Raw app.js; Write-Output 'probe-2'",
+      ],
+      [
+        'modules',
+        "Import-Module Microsoft.PowerShell.Management,Microsoft.PowerShell.Utility -ErrorAction Stop; Get-Content -Raw app.js; Write-Output 'probe-3'",
+      ],
+      [
+        'provider',
+        "Get-Content -Raw ([IO.Path]::Combine([Environment]::CurrentDirectory,'app.js')); [Console]::WriteLine('probe-4')",
+      ],
+      [
+        'encoding',
+        "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); [Console]::WriteLine('probe-5')",
+      ],
+    ]) {
+      const result = await shell(
+        "$ErrorActionPreference='Stop'; try { " +
+          script +
+          ' } catch { [Console]::WriteLine($_.FullyQualifiedErrorId); $e=$_.Exception; while($e) { [Console]::WriteLine($e.GetType().Name); $e=$e.InnerException }; exit 9 }',
+      );
+      console.log('Windows shell probe', name, result.exit, tags(result.output));
+    }
+  }
   assert.equal(checked.status, 'passed');
   assert.equal(diagnostic.exit, 0);
   assert.match(diagnostic.output, /回执 receipt-42/);
