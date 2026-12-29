@@ -694,3 +694,7 @@ macOS ARM64、Node 24.16.0、pnpm 11.25.0。在独立目录构造无效执行身
 ## O03 与 O09 Windows 命令查找
 
 [69449eb Windows 原生诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52635584837) 从 Edge 经 Worker 发出系统终端命令并复现失败。文件与系统模块存在，PowerShell 的 CommandPathSearch 调用 .NET Directory.NewGetCurrentDirectory 时在 LongPathHelper.GetLongPathName 拒绝访问，连 Write-Output 和 node 也无法查找。宿主在授权前解析临时目录的物理长路径，避免隔离内展开上层 8.3 别名。没有向用户目录授予额外访问权。补充每次启动路径检查，并要求中文输出和退出 7 的回执全文一致，避免命令出现在错误行中被误判为成功。macOS 上 Sandbox 与工作流 72 项、提供方构建、传输、契约、架构均通过。
+
+## O03 并发项目运行时访问
+
+多个项目进程可以共同使用同一个已核对的 Node 和编译器目录。原启动器对目录权限分别读改写，存在旧描述符覆盖其他项目授权或撤销的竞争窗口。现在仅在修改和回读权限时按本机用户互斥，释放后再执行作业。写入前即登记清理，撤销未确认不出具停止证明。按 ADR-382 由启动器内容计算新身份，不迁移旧作业或重放未知写入。新增三个独立项目并行运行与运行时目录和可执行文件 ACL 前后对照，只在临时副本验证。macOS ARM64 提供方重建、传输、契约、架构、Sandbox 和工作流 72 项、短集成 52 通过与 4 跳过。Windows 运行取证另记。

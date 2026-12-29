@@ -33,14 +33,37 @@ const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'omni native 测试-
 const nodePath = join(base, 'bin', 'node.exe');
 const executableDigest = digest(readFileSync(process.execPath));
 const bootId = randomUUID(),
-  spaceId = randomUUID(),
   targetId = 'root';
+
+// Independent, read-only test of the ACL on this disposable runtime. Do not
+// pass any project text to the host or expose the descriptor in the log.
+function runtimeAcl() {
+  const acl = originalSync(
+    join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
+    [
+      '-NoLogo',
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      "$ErrorActionPreference='Stop'; foreach ($item in @([IO.Directory]::GetAccessControl($env:FIXTURE_BIN),[IO.File]::GetAccessControl($env:FIXTURE_EXE))) { [Console]::WriteLine($item.GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)) }",
+    ],
+    {
+      env: { ...process.env, FIXTURE_BIN: join(base, 'bin'), FIXTURE_EXE: nodePath },
+      timeout: 10000,
+      windowsHide: true,
+    },
+  );
+  assert.equal(acl.status, 0);
+  assert(acl.stdout.length > 0 && acl.stderr.length === 0);
+  return digest(acl.stdout);
+}
 
 function take(label, result) {
   if (!result.ok) throw Error(label + ': ' + result.error.code);
   return result.value;
 }
 async function fixture(root) {
+  const spaceId = randomUUID();
   runtimeIdentity(nodePath, executableDigest);
   snapshot(root, ['start.mjs', 'candidate.json']);
   const { provider, workspace, prepareQualification } = take(
@@ -190,6 +213,7 @@ try {
   syncBuiltinESMExports();
   mkdirSync(join(base, 'bin'));
   copyFileSync(process.execPath, nodePath);
+  const before = runtimeAcl();
   const root = join(base, 'workspace');
   const out = join(root, 'out');
   mkdirSync(out, { recursive: true });
@@ -245,6 +269,21 @@ if (process.argv[2] === 'cancel') {
     { cancel: join(out, 'started') },
   );
   console.log('Windows: token, read-only ACL, lease channel, policy, cancel and stop proof passed');
+
+  const parallel = await Promise.allSettled(
+    Array.from({ length: 3 }, async (_, i) => {
+      const dir = join(base, 'parallel-' + i);
+      mkdirSync(join(dir, 'out'), { recursive: true });
+      copyFileSync(join(root, 'start.mjs'), join(dir, 'start.mjs'));
+      copyFileSync(join(root, 'candidate.json'), join(dir, 'candidate.json'));
+      const other = await fixture(dir);
+      await other.execute(other.policy, { watch: true });
+      assert.equal(readFileSync(join(dir, 'out/result.txt'), 'utf8'), 'appcontainer-ok');
+    }),
+  );
+  for (const job of parallel) if (job.status === 'rejected') throw job.reason;
+  assert.equal(runtimeAcl(), before, 'parallel workers left a runtime ACL change');
+  console.log('Windows: concurrent project hosts restored the runtime ACL');
 
   const project = join(base, 'development');
   const outputs = join(project, 'out');
@@ -389,6 +428,7 @@ if (process.argv[2] === 'cancel') {
   assert.equal(failed.exit, 7);
   assert.equal(failed.status, 'failed');
   assert.equal(failed.output.trim(), 'failure-7');
+  assert.equal(runtimeAcl(), before, 'development job left a runtime ACL change');
   console.log('Windows AppContainer: read, edit, long create, Node, TypeScript and PowerShell passed');
 } finally {
   childProcess.spawn = original;

@@ -100,10 +100,30 @@ public static class OmniWindowsIsolation {
     return handle;
   }
   static void Grant(string path, SecurityIdentifier sid, FileSystemRights rights, bool remove) {
-    var info = Directory.GetAccessControl(path);
-    var rule = new FileSystemAccessRule(sid, rights, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow);
-    if (remove) info.RemoveAccessRuleSpecific(rule); else info.AddAccessRule(rule);
-    Directory.SetAccessControl(path, info);
+    // Several project hosts share a private Node and compiler installation.
+    // A stale ACL write can erase a sibling grant or restore a revoked one.
+    // Serialize just the descriptor update, never the actual jobs.
+    using (var user = WindowsIdentity.GetCurrent())
+    using (var gate = new System.Threading.Mutex(false, @"Global\OmniOperatorCode.Acl.v1." + user.User.Value)) {
+      try {
+        if (!gate.WaitOne(3000)) throw new TimeoutException("ACL lock");
+      } catch (System.Threading.AbandonedMutexException) {
+        // The abandoned mutex is now owned by us. Read the descriptor afresh.
+      }
+      try {
+        var info = Directory.GetAccessControl(path);
+        var rule = new FileSystemAccessRule(sid, rights, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow);
+        if (remove) info.RemoveAccessRuleSpecific(rule); else info.AddAccessRule(rule);
+        Directory.SetAccessControl(path, info);
+        var actual = Directory.GetAccessControl(path, AccessControlSections.Access);
+        bool present = false;
+        foreach (FileSystemAccessRule entry in actual.GetAccessRules(true, false, typeof(SecurityIdentifier))) {
+          if (entry.IdentityReference.Equals(sid) && entry.AccessControlType == AccessControlType.Allow)
+            present = true;
+        }
+        if (present == remove) throw new IOException("Unconfirmed ACL change");
+      } finally { gate.ReleaseMutex(); }
+    }
   }
   static void Close(IntPtr handle) { if (handle != IntPtr.Zero) CloseHandle(handle); }
 
@@ -148,8 +168,8 @@ public static class OmniWindowsIsolation {
       Directory.CreateDirectory(tempPath);
       var read = FileSystemRights.ReadAndExecute;
       Action<string,FileSystemRights> allow = (path, rights) => {
-        Grant(path, sid, rights, false);
         grants.Add(Tuple.Create(path, rights));
+        Grant(path, sid, rights, false);
       };
       stage("acl");
       allow(nodeDir, read);
