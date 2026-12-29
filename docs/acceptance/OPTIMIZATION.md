@@ -678,3 +678,5 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 [049d6ac Windows 诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52633030961) 通过 Edge 159.0.4402.55 工作台全流程，真实 App 网关、AppContainer 及临时目录，本地 SSE 脚本模型，空项目到 index.js，写回前后两个范围的不同意图均已接受。已占用目录保留和两次启动也通过。独立 PowerShell 对照检查仍失败，脱离控制台时未到达执行标记，宿主不再误报通过。
 
 将工程运行平台、私有目录、探测来源和 SB03 策略从工程编排中独立出来。K16 资格检查和 P15 绑定留在原装配，使用同一探测来源，Windows 核对已准入的运行时和镜像，禁止在重定向的 jobs 目录中写入。无协议迁移。macOS 上前后运行 `pnpm run test:web-modules` 均通过，覆盖同一 Super 三次写回和两次重启、同 Worker 续改、回执失联及逆序撤销，后端为脚本模型和合成客机。产品宿主构建、离线 `product-checks`、架构及格式通过，增加 Linux 和 Windows 策略差异、验证时限及拒绝异常目录片段的测试。
+
+[049d6ac 系统终端对照](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52633030961) 在同一 AppContainer 中，无论普通或编码命令，DETACHED_PROCESS 下的 PowerShell 都未执行首个标记。隐藏而不分离的进程可以执行标记。仅对该终端保留隐藏的 console host，三个标准句柄均重定向到作业私有文件，仍要求启动证据。补充退出、字符流、管道和文件读取检查。本机重建、传输、Sandbox 契约、架构与产品离线检查通过。

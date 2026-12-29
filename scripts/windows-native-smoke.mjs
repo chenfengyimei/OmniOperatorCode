@@ -214,19 +214,21 @@ if (process.argv[2] === 'cancel') {
   if(result.status!==0 || !fs.readFileSync(process.env.TEMP+'/log','utf8').startsWith(process.version)) process.exit(74);
   const system=process.env.SystemRoot+'/System32/';
   const shell=system+'WindowsPowerShell/v1.0/powershell.exe';
-  const ps="[IO.File]::WriteAllText($env:OMNI_MARK,'ok'); Write-Output 'sample'; exit 7";
-  for (const [kind, exe, argv, detached] of [
-    ['cmd',system+'cmd.exe',['/d','/c','echo sample'],true],
-    ['ps',shell,['-NoLogo','-NoProfile','-NonInteractive','-Command',ps],true],
-    ['encoded',shell,['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(ps,'utf16le').toString('base64')],true],
-    ['hidden',shell,['-NoLogo','-NoProfile','-NonInteractive','-Command',ps],false],
+  const start="[IO.File]::WriteAllText($env:OMNI_MARK,'ok'); ";
+  const end="; [IO.File]::AppendAllText($env:OMNI_MARK,'end'); exit 7";
+  for (const [kind, script] of [
+    ['exit', "exit 7"],
+    ['stream', "[Console]::WriteLine('sample')"],
+    ['pipeline', "Write-Output 'sample' | ForEach-Object { [Console]::WriteLine($_) }"],
+    ['file', "[IO.File]::AppendAllText($env:OMNI_MARK,(Get-Content -Raw candidate.json))"],
   ]) {
+    const argv=['-NoLogo','-NoProfile','-NonInteractive','-Command',start+script+end];
     const path=process.env.TEMP+'/'+kind;
     const from=fs.openSync('candidate.json','r'), to=fs.openSync(path,'wx+');
-    const r=spawnSync(exe,argv,{env:{...process.env,OMNI_MARK:path+'.ok'},windowsHide:true,detached,stdio:[from,to,to],timeout:4500});
+    const r=spawnSync(shell,argv,{env:{...process.env,OMNI_MARK:path+'.ok'},windowsHide:true,detached:false,stdio:[from,to,to],timeout:4500});
     fs.closeSync(from);
     fs.closeSync(to);
-    process.stderr.write('OMNI_GUEST_'+kind+'_'+(r.error?.code??r.status)+'_'+Number(fs.existsSync(path+'.ok'))+'_'+fs.statSync(path).size+' ');
+    process.stderr.write('OMNI_GUEST_'+kind+'_'+(r.error?.code??r.status)+'_'+(fs.statSync(path+'.ok',{throwIfNoEntry:false})?.size??0)+'_'+fs.statSync(path).size+' ');
   }
 } else {
   fs.writeFileSync('out/result.txt', 'appcontainer-ok', {flag:'wx'});

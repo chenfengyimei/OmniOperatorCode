@@ -395,7 +395,9 @@ async function runWindowsCheck(
       env: shell ? { ...env, OMNI_START: started } : env,
       stdio: [input, fd, fd],
       windowsHide: true,
-      detached: true,
+      // The built-in PowerShell console host exits before dispatch with
+      // DETACHED_PROCESS. Keep SW_HIDE and redirect every standard handle.
+      detached: !shell,
     });
     let reason: string | undefined;
     const abort = (code: string) => {
