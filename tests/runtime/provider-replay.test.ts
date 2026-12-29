@@ -279,3 +279,22 @@ test.each(providers)(
     expect(sent).toHaveLength(0);
   },
 );
+
+test.each(providers)('%s matches a compact creation to its full nested file selector', async (p) => {
+  const { sent, pending, send } = fixture(p);
+  const file = 'modules/'.repeat(42) + 'page.ts';
+  const args = JSON.stringify({ file, text: 'x'.repeat(2400) });
+  const create = { id: 'create', name: 'create', arguments: args };
+  pending.push(stream(p, 'private-nested', [create]));
+  const result = await send();
+  for (const path of [file, file.slice(0, 256), 'other.ts']) {
+    const projection = { file: path, truncated: true, argumentsDigest: hash(args) };
+    await send(
+      exchange({
+        ...result.message,
+        calls: [{ ...create, arguments: JSON.stringify(projection) }],
+      }),
+    );
+    expect(sent.at(-1)?.includes('private-nested')).toBe(path === file);
+  }
+});

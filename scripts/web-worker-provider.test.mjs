@@ -777,6 +777,27 @@ try {
     receipt('edit', { ...bound, file: 'foreign.js' }, { file: 'foreign.js', digest, candidate });
     receipt('test', { suite: 'unit' }, passedUnit);
     await step(['read'], call('read', { file }), foreign);
+    // A deeply nested file name exceeds RT09's normal selector size.
+    // Even when only the last edit remains, it still needs a check.
+    const nested = 'modules/'.repeat(42) + 'index.ts';
+    const longPath = worker('deepseek', 'https://api.deepseek.com/v1', direct, undefined, nested);
+    messages.splice(2);
+    receipt('edit', { ...bound, file: nested, after: 'x'.repeat(9000) }, { file: nested, digest, candidate });
+    const limited = await runtimeContext({
+      system: messages[0].content,
+      runId: 'work',
+      step: 2,
+      model,
+      tools: [],
+      available: 4096,
+      history: messages.slice(1).map((message) => ({ runId: 'work', message })),
+    });
+    messages.splice(1, messages.length - 1, ...limited.messages.slice(1));
+    assert.equal(JSON.parse(messages[2].calls[0].arguments).file, nested);
+    await step(['read', 'test'], call('test', { suite: 'unit' }), longPath);
+    messages.splice(2);
+    receipt('test', { suite: 'unit' }, passedUnit);
+    await step([], undefined, longPath);
     // Force real RT09 to shorten both a prior edit receipt and its arguments.
     for (const stale of [false, true]) {
       const versioned = worker('deepseek', 'https://api.deepseek.com/v1', direct);

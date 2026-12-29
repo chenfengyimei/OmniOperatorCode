@@ -1,12 +1,14 @@
-import { test, expect } from 'vitest';
 import { context, estimate, requestSize } from '@omnioperator/rt-context';
 import {
-  hash,
-  RuntimeFault,
   type HistoryEntry,
-  type Summary,
+  hash,
   type Message,
+  RuntimeFault,
+  type Summary,
 } from '@omnioperator/rt-contracts';
+import { compactArguments } from '@omnioperator/rt-contracts/observation-v1';
+import { expect, test } from 'vitest';
+
 const history: HistoryEntry[] = [
   { runId: 'old', message: { role: 'user', content: 'a'.repeat(320) } },
   {
@@ -426,4 +428,78 @@ test('RT06 frame limit leaves no orphaned calls in a partial summary', async () 
   expect(seen[1]?.slice(-2)).toEqual(exchange.slice(-2).map((row) => row.message));
   expect(second.summary?.to).toBe(rows.length + 3);
   expect(second.messages.at(-1)).toEqual(big.history.at(-1)?.message);
+});
+
+function parallelTurn(): HistoryEntry[] {
+  const calls = ['left', 'right'].map((id) => ({
+    name: 'edit',
+    id,
+    arguments: JSON.stringify({ file: id, after: id.repeat(1100) }),
+  }));
+  return [
+    { runId: 'r', message: { role: 'user', content: 'keep the last change' } },
+    { runId: 'r', message: { role: 'assistant', content: '', calls } },
+    ...calls.toReversed().map(({ id }) => ({
+      runId: 'r',
+      message: {
+        role: 'tool' as const,
+        callId: id,
+        content: JSON.stringify({
+          callId: id,
+          status: id === 'left' ? 'ok' : 'failed',
+          effect: id === 'left' ? 'applied' : 'unknown',
+        }),
+      },
+    })),
+  ];
+}
+
+test('RT09 accepts RT06 completion order, but compacts only the matching settled call', async () => {
+  const history = parallelTurn();
+  const original = structuredClone(history);
+  const full = await context({ ...input, history, available: 32000 });
+  expect(full.messages.slice(1)).toEqual(history.map(({ message }) => message));
+  const result = await context({ ...input, history, available: 7200 });
+  const calls = result.messages[2]?.calls;
+  expect(JSON.parse(calls?.[0]?.arguments ?? '{}')).toMatchObject({ file: 'left', truncated: true });
+  expect(calls?.[1]).toEqual(history[1]?.message.calls?.[1]);
+  expect(result.messages.slice(-2)).toEqual(full.messages.slice(-2));
+  expect(history).toEqual(original);
+  expect(
+    requestSize({ model: input.model, maxTokens: 256, tools: [], messages: result.messages }),
+  ).toBeLessThanOrEqual(7200);
+});
+
+test('RT09 call IDs are local to the batch even across repeated parallel queries and steering', async () => {
+  const history = [...parallelTurn(), ...parallelTurn()];
+  const result = await context({ ...input, history, available: 40000 });
+  expect(result.messages.slice(1)).toEqual(history.map(({ message }) => message));
+  const peer = history[2],
+    last = history[3],
+    next = history[4];
+  if (!peer || !last || !next) throw Error('invalid fixture');
+  for (const invalid of [
+    [...history.slice(0, 3), ...history.slice(4)],
+    [...history.slice(0, 3), peer, ...history.slice(4)],
+    [...history.slice(0, 3), { ...last, runId: 'foreign' }, ...history.slice(4)],
+    [...history.slice(0, 3), next, ...history.slice(3)],
+  ])
+    await expect(context({ ...input, history: invalid, available: 40000 })).rejects.toThrow('CORRUPT');
+});
+
+test('only the file selector of a change keeps a long path when arguments shrink', () => {
+  const file = 'modules/'.repeat(40) + 'main.ts';
+  const original = JSON.stringify({ file, text: 'a'.repeat(1500), comment: file });
+  for (const tool of ['edit', 'create', 'query', 'bash']) {
+    const projected = JSON.parse(compactArguments(original, tool));
+    expect(projected).toEqual({
+      ...(['edit', 'create'].includes(tool) && { file }),
+      truncated: true,
+      argumentsDigest: hash(original),
+    });
+  }
+  for (const invalid of ['a'.repeat(4097), file + '/token=fixture'])
+    expect(JSON.parse(compactArguments(JSON.stringify({ file: invalid }), 'edit'))).not.toHaveProperty(
+      'file',
+    );
 });

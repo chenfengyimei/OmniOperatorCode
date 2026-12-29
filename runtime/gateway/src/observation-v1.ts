@@ -1,6 +1,7 @@
-import { hash, type Frame, type ModelRequest } from '@omnioperator/rt-contracts';
-import { assemble } from '@omnioperator/rt-model';
+import { type Frame, hash, type ModelRequest } from '@omnioperator/rt-contracts';
 import { compactArguments, editObservation } from '@omnioperator/rt-contracts/observation-v1';
+import { assemble } from '@omnioperator/rt-model';
+
 export { editObservation };
 
 // Store only fingerprints of the actual projections, never an edit body or
@@ -8,7 +9,7 @@ export { editObservation };
 export function argumentProof(original: string, tool: string) {
   const variants = new Set([hash(original)]);
   try {
-    const compact = original.length >= 1024 && compactArguments(original);
+    const compact = original.length >= 1024 && compactArguments(original, tool);
     const edit = tool === 'edit' && editObservation(original);
     for (const next of [compact, edit]) if (next && next.length < original.length) variants.add(hash(next));
   } catch {

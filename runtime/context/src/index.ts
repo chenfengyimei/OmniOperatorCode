@@ -1,14 +1,14 @@
-import { compactArguments } from '@omnioperator/rt-contracts/observation-v1';
 import {
+  ensure,
   type HistoryEntry,
+  hash,
   type Message,
   type Summary,
-  type ToolSpec,
-  ensure,
-  validate,
-  hash,
   screen,
+  type ToolSpec,
+  validate,
 } from '@omnioperator/rt-contracts';
+import { compactArguments } from '@omnioperator/rt-contracts/observation-v1';
 import { envelopeSize, estimate, messageSize } from './size.js';
 import { type Summarize, summaryFor, summaryNote } from './summary.js';
 
@@ -34,18 +34,20 @@ interface Group {
 }
 function groupHistory(input: ContextInput) {
   const groups: Group[] = [];
-  let pending: string[] = [];
+  // Match the same batch-local IDs as RT06. Completion order is not a
+  // credential, and an earlier run cannot complete a later batch.
+  const pending = new Set<string>();
   for (const [i, item] of input.history.entries()) {
     const m = validate('rt04', item.message),
       prior = groups.at(-1);
     ensure(m.role !== 'system', 'DENIED');
     if (m.role === 'tool') {
-      ensure(prior && pending.shift() === m.callId && prior.runId === item.runId, 'CORRUPT');
+      ensure(prior && prior.runId === item.runId && m.callId && pending.delete(m.callId), 'CORRUPT');
       prior.messages.push(m);
       continue;
     }
-    ensure(!pending.length, 'CORRUPT');
-    pending = m.calls?.map((c) => c.id) ?? [];
+    ensure(!pending.size, 'CORRUPT');
+    for (const call of m.calls ?? []) pending.add(call.id);
     if (
       m.role === 'user' &&
       prior?.messages.length === 1 &&
@@ -63,7 +65,7 @@ function groupHistory(input: ContextInput) {
     }
     groups.push({ start: i, messages: [m], current: item.runId === input.runId, runId: item.runId });
   }
-  ensure(!pending.length, 'CORRUPT');
+  ensure(!pending.size, 'CORRUPT');
   return groups;
 }
 export async function context(input: ContextInput, summarize?: Summarize) {
@@ -196,8 +198,9 @@ export async function context(input: ContextInput, summarize?: Summarize) {
   // journal and the executable intent always retain the original arguments.
   for (const g of groups) {
     if (!g.current || !g.messages[0]?.calls) continue;
-    for (const [i, call] of g.messages[0].calls.entries()) {
-      const result = g.messages[i + 1];
+    const replies = new Map(g.messages.slice(1).map((m) => [m.callId, m]));
+    for (const call of g.messages[0].calls) {
+      const result = replies.get(call.id);
       if (call.arguments.length < 1024 || result?.role !== 'tool') continue;
       try {
         const receipt = JSON.parse(result.content);
@@ -205,7 +208,7 @@ export async function context(input: ContextInput, summarize?: Summarize) {
         const rejected =
           ['failed', 'denied', 'cancelled'].includes(receipt.status) && receipt.effect === 'none';
         if (receipt.callId !== call.id || !(complete || rejected)) continue;
-        const compact = compactArguments(call.arguments);
+        const compact = compactArguments(call.arguments, call.name);
         if (compact.length < call.arguments.length) call.arguments = compact;
       } catch {
         // Non-JSON exchanges cannot be summarized as structured calls.

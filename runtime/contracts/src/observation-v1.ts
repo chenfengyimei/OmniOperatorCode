@@ -1,13 +1,18 @@
-import { hash } from './validation.js';
+import { hash, screen } from './validation.js';
 
 // Exact prompt-only projections shared by RT09 and the provider transport.
 // Neither the journal nor a pending tool ever receives a projection.
-export function compactArguments(original: string) {
+export function compactArguments(original: string, tool?: string) {
+  // An edit or creation can have a deep relative path. Preserve that one
+  // selector without retaining long code, commands or arbitrary fields.
+  const change = tool === 'edit' || tool === 'create';
   const selectors = Object.entries(JSON.parse(original)).filter(
-    ([, value]) =>
+    ([key, value]) =>
       typeof value === 'number' ||
       typeof value === 'boolean' ||
-      (typeof value === 'string' && value.length <= 256),
+      (typeof value === 'string' &&
+        (value.length <= 256 ||
+          (change && key === 'file' && value.length <= 4096 && screen(value) === value))),
   );
   return JSON.stringify({
     ...Object.fromEntries(selectors),
