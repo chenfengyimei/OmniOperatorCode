@@ -68,7 +68,7 @@ $targets = @(
   @{Name='daemon';Pid=${daemonPid}},
   @{Name='web';Pid=${child.pid}}
 )
-foreach($pid in @($hosts.ProcessId)) {$targets += @{Name='project';Pid=$pid}}
+foreach($targetPid in @($hosts.ProcessId)) {$targets += @{Name='project';Pid=$targetPid}}
 foreach($target in $targets) {
   $code = [Test.ConsoleCheck]::Check($target.Pid)
   if ($code -ne 6) {throw "Expected no console for $($target.Name) pid $($target.Pid), got $code"}
@@ -111,6 +111,17 @@ foreach($target in $targets) {
         break;
       }
       await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    if (process.platform === 'win32') {
+      try {
+        execFileSync('taskkill.exe', ['/PID', String(daemonPid), '/T', '/F'], {
+          windowsHide: true,
+          stdio: 'ignore',
+          timeout: 5000,
+        });
+      } catch {
+        // The daemon may have exited between the bounded wait and taskkill.
+      }
     }
   }
   rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
