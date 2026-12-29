@@ -18,6 +18,7 @@
 | O07 | 产品宿主与渠道 | pd-contracts, product-core, product-delivery, product-store, product-host, product-transport, product-api, product-daemon, product-sdk, omnicode | PD、Webhook、IPC、守护进程、Main 派工到 Worker 和子代理、批次交付、去重、续聊与总结 | [Webhook 与 Main 查询边界已修复](../acceptance/OPTIMIZATION.md#o07-webhook-与-main-查询边界)，[守护进程生命周期与迟到回包已修复](../acceptance/OPTIMIZATION.md#o07-守护进程生命周期与迟到回包)，[Worker 模型失败分类已回传](../acceptance/OPTIMIZATION.md#o07-worker-模型失败分类回传)，[派工、续聊和总结已做本机组合复验](../acceptance/OPTIMIZATION.md#o07-mainworkersubagent-组合复验)，[并行查询与答复已复验](../acceptance/OPTIMIZATION.md#o07-main-并行查询与答复)，[Worker 进度和候选版本已复验](../acceptance/OPTIMIZATION.md#o07-worker-进度与候选版本)，[路径冲突和写回已复验](../acceptance/OPTIMIZATION.md#o06-与-o07-工程路径和写回)，[跨窗口准入已复验](../acceptance/OPTIMIZATION.md#o05-与-o07-跨窗口派工)，[工程输入复验已拆分](../acceptance/OPTIMIZATION.md#o06-与-o07-工程输入复验)，[同目录分工已复验](../acceptance/OPTIMIZATION.md#o05-与-o07-同目录分工)，[256 个文件写回和撤销已复验](../acceptance/OPTIMIZATION.md#o07-批量写回与撤销)，[带引用的消息已复验](../acceptance/OPTIMIZATION.md#o07-队列引用与实时引导)，[Main 总结与并发计量已复验](../acceptance/OPTIMIZATION.md#o04-与-o07-供应商拒绝和整轮计量)，[模型终态与交付证据已复验](../acceptance/OPTIMIZATION.md#o07-并发事件与模型终态)，[长历史调度已复验](../acceptance/OPTIMIZATION.md#o07-长历史与调度读取)，[会话搜索与工作台读取已复验](../acceptance/OPTIMIZATION.md#o07-会话搜索与工作台读取)，更大规模与实网渠道仍需取证 |
 | O08 | 网关与桌面 | wb-contracts, web-gateway, app-shell | WB、App Host、配对、重连、外壳重启与离线，跨项目和过期游标拒绝 | [App 恢复冒烟已修正并通过](../acceptance/OPTIMIZATION.md#o08-app-恢复冒烟选择器)，[网关与桌面组合复验](../acceptance/OPTIMIZATION.md#o08-网关与桌面组合复验) 已通过，真实三平台发行仍待取证 |
 | O09 | 同一个 Super 的完整旅程 | — | 空目录到可运行的前后端与可视化，原会话跨模块续改，故障、复验、写回、撤销、总结与重启 | [同一个 Super 完整旅程](../acceptance/OPTIMIZATION.md#o09-同一个-super-的完整旅程复验) 已通过本机合成链路，真实模型、整日长测和三平台原生验证仍待取证 |
+| O10 | 全链路模块化与长程复核 | — | 在不改变公开协议的前提下拆分高耦合生产模块，绑定跨窗口观察、失败原因、候选版本和发行清单，继续复核长程接续、真实模型、真实隔离和三平台 | O10-A Worker 模块观察与连续编辑已实现并记录。O10-B 运行时分段接续、O10-C 真实平台与供应商、O10-D 文档归档仍未完成 |
 
 ## 如何续接
 
@@ -39,3 +40,14 @@ Orca 报告只作为交互参考，现有 WB、PD、OWA、Runtime 和结算协�
 | O01-E 工作区恢复 | 统一 Tab/Pane/焦点/选中会话的项目级恢复，区分界面恢复与执行结果 | `workspace-layout`、`pane-layout`、项目设置 | 刷新、重启、切项目和离线恢复，不能把布局恢复当任务成功 |
 
 每个子节点单独提交和双仓推送。先实现 O01-A，再按 A→E 顺序推进。只有跨协议缺口才修改 WB 契约，并同步 ADR、兼容迁移和允许/拒绝测试。
+
+## O10 长期推进子节点
+
+O10 延续现有协议和安全边界，不新增平行状态机。代码重构只在开发线上进行，微内核、沙盒和前六阶段技术快照保持冻结。
+
+| 子节点 | 目标 | 当前状态 |
+| --- | --- | --- |
+| O10-A Worker 模块观察与连续编辑 | 将读取回执、候选提案、工具参数、模型视图和进度判定拆成独立模块。每次读取绑定调用 ID、路径、UTF-8 字节页、摘要和当前版本。支持 CRLF、BOM、跨页和连续精确编辑 | 本节点已实现，见 [ADR-369](../decisions/README.md#adr-369-worker-模块观察与连续编辑)，本机回归通过 |
+| O10-B 长程运行与跨窗口恢复 | 继续核对分段预算、模型中断、队列、续租、未知用量和重启后的原始事实。长程继续必须由已结算证据触发，不能凭展示状态重放 | 进行中。当前有 24 小时受管窗口和显式 `continueOnLimit`，整日实机与真实供应商仍未取证 |
+| O10-C 真实执行与平台组合 | 在专用 Linux 隔离、macOS、Windows、Linux 桌面和真实供应商上复验同一 Super 的空目录开发、跨模块续改、失败恢复和交付 | 未完成。离线、回环模型和合成客机证据不能替代这些结果 |
+| O10-D 文档与仓库减负 | 仅把确认无引用、无历史证据的旧文档移到被忽略的 `temp/`，保留协议、验收、快照和决策记录。每次移动先跑链接和范围检查 | 未发现可安全归档项，继续按节点审计 |

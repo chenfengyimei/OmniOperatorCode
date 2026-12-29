@@ -1,5 +1,6 @@
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { isDigest, validCheck } from './diagnostics.js';
+import type { ModuleRead } from './module-read.js';
 
 export function siblingReference(
   file: string,
@@ -21,25 +22,15 @@ export function siblingReference(
 // Only matched successful receipts advance the build. A test preserves an
 // observation, while each edit invalidates both the read and any prior test.
 type Request = Parameters<ModelSource['stream']>[0];
-export type WorkerEdits = { files: Set<string>; candidate: string | undefined };
+export type WorkerEdits = { versions: Map<string, string>; candidate: string | undefined };
 export function progress(
   req: Request,
   previousEdits: WorkerEdits,
   acceptsChange: (file: string, kind: 'edit' | 'create', touched: ReadonlySet<string>) => boolean,
   companions?: ReadonlySet<string>,
 ) {
-  let observed:
-    | {
-        file: string;
-        digest: string;
-        callId: string;
-        index: number;
-        text: string;
-        next?: number;
-        total?: number;
-      }
-    | undefined;
-  const touched = new Set(previousEdits.files);
+  let observed: (ModuleRead & { index: number }) | undefined;
+  const touched = new Set(previousEdits.versions.keys());
   const reads = new Set<string>();
   let candidate = previousEdits.candidate;
   let baselineFailed = false;
@@ -100,10 +91,11 @@ export function progress(
         if (typeof file === 'string' && file && change.file === file) {
           if (!acceptsChange(file, call.name, touched)) continue;
           touched.add(file);
+          previousEdits.versions.set(file, compact ? change.fileDigest : change.digest);
         } else if (
           !compact ||
           change.candidate !== previousEdits.candidate ||
-          (file !== undefined && !previousEdits.files.has(file)) ||
+          (file !== undefined && !previousEdits.versions.has(file)) ||
           (change.file !== undefined && change.file !== file)
         )
           continue;
@@ -138,8 +130,10 @@ export function progress(
           digest: data.digest,
           index: i,
           text: data.text,
-          ...(Number.isSafeInteger(data.next) && data.next >= 0 ? { next: data.next } : {}),
-          ...(Number.isSafeInteger(data.total) && data.total >= 0 ? { total: data.total } : {}),
+          ...(data.offset !== undefined && { offset: data.offset }),
+          ...(data.next !== undefined && { next: data.next }),
+          ...(data.total !== undefined && { total: data.total }),
+          ...(data.partDigest !== undefined && { partDigest: data.partDigest }),
         };
       }
     } catch {

@@ -500,3 +500,13 @@
 - 改前搜索 Main 的可见总结命中 0 个会话，内部回执命中 1 个。修正后分别命中 1 和 0 个。另测伪造总结、写回、撤销、复验、续批隐藏输入、分支、合并、撤权、清除和损坏来源。混合授权检查点不再返回旧编号，原始检查点未变。仅当前授权的检查点仍能读取。
 - 64 条各 32,000 字节的旧回复与一个工程任务。总览、执行详情各读入 4,096,000 字节，任务、活动、诊断和分工各读入 2,048,000 字节。改后六处通过 SQLite get 和 all 返回的无关回复均为 0。宿主 `workbench.ts` 从 1,162 行减至 894 行。
 - 产品、架构、运行时和 Web 823 项通过、10 项按环境跳过。补强损坏来源处理后复跑 70 项、6 项专项、Main 工程总结、类型、格式、lint、架构及产品 API 检查。另通过 `check:web`、宿主故障与完整性、`web:history`、`web:sessions`、`test:web-main`、`test:web-modules`、`web:smoke`、`test:web-arcs`、`app:smoke`、`app:journey --background`。浏览器覆盖 31 轮长历史、192 段流、合并与分页、原 Super 续改。仅本地模型、合成执行端与模拟焦点和剪贴板，未测真实模型和其他原生平台。
+
+## O10-A Worker 模块观察与连续编辑
+
+基于 `87ef465` 的 `optimize` 工作树，见 [ADR-369](../decisions/README.md#adr-369-worker-模块观察与连续编辑)。环境为 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。
+
+- `development-team.ts` 将读取核验、工具装配、模型视图和提案合并拆到 `module-read.ts`、`module-tools.ts`、`module-view.ts` 和 `module-proposal.ts`。文件进度从可变路径集合改成文件摘要版本映射，避免压缩历史后沿用过期的编辑权限。`module-search.ts` 不再携带完整文件缓冲区，读取核验统一走 `module-read`。
+- 读取回执现在必须匹配发出的调用 ID、文件、请求偏移、返回页的 UTF-8 字节范围、页摘要和当前完整摘要。错误调用、错误页、伪造正文、旧摘要、缺少分页证明和外部版本变化均丢弃观察结果，下一步只能重新读取。初始文件和编辑后候选分别按固定内容块或最新版本摘要核对。
+- 工具层保留 CP 原始编辑参数，只对 LF/CRLF 做等价匹配检查。实际回归覆盖 Windows 换行、BOM、多字节字符从中间字节开始读取、跨页精确替换、连续编辑、多 Worker 文件隔离、子代理和团队调用编号唯一性。
+- `pnpm run verify` 通过，167 个测试文件、1,733 项通过，41 项按环境跳过。`node scripts/web-team.test.mjs`、`node scripts/web-modules.test.mjs`、`pnpm run check:web`、`pnpm run check:product-api`、根类型检查、格式检查、lint、`web:smoke` 和 `test:web-arcs` 通过。专用 Linux ARM64 真实隔离短链通过三模块派工、失败检查、原 Worker 修复、复验和保存。
+- 本节点没有修改公开协议、授权边界或历史快照。使用回环/本机脚本模型与合成 Web 旅程，真实供应商自主规划、整日长程运行、Windows/Linux 原生桌面和签名发行包仍未取证。

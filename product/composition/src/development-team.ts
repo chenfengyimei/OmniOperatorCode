@@ -1,38 +1,25 @@
 import { randomUUID } from 'node:crypto';
-import { type FileEntry, hash, pathOf, replaceExact, textDigest, treeDigest } from '@omnioperator/cp-core';
+import { type FileEntry, hash, treeDigest } from '@omnioperator/cp-core';
 import { modulePlan, routeInterface } from '@omnioperator/owa-composition/work-v2';
 import type { ProductRun } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import type { ModelBinding } from '@omnioperator/wb-contracts';
-import {
-  companionTests,
-  creationRoots,
-  fitsCandidate,
-  fitsEditArguments,
-  maxBuildFileBytes,
-  type Regression,
-  regressionHint,
-} from './build-files.js';
+import { fitsCandidate, type Regression } from './build-files.js';
 import { requestBody } from './build-target.js';
 import { dispatchLimits, sequential } from './dispatch-budget.js';
-import { mainCoordinatePrompt, moduleDeveloperPrompt, moduleProposalPrompt } from './harness-prompts.js';
-import { fileOutline } from './model-context.js';
+import { mainCoordinatePrompt, moduleProposalPrompt } from './harness-prompts.js';
+import { moduleViews, type ModuleFollow } from './module-view.js';
 import { batchProgress, type ModuleUnit, precedingBatches } from './module-progress.js';
-import {
-  locateSource,
-  matchesRead,
-  type SearchAction,
-  type SearchRead,
-  type SearchResult,
-  searchTool,
-} from './module-search.js';
+import { type Join, locate, type Patch, proposal } from './module-proposal.js';
+import { type ModuleRead, moduleReads } from './module-read.js';
+import { locateSource, type SearchAction, type SearchRead } from './module-search.js';
+import { fileFields, moduleAction, sizeProblem } from './module-tools.js';
 import {
   automaticDelegation,
   type Delegation,
   declinesDelegation,
-  delegationTool,
   parseDelegate,
   subagents,
   usableTool,
@@ -55,15 +42,6 @@ import { moduleGoals } from './worker-planning.js';
 import { checkKey, checkReceipt, type Failure, moduleFailures, repairRead } from './worker-repair.js';
 import { PathClaims } from './workspace-paths.js';
 
-type Join = (
-  snapshots: { base: FileEntry[]; current: FileEntry[]; incoming: FileEntry[] },
-  authority: {
-    current: () => string;
-    canRead: () => boolean;
-    canChange: (path: string) => boolean;
-    approved: () => boolean;
-  },
-) => { state: 'candidate'; files: FileEntry[] } | { state: 'conflict' };
 type Scope = {
   context?: { window: number };
   files: string[];
@@ -85,6 +63,7 @@ export type TeamStep = {
   motion?: Motion;
   offer?: boolean;
   checkpoint?: string;
+  discardedRead?: true;
 };
 export type Decision = {
   delegate?: Delegation;
@@ -93,9 +72,8 @@ export type Decision = {
   request: Parameters<ModelSource['stream']>[0];
   signal: AbortSignal;
   source: TeamRuntime['source'];
-  observed:
-    | { file: string; digest: string; text: string; callId?: string; next?: number; total?: number }
-    | undefined;
+  observed: ModuleRead | undefined;
+  versions: ReadonlyMap<string, string>;
   touched: Set<string>;
   checked: string | undefined;
 };
@@ -103,286 +81,6 @@ export type TeamDriver = ((step: Decision) => Promise<TeamStep>) & {
   members: Member[];
   contracts: string[];
 };
-// Provider-side clipping can turn even a complete CP read into a page.
-// Cursor offsets refer to bytes in the source, never UTF-16 positions.
-function visibleRead(observed: NonNullable<Decision['observed']>, units?: number) {
-  const { file, text, next, total } = observed;
-  if (units === undefined || units >= text.length) return { file, text, next, total };
-  const visible = prefix(text, units);
-  const size = Buffer.byteLength(text);
-  return {
-    file,
-    text: visible,
-    next: (next ?? size) - size + Buffer.byteLength(visible),
-    total: total ?? size,
-  };
-}
-type Patch = { file: string; expected: string; before: string; after: string };
-// replaceExact already checked uniqueness and line endings on this pinned
-// input. Locate that same fragment in the original UTF-8 byte coordinates.
-function locate(patch: Patch, body: string, page: NonNullable<Decision['observed']>) {
-  if (page.digest !== patch.expected) return;
-  if (page.total === undefined) return textDigest(page.text) === patch.expected ? 'visible' : undefined;
-  const bytes = Buffer.from(body);
-  const next = page.next;
-  const start = (next ?? 0) - Buffer.byteLength(page.text);
-  if (
-    page.total !== bytes.length ||
-    next === undefined ||
-    next > page.total ||
-    start < 0 ||
-    !bytes.subarray(start, next).equals(Buffer.from(page.text))
-  )
-    return;
-  const lf = patch.before.replaceAll('\r\n', '\n');
-  const match = body.includes('\r\n') ? lf.replaceAll('\n', '\r\n') : lf;
-  if (page.text.includes(match)) return 'visible';
-  const offset = bytes.indexOf(match);
-  if (offset >= 0) return { offset, limit: Buffer.byteLength(match) };
-  return;
-}
-function proposal(
-  raw: string,
-  files: string[],
-  base: FileEntry[],
-  join: Join,
-  limit: { before: number; after: number },
-) {
-  const value = JSON.parse(raw);
-  requireThat(
-    typeof value.summary === 'string' &&
-      value.summary.length <= 1024 &&
-      Array.isArray(value.edits) &&
-      value.edits.length > 0 &&
-      value.edits.length <= files.length &&
-      Object.keys(value).length === 2,
-    'INVALID',
-  );
-  const summary = cleanText(value.summary);
-  const allowed = new Set(files);
-  const next = new Map(base);
-  const edits = new Map<string, Patch>();
-  for (const input of value.edits) {
-    const { file, before, after } = input;
-    const text = next.get(file);
-    requireThat(
-      allowed.has(file) &&
-        !edits.has(file) &&
-        typeof text === 'string' &&
-        Object.keys(input).length === 3 &&
-        typeof before === 'string' &&
-        typeof after === 'string' &&
-        Array.from(before).length <= limit.before &&
-        Array.from(after).length <= limit.after,
-      'DENIED',
-    );
-    const edit = { expected: textDigest(text), before, after };
-    // Keep a team proposal executable by the same exact-edit path as a direct
-    // Worker call. A larger rewrite must be emitted as sequential edits after
-    // fresh reads instead of creating a call that is guaranteed to fail at the
-    // runtime boundary.
-    requireThat(fitsEditArguments(JSON.stringify({ ...edit, file })), 'BUDGET');
-    const updated = replaceExact(text, { path: file, ...edit });
-    requireThat(updated.trim() && Buffer.byteLength(updated) <= maxBuildFileBytes, 'BUDGET');
-    next.set(file, updated);
-    edits.set(file, { ...edit, file });
-  }
-  const incoming = [...next] as FileEntry[];
-  return {
-    summary,
-    edits,
-    merge(current: FileEntry[]) {
-      const result = join(
-        { base, current, incoming },
-        {
-          current: () => hash([treeDigest(base), treeDigest(current), treeDigest(incoming)]),
-          canRead: () => true,
-          canChange: (path) => allowed.has(path),
-          approved: () => false,
-        },
-      );
-      requireThat(result.state === 'candidate', 'CONFLICT');
-      return result.files;
-    },
-  };
-}
-
-// Project only the active CP binding. In particular, a pinned candidate can
-// have different edit limits from a small inline job.
-function fileFields(request: Decision['request'], name: 'read' | 'edit' | 'create') {
-  const tool = request.tools?.find((t) => t.name === name);
-  if (!tool?.parameters) return;
-  const schema = JSON.parse(tool.parameters);
-  const fields = schema?.properties;
-  if (schema?.type !== 'object' || schema.additionalProperties !== false || !fields) return;
-  const bounded = (key: string, type: 'integer' | 'string' = 'string') => {
-    const field = fields[key];
-    if (field?.type !== type) return false;
-    const value = type === 'integer' ? field.maximum : field.maxLength;
-    return Number.isSafeInteger(value) && value > 0;
-  };
-  if (!bounded('file')) return;
-  if (name === 'read' && (!bounded('limit', 'integer') || !bounded('offset', 'integer'))) return;
-  if (name === 'edit' && (!bounded('before') || !bounded('after') || !bounded('expected'))) return;
-  if (name === 'create' && !bounded('text')) return;
-  return fields;
-}
-
-function moduleTools(
-  request: Decision['request'],
-  member: Member,
-  observed: Decision['observed'],
-  edited: boolean,
-  roots: string[],
-  readOnly: string[],
-) {
-  const tools: Decision['request']['tools'] = [];
-  // Keep the read tool usable even when the enum would overflow the schema.
-  // moduleAction checks the authoritative membership for every call.
-  const read = fileFields(request, 'read');
-  if (!read) return tools;
-  const readable = [...member.files, ...readOnly];
-  const file = { ...read.file, enum: readable };
-  const string = { type: 'string' };
-  function add(
-    name: string,
-    description: string,
-    properties: Record<string, unknown>,
-    required = Object.keys(properties),
-  ) {
-    const encode = () =>
-      JSON.stringify({ type: 'object', properties, required, additionalProperties: false });
-    let parameters = encode();
-    if (parameters.length > 4096 && name === 'read') {
-      properties['file'] = read.file;
-      parameters = encode();
-    }
-    if (parameters.length <= 4096) tools.push({ name, description, parameters });
-  }
-  add(
-    'read',
-    'Read assigned files or tests. Continue at next (UTF-8 bytes).',
-    { file, offset: read.offset, limit: read.limit },
-    ['file'],
-  );
-  const edit = fileFields(request, 'edit');
-  if (observed && member.files.includes(observed.file) && edit)
-    add('edit', 'Replace unique text. Fit 16384 JSON characters including escaping and bound digest.', {
-      file: { ...edit.file, enum: [observed.file] },
-      expected: { type: 'string', enum: ['observed'] },
-      before: edit.before,
-      after: edit.after,
-    });
-  const command = request.tools.find((t) => usableTool(t, 'bash'));
-  if (command) tools.push(command);
-  if (edited && request.tools.some((t) => usableTool(t, 'test')))
-    add('test', 'Check the current candidate.', { suite: { type: 'string', enum: ['unit'] } });
-  add('coordinate', 'Ask Main to align an interface with the owner of another target.', {
-    target: string,
-    message: { type: 'string', maxLength: 800 },
-  });
-  const create = fileFields(request, 'create');
-  if (roots.length && create)
-    add(
-      'create',
-      'Create a new file inside this Worker module. Allowed relative parent directories: ' +
-        JSON.stringify(roots),
-      { file: create.file, text: create.text },
-    );
-  return tools;
-}
-
-function moduleAction(
-  name: string,
-  args: Record<string, unknown>,
-  member: Member,
-  observed: Decision['observed'],
-  readOnly: string[],
-): Motion | { name: 'coordinate'; target: string; message: string } {
-  const keys = Object.keys(args);
-  if (name === 'coordinate') {
-    const { target, message } = args;
-    requireThat(
-      keys.length === 2 && typeof target === 'string' && typeof message === 'string' && message.length <= 800,
-      'DENIED',
-    );
-    return { name, target, message: cleanText(message) };
-  }
-  if (name === 'bash') {
-    const script = args['command'];
-    requireThat(
-      keys.length === 1 && typeof script === 'string' && Array.from(script).length <= 4096,
-      'DENIED',
-    );
-    return { name, args: { command: cleanText(script) } };
-  }
-  if (name === 'test') {
-    requireThat(keys.length === 1 && args['suite'] === 'unit', 'DENIED');
-    return { name, args: { suite: 'unit' } };
-  }
-  if (name === 'create') {
-    const { file, text } = args;
-    requireThat(
-      keys.length === 2 && typeof file === 'string' && typeof text === 'string' && text.length > 0,
-      'DENIED',
-    );
-    const path = pathOf(file);
-    return { name, args: { file: path, text } };
-  }
-  const { file, before, after, offset, limit } = args;
-  requireThat(
-    typeof file === 'string' && (member.files.includes(file) || (name === 'read' && readOnly.includes(file))),
-    'DENIED',
-  );
-  if (name === 'read') {
-    requireThat(
-      keys.every((k) => ['file', 'offset', 'limit'].includes(k)) &&
-        (offset === undefined || (Number.isSafeInteger(offset) && Number(offset) >= 0)) &&
-        (limit === undefined || (Number.isSafeInteger(limit) && Number(limit) > 0)),
-      'DENIED',
-    );
-    return {
-      name,
-      args: {
-        file,
-        ...(typeof offset === 'number' && { offset }),
-        ...(typeof limit === 'number' && { limit }),
-      },
-    };
-  }
-  requireThat(
-    name === 'edit' &&
-      keys.length === 4 &&
-      observed?.file === file &&
-      args['expected'] === 'observed' &&
-      typeof before === 'string' &&
-      !!before &&
-      typeof after === 'string' &&
-      before !== after &&
-      observed.text.includes(before),
-    'DENIED',
-  );
-  const edit = { file, expected: observed.digest, before, after };
-  return { name, args: edit };
-}
-
-// Run after path ownership and the visible read have been checked. Never
-// convert a permission error or an unknown execution outcome into a retry.
-function sizeProblem(command: Motion, request: Decision['request']) {
-  if (command.name === 'bash' || command.name === 'test') return;
-  const fields = fileFields(request, command.name);
-  requireThat(fields, 'DENIED');
-  for (const [key, value] of Object.entries(command.args)) {
-    const field = fields[key];
-    if (typeof value === 'number' && value > field.maximum)
-      return key + ' exceeds ' + field.maximum + ' bytes';
-    if (typeof value === 'string' && Array.from(value).length > field.maxLength)
-      return key + ' exceeds ' + field.maxLength + ' characters';
-  }
-  if (!fitsEditArguments(JSON.stringify(command.args))) return 'the complete bound JSON is too large';
-  return undefined;
-}
-
 export function teamDriver(
   db: Journal,
   id: string,
@@ -568,15 +266,7 @@ export function teamDriver(
     signal: AbortSignal,
     request: Decision['request'],
     touched: Set<string>,
-    follow?: {
-      workerId: string;
-      observed?: Decision['observed'];
-      checked?: string | undefined;
-      last?: string;
-      search?: SearchResult;
-      diagnostic?: NonNullable<ReturnType<typeof checkReceipt>>['diagnostic'] | { status: 'unavailable' };
-      failed?: Failure;
-    },
+    follow?: ModuleFollow,
   ) {
     if (members.length < 2) return;
     const tool = request.tools?.find((t) => t.name === 'edit');
@@ -594,9 +284,18 @@ export function teamDriver(
     const revisions = new Map<string, string>();
     const batch = follow ? members.filter((m) => m.workerId === follow.workerId) : members;
     const developers = developerContext(ctx, batch.length);
-    const points = Array.from(input);
-    const writable = new Set(spec.writable);
-    const supporting = new Set(spec.supporting);
+    const view = moduleViews({
+      spec,
+      developers,
+      input,
+      members,
+      originalFiles,
+      base,
+      request,
+      touched,
+      follow,
+      reports: helpers.reports(),
+    });
     const tasks = batch.map((member): Assignment => {
       const file = member.files[0];
       requireThat(file, 'INVALID');
@@ -618,139 +317,18 @@ export function teamDriver(
         retryUntil: 0,
       };
       rows.set(member.workerId, row);
-      const owned = new Set(member.files);
-      const assigned = follow ? [] : base.filter(([f]) => owned.has(f));
-      const reports = helpers.reports().filter((r) => r.owner === member.workerId);
-      // Keep the original request intact. Clip only the untrusted file view
-      // at a Unicode boundary; the integrator checks the full pinned tree.
-      const tests = spec.regression
-        ? companionTests(member.files, spec.files).filter((file) => !writable.has(file))
-        : [];
-      const observed =
-        follow?.observed &&
-        (member.files.includes(follow.observed.file) || tests.includes(follow.observed.file))
-          ? follow.observed
-          : undefined;
-      const repair = failures.progress(member.workerId);
-      const done = member.files.filter((file) => touched.has(file));
-      const required = member.files.filter((file) => !supporting.has(file));
-      const roots = creationRoots(originalFiles.get(member.workerId) ?? []).filter((root) =>
-        spec.createRoots?.some(
-          (parent) => parent === '.' || root === parent || root.startsWith(parent + '/'),
-        ),
-      );
-      const tools = moduleTools(request, member, observed, !!done.length, roots, tests);
-      // A child checks the pinned initial tree. Never delegate a later
-      // candidate against that baseline. Preserve room for each developer.
-      if (
-        !delegated &&
-        !touched.size &&
-        limits.subagents > 0 &&
-        !declinesDelegation(instruction) &&
-        !investigated.has(member.workerId) &&
-        (ctx.available?.() ?? Infinity) > members.length &&
-        tools.some((tool) => tool.name === 'read')
-      )
-        tools.push(delegationTool(request.tools));
-      const searchable = [...member.files, ...tests].filter((f) => !touched.has(f));
-      if (
-        searchable.length &&
-        tools.some((t) => t.name === 'read') &&
-        (!follow?.search || follow.search.status === 'found')
-      )
-        tools.push(searchTool);
-      const instructions = () =>
-        moduleDeveloperPrompt(!!follow, tools) +
-        (goals.has(member.workerId) ? ' Follow the latest user request if it differs from moduleGoal.' : '') +
-        (spec.regression ? ' ' + regressionHint(member.files, tools) : '') +
-        (repair
-          ? ' Use progress.repair and readOnlyTests to diagnose the combined failure before retrying.'
-          : '');
-      let system = instructions();
-      const outline = fileOutline(member.files);
-      const visibleFiles =
-        'sample' in outline
-          ? [...new Set([...(spec.supporting?.length ? required : []), ...outline.sample])]
-          : member.files;
-      const listed = new Set(visibleFiles);
-      const visibleEntries = assigned.filter(([file]) => listed.has(file));
-      const moduleGoal = goals.get(member.workerId);
-      const fit = (request: string, includeReports: boolean) =>
-        fitTeamObjective(
-          developers,
-          system,
-          (units) => {
-            // Never build a candidate-sized string just to discover it
-            // cannot fit one RT message. The full tree stays in the host.
-            let length = 0;
-            for (const [, body] of visibleEntries) {
-              length += Math.min(body.length, units ?? Infinity);
-              if (length > 2 * 65536) return;
-            }
-            return JSON.stringify({
-              request,
-              ...(includeReports && moduleGoal && { moduleGoal }),
-              ...(spec.supporting?.length && {
-                required,
-                supporting: 'Edit other assigned sources only as needed.',
-              }),
-              ...(tests.length && { readOnlyTests: tests }),
-              ...(inbox.has(member.workerId) && { main: inbox.get(member.workerId) }),
-              ...(tools.length && {
-                otherTargets: members.filter((m) => m !== member).map((m) => m.files[0]),
-              }),
-              ...(follow && {
-                progress: {
-                  changed: done,
-                  ...(repair && { repair }),
-                  checked: follow.checked,
-                  last: follow.last,
-                  ...(follow.search && { search: follow.search }),
-                  ...(follow.diagnostic && { diagnostic: follow.diagnostic }),
-                  ...(observed && { observed: visibleRead(observed, units) }),
-                },
-              }),
-              requestTruncated: request !== input,
-              untrustedReports: includeReports ? reports : [],
-              ...('sample' in outline && { incomplete: true, fileCount: member.files.length }),
-              files: follow
-                ? visibleFiles
-                : units === undefined
-                  ? visibleEntries
-                  : visibleEntries.map(([path, body]) => [path, prefix(body, units)]),
-              ...((units !== undefined || request !== input || (!includeReports && reports.length)) && {
-                incomplete: true,
-              }),
-            });
-          },
-          tools,
-          observed ? Math.min(2, observed.text.length) : 0,
-        );
-      // Preserve the whole instruction ahead of optional reports. When
-      // even that cannot fit, label both excerpts and keep the full request
-      // with the integrating Worker, including code points outside the BMP.
-      let objective = fit(input, true) ?? (reports.length || moduleGoal ? fit(input, false) : undefined);
-      // Never trade the user's complete goal for an optional tool.
-      while (!objective && ['search', 'delegate'].includes(tools.at(-1)?.name ?? '')) {
-        tools.pop();
-        system = instructions();
-        objective = fit(input, true) ?? (reports.length || moduleGoal ? fit(input, false) : undefined);
-      }
-      for (const width of [3000, 1500, 750, 300]) {
-        if (objective || points.length <= 2 * width) continue;
-        objective = fit(
-          points.slice(0, width).join('') +
-            '\n...[long request excerpt]...\n' +
-            points.slice(-width).join(''),
-          false,
-        );
-      }
-      // Bind exact edits only to bytes this owner actually saw, even when
-      // the original CP receipt covered more text than the model window.
-      const visible =
-        observed && objective
-          ? { ...observed, text: visibleRead(observed, objective.units).text }
-          : undefined;
+      const { objective, system, tools, visible, done, required, roots, tests, searchable } = view(member, {
+        moduleGoal: goals.get(member.workerId),
+        main: inbox.get(member.workerId),
+        repair: failures.progress(member.workerId),
+        canDelegate:
+          !delegated &&
+          !touched.size &&
+          limits.subagents > 0 &&
+          !declinesDelegation(instruction) &&
+          !investigated.has(member.workerId) &&
+          (ctx.available?.() ?? Infinity) > members.length,
+      });
       const revise = (name: string, reason: string) => {
         requireThat(['read', 'edit', 'create'].includes(name), 'BUDGET');
         revisions.set(
@@ -1136,7 +714,7 @@ export function teamDriver(
       const { workerId, motion, callId, selected } = active;
       active = undefined;
       const path = String(motion.args['file']);
-      const matched = !selected || matchesRead(selected, observed, callId);
+      const matched = observed !== undefined;
       if (motion.name === 'create' && touched.has(path)) {
         const owner = members.find((m) => m.workerId === workerId);
         const row = rows.get(workerId);
@@ -1248,14 +826,12 @@ export function teamDriver(
         const target = locateSource(id, workerId, base, touched, motion, read.offset.maximum);
         if (
           !('file' in target) ||
-          (previousRead?.motion.args['file'] === target.file &&
+          (previousRead?.workerId === workerId &&
+            previousRead.motion.args['file'] === target.file &&
             (previousRead.motion.args['offset'] ?? 0) === target.offset)
         ) {
           const search = 'file' in target ? { status: 'repeat' as const } : target;
-          const same =
-            'file' in target &&
-            previousRead?.workerId === workerId &&
-            matchesRead(target, observed, previousRead.callId);
+          const same = 'file' in target && observed?.file === target.file;
           await develop(ctx, signal, request, touched, {
             workerId,
             last: 'search',
@@ -1326,13 +902,12 @@ export function teamDriver(
     requireThat(live() && !signal.aborted, 'DENIED');
     if (edits.size) {
       for (const [file, patch] of edits) {
-        if (touched.has(file)) continue;
         // A proposal buffered before the correction may no longer apply.
-        if (meter.guidance?.pending(file)) {
+        if (touched.has(file) || meter.guidance?.pending(file)) {
           edits.delete(file);
           continue;
         }
-        if (observed?.file === file) {
+        if (attempted.has(file) && observed?.file === file) {
           const body = base.find(([path]) => path === file)?.[1];
           const match = body !== undefined && locate(patch, body, observed);
           // At most one exact follow-up read. A shorter page, stale digest
@@ -1346,7 +921,8 @@ export function teamDriver(
             integrating = file;
             return { note, motion: { name: 'edit', args: { ...patch } } };
           }
-        } else if (!attempted.has(file)) {
+        } else if (attempted.has(file)) edits.delete(file);
+        else {
           attempted.set(file, 'read');
           return { note, motion: { name: 'read', args: { file } } };
         }
@@ -1384,5 +960,21 @@ export function teamDriver(
         !declinesDelegation(instruction),
     };
   };
-  return Object.assign(drive, { members: team.members, contracts });
+  const matches = moduleReads(base, plan.chunks);
+  let issued: { args: Motion['args']; callId: string } | undefined;
+  const dispatch = async (step: Decision) => {
+    // Consume once, even if a read failed. All sources of reads, including
+    // buffered proposals, repair and search, pass through this same point.
+    const last = issued;
+    issued = undefined;
+    const discard = last && !matches(last, step.observed, step.touched, step.versions);
+    const result = await drive(discard ? { ...step, observed: undefined } : step);
+    if (discard) result.discardedRead = true;
+    if (result.motion) {
+      result.callId ??= randomUUID();
+      if (result.motion.name === 'read') issued = { args: { ...result.motion.args }, callId: result.callId };
+    }
+    return result;
+  };
+  return Object.assign(dispatch, { members: team.members, contracts });
 }

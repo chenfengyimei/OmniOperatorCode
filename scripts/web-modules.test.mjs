@@ -57,7 +57,7 @@ function example(month) {
   const period = month ? '本月' : '本周';
   return {
     [front]: `<!doctype html><html><head><meta charset="utf-8"><title>订单</title><link rel="stylesheet" href="/theme.css"></head><body><h1>${period}订单</h1><div id="chart"></div><script src="/chart.js"></script></body></html>`,
-    [theme]: `h1 {color: ${month ? 'navy' : 'teal'};}`,
+    [theme]: `h1 {\n  color: ${month ? 'navy' : 'teal'};\n}`,
     [back]: `const {createServer}=require('node:http'), fs=require('node:fs');
 createServer((req,res)=>{
 if(req.url==='/orders')return res.end(JSON.stringify({count:${month ? 76 : 12}}));
@@ -413,7 +413,7 @@ async function browserTrial() {
   const disk = (file) => readFileSync(join(path, file), 'utf8');
   const exits = [];
   const correction = '纠正一下，修改 ' + theme + '，将标题颜色改成 teal。';
-  const draft = 'h1 {color: coral;}';
+  const draft = 'h1 {\n  color: coral;\n}';
   const regression = 'frontend/index.test.cjs';
   const regressionText = String.raw`const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -934,12 +934,23 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         if (file === back) assert(content.includes(contract));
         else assert(!content.includes(contract));
         if (!task.progress || task.progress.last === 'updated instructions') return motion('read', { file });
+        if (!dedicated && file === front && task.progress.last === 'create')
+          return motion('read', { file: theme });
+        if (!dedicated && task.progress.observed?.file === theme) {
+          assert.equal(task.progress.observed.text, draft);
+          return motion('edit', {
+            file: theme,
+            expected: 'observed',
+            before: draft.replaceAll('\n', '\r\n'),
+            after: first[theme].replaceAll('\n', '\r\n'),
+          });
+        }
         if (task.progress.observed) {
           assert.equal(task.progress.observed.file, file);
           return motion('edit', { file, expected: 'observed', before: original[file], after: first[file] });
         }
         if (file === front && !task.progress.changed.includes(theme))
-          return motion('create', { file: theme, text: dedicated ? draft : first[theme] });
+          return motion('create', { file: theme, text: draft });
         if (task.progress.checked === 'passed')
           return { summary: file === front ? '页面样式已更新' : '订单服务已更新' };
         return motion('test', { suite: 'unit' });
@@ -1891,7 +1902,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         const { body } = r.request().postDataJSON();
         return body.action === 'workerStep' && body.run === run && body.ordinal > 256;
       }),
-      steps.filter({ hasText: theme }).click(),
+      steps.filter({ hasText: theme }).last().click(),
     ]);
     await worker.locator('.tool-patch .plus').filter({ hasText: 'teal' }).waitFor();
     const css = (await detail.json()).result;
@@ -1906,6 +1917,10 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     assert.equal(await steps.filter({ hasText: back }).count(), 0);
     await worker.getByRole('button', { name: '返回主会话' }).click();
     await launch(first, 12);
+    // An external editor preserved the text but saved Windows line endings.
+    // The following turn must keep the on-disk BOM and CRLF byte for byte.
+    const windowsTheme = (text) => '\uFEFF' + text.replaceAll('\n', '\r\n');
+    writeFileSync(join(path, theme), windowsTheme(first[theme]));
     // Make the race deterministic. The editor can accept text before the
     // current session's draft and model directory finish loading.
     let draft = Promise.withResolvers();
@@ -1965,7 +1980,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     assert.equal(current.length, 3);
     for (const member of current)
       assert.equal(member.workerId, owners.find((m) => m.module === member.module).workerId);
-    await launch(second, 76);
+    await launch({ ...second, [theme]: windowsTheme(second[theme]) }, 76);
     await page
       .locator('main .chat [data-turn="' + updated[0].id + '"]')
       .getByText(summary, { exact: false })

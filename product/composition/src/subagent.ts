@@ -7,8 +7,8 @@ import type { Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
 import { validCheck } from './diagnostics.js';
-import { type RecordStep, readSteps, writeStep } from './team-records.js';
 import { subagentPrompt } from './harness-prompts.js';
+import { type RecordStep, readSteps, writeStep } from './team-records.js';
 import {
   type Assignment,
   fitTeamObjective,
@@ -559,14 +559,16 @@ export function subagents(
         save(leaf);
         return;
       }
-      const call = 'team' + req.messages.length;
+      const call = randomUUID();
       awaiting = { leaf, call };
       if (leaf.command)
         return {
+          callId: call,
           motion: { name: 'bash' as const, args: { command: leaf.command } },
           ownerFile: leaf.record.files[0],
         };
       return {
+        callId: call,
         motion: { name: 'test' as const, args: { suite: 'unit' } },
         ownerFile: leaf.record.files[0],
       };

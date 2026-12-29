@@ -1,5 +1,5 @@
 import type { Search } from '@omnioperator/cp-contracts';
-import { type FileEntry, openTree, textDigest } from '@omnioperator/cp-core';
+import { type FileEntry, openTree } from '@omnioperator/cp-core';
 import { requireThat } from '@omnioperator/product-core';
 
 // This is a navigation request, not an execution capability. Only the
@@ -27,7 +27,7 @@ export type SearchAction = {
 };
 export type SearchMatch = { status: 'found'; line: number; cursor?: string };
 export type SearchResult = SearchMatch | { status: 'empty' | 'unsupported' | 'stale' | 'repeat' | 'limit' };
-export type SearchRead = { result: SearchMatch; digest: string; offset: number; file: string; bytes: Buffer };
+export type SearchRead = { result: SearchMatch; offset: number; file: string };
 
 export function locateSource(
   run: string,
@@ -63,8 +63,8 @@ export function locateSource(
   // CP09 counts lines. CP reads use UTF-8 bytes, including CRLF. On a
   // minified line, seek near a literal even beyond the first read window.
   let offset = Buffer.byteLength(text.slice(0, start));
-  const bytes = Buffer.from(text);
   if (action.query.kind === 'text') {
+    const bytes = Buffer.from(text);
     const match = text.indexOf(action.query.query, start);
     requireThat(match >= start, 'CONFLICT');
     offset = Math.max(offset, Buffer.byteLength(text.slice(0, match)) - 64);
@@ -73,27 +73,7 @@ export function locateSource(
   if (offset > maximum) return { status: 'limit' };
   return {
     file: row.path,
-    bytes,
-    digest: textDigest(text),
     offset,
     result: { status: 'found', line: row.line, ...(page.cursor && { cursor: page.cursor }) },
   };
-}
-
-export function matchesRead(
-  selected: SearchRead,
-  observed:
-    | { file: string; digest: string; next?: number; total?: number; text: string; callId?: string }
-    | undefined,
-  callId: string,
-) {
-  if (observed?.callId !== callId || observed.file !== selected.file || observed.digest !== selected.digest)
-    return false;
-  const end = observed.next ?? selected.bytes.length;
-  return (
-    (observed.total ?? selected.bytes.length) === selected.bytes.length &&
-    end <= selected.bytes.length &&
-    end === selected.offset + Buffer.byteLength(observed.text) &&
-    selected.bytes.subarray(selected.offset, end).equals(Buffer.from(observed.text))
-  );
 }

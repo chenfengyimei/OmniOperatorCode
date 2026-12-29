@@ -129,10 +129,9 @@ export function workerModel({
   reporting: WeakSet<Parameters<ModelSource['stream']>[0]>;
   stopped: ((reason: string) => void) | undefined;
 }): ModelSource {
-  // A job may span many windows. Keep only paths and the current
-  // candidate fingerprint. A read or passing test must remain visible.
-  const edits: WorkerEdits = { files: new Set(), candidate: undefined };
-  const editedFiles = edits.files;
+  // Retain only accepted file and candidate digests across windows. A
+  // source read and a passing check must still be present in the current view.
+  const edits: WorkerEdits = { versions: new Map(), candidate: undefined };
   const main = agent('main'),
     developer = agent('developer'),
     reviewer = agent('reviewer');
@@ -319,17 +318,12 @@ export function workerModel({
         });
       }
       observe?.('developer', view);
-      const { observed, edited, candidate, checked, touched, baselineFailed, reads, rejected } = progress(
-        view,
-        edits,
-        acceptsChange,
-        companions,
-      );
+      const state = progress(view, edits, acceptsChange, companions);
+      const { edited, candidate, checked, touched, baselineFailed, reads, rejected } = state;
       if (checked === 'passed') reporting.add(view);
       edits.candidate = candidate;
       const correction = freshRead;
       freshRead = undefined;
-      for (const file of touched) editedFiles.add(file);
       const system = view.messages.find((m) => m.role === 'system');
       requireThat(system, 'DENIED');
       system.content += markdownReport;
@@ -343,12 +337,32 @@ export function workerModel({
         system.content +=
           '\nFollow the currentRequest in the assignment over conflicting planner paraphrases. Avoid unrelated changes.';
       }
+      const decision =
+        team &&
+        (await team({
+          request: req,
+          briefing,
+          source: agent,
+          signal,
+          observed: state.observed,
+          checked,
+          touched,
+          versions: edits.versions,
+        }));
+      const observed = decision?.discardedRead ? undefined : state.observed;
+      if (decision?.discardedRead && state.observed) {
+        // The integrator must not regain a stale edit binding if no module
+        // returned a motion. Keep the original transcript for investigation.
+        const result = view.messages[state.observed.index];
+        if (result) result.content = 'Read could not be verified. Read the current file again.';
+        reads.delete(state.observed.file);
+      }
       if (scope) {
         // Make the approved scope visible on each step, even when a planner
         // paraphrases a path. The underlying binding still checks every call.
         const insideCreateRoots = (file: string) =>
-          !approved.has(file) && withinRoots(file, scope.createRoots) && editedFiles.has(file);
-        const created = [...editedFiles].filter(insideCreateRoots);
+          !approved.has(file) && withinRoots(file, scope.createRoots) && touched.has(file);
+        const created = [...touched].filter(insideCreateRoots);
         const readable = [...scope.files, ...created];
         if (scope.createRoots?.length && view.tools.some((t) => t.name === 'create'))
           system.content +=
@@ -469,16 +483,7 @@ export function workerModel({
               '\nThe exact edit did not apply. Read the current source again for a new edit binding.';
         }
       }
-      if (team) {
-        const decision = await team({
-          request: req,
-          briefing,
-          source: agent,
-          signal,
-          observed,
-          checked,
-          touched,
-        });
+      if (team && decision) {
         const { note, offer, checkpoint, ownerFile } = decision;
         let { motion, callId } = decision;
         // Collect missing evidence with ordinary scoped reads. Each read
@@ -577,7 +582,7 @@ export function workerModel({
             {
               kind: 'call' as const,
               index: 0,
-              id: callId ?? 'team' + req.messages.length,
+              id: callId ?? randomUUID(),
               name: motion.name,
               arguments: JSON.stringify(motion.args),
             },
@@ -782,6 +787,7 @@ export function workerModel({
           signal,
           observed,
           touched,
+          versions: edits.versions,
           checked,
           request: req,
           ...decision,
@@ -794,7 +800,7 @@ export function workerModel({
           {
             kind: 'call' as const,
             index: 0,
-            id: callId ?? 'team' + req.messages.length,
+            id: callId ?? randomUUID(),
             name: motion.name,
             arguments: JSON.stringify(motion.args),
           },
@@ -841,7 +847,7 @@ export function workerModel({
       }
       const result = reportFrames(frames);
       if (checked === 'passed' && !calls.length) {
-        editedFiles.clear();
+        edits.versions.clear();
         edits.candidate = undefined;
       }
       observe?.('developer', view, result);

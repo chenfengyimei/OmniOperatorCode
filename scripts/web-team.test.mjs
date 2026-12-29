@@ -1,7 +1,7 @@
 // Exercise the actual host journal with private, throwaway project data.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,29 +10,28 @@ import { RuntimeFault } from '@omnioperator/rt-contracts';
 import { localSession } from '@omnioperator/rt-providers/catalogue-v1';
 import {
   additionalChecks,
-  candidateBytes,
-  fitsCandidate,
-  checkSuite,
   behaviorTest,
-  declaredTest,
+  candidateBytes,
+  checkSuite,
   companionTests,
   creationRoots,
-  insideDirectories,
-  withinRoots,
+  declaredTest,
+  fitsCandidate,
   groupSuite,
+  insideDirectories,
   moduleChecks,
   nodeTest,
+  withinRoots,
 } from '../product/composition/dist/build-files.js';
-import { existingModules, independentUnits } from '../product/composition/dist/module-progress.js';
-import { moduleGoals, taskGroups } from '../product/composition/dist/worker-planning.js';
 import { diagnosticOutput, diagnostics } from '../product/composition/dist/diagnostics.js';
 import {
   mainRecords,
-  superRecords,
+  queryEvent,
   queryRecords,
   queryTools,
-  queryEvent,
+  superRecords,
 } from '../product/composition/dist/main-queries.js';
+import { existingModules, independentUnits } from '../product/composition/dist/module-progress.js';
 import {
   dispatchView,
   liveGuidance,
@@ -51,6 +50,7 @@ import {
   workerRowId,
 } from '../product/composition/dist/worker-directory.js';
 import { detailKey, saveMessages } from '../product/composition/dist/worker-pages.js';
+import { moduleGoals, taskGroups } from '../product/composition/dist/worker-planning.js';
 import {
   checkReceipt,
   moduleFailures,
@@ -1299,8 +1299,12 @@ function respond(callback) {
     ['app.js', 'let a=1;'],
     ['api.js', 'let b=1;'],
   ]) {
-    assert.deepEqual((await driver(decision)).motion, { name: 'read', args: { file } });
-    const step = await driver({ ...decision, observed: { file, digest: textDigest(text), text } });
+    const read = await driver(decision);
+    assert.deepEqual(read.motion, { name: 'read', args: { file } });
+    const step = await driver({
+      ...decision,
+      observed: { callId: read.callId, file, digest: textDigest(text), text },
+    });
     assert.equal(step.motion.name, 'edit');
     assert.equal(step.motion.args.expected, textDigest(text));
     touched.add(file);
@@ -1345,9 +1349,11 @@ for (const [before, after] of [
   };
   const file = 'api.js',
     text = 'let b=1;';
-  assert.deepEqual((await driver(decision)).motion, { name: 'read', args: { file } });
+  const read = await driver(decision);
+  assert.deepEqual(read.motion, { name: 'read', args: { file } });
   assert.equal(
-    (await driver({ ...decision, observed: { file, digest: textDigest(text), text } })).motion.name,
+    (await driver({ ...decision, observed: { callId: read.callId, file, digest: textDigest(text), text } }))
+      .motion.name,
     'edit',
   );
   decision.touched.add(file);
@@ -1361,9 +1367,19 @@ for (const [before, after] of [
   db.close();
 }
 
+function readPage(text, offset, total) {
+  return {
+    text,
+    offset,
+    total,
+    next: offset + Buffer.byteLength(text),
+    partDigest: createHash('sha256').update(text).digest('hex'),
+  };
+}
+
 // A narrow page can stop before a proposal's unique match. The integrator
 // has a pinned tree, so it can seek directly instead of losing the change.
-for (const result of ['match', 'stale', 'short']) {
+for (const result of ['match', 'stale', 'short', 'wrong-call', 'replayed-page']) {
   const file = 'app.js';
   const prefix = '/*' + '模块🌲'.repeat(120) + '*/\r\n';
   const before = 'const value = 1;\nexport { value };';
@@ -1382,22 +1398,33 @@ for (const result of ['match', 'stale', 'short']) {
     touched: new Set(),
     request: { messages: [] },
   };
-  assert.deepEqual((await driver(input)).motion, { name: 'read', args: { file } });
+  const read = await driver(input);
+  assert.deepEqual(read.motion, { name: 'read', args: { file } });
   const first = prefix.slice(0, 202);
   const observed = {
     file,
     digest: textDigest(original),
-    text: first,
-    next: Buffer.byteLength(first),
-    total: Buffer.byteLength(original),
+    callId: result === 'wrong-call' ? randomUUID() : read.callId,
+    ...readPage(first, 0, Buffer.byteLength(original)),
   };
   const offset = Buffer.byteLength(prefix);
-  assert.deepEqual((await driver({ ...input, observed })).motion, {
+  const seek = await driver({ ...input, observed });
+  if (result === 'wrong-call') {
+    assert.equal(seek.motion, undefined);
+    db.close();
+    continue;
+  }
+  assert.notEqual(seek.callId, read.callId);
+  assert.deepEqual(seek.motion, {
     name: 'read',
     args: { file, offset, limit: Buffer.byteLength(visible) },
   });
   const text = result === 'short' ? visible.slice(0, 3) : visible;
-  const page = { ...observed, text, next: offset + Buffer.byteLength(text) };
+  const page = {
+    ...observed,
+    callId: result === 'replayed-page' ? read.callId : seek.callId,
+    ...readPage(text, offset, Buffer.byteLength(original)),
+  };
   if (result === 'stale') page.digest = textDigest('different');
   const next = await driver({ ...input, observed: page });
   assert.equal(next.motion?.name, result === 'match' ? 'edit' : undefined);
@@ -1423,7 +1450,162 @@ const decision = {
   touched: new Set(),
   request: { messages: [], tools: [testTool] },
 };
+
 import { fileTools } from './web-main-fixture.mjs';
+
+// A multi-module Worker may see only its own matching read. Exercise the
+// actual driver and the same exact-edit implementation that CP executes.
+{
+  const { replaceExact } = await import('@omnioperator/cp-core');
+  const outcomes = {};
+  for (const scenario of [
+    'crlf',
+    'lf',
+    'wrong-call',
+    'content',
+    'bad-range',
+    'stale',
+    'short',
+    'fresh',
+    'offset',
+    'wrong-offset',
+    'missing-page',
+    'bad-part',
+    'new-version',
+    'old-version',
+    'new-page',
+    'stale-page',
+  ]) {
+    const file = 'frontend/page.js';
+    const before = 'let n=1;\nexport { n };';
+    const line = '// 🌲\n';
+    const original = line + before + '\n';
+    const body = scenario === 'crlf' ? original.replaceAll('\n', '\r\n') : original;
+    const { driver, roster } = setup(
+      { [file]: body, 'backend/service.js': 'let b=1;' },
+      '更新前后端，不使用子代理。',
+    );
+    const offset = ['offset', 'wrong-offset', 'missing-page', 'bad-part', 'new-page', 'stale-page'].includes(
+      scenario,
+    )
+      ? Buffer.byteLength(line)
+      : 0;
+    const views = [];
+    const source = (id) => ({
+      model: 'fixture',
+      async *stream(req) {
+        const main = id === roster.members[0].workerId;
+        if (main) {
+          const task = JSON.parse(JSON.parse(req.messages[1].content).objective);
+          views.push({ read: task.progress?.observed, edit: req.tools.some((t) => t.name === 'edit') });
+          const edit = views.length > 1;
+          const args = edit
+            ? {
+                file,
+                expected: 'observed',
+                before: scenario === 'lf' ? before.replaceAll('\n', '\r\n') : before,
+                after: 'export const n=2;',
+              }
+            : { file, offset };
+          if (scenario === 'short' && !edit) args.limit = 3;
+          yield {
+            kind: 'call',
+            index: 0,
+            id: 'module',
+            name: edit ? 'edit' : 'read',
+            arguments: JSON.stringify(args),
+          };
+        } else yield { kind: 'text', text: '{"summary":"pending","edits":[]}' };
+        yield { kind: 'end', finish: main ? 'tool_calls' : 'stop' };
+        yield { kind: 'usage', usage: { input: 10, output: 10, cached: 0, reasoning: 0 } };
+        yield { kind: 'done' };
+      },
+    });
+    const step = { ...decision, source, request: { messages: [], tools: fileTools() } };
+    const read = await driver(step);
+    assert.equal(read.motion.name, 'read');
+    const current = body.replace('🌲', '🍀');
+    const modified = ['new-version', 'old-version', 'new-page', 'stale-page'].includes(scenario);
+    const readBody = ['new-version', 'new-page'].includes(scenario) ? current : body;
+    const size = Buffer.byteLength(readBody);
+    const observed = {
+      file,
+      callId: scenario === 'wrong-call' ? randomUUID() : read.callId,
+      text: scenario === 'content' ? body.replace('🌲', '🌳') : readBody,
+      digest: textDigest(scenario === 'stale' ? body + '!' : readBody),
+      ...(offset && readPage(readBody.slice(line.length), offset, size)),
+      ...(scenario === 'wrong-offset' && { offset: offset - 1 }),
+      ...(scenario === 'bad-part' && { partDigest: '0'.repeat(64) }),
+      ...(scenario === 'missing-page' && { total: undefined }),
+      ...(scenario === 'bad-range' && { next: size + 2, total: size + 2 }),
+    };
+    const result = await driver({
+      ...step,
+      observed,
+      ...(modified && { touched: new Set([file]), versions: new Map([[file, textDigest(current)]]) }),
+    });
+    assert.equal(views.length, 2, scenario);
+    assert.equal(!!result.discardedRead, !views[1].read, scenario);
+    if (result.motion?.name === 'edit') {
+      const { file: path, ...edit } = result.motion.args;
+      assert.equal(edit.expected, textDigest(readBody));
+      const changed = replaceExact(readBody, { path, ...edit });
+      assert.equal(
+        changed,
+        readBody.replace(before.replaceAll('\n', scenario === 'crlf' ? '\r\n' : '\n'), 'export const n=2;'),
+      );
+      outcomes[scenario] = 'edit';
+    } else outcomes[scenario] = views[1]?.read || views[1]?.edit ? 'exposed' : 'withheld';
+    db.close();
+  }
+  assert.deepEqual(outcomes, {
+    crlf: 'edit',
+    lf: 'edit',
+    'wrong-call': 'withheld',
+    content: 'withheld',
+    'bad-range': 'withheld',
+    stale: 'withheld',
+    short: 'withheld',
+    fresh: 'edit',
+    offset: 'edit',
+    'wrong-offset': 'withheld',
+    'bad-part': 'withheld',
+    'missing-page': 'withheld',
+    'new-version': 'edit',
+    'old-version': 'withheld',
+    'new-page': 'edit',
+    'stale-page': 'withheld',
+  });
+}
+
+// CP moves the requested offset back to the start of a split UTF-8
+// character. A byte-sized request returns exactly one character in this case.
+{
+  const { moduleReads } = await import('../product/composition/dist/module-read.js');
+  const file = 'frontend/app.ts',
+    text = 'A🌳BC';
+  const { plan } = setup({ [file]: text }, '修改前端');
+  const matches = moduleReads([[file, text]], plan.chunks);
+  const issued = { args: { file, offset: 3, limit: 1 }, callId: randomUUID() };
+  const observed = {
+    file,
+    callId: issued.callId,
+    digest: textDigest(text),
+    ...readPage('🌳', 1, Buffer.byteLength(text)),
+  };
+  const check = (page, args = {}) =>
+    matches({ ...issued, args: { ...issued.args, ...args } }, page, new Set(), new Map());
+  assert(check(observed));
+  assert(!check(observed, { offset: 5 }));
+  assert(!check({ ...observed, ...readPage('🌳B', 1, observed.total) }));
+  assert(!check({ ...observed, offset: 2 }));
+  assert(!check({ ...observed, next: null }));
+  assert(!check({ ...observed, partDigest: undefined }));
+  db.close();
+}
+console.log(
+  'Worker reads verified against issued call, file version, UTF-8 page and visible LF/CRLF fragment.',
+);
 
 // A complete local view can propose an edit or request the full tool
 // loop. An incomplete view must have its tools from the first decision.
@@ -1559,7 +1741,7 @@ for (const scenario of [
   const step = { ...decision, request, source };
   const initial = await driver(step);
   if (!page && !fresh) assert.deepEqual(initial.motion, { name: 'read', args: { file } });
-  const observed = { file, text, digest: textDigest(text) };
+  const observed = { callId: initial.callId, file, text, digest: textDigest(text) };
   const result = page || fresh ? initial : await driver({ ...step, observed });
   const failure = ['peer', 'unmetered', 'stalled'].includes(scenario);
   const expected = failure
@@ -1701,9 +1883,14 @@ for (const scenario of [
     const observed = {
       file: path,
       callId: scenario === 'wrong-call' ? randomUUID() : first.callId,
-      text: scenario === 'substituted' ? visible.replace('orderCount', 'wrongCount') : visible,
-      next: offset + Buffer.byteLength(visible) - Number(scenario === 'wrong-page'),
-      total: Buffer.byteLength(body),
+      ...(visible === body
+        ? { text: body }
+        : readPage(
+            scenario === 'substituted' ? visible.replace('orderCount', 'wrongCount') : visible,
+            offset,
+            Buffer.byteLength(body),
+          )),
+      ...(scenario === 'wrong-page' && { next: offset + Buffer.byteLength(visible) - 1 }),
       digest: textDigest(scenario === 'changed' ? 'changed' : body),
     };
     const next = await driver({ ...step, observed });
@@ -1913,9 +2100,11 @@ for (const scenario of ['shared', 'wrong-call', 'inconclusive', 'missing', 'cont
     briefing: JSON.stringify([{ profile: 'developer', objective: '1. 前端目标\n2. 后端目标' }]),
   };
   for (const [file, text] of Object.entries(files)) {
-    assert.deepEqual((await driver(step)).motion, { name: 'read', args: { file } });
+    const read = await driver(step);
+    assert.deepEqual(read.motion, { name: 'read', args: { file } });
     assert.equal(
-      (await driver({ ...step, observed: { file, text, digest: textDigest(text) } })).motion.name,
+      (await driver({ ...step, observed: { callId: read.callId, file, text, digest: textDigest(text) } }))
+        .motion.name,
       'edit',
     );
     touched.add(file);
@@ -2012,7 +2201,7 @@ for (const scenario of ['premature', 'missing', 'forged', 'protected']) {
     assert.equal(first.motion.args.file, test);
     const next = await driver({
       ...step,
-      observed: { file: test, text: files[test], digest: textDigest(files[test]) },
+      observed: { callId: first.callId, file: test, text: files[test], digest: textDigest(files[test]) },
     });
     assert.equal(next.motion, undefined);
     assert(!roster.members[0].files.includes(test));
@@ -2141,13 +2330,15 @@ for (const start of [0, 57]) {
     },
   });
   const step = { ...decision, request, source };
-  assert.equal((await driver(step)).motion?.name, 'read');
+  const read = await driver(step);
+  assert.equal(read.motion?.name, 'read');
   const total = start + Buffer.byteLength(text);
   const observed = {
     file,
     text,
+    callId: read.callId,
     digest: textDigest('x'.repeat(start) + text),
-    ...(start && { next: total, total }),
+    ...(start && readPage(text, start, total)),
   };
   const next = await driver({ ...step, observed });
   assert(page?.text?.isWellFormed() && page.text.length > 0 && page.text.length < text.length);
@@ -2549,20 +2740,24 @@ assert.equal(usableTool({ name: 'test', parameters: '{}' }, 'test'), false);
       yield { kind: 'done' };
     },
   });
-  const { motion } = await driver({ ...decision, source, request: { messages: [], tools: [testTool] } });
+  const { motion, callId } = await driver({
+    ...decision,
+    source,
+    request: { messages: [], tools: [testTool] },
+  });
   assert.deepEqual(motion, { name: 'test', args: { suite: 'unit' } });
   const request = {
     tools: [],
     messages: [
       {
         role: 'assistant',
-        calls: [{ name: 'test', id: 'team0', arguments: JSON.stringify({ suite: 'unit' }) }],
+        calls: [{ name: 'test', id: callId, arguments: JSON.stringify({ suite: 'unit' }) }],
       },
       {
         role: 'tool',
-        callId: 'team0',
+        callId,
         content: JSON.stringify({
-          callId: 'team0',
+          callId,
           status: 'ok',
           effect: 'none',
           untrustedData: JSON.stringify({
@@ -2651,14 +2846,18 @@ for (const overWindow of [false, true]) {
         {
           role: 'assistant',
           calls: [
-            { name: 'bash', id: 'team0', arguments: JSON.stringify({ command: 'printf subagent output' }) },
+            {
+              name: 'bash',
+              id: first.callId,
+              arguments: JSON.stringify({ command: 'printf subagent output' }),
+            },
           ],
         },
         {
           role: 'tool',
-          callId: 'team0',
+          callId: first.callId,
           content: JSON.stringify({
-            callId: 'team0',
+            callId: first.callId,
             status: 'ok',
             effect: 'none',
             untrustedData: JSON.stringify({
@@ -2766,14 +2965,14 @@ for (const response of [
       messages: [
         {
           role: 'assistant',
-          calls: [{ name: 'test', id: 'team0', arguments: JSON.stringify({ suite: 'unit' }) }],
+          calls: [{ name: 'test', id: motion.callId, arguments: JSON.stringify({ suite: 'unit' }) }],
         },
         {
           role: 'tool',
-          callId: 'team0',
+          callId: motion.callId,
           content: JSON.stringify({
             status: 'ok',
-            callId: 'team0',
+            callId: motion.callId,
             effect: 'none',
             untrustedData: JSON.stringify({
               status: 'passed',
@@ -2976,6 +3175,7 @@ console.log(
       source,
       touched,
       signal: new AbortController().signal,
+      versions: new Map([...touched].map((file) => [file, textDigest(files[file])])),
       observed,
       checked,
     });
@@ -2984,7 +3184,8 @@ console.log(
     actual.push(name);
     const file = args.file;
     checked = undefined;
-    if (name === 'read') observed = { file, text: files[file], digest: textDigest(files[file]) };
+    if (name === 'read')
+      observed = { callId: step.callId, file, text: files[file], digest: textDigest(files[file]) };
     else if (name === 'create') {
       assert(!files[file]);
       files[file] = args.text;
