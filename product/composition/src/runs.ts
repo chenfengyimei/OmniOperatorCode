@@ -9,7 +9,14 @@ import {
   validate,
 } from '@omnioperator/pd-contracts';
 import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
-import { cleanText, fault, pending, privateText, requireThat } from '@omnioperator/product-core';
+import {
+  cleanText,
+  fault,
+  pending,
+  pendingStates,
+  privateText,
+  requireThat,
+} from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { blocksNewBuild } from './build-recovery.js';
@@ -70,7 +77,9 @@ export function coordinator(
   directory: string,
   models: Connections,
 ) {
-  const all = () => db.list<ProductRun>('run');
+  const all = (session?: string) =>
+    session === undefined ? db.list<ProductRun>('run') : db.sessionHistory(session);
+  const queue = () => db.runsInStates(pendingStates);
   const approvals = () =>
     db
       .list<ProductApproval>('approval')
@@ -117,14 +126,15 @@ export function coordinator(
     cleanText(input.text);
     requireThat(Array.from(input.text).length <= 32768);
     requireThat(db.need<Conversation>('conversation', input.session).state === 'open', 'CONFLICT');
-    requireThat(all().filter(pending).length < 64, 'BUDGET');
+    const pendingRuns = queue();
+    requireThat(pendingRuns.length < 64, 'BUDGET');
     // Save follow-ups as queued PD runs. They acquire no approval or snapshot
     // until the preceding instruction has finished its independent recheck.
     const id = db.id();
     if (!check) bindFamily(db, input.session, project().revision, input.mode, direct, family);
     let concurrent: ProductRun | undefined;
     if (!check && input.mode === 'build') {
-      const others = all().filter((r) => r.mode === 'build' && pending(r));
+      const others = pendingRuns.filter((r) => r.mode === 'build');
       const parents = others.map((r) => get(db.get<{ run: string }>('recheck', r.id)?.run ?? r.id));
       if (
         others.length &&
@@ -330,19 +340,19 @@ export function coordinator(
     return change(r, action === 'pause' ? 'paused' : 'queued').id;
   }
   function revoke() {
-    for (const r of all().filter(pending)) cancel(r);
+    for (const r of queue()) cancel(r);
   }
   db.atomic(() => {
-    for (const r of all()) {
-      if (r.state === 'running')
-        change(r, 'review', { reason: r.mode === 'build' ? 'REVIEW' : 'MODEL_RESTART' });
-      interruptCharge(db, r.id);
-    }
+    for (const r of db.runsInStates(['running']))
+      change(r, 'review', { reason: r.mode === 'build' ? 'REVIEW' : 'MODEL_RESTART' });
+    // A cancellation may have changed the run state before the last hold was settled.
+    for (const id of db.reservedRuns()) interruptCharge(db, id);
   });
   // A process can stop between durable delivery and insertion of the
   // next run. Never let a stale or damaged link prevent opening the host.
-  const lastBuild = all().findLast((run) => run.mode === 'build' && !db.get('run-after', run.id));
-  if (lastBuild && (db.get('module-source', lastBuild.id) || db.get('recheck', lastBuild.id))) {
+  const last = db.latestBuild();
+  if (last && (db.get('module-source', last) || db.get('recheck', last))) {
+    const lastBuild = get(last);
     try {
       recoverBatch(db, project(), models, lastBuild, save);
     } catch {
@@ -394,7 +404,7 @@ export function coordinator(
       inspect?: true;
     }>('binding', run.id);
     requireThat(p.trusted && binding.trust === p.revision, 'DENIED');
-    if (engineering) requireThat(!all().some((v) => blocksNewBuild(db, v)), 'REVIEW');
+    if (engineering) requireThat(!db.runsInStates(['review']).some((v) => blocksNewBuild(db, v)), 'REVIEW');
     const s = runModel(db, run.id);
     requireThat(s && s.revision === binding.model, 'UNAVAILABLE');
     modelCheck(s);
@@ -484,7 +494,7 @@ export function coordinator(
     const directoryRead = conversation?.discussion && !conversation.role && !readOnly;
     const priorDisclosure =
       directoryRead && db.get<{ records?: MainRecords; supers?: SuperRecords }>('disclosure', run.id);
-    const scope = directoryRead && !priorDisclosure ? all() : undefined;
+    const scope = directoryRead && !priorDisclosure ? db.runHeaders(p.revision) : undefined;
     const supers = scope
       ? superRecords(db, p.revision, scope, run.id)
       : priorDisclosure
@@ -529,8 +539,8 @@ export function coordinator(
           if (worker) db.put('worker-memory', run.id, true);
         });
       if (input.mode === 'ask') {
-        const active = all().filter(
-          (r) => r.session === run.session && r.mode === 'build' && pending(r) && !db.get('recheck', r.id),
+        const active = queue().filter(
+          (r) => r.session === run.session && r.mode === 'build' && !db.get('recheck', r.id),
         );
         if (active.length) {
           const status = active.slice(0, 8).map((r) => {
@@ -856,13 +866,17 @@ export function coordinator(
       const active = [...slots.values()];
       const seen = new Set(active.map((slot) => slot.session));
       let building = active.some((slot) => slot.build);
-      const rows = all();
+      const rows = queue();
+      const pendingIds = new Set(rows.map((r) => r.id));
+      for (const r of rows) {
+        const check = r.mode === 'build' && db.get<{ run: string }>('recheck', r.id);
+        if (check) pendingIds.add(check.run);
+      }
       const dispatching = new Set<string>();
       for (const run of rows) {
         if (slots.size >= 2) break;
         const build = run.mode === 'build';
         const lane = (build ? 'work:' : 'talk:') + run.session;
-        if (!pending(run)) continue;
         if (pendingBudget(db, run)) {
           awaitingBudget.add(run.id);
           seen.add(lane);
@@ -880,12 +894,7 @@ export function coordinator(
           dispatching.add(run.session);
         if (seen.has(lane) || (!build && dispatching.has(run.session))) continue;
         const after = db.get<{ run: string }>('run-after', run.id);
-        if (
-          after &&
-          (pending(get(after.run)) ||
-            rows.some((r) => pending(r) && db.get<{ run: string }>('recheck', r.id)?.run === after.run))
-        )
-          continue;
+        if (after && pendingIds.has(after.run)) continue;
         seen.add(lane);
         if (run.state !== 'queued' || (build && building)) continue;
         building ||= build;
@@ -961,7 +970,8 @@ export function coordinator(
     submit,
     get,
     context,
-    localHistory: (session: string) => localHistory(db, session, all()),
+    localHistory: (session: string) => localHistory(db, session, all(session)),
+    queue,
     all,
     usage,
     approvals,

@@ -86,11 +86,11 @@ export function mainRecords(
   for (const run of runs.toReversed()) {
     if (
       run.project !== db.project ||
+      run.mode !== 'build' ||
       (run.session !== session &&
         (!['open', 'archived'].includes(db.get<Conversation>('conversation', run.session)?.state ?? '') ||
           !!db.get('worker-source', run.session) ||
           db.get<{ direct?: boolean }>('binding', run.id)?.direct)) ||
-      run.mode !== 'build' ||
       db.get<{ trust: number }>('binding', run.id)?.trust !== trust ||
       db.get('recheck', run.id)
     )

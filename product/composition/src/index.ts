@@ -181,7 +181,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
         const c = session(a.session);
         requireThat(c.state !== 'cleared' && c.revision === a.revision, 'CONFLICT');
         requireThat(a.action === 'resume' || !db.get('worker-source', c.id), 'DENIED');
-        const all = runs.all().filter((r) => r.session === c.id);
+        const all = runs.all(c.id);
         requireThat(!all.some(pending), 'CONFLICT');
         if (a.action === 'clear') {
           // A guarded WB08 clear rechecks its preview inside the same PD08
@@ -250,7 +250,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
     }
     if (m === 'runs.list') {
       const a = params(r, m);
-      return runs.all().filter((v) => !a.session || a.session === v.session);
+      return runs.all(a.session);
     }
     if (m === 'runs.get') return runs.get(params(r, m).run);
     if (m === 'runs.submit') {
@@ -294,10 +294,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
         requireThat(fresh.trusted && fresh.revision === p.revision, 'DENIED');
         models.sync(p.revision);
         return command(key, () => {
-          requireThat(
-            !runs.all().some(pending) && (runs.settings()?.revision ?? 0) === a.revision,
-            'CONFLICT',
-          );
+          requireThat(!runs.queue().length && (runs.settings()?.revision ?? 0) === a.revision, 'CONFLICT');
           const next = checkedSettings({ ...a, revision: a.revision + 1 });
           return models.setInTransaction(next);
         });

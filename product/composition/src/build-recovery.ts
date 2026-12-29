@@ -1,5 +1,5 @@
 import type { ProductApproval, ProductRun } from '@omnioperator/pd-contracts';
-import { pending } from '@omnioperator/product-core';
+import { pending, pendingStates } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import { runModel } from './connections.js';
 import type { Inspection } from './investigation.js';
@@ -132,6 +132,8 @@ export function checkpointHasRecovery(db: Journal, checkpoint: { unresolved?: st
   });
 }
 
-export function buildIsBusy(db: Journal, runs: ProductRun[]) {
-  return runs.some((run) => run.mode === 'build' && (pending(run) || blocksNewBuild(db, run)));
+export function buildIsBusy(db: Journal, include: (run: ProductRun) => boolean = () => true) {
+  return db
+    .runsInStates([...pendingStates, 'review'])
+    .some((run) => run.mode === 'build' && include(run) && (pending(run) || blocksNewBuild(db, run)));
 }

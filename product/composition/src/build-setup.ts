@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import type { ProductProject, ProductRun, WorkspaceItem } from '@omnioperator/pd-contracts';
+import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import {
@@ -69,7 +69,7 @@ export function setupView(db: Journal, p: ProductProject, directory: string) {
   const files = managed?.starter ? [] : (managed?.files.map(locate).filter((i) => i >= 0) ?? []);
   const writable = managed?.starter ? [] : (managed?.writable.map(locate).filter((i) => i >= 0) ?? []);
   const check = locate(managed?.cfg['checkFile']);
-  const busy = buildIsBusy(db, db.list<ProductRun>('run'));
+  const busy = buildIsBusy(db);
   const model = db.get<ModelBinding>('settings', 'model');
   const stamp = digest([
     p.id,

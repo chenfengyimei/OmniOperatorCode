@@ -717,16 +717,8 @@ export function operate(db: Journal, p: ProductProject, directory: string, a: Pa
     requireThat(
       !buildIsBusy(
         db,
-        db
-          .list<ProductRun>('run')
-          .filter(
-            (r) =>
-              !(
-                ['queued', 'paused'].includes(r.state) &&
-                db.get('run-after', r.id) &&
-                !db.get('approval', r.id)
-              ),
-          ),
+        (r) =>
+          !(['queued', 'paused'].includes(r.state) && db.get('run-after', r.id) && !db.get('approval', r.id)),
       ),
       'REVIEW',
     );

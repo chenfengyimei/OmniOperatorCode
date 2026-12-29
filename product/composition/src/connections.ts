@@ -1,5 +1,5 @@
 import type { Conversation, ProductRun } from '@omnioperator/pd-contracts';
-import { cleanText, pending, privateText, requireThat } from '@omnioperator/product-core';
+import { cleanText, pendingStates, privateText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import {
   adaptiveEffort,
@@ -317,7 +317,7 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
     const state = sync(trust);
     const base = settings();
     const revision = state.revision;
-    requireThat(revision === b.revision && !db.list<ProductRun>('run').some(pending), 'CONFLICT');
+    requireThat(revision === b.revision && !db.runsInStates(pendingStates).length, 'CONFLICT');
     let row: Connection, previous: Connection | undefined;
     if (b.action === 'modelDefault') {
       row = read(b.connection, state);
@@ -441,7 +441,7 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
     requireThat(
       model &&
         b.revision === state.revision &&
-        !db.list<ProductRun>('run').some(pending) &&
+        !db.runsInStates(pendingStates).length &&
         model.tokens === b.previous.tokens &&
         model.rate === b.previous.rate &&
         model.cost === b.previous.cost,
@@ -562,12 +562,7 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
     if (!choice) return;
     const previous = permission(session, trust);
     if (choice.initialPermission) {
-      requireThat(
-        target.ready &&
-          !previous.revision &&
-          !db.list<ProductRun>('run').some((item) => item.session === session),
-        'CONFLICT',
-      );
+      requireThat(target.ready && !previous.revision && !db.hasSessionRuns(session), 'CONFLICT');
       return store(session, previous, choice.initialPermission, destination).revision;
     }
     if (previous.mode === 'ask') return;

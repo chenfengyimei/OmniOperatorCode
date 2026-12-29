@@ -2,7 +2,13 @@ import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { type EventPage, type ProductEvent, type ProductProject, validate } from '@omnioperator/pd-contracts';
+import {
+  type EventPage,
+  type ProductEvent,
+  type ProductProject,
+  type ProductRun,
+  validate,
+} from '@omnioperator/pd-contracts';
 import { pageLimit, pendingStates, requireThat } from '@omnioperator/product-core';
 
 function canonical(value: unknown): unknown {
@@ -177,6 +183,52 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     return prepare('SELECT id,body FROM records WHERE kind=? ORDER BY rowid')
       .all(kind)
       .map((r) => decodeRecord<T>(db, kind, String(r['id']), r['body']));
+  }
+  // Project-wide scheduler reads must retain older grants, missing bindings,
+  // paused messages and internal rechecks. Order is journal order, not state
+  // index order or wall clock time. Permission checks remain with the host.
+  function runsInStates(states: readonly ProductRun['state'][]) {
+    return prepare(`SELECT id,body FROM records WHERE kind='run'
+      AND json_extract(body,'$.state') IN (SELECT value FROM json_each(?)) ORDER BY rowid`)
+      .all(JSON.stringify(states))
+      .map((r) => decodeRecord<ProductRun>(db, 'run', String(r['id']), r['body']));
+  }
+  // Native history and the first-turn permission gate include every grant
+  // and internal run, unlike the trust-filtered WB08 projection.
+  function hasSessionRuns(session: string) {
+    return !!row(
+      "SELECT 1 FROM records WHERE kind='run' AND json_extract(body,'$.session')=? LIMIT 1",
+      session,
+    );
+  }
+  function sessionHistory(session: string) {
+    return prepare(
+      "SELECT id,body FROM records WHERE kind='run' AND json_extract(body,'$.session')=? ORDER BY rowid",
+    )
+      .all(session)
+      .map((r) => decodeRecord<ProductRun>(db, 'run', String(r['id']), r['body']));
+  }
+  function reservedRuns() {
+    return prepare(`SELECT c.id FROM records c WHERE c.kind='charge' AND json_extract(c.body,'$.state')='reserved'
+      AND EXISTS (SELECT 1 FROM records r WHERE r.kind='run' AND r.id=c.id)`)
+      .all()
+      .map((r) => String(r['id']));
+  }
+  function latestBuild() {
+    const last = row(`SELECT r.id FROM records r WHERE r.kind='run' AND json_extract(r.body,'$.mode')='build'
+      AND NOT EXISTS (SELECT 1 FROM records a WHERE a.kind='run-after' AND a.id=r.id)
+      ORDER BY r.rowid DESC LIMIT 1`);
+    return last && String(last['id']);
+  }
+  // Main's read-only directory needs identities, states and reasons, never
+  // the transcript. Avoid transporting unrelated replies into the JS heap.
+  function runHeaders(trust: number) {
+    return prepare(`SELECT json_remove(r.body,'$.answer') AS body
+      FROM records r JOIN records b ON b.kind='binding' AND b.id=r.id
+      WHERE r.kind='run' AND json_type(b.body,'$.trust')='integer' AND json_extract(b.body,'$.trust')=?
+      ORDER BY r.rowid`)
+      .all(trust)
+      .map((r) => JSON.parse(String(r['body'])) as Omit<ProductRun, 'answer'>);
   }
   // Recheck and pointer are inserted together in submit. Read the immutable
   // job ids in journal order, even when two requests have the same timestamp.
@@ -526,6 +578,12 @@ export function openJournal(path: string, project: string, clock = Date.now) {
         );
         if (get<boolean>('system', 'current')) requireThat(point.digest === stateDigest(), 'REVIEW');
       }
+      // Derived only from the canonical run rows, after version, identity
+      // and checkpoint validation. Older v1 clients maintain these indexes
+      // through normal SQLite writes without a new record format.
+      db.exec(`CREATE INDEX IF NOT EXISTS run_state ON records(kind,json_extract(body,'$.state')) WHERE kind='run';
+        CREATE INDEX IF NOT EXISTS run_mode ON records(json_extract(body,'$.mode')) WHERE kind='run';
+        CREATE INDEX IF NOT EXISTS run_session ON records(json_extract(body,'$.session')) WHERE kind='run'`);
       const next = (old?.generation ?? 0) + 1;
       put('system', 'identity', { project, generation: next });
       return next;
@@ -543,8 +601,8 @@ export function openJournal(path: string, project: string, clock = Date.now) {
         generation,
         cursor: cursor(),
         digest: stateDigest(),
-        unresolved: list<{ id: string; state: string }>('run')
-          .filter((r) => ['running', 'review'].includes(r.state) && include(r))
+        unresolved: runsInStates(['running', 'review'])
+          .filter(include)
           .map((r) => r.id),
       });
       put('checkpoint', 'latest', point);
@@ -563,6 +621,12 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     get,
     need,
     list,
+    runsInStates,
+    hasSessionRuns,
+    sessionHistory,
+    reservedRuns,
+    latestBuild,
+    runHeaders,
     latestRecheck,
     pendingRuns,
     sessionRuns,

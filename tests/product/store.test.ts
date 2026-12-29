@@ -186,6 +186,108 @@ test('pending work is scoped to one trusted session, including in-flight recheck
   }
 });
 
+test('project scheduling preserves journal order and v1 seals across rollback and index rebuilds', () =>
+  withTempDirectory((dir) => {
+    const path = join(dir, 'scheduler.sqlite');
+    const db = openJournal(path, 'lab');
+    const check = (journal: typeof db) => {
+      const ids = (rows: { id: string }[]) => rows.map(({ id }) => id);
+      expect(ids(journal.runsInStates(['queued', 'approval', 'running', 'paused']))).toEqual([
+        'unbound',
+        'paused',
+        'check',
+        'approval',
+        'follow',
+      ]);
+      expect(journal.runsInStates([])).toEqual([]);
+      expect(ids(journal.sessionHistory('one'))).toEqual(['old', 'check', 'approval', 'follow']);
+      expect(journal.hasSessionRuns('two')).toBe(true);
+      expect(journal.hasSessionRuns('unbound')).toBe(true);
+      expect(journal.hasSessionRuns('empty')).toBe(false);
+      expect(journal.latestBuild()).toBe('check');
+      expect(journal.reservedRuns().sort()).toEqual(['cancelled', 'check']);
+      const visible = journal.runHeaders(1);
+      expect(ids(visible)).toEqual(['old', 'check', 'approval', 'follow']);
+      expect(visible.every((r) => !Object.hasOwn(r, 'answer'))).toBe(true);
+      expect(journal.need('run', 'old')).toHaveProperty('answer', '文'.repeat(32000));
+    };
+    let seal: string;
+    try {
+      db.atomic(() => {
+        for (const [id, session, state, trust] of [
+          ['old', 'one', 'completed', 1],
+          ['unbound', 'unbound', 'queued', undefined],
+          ['paused', 'two', 'paused', 2],
+          ['cancelled', 'three', 'cancelled', true],
+          ['check', 'one', 'running', 1],
+          ['approval', 'one', 'approval', 1],
+          ['follow', 'one', 'queued', 1],
+          ['reply', 'two', 'completed', '1'],
+        ] as const) {
+          const mode = id === 'reply' || id === 'approval' ? 'ask' : 'build';
+          db.put('run', id, {
+            id,
+            session,
+            mode,
+            state,
+            created: 1,
+            ...(id === 'old' && { answer: '文'.repeat(32000) }),
+          });
+          if (trust !== undefined) db.put('binding', id, { trust });
+        }
+        db.put('run-after', 'follow', { run: 'old' });
+        db.put('recheck', 'check', { run: 'old' });
+        for (const id of ['cancelled', 'check', 'missing']) db.put('charge', id, { state: 'reserved' });
+        db.put('charge', 'old', { state: 'settled' });
+      });
+      check(db);
+      expect(() =>
+        db.atomic(() => {
+          db.remove('run', 'check');
+          db.put('run', 'follow', { id: 'follow', session: 'empty', state: 'completed', mode: 'ask' });
+          expect(db.hasSessionRuns('empty')).toBe(true);
+          expect(db.latestBuild()).toBe('cancelled');
+          expect(db.runsInStates(['running'])).toEqual([]);
+          throw Error('rollback');
+        }),
+      ).toThrow('rollback');
+      check(db);
+      const point = db.checkpoint();
+      expect(point.unresolved).toEqual(['check']);
+      seal = point.digest;
+    } finally {
+      db.close();
+    }
+    const legacy = new DatabaseSync(path);
+    try {
+      legacy.exec('DROP INDEX run_state; DROP INDEX run_mode; DROP INDEX run_session');
+    } finally {
+      legacy.close();
+    }
+    for (let i = 0; i < 2; i++) {
+      const reopened = openJournal(path, 'lab');
+      try {
+        check(reopened);
+        expect(reopened.checkpoint().digest).toBe(seal);
+      } finally {
+        reopened.close();
+      }
+      const reader = new DatabaseSync(path, { readOnly: true });
+      try {
+        expect(reader.prepare('PRAGMA user_version').get()?.['user_version']).toBe(1);
+        expect(
+          reader
+            .prepare("SELECT name FROM sqlite_schema WHERE type='index' AND name GLOB 'run_*'")
+            .all()
+            .map((row) => row['name'])
+            .sort(),
+        ).toEqual(['run_mode', 'run_session', 'run_state']);
+      } finally {
+        reader.close();
+      }
+    }
+  }));
+
 test('recheck worker runs stay out of conversation windows', () => {
   const db = openJournal(':memory:', 'lab');
   try {
