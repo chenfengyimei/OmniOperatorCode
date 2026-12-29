@@ -250,3 +250,40 @@ test('a cleanup error after startup failure cannot strand the transient reservat
   await expect(worker.assign({ ...assignment, deadline: 1 })).rejects.toThrow('none');
   await expect(worker.assign(assignment)).rejects.toThrow('retry setup');
 });
+
+test('a lost submit reply can recover a durable run by its deterministic assignment key', async () => {
+  const host = new WorkerHost(() => 1, 1);
+  const sessionId = 'session-durable-submit';
+  const runId = hash([sessionId, assignment.assignmentId]);
+  const run = {
+    id: runId,
+    sessionId,
+    turnId: assignment.assignmentId,
+    state: 'completed',
+    step: 1,
+    revision: 1,
+    answer: 'recovered',
+    usage: { tokens: 4, costMicros: 0, unknown: false },
+  };
+  const worker = host.createWorker({
+    ...base,
+    async start() {
+      return {
+        id: sessionId,
+        submit: () => {
+          throw Error('reply lost');
+        },
+        getRun: (id: string) => {
+          if (id !== runId) throw Error('missing');
+          return run;
+        },
+        inspect: async () => run,
+        cancel() {},
+        close: async () => {},
+      } as unknown as SessionClient;
+    },
+  });
+  await expect(worker.assign(assignment)).rejects.toThrow('reply lost');
+  expect(worker.report()).toMatchObject({ runId, state: 'completed', output: 'recovered' });
+  await worker.close();
+});
