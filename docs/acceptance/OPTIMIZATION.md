@@ -708,3 +708,16 @@ macOS ARM64、Node 24.16.0、pnpm 11.25.0。在独立目录构造无效执行身
 [9c41fa2 Windows 原生步骤](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52637916640) 已通过，系统 PowerShell 能相对读取已编辑文件，正确返回中文、退出 7 和子程序 Node 的精确版本。并发项目、只读拒绝、真实取消和权限恢复通过。去掉临时 shellLocation 对照，加入写入中文文件、原候选不变和下一次工具重新读取原件的检查。保留独立工具、Edge 与重启三处核对。本机传输、架构、Sandbox 契约、产品短测及 Sandbox 和工作流 72 项通过。完整三端结果另列。
 
 [9c41fa2 Edge 复验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52637916640) 在 Windows 上依次完成 Main 规划、Worker 读取、编辑、PowerShell 中文回执、测试、报告和 Main 总结。已写回、页面可见、复核通过。新增的 Worker 命令详情断言使用了同名 HTTP 请求函数，实际取到的命令文本正确但比较失败。已分开变量名，继续严格核对原文、returned 和退出 0。当前完整矩阵 `389b9f1` 启动早于此修正，仍包含原断言。脚本语法、传输及 6 项工作流检查通过。
+
+## O08 与 O09 Windows 原生工作台复验
+
+2026-12-30，`optimize` 的 [d794f6f 专项运行](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52638726658) 全部通过。Windows 2025 x64、Edge 159.0.4402.55、Node 24.16.0。临时用户目录、真实 App 网关与产品宿主、AppContainer、Job Object 和本地脚本 SSE 模型。无外部推理调用。
+
+- `windows-transport.test.mjs`、`windows-native-smoke.mjs` 验证长参数、签名租约、重复拒绝、只读拒绝、运行中取消、作业排空和停止证明。三个不同项目并发，运行时目录和文件的访问规则及保护属性与基线一致。初次继承传播增加 AI 标志，后续描述符稳定。
+- 工具实际读取并编辑，创建 44 KB 测试文件，运行 Node 与 TypeScript。系统 PowerShell 通过任务内 Work 盘符访问副本，核对中文回执、退出 7、启动随包 Node、中文文件名读写和下一次读取时原候选不变。未安装或切换 WSL2，未调用宿主 Shell 执行项目代码。
+- `app-default-workspace.test.mjs --super` 在 Edge 向默认工作区提交一个 Super 目标，点击一次「允许并保存」。Main 派工后，Worker 依次读取、编辑、用 PowerShell 检查、跑独立测试、报告。工作台可见 Main 总结，文件内容为 `console.log(42);`，结果为 `completed/saved`。核对 Worker 详情中的原命令、返回状态和退出码 0，所有工具都有结果和停止证据。空目录准备和首次保存后的重建索引分属两个不同范围，分别仅接受一次。
+- `--occupied` 保留已占用目录和不完整的文件，自动另建私有运行时，第二次启动复用原登记和同一可执行文件。两次用 AttachConsole 检查网关、守护进程及项目宿主均未附着控制台。没有进行安装器向导、Windows 用户图形桌面观察或升级后验证。
+
+本机 macOS ARM64 在 `80af613` 运行全仓 `verify`，1,761 通过、42 跳过。后续在 `389b9f1` 的生产代码上重建 Web 和桌面，`test:web` 406 通过、1 跳过，`test:web-arcs` 目标 1 项通过、4 项未选中。设置和空目录、配对、断连、撤权、权限和原键恢复验证通过。Chromium 149.0.7827.55 三轮冻结与恢复，9 次前台事件样本 p50 281 ms、p95 284 ms。Electron 45.8.2 未打包窗口实测离线、重连、重启、跨端续聊。脚本模型和合成客机在 `test:web-main`、`test:web-modules` 中复验预算 5→6、六路并行、同一主会话三次写回、原 Worker 续改和逆序撤销。
+
+Windows x64 测试包使用 `389b9f1` 的源代码构建，和 `d794f6f` 仅有测试脚本与记录差异。沿用仓库 1.0.1 版本，未发布。NSIS 安装器 196,306,315 字节，SHA-256 `4bdbac68a2738db4c9c04eb700d419472c384ee76aa8d19a88d80364ad802d66`。`app:verify` 核对本轮本地测试公钥、签名和摘要，另用 `verifyPackagedKit` 核对产品清单 `9b0b71ca10eea53e73b650cffe7e179cc14972eb48457c4c50d1ef4ba07d441e` 及 11 个编译入口和产物逐字节一致。未使用 Windows Authenticode 发行签名。回退需停止在途作业并按 ADR-381、382 一起还原启动器、客机和产品宿主，保留待核查记录。

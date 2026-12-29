@@ -1206,17 +1206,17 @@ O10-B 将工具批次的回执、超时和恢复处理提取到独立模块，�
 
 [O08 Windows 后台进程与控制台](../acceptance/OPTIMIZATION.md#o08-windows-后台进程与控制台)覆盖后台服务创建及故障恢复。控制台归属检测和安装后交互式桌面观察分列，不能用 macOS 或测试断言代替真机安装。
 
-### R330 Windows 原生隔离尚未取证
+### R330 Windows 原生隔离与安装环境
 
-[O08 Windows 原生首次启动与隔离](../acceptance/OPTIMIZATION.md#o08-windows-原生首次启动与隔离)已实现默认 PowerShell、AppContainer、Job Object、ACL 清理和资格刷新，并把短 smoke 接入 `verify`。当前工作机是 macOS，尚未得到 Windows 2025 runner 的 AppContainer token、Job Object 杀树、ACL 清理、无控制台和首次启动证据。Windows runner 失败时必须保持原生路径拒绝执行，不能回退到 WSL、宿主 Shell 或未约束进程。安装器、签名包、非管理员账户、路径含空格和缺少 Git 的工程仍需独立验证。
+[O08 Windows 原生首次启动与隔离](../acceptance/OPTIMIZATION.md#o08-windows-原生首次启动与隔离)已实现默认 PowerShell、AppContainer、Job Object、ACL 清理和资格刷新，并把短 smoke 接入 `verify`。后续[Windows 原生专项](../acceptance/OPTIMIZATION.md#o08-与-o09-windows-原生工作台复验)已在 Windows 2025 runner 验证进程令牌、取消与作业排空、权限恢复、无控制台和首次启动。Windows runner 失败时必须保持原生路径拒绝执行，不能回退到 WSL、宿主 Shell 或未约束进程。中文及空格临时路径已验证。安装向导、系统签名、非管理员桌面、Git 工作树、MCP 子进程及其他语言工具链仍需独立验证。
 
 ### R331 Windows 首次读取与设置回执
 
-[首次配置和原生选择](../acceptance/OPTIMIZATION.md#o08-首次配置和原生选择)区分写入前 NTFS 读取失败和未知写入。客户端仅重查同一意图，不重复发起设置。历史待核查记录缺少写入前失败证明时不得批量清除。Windows 冷启动、原生对话框、控制台和真实隔离仍需对应平台取证。
+[首次配置和原生选择](../acceptance/OPTIMIZATION.md#o08-首次配置和原生选择)区分写入前 NTFS 读取失败和未知写入。客户端仅重查同一意图，不重复发起设置。历史待核查记录缺少写入前失败证明时不得批量清除。Windows 托管环境的首条消息、同名目录占用及重启检查已通过，用户桌面上的系统对话框和实际安装升级仍待复验。
 
 ### R332 Windows 原生作业启动与停止
 
-[O03 Windows 作业监督](../acceptance/OPTIMIZATION.md#o03-windows-作业监督)保留首次原生探测失败证据。若本机策略限制 AppContainer、应用无法打开被绑定的运行时或缺少 Job 清理证明，不允许改用普通宿主程序执行。宿主断电后尚无独立的跨启动 Job 停止证明。
+[O03 Windows 作业监督](../acceptance/OPTIMIZATION.md#o03-windows-作业监督)保留首次原生探测失败证据。若本机策略限制 AppContainer、应用无法打开被绑定的运行时或缺少 Job 清理证明，不允许改用普通宿主程序执行。[三个并发项目](../acceptance/OPTIMIZATION.md#o03-并发项目运行时访问)已复验同一运行时的授权和撤销。宿主断电后尚无独立的跨启动 Job 停止证明。
 
 ### R333 工程作业装配失败时的资源释放
 

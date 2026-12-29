@@ -12,9 +12,15 @@
 
 桌面应用使用隐藏 GUI 网关，不应依赖一个长期可见的终端。源码模式的启动终端只用于诊断和显式停止网关。
 
+## Windows 提示「上次设置还没有确认，消息已保留」
+
+这条提示表示应用暂时无法确认一次设置保存的结果。请保留草稿。若「设置」中显示「核查上次保存」，点击后会查询原请求。避免连续提交、删除配置目录或重新安装 WSL2。
+
+`optimize` 分支的新测试包会在首次启动时自动处理未登记的同名目录，保留原目录并准备新的运行环境。用户手动选择的环境会保留。遇到确实无法确认的历史写入时，应用仍会保留原记录。
+
 ## Node 或 pnpm 版本错误
 
-项目锁定 Node.js 24.16.0 和 pnpm 11.25.0。检查 `node --version`、`pnpm --version` 和 `.node-version`。Node 26 或其他版本可能在安装、原生模块或产品 doctor 阶段被拒绝。切换到锁定版本后重新执行 `pnpm install --frozen-lockfile --ignore-scripts`。
+以下步骤只适用于源码开发。桌面安装包已内置 Node，无需另装 pnpm。项目锁定 Node.js 24.16.0 和 pnpm 11.25.0。检查 `node --version`、`pnpm --version` 和 `.node-version`。Node 26 或其他版本可能在安装、原生模块或产品 doctor 阶段被拒绝。切换到锁定版本后重新执行 `pnpm install --frozen-lockfile --ignore-scripts`。
 
 ## 一直显示连接或隔离检查
 
