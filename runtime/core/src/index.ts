@@ -58,6 +58,7 @@ export class Instances {
     hooks: Hooks = {},
   ): Promise<Instance> {
     ensure(!this.#closed, 'CLOSED');
+    const registry = this;
     check('Id', id);
     const owner = validate('rt01', identity),
       config = configure(input);
@@ -98,6 +99,8 @@ export class Instances {
         async dispose() {
           await stop();
           state.state = 'disposed';
+          const slot = registry.#slots.get(id);
+          if (slot?.ready === ready) registry.#slots.delete(id);
         },
       };
       try {

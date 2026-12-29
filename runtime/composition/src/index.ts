@@ -47,6 +47,7 @@ export function createRuntime(options: RuntimeConfig): RuntimeHost {
   const instances = new Instances();
   const sessions = new Map<string, { agent: string; client: SessionClient }>();
   const agents = new Map<string, AgentClient>();
+  const agentClosings = new Map<string, Promise<void>>();
   const domains = new Map<string, string>();
   const owned = new Map<string, string>();
   let closing: Promise<void> | undefined;
@@ -207,13 +208,30 @@ export function createRuntime(options: RuntimeConfig): RuntimeHost {
   const api: RuntimeHost = {
     async createAgent(input) {
       const host = prepare(input),
+        pending = agentClosings.get(host.id);
+      if (pending) await pending;
+      let inst = await build(host);
+      // A close can begin between the first pending check and build(). Do not
+      // hand the caller an instance that is already being disposed.
+      const raced = agentClosings.get(host.id);
+      if (raced) {
+        await raced;
         inst = await build(host);
+      }
       const existing = agents.get(host.id);
       if (existing) return existing;
+      let closing: Promise<void> | undefined;
       const agent: AgentClient = Object.freeze({
         view: () => inst.view(),
         openSession: (id: string = randomUUID()) => connect(inst, host, id),
-        close: () => inst.dispose(),
+        close: () => {
+          closing ??= inst.dispose().finally(() => {
+            if (agents.get(host.id) === agent) agents.delete(host.id);
+            if (agentClosings.get(host.id) === closing) agentClosings.delete(host.id);
+          });
+          agentClosings.set(host.id, closing);
+          return closing;
+        },
       });
       agents.set(host.id, agent);
       return agent;

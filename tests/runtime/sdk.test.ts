@@ -64,6 +64,26 @@ test('public clients scoped to one actor, persistence, replay, checkpoint and sc
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('closing one Agent evicts its instance and allows a same-id session to reopen', async () => {
+  const rt = createRuntime({ memory: true });
+  try {
+    const first = await rt.createAgent(host('reopen-agent'));
+    const session = first.openSession('first-session');
+    await session.inspect(session.submit('first'));
+    await first.close();
+    expect(first.view().state).toBe('disposed');
+    expect(() => session.getRun('missing')).toThrow('CLOSED');
+
+    const second = await rt.createAgent(host('reopen-agent'));
+    expect(second).not.toBe(first);
+    const reopened = second.openSession('second-session');
+    expect((await reopened.inspect(reopened.submit('second'))).answer).toBe('ok');
+    await second.close();
+  } finally {
+    await rt.close();
+  }
+});
 test('two workers: independent approval, completion, reports and cancellation', async () => {
   const rt = createRuntime({ memory: true });
   try {

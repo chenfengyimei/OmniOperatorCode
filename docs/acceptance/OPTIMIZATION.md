@@ -535,4 +535,11 @@
 
 - 启动失败且尚未开始 `submit` 时，失败路径关闭临时 Session 并清理瞬时分配，原 Worker 可使用相同分配号重试。`submit` 已开始但没有返回 `runId` 时按未知结果保留 Session 和 claim，不自动关闭或重发，等待按确定运行键核查。已经产生运行号的失败同样保持原 claim。
 - `busy()` 对缺少运行号、会话缺失或 `report()` 观察异常保持占用。显式关闭已结案 Worker 后才释放句柄和本地 claim，新建句柄仍经原配置、工作区和持久记录核对。
-- `tests/runtime/worker.test.ts` 的六项回归通过。`pnpm run test:worker` 同时完成运行时 Worker 构建和测试。本节点仅验证回环 Session，真实模型、隔离后端、整日运行和三平台桌面组合仍未取证。
+- `tests/runtime/worker.test.ts` 的九项回归通过。`pnpm run test:worker` 同时完成运行时 Worker 构建和测试。本节点仅验证回环 Session，真实模型、隔离后端、整日运行和三平台桌面组合仍未取证。
+
+## O10-B Runtime Agent 关闭与再接入
+
+基础 Runtime 的 Agent 是稳定 ID 的实例入口。此前单独调用 Agent `close()` 后，`Instances` 和组合层缓存仍指向 disposed 对象，同 ID 重连无法建立新会话。现在实例释放只移除自身槽位，Agent 关闭 Promise 会从缓存排空，重连会等待关闭完成并重新装配。关闭与创建同时发生时二次核对，避免把正在停止的实例交给调用方。
+
+- `tests/runtime/sdk.test.ts` 覆盖关闭旧 Agent、相同 ID 新建、重新打开会话并完成请求。运行时 22 个文件、274 项测试、类型检查和架构检查通过。
+- 本节点只验证内存 Runtime 与回环模型。SQLite 跨进程接管、真实供应商、隔离后端、整日运行和三平台桌面组合仍未取证。
