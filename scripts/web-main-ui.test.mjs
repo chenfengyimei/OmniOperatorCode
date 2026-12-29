@@ -1974,6 +1974,12 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
         ids,
       );
     };
+    const queuedRequest = page.waitForRequest(
+      (r) =>
+        r.url().endsWith('/workbench/v1') &&
+        r.postDataJSON().body.text === '测试消息 1' &&
+        r.postDataJSON().body.action === 'submit',
+    );
     for (const name of ['测试消息 1', '测试消息 2', '测试消息 3']) pending.push(await sendHere(name));
     await order(pending);
     const [one, two, three] = pending;
@@ -1999,6 +2005,25 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       await click('routeMessage', button('移出队列', row(item.job)));
       await row(item.job).waitFor({ state: 'detached' });
     }
+    // Queue a real source selection using the same binding as the visible Work
+    // composer. Its independent approval cannot be replaced by a later click.
+    const { followUp: _follow, ...queuedBody } = (await queuedRequest).postDataJSON().body;
+    const { index: sourceIndex } = await call({ action: 'snapshot', after: 0, watermark: 0 });
+    const files = await call({ action: 'files', index: sourceIndex, after: 0 });
+    const selected = files.items.find((item) => item.file === 'auth.js');
+    const quoted = await call({
+      ...queuedBody,
+      key: crypto.randomUUID(),
+      text: '纠正一下，修改 cloud.txt。',
+      anchor: { index: sourceIndex, file: selected.file, digest: selected.digest, line: 1, end: 1 },
+    });
+    await order([{ job: quoted }]);
+    const latest = await call({ action: 'thread', session: work.job.session, after: 0, watermark: 0 });
+    assert.match(latest.items[0].input, /Source reference [^\n]*auth\.js/);
+    assert.equal(latest.queue[0].canSteer, false);
+    assert.equal(await button('引导', row(quoted)).count(), 0);
+    await click('routeMessage', button('移出队列', row(quoted)));
+    await row(quoted).waitFor({ state: 'detached' });
     const adjust = await sendHere(workCorrection);
     await button('引导', row(adjust.job)).waitFor();
     assert.equal(await editor.inputValue(), '');

@@ -4,6 +4,7 @@ import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { WebCommand } from '@omnioperator/wb-contracts';
 import { creationTargets, starterBase, starterContent } from './build-files.js';
+import { hasTurnReference } from './build-target.js';
 import { appliedOriginals } from './control.js';
 import type { Plan } from './engineering.js';
 import { changedRange, recentReviews } from './review.js';
@@ -93,7 +94,7 @@ export function diffReference(
     const owner = owners.length === 1 ? owners[0] : undefined;
     requireThat(!workerId || owner?.workerId === workerId, 'DENIED');
     if (note !== undefined) {
-      requireThat(note.trim() && !/\n\n\[(Source|Diff) reference /.test(note), 'INVALID');
+      requireThat(note.trim() && !hasTurnReference(note), 'INVALID');
       // "Worker <id>" is an explicit dispatch directive. An attribution
       // must not collapse a multi-file review into a single assignment.
       const who = owner ? ' · Worker · ' + owner.workerId.slice(0, 8) : '';

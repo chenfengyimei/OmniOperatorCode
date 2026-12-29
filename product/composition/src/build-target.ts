@@ -30,6 +30,11 @@ export class TargetError extends Error {
   }
 }
 
+// Quoted code belongs to a separate submission. Recognize even an incomplete
+// marker when deciding whether the message may steer a live execution.
+export function hasTurnReference(input: string) {
+  return /\n\n\[(?:Source|Diff) reference /.test(input);
+}
 export function requestBody(input: string) {
   return input.split(/\n\n\[(?:Source|Diff) reference \{[^\n]*\}\]\n/, 1)[0]?.trim() ?? '';
 }

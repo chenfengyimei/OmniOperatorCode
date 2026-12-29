@@ -1103,6 +1103,30 @@ function setup(files, text, direct = false, policy, available, writable = Object
   );
   assert.equal(db.need('run-after', d.id).run, job.id);
   assert.deepEqual(mailbox.take(), []);
+  for (const kind of ['Source', 'Diff']) {
+    // A quoted Worker or correction must never make the excerpt a live instruction.
+    const text = '修改 auth.js。\n\n[' + kind + ' reference {}]\n纠正一下，@worker:' + auth.workerId;
+    const queued = enqueue(text, 'queue', session, true);
+    assert.equal(current(queued).canSteer, false, kind + ' is an independent submission');
+    assert.throws(() => routeMessage(db, 1, message(queued, 'steer'), cancel), /CONFLICT/);
+    routeMessage(db, 1, message(queued, 'remove'), cancel);
+    after = d.id;
+    const automatic = enqueue(text);
+    assert.deepEqual(dispatch(automatic), { target: job.id, state: 'scheduled' });
+    // Even an older queued row marked steer must be rechecked at consumption.
+    db.atomic(() =>
+      db.put('run-after', automatic.id, {
+        ...db.need('run-after', automatic.id),
+        mode: 'steer',
+        workerId: auth.workerId,
+      }),
+    );
+    assert(!mailbox.pending());
+    assert.deepEqual(mailbox.take(auth.workerId), []);
+    assert.equal(db.need('run', automatic.id).state, 'queued');
+    db.atomic(() => cancel(automatic));
+    after = d.id;
+  }
   const long = '纠正一下，修改 auth.js，' + '🌊'.repeat(5000);
   const correction = enqueue(long);
   assert.deepEqual(

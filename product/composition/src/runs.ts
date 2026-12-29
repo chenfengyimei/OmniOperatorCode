@@ -14,7 +14,7 @@ import { cleanText, fault, pending, privateText, requireThat } from '@omnioperat
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { blocksNewBuild } from './build-recovery.js';
-import { requestedTarget, TargetError, targetFiles } from './build-target.js';
+import { hasTurnReference, requestedTarget, TargetError, targetFiles } from './build-target.js';
 import { type Connections, runModel, type Selection, type TurnTuning, turnTuning } from './connections.js';
 import { budgetCenter, expireBudget, pendingBudget, requestWorkers } from './dispatch-budget.js';
 import type { prepareBuild } from './engineering.js';
@@ -240,10 +240,9 @@ export function coordinator(
       ) {
         // A second send may beat the first thread refresh. Never depend on
         // the browser knowing the active run to preserve the user's order.
-        const reference = /\n\n\[(Source|Diff) reference /.test(input.text);
         registerFollowUp(db, get(id), trust, {
           target: concurrent.id,
-          mode: !direct && !reference ? 'auto' : 'queue',
+          mode: !direct && !hasTurnReference(input.text) ? 'auto' : 'queue',
         });
       }
     }

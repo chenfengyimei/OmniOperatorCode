@@ -2,7 +2,7 @@ import type { Conversation, ProductApproval, ProductInput, ProductRun } from '@o
 import { cleanText, pending, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
-import { requestBody, requestedTarget, targetFiles } from './build-target.js';
+import { hasTurnReference, requestedTarget, targetFiles } from './build-target.js';
 import { runModel } from './connections.js';
 import { objectiveLimit as limit } from './model-context.js';
 import { saveInstruction } from './project-save.js';
@@ -155,10 +155,8 @@ function destination(db: Journal, text: string, team: Roster, linked?: string) {
   if (explicit || files.length) return eligible.length === 1 ? eligible[0] : undefined;
   // Reuse the same module vocabulary as the initial Worker assignment.
   // A named module must belong to the selected Worker, even in a side chat.
-  const matches = moduleSelector(requestBody(text));
-  const named = members.filter(
-    (m) => m.files.some((f) => requestBody(text).includes(f)) || matches(m.module),
-  );
+  const matches = moduleSelector(text);
+  const named = members.filter((m) => m.files.some((f) => text.includes(f)) || matches(m.module));
   if (named.length)
     return named.length === 1 && named[0] && eligible.includes(named[0]) ? named[0] : undefined;
   return eligible.length === 1 ? eligible[0] : undefined;
@@ -175,6 +173,19 @@ function matching(db: Journal, trust: number, queued: ProductRun, target: Produc
     db.get('recheck', target.id) ||
     db.get('mandate', queued.id) ||
     queued.revision !== 1
+  )
+    return;
+  // Check the original PD input for every projection, route and consumption.
+  // A later click or a restored queue row cannot transfer an excerpt to an
+  // execution whose approval never included it.
+  const input = db.need<ProductInput>('input', queued.id);
+  if (
+    input.session !== queued.session ||
+    input.key !== queued.key ||
+    input.project !== db.project ||
+    input.mode !== queued.mode ||
+    hasTurnReference(input.text) ||
+    Array.from(input.text).length > limit
   )
     return;
   for (const r of [queued, target]) {
@@ -217,16 +228,7 @@ function matching(db: Journal, trust: number, queued: ProductRun, target: Produc
     (!linked || db.get<{ session: string }>('worker-source', queued.session)?.session !== target.session)
   )
     return;
-  const input = db.need<ProductInput>('input', queued.id);
-  if (
-    input.session !== queued.session ||
-    input.key !== queued.key ||
-    input.project !== db.project ||
-    input.mode !== queued.mode ||
-    Array.from(input.text).length > limit
-  )
-    return;
-  return destination(db, input.text, team, linked);
+  return destination(db, input.text.trim(), team, linked);
 }
 
 export function registerFollowUp(db: Journal, job: ProductRun, trust: number, follow: NonNullable<FollowUp>) {
