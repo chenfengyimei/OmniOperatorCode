@@ -219,6 +219,8 @@ pnpm start --project ../omni-demo
 
 基础工程索引包括 [总体架构](docs/architecture/FOUNDATION.md)、[微内核职责](docs/specifications/MICROKERNEL.md)、[依赖表](docs/architecture/DEPENDENCIES.md)、[安全模型](docs/architecture/SECURITY.md)、[协议治理](docs/protocols/GOVERNANCE.md)、[决策登记](docs/decisions/README.md)、[固定参考矩阵](docs/legacy/CORE_MATRIX.md)、[第一阶段计划](docs/roadmap/PHASE1.md)、[风险登记](docs/risks/REGISTER.md) 和 [N00 记录](docs/acceptance/N00.md)。
 隔离基础索引包括 [执行架构](docs/architecture/EXECUTION.md)、[Sandbox 职责](docs/specifications/SANDBOX.md)、[隔离威胁模型](docs/architecture/ISOLATION.md)、[平台矩阵](docs/architecture/PROVIDERS.md)、[Agent 固定矩阵](docs/legacy/AGENT_MATRIX.md)、[内核兼容规范](docs/specifications/KERNEL_COMPATIBILITY.md)、[第二阶段计划](docs/roadmap/PHASE2.md) 和 [N05 记录](docs/acceptance/N05.md)。
+模型与工程索引包括 [模型协议](docs/protocols/models/README.md)、[编程协议](docs/protocols/coding/README.md)、[扩展协议](docs/protocols/extensions/README.md)、[编程参考矩阵](docs/legacy/CODING_MATRIX.md)、[工程运行手册](docs/specifications/CODING.md)、[第五阶段计划](docs/roadmap/PHASE5.md) 和 [N112 记录](docs/acceptance/N112.md)。
+产品与工作台索引包括 [产品架构](docs/architecture/PRODUCT.md)、[产品入口参考矩阵](docs/legacy/PRODUCT_MATRIX.md)、[产品协议](docs/protocols/product/README.md)、[产品预览手册](docs/specifications/PRODUCT.md)、[第六阶段计划](docs/roadmap/PHASE6.md) 和 [产品验收记录](docs/acceptance/PRODUCT.md)。
 
 ## 许可证
 
