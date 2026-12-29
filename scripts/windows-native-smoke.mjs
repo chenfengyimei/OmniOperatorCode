@@ -180,6 +180,47 @@ async function fixture(root) {
   };
 }
 
+// Disposable guest only. Classify location and command discovery without
+// disclosing any exceptional input, execution output or profile path.
+function shellLocation(fs, spawnSync) {
+  const dir = fs.mkdtempSync(process.env.TEMP + '/location-');
+  fs.writeFileSync(dir + '/sample', 'ok');
+  const ps = process.env.SystemRoot + '/System32/WindowsPowerShell/v1.0';
+  const prefix = String.raw`$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; Import-Module ($PSHOME+'\Modules\Microsoft.PowerShell.Management\Microsoft.PowerShell.Management.psd1'); Import-Module ($PSHOME+'\Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1'); `;
+  const probe = String.raw`$d=[Environment]::CurrentDirectory; $phase=10; try {
+    $null=New-PSDrive -Name Work -PSProvider FileSystem -Root $d; $phase=11;
+    Set-Location -LiteralPath 'Work:\'; $phase=12;
+    if ($PWD.ProviderPath.TrimEnd([char]92) -ne $d) {exit 13}; $phase=14;
+    if ((Get-Content -Raw sample) -ne 'ok') {exit 15}; $phase=16;
+    node --version; if ($LASTEXITCODE -ne 0) {exit 17}
+  } catch { [Console]::Error.WriteLine($_.Exception.GetType().Name); exit $phase }`;
+  const input = fs.openSync(dir + '/sample', 'r');
+  const output = fs.openSync(dir + '/capture', 'wx+');
+  const r = spawnSync(
+    ps + '/powershell.exe',
+    ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', prefix + probe],
+    {
+      cwd: dir,
+      env: { ...process.env, PSModulePath: ps + '/Modules' },
+      windowsHide: true,
+      stdio: [input, output, output],
+      timeout: 8000,
+    },
+  );
+  fs.closeSync(input);
+  fs.closeSync(output);
+  const text = fs.readFileSync(dir + '/capture', 'utf8');
+  process.stderr.write(
+    'OMNI_GUEST_location_' +
+      (r.error?.code ?? r.status) +
+      '_' +
+      (text.includes(process.version) ? 'node' : 'none') +
+      '_' +
+      (text.match(/[A-Za-z]+(?:Exception|NotFound)/)?.[0] ?? 'clean') +
+      ' ',
+  );
+}
+
 try {
   // Report only the fixed launch stage and exit status. Never echo commands,
   // script bodies, arguments, paths or provider output.
@@ -240,6 +281,7 @@ if (process.argv[2] === 'cancel') {
 } else if (process.argv[2] === 'read') {
   try { fs.writeFileSync('out/denied','bad',{flag:'wx'}); process.exitCode=73; }
   catch (err) { if(!['EACCES','EPERM'].includes(err.code)) throw err; }
+  (${shellLocation.toString()})(fs,spawnSync);
   const input=fs.openSync('candidate.json','r');
   const output=fs.openSync(process.env.TEMP+'/log','wx+');
   const result=spawnSync(process.execPath,['--version'],{windowsHide:true,detached:true,stdio:[input,output,output],timeout:5000});
@@ -392,50 +434,11 @@ if (process.argv[2] === 'cancel') {
       result.outputDigest === digest(''),
     );
   }
-  if (diagnostic.exit !== 0 || failed.output.trim() !== 'failure-7') {
-    // Only classify the fixed fixture. Never print script output, paths or input.
-    const tags = (text) =>
-      text
-        .match(
-          /\b(?:[a-zA-Z]+(?:Exception|Error|NotFound|Denied)|Get-Content|Write-Output|Import-Module|Add-PSSnapin|PermissionDenied|UnauthorizedAccess|ObjectNotFound|InvalidOperation|InvalidArgument|CommandNotFound|CouldNotAutoloadMatchingModule|Microsoft\.PowerShell\.\w+|True|False|receipt-42|failure-7|probe-\d+)\b/g,
-        )
-        ?.slice(0, 16) ?? [];
-    console.log('Windows shell errors', tags(diagnostic.output), tags(failed.output));
-    const path = "$PSHOME+'\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1'";
-    const test = "if ((Get-Content -Raw app.js) -match '42') { Write-Output 'probe-42' }";
-    for (const [name, script] of [
-      [
-        'cwd',
-        "[Console]::WriteLine([IO.File]::Exists('app.js')); [Console]::WriteLine([IO.File]::Exists(" +
-          path +
-          ")); [Console]::WriteLine([Environment]::CurrentDirectory.EndsWith('Windows'))",
-      ],
-      ['pwd', '[Console]::WriteLine($PWD.Path -eq [Environment]::CurrentDirectory)'],
-      ['cmdlet', test],
-      ['utility', "Write-Output 'probe-1'"],
-      ['import', 'Import-Module (' + path + ') -ErrorAction Stop; ' + test],
-      ['core', "Get-Command Import-Module; [Console]::WriteLine('probe-2')"],
-      [
-        'absolute',
-        "$ExecutionContext.SessionState.Path.SetLocation('Microsoft.PowerShell.Core\\FileSystem::'+[Environment]::CurrentDirectory); " +
-          test,
-      ],
-      ['builtin', "$PSModuleAutoLoadingPreference='None'; " + test],
-      [
-        'managed',
-        'Import-Module -Assembly ([Microsoft.PowerShell.Commands.GetContentCommand].Assembly) -ErrorAction Stop; Import-Module -Assembly ([Microsoft.PowerShell.Commands.WriteOutputCommand].Assembly) -ErrorAction Stop; ' +
-          test,
-      ],
-      ['node', "& node --version; if ($LASTEXITCODE -eq 0) { [Console]::WriteLine('probe-3') }"],
-    ]) {
-      const result = await shell(
-        "$ErrorActionPreference='Stop'; try { " +
-          script +
-          " } catch { [Console]::WriteLine($_.FullyQualifiedErrorId); $e=$_.Exception; while($e) { [Console]::WriteLine($e.GetType().Name); foreach ($f in [Diagnostics.StackTrace]::new($e).GetFrames()) { $m=$f.GetMethod(); [Console]::WriteLine('FRAME-'+$m.DeclaringType.Name+'.'+$m.Name) }; $e=$e.InnerException }; exit 9 }",
-      );
-      const frames = result.output.match(/FRAME-[\w]+\.[\w]+/g)?.slice(0, 12) ?? [];
-      console.log('Windows shell probe', name, result.exit, tags(result.output).join(','), frames.join(','));
-    }
+  for (const item of [diagnostic, failed]) {
+    const tags = item.output.match(
+      /\b(?:[a-zA-Z]+(?:Exception|NotFound|Denied)|Get-Content|Write-Output|Import-Module|New-PSDrive|Set-Location|receipt-42|failure-7)\b/g,
+    );
+    if (tags) console.log('Windows shell response', tags.slice(0, 8));
   }
   assert.equal(checked.status, 'passed');
   assert.equal(diagnostic.exit, 0);
@@ -444,6 +447,12 @@ if (process.argv[2] === 'cancel') {
   assert.equal(failed.status, 'failed');
   assert.equal(failed.output.trim(), 'failure-7');
   const native = await shell('node --version');
+  console.log(
+    'Windows child',
+    native.exit,
+    native.output.length,
+    native.output.match(/\b[A-Za-z]+(?:Error|Exception|NotFound)\b/g)?.slice(0, 4),
+  );
   assert.equal(native.exit, 0);
   assert.equal(native.output.trim(), process.version);
   for (const [i, item] of sequential.entries()) {

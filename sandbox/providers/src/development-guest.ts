@@ -390,11 +390,15 @@ async function runWindowsCheck(
           '-OutputFormat',
           'Text',
           '-Command',
-          "$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); " +
+          "try { $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); " +
             "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1') -ErrorAction Stop; " +
             "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop; " +
-            'Set-Location -LiteralPath ([Environment]::CurrentDirectory) -ErrorAction Stop; ' +
-            "[IO.File]::WriteAllText($env:OMNI_START,'1');\n" +
+            // Resolve relative paths below this PSDrive. Setting a full
+            // C:\Users\... location probes each private ancestor instead.
+            '$null=New-PSDrive -Name Work -PSProvider FileSystem -Root ([Environment]::CurrentDirectory) -ErrorAction Stop; ' +
+            "Set-Location -LiteralPath 'Work:\\' -ErrorAction Stop; " +
+            "if ($PWD.ProviderPath.TrimEnd([char]92) -ne [Environment]::CurrentDirectory) { throw 'Location' }; " +
+            "[IO.File]::WriteAllText($env:OMNI_START,'1') } catch { [Console]::Error.WriteLine('Shell initialization failed: '+$_.Exception.GetType().Name); exit 1 };\n" +
             args.at(-1),
         ]
       : args;
@@ -424,7 +428,7 @@ async function runWindowsCheck(
     clearInterval(guard);
     // An exit from the console host before it dispatches the command
     // cannot certify success, even if the OS returned zero.
-    if (shell && code === 0 && !existsSync(started)) reason ??= 'ENOEXEC';
+    if (shell && !existsSync(started)) reason ??= 'ENOEXEC';
     const size = fstatSync(fd).size;
     if (size > inputLimits.total) reason ??= 'EFBIG';
     const buffer = Buffer.alloc(65536);

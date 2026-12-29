@@ -702,3 +702,5 @@ macOS ARM64、Node 24.16.0、pnpm 11.25.0。在独立目录构造无效执行身
 [e5bda5d Windows 复测](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52636386017) 中长路径检查通过，PowerShell 冷启动仍超过短测时限，Job 排空后退出 124，Edge 也收到了失败结果。现在从系统 PowerShell 自带路径显式载入文件管理与常用命令模块，设定本次任务的工作目录后才记录启动。增加从 PowerShell 运行随包 Node 的版本回执。短测中的 Super 已依赖终端，改为底层命令检查通过后再进行工作台阶段，默认三平台矩阵不变。本机提供方构建、传输、Sandbox 契约、产品宿主及架构通过，Sandbox 和工作流 72 项通过。上个节点的并发 ACL 对照纳入本轮复测。
 
 [80af613 Windows 复测](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52637130084) 中三个项目都得到正确结果，但运行前后 SDDL 原始摘要不一致。拆分目录与文件、串行与并发，精确比较每条访问规则、继承位、顺序和保护标志。首次系统继承传播允许增加 AI 状态，之后要求整个状态保持稳定。日志只列是否相等和继承状态，实际授权差异仍会失败。未提前认定差异原因。传输及 Sandbox 和工作流 72 项通过。
+
+[a4f8819 Windows 复测](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52637445589) 中目录和文件的每条访问规则、顺序、继承位、保护属性不变。仅首次传播后增加系统 AI 标记，三个并发项目没有进一步变化。系统模块加载和当前目录解析得到改善，但 Set-Location 对完整路径逐级规范化时仍因无权读取上级而失败。PowerShell 改用进程内临时文件系统驱动器，验证实际提供方路径后才执行指令，初始化失败不产生成功证明。不映射宿主盘符、不改变执行策略。加入独立位置检查，仅输出步骤和异常分类。macOS 构建、传输、契约、架构、宿主短测及 72 项回归通过。
