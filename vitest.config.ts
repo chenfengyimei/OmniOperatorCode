@@ -21,7 +21,9 @@ export default defineConfig({
         test: { name: 'performance', include: [measurements], sequence: { groupOrder: 1 }, maxWorkers: 1 },
       },
     ],
-    testTimeout: 15000,
+    // The Windows suite opens several independent project hosts in one
+    // test. Keep each product RPC timeout and two-file parallelism intact.
+    testTimeout: hostedWindows ? 45000 : 15000,
     hookTimeout: 15000,
     passWithNoTests: false,
     // The real Docker suites independently compare before/after engine inventories.

@@ -99,7 +99,7 @@ try {
         // in which the wait has expired but the reply won the next load.
         Atomics.wait = (array, slot, value, ms) => {
           const result = wait(array, slot, value, ms);
-          if (ms !== 6000 || slot !== 0 || value !== 0) return result;
+          if ((ms !== 6000 && ms !== 10500) || slot !== 0 || value !== 0) return result;
           assert.equal(Atomics.load(array, 0), 1);
           injected++;
           return 'timed-out';
@@ -110,7 +110,7 @@ try {
       await assert.rejects(scan(key), { message: 'UNAVAILABLE' });
       if (fault === 'reply-missing') {
         timeoutMs = Math.round(performance.now() - start);
-        assert(timeoutMs >= 5900 && timeoutMs < 12500);
+        assert(timeoutMs >= 10400 && timeoutMs < 12500);
       }
     } finally {
       process.env.SystemRoot = sys;

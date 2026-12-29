@@ -12,6 +12,7 @@ import {
   matchesRun,
   matchesSave,
   matchesTicket,
+  recoverIntent,
   resolvedIntent,
   validRecent,
   verifiedIntent,
@@ -487,3 +488,36 @@ assert.equal(
   'declined',
 );
 console.log('Web intent and delivery receipt correlation passed');
+
+// First-launch configuration may settle after a short gateway interruption.
+{
+  const command = { action: 'prepareBuild', key: randomUUID(), stamp: 'a'.repeat(64) };
+  const binding = bindWrite({ id: randomUUID(), trust: 2 }, command);
+  const row = { action: command.action, key: command.key, at: 1, trust: 2, hash: await binding.digest };
+  let reads = 0;
+  const receipt = await recoverIntent(
+    async (body) => {
+      assert.deepEqual(body, { action: 'lookup', intent: command.key });
+      if (++reads === 1) throw Error('UNAVAILABLE');
+      return { intent: { ...row, state: reads === 2 ? 'checking' : 'accepted' } };
+    },
+    command,
+    binding,
+  );
+  assert.equal(reads, 3);
+  assert.equal(receipt?.state, 'accepted');
+  assert.equal(
+    await recoverIntent(async () => ({ intent: { ...row, state: 'accepted', trust: 3 } }), command, binding),
+    undefined,
+  );
+  await assert.rejects(
+    recoverIntent(
+      async () => {
+        throw Error('DENIED');
+      },
+      command,
+      binding,
+    ),
+    /DENIED/,
+  );
+}

@@ -3606,7 +3606,7 @@ export interface BuildOptions {
   stamp: string;
   index: number;
   engine: 'missing' | 'invalid' | 'registered' | 'unsupported';
-  platform: 'linux' | 'vz' | 'wsl2' | 'other';
+  platform: 'linux' | 'vz' | 'wsl2' | 'windows' | 'other';
   source: 'none' | 'managed' | 'external' | 'invalid';
   /**
    * @minItems 0

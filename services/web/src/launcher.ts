@@ -10,6 +10,7 @@ import { exclusive } from '@omnioperator/product-store';
 import { ensureDefault } from './bootstrap.js';
 import { localTarget, openWindow, prepareWindow } from './desktop.js';
 import {
+  type DesktopDialog,
   chooseDirectory,
   chooseEngine,
   confirmBrowser,
@@ -144,6 +145,7 @@ async function reopen(
 }
 
 type Native = {
+  panel: DesktopDialog;
   signal: AbortSignal;
   confirm(path: string): Promise<boolean>;
   present(grant: { file: string; origin: string; instance: string; build: string; owned: boolean }): void;
@@ -238,14 +240,19 @@ export async function launchWeb(options: Options) {
     const web = await startWeb({
       root,
       assets,
-      ...(shared && !manual && (target || native) ? { confirmBrowser } : {}),
+      ...(shared && !manual && (target || native)
+        ? {
+            confirmBrowser: (origin, code, paths, signal) =>
+              confirmBrowser(origin, code, paths, signal, native?.panel),
+          }
+        : {}),
       invalidated: (id) => {
         native?.invalidate();
         output('项目入口已失效 ' + id + ' · 含此项目的旧页面已撤权，请核对目录与授信后重新加入。');
       },
-      directories,
+      directories: directories(native?.panel),
       async selectEngine(signal) {
-        const selected = await chooseEngine(signal);
+        const selected = await chooseEngine(signal, native?.panel);
         if (!selected) return;
         return {
           path: selected.path,
@@ -367,8 +374,11 @@ export async function launchWeb(options: Options) {
           if (auto && !lifetime.signal.aborted) {
             auto = false;
             initial = undefined;
-            if (shared && (target || native) && !process.env['CI'])
+            if (shared && (target || native) && !process.env['CI']) {
+              // Preparation records its state before the first asynchronous
+              // check. Let the workbench open while the installer continues.
               void prepareEnvironment().catch(() => output('无法读取构建设置。请核对本机档案权限。'));
+            }
             await open(info.id);
           }
         } catch {

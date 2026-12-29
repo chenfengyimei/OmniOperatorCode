@@ -92,6 +92,12 @@ export function decodeSelection(text: string, crlf = false) {
   return path && safe(path);
 }
 
+export type DesktopDialog = (
+  signal: AbortSignal,
+  info?: { message: string; show?: string; engine?: boolean; browser?: boolean },
+  engine?: boolean,
+) => Promise<string>;
+
 async function dialog(
   signal: AbortSignal,
   info?: { message: string; show?: string; engine?: boolean; browser?: boolean },
@@ -235,10 +241,16 @@ export function pendingDirectory(input: string, created: number) {
 }
 
 export const chooseDirectory = (signal: AbortSignal) => dialog(signal);
-export async function confirmBrowser(origin: string, code: string, paths: string[], signal: AbortSignal) {
+export async function confirmBrowser(
+  origin: string,
+  code: string,
+  paths: string[],
+  signal: AbortSignal,
+  panel: DesktopDialog = dialog,
+) {
   if (!/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(origin) || !/^[0-9A-F]{8}$/.test(code) || !paths.length)
     throw Error('INVALID');
-  const answer = await dialog(signal, {
+  const answer = await panel(signal, {
     browser: true,
     message: [
       '只在你刚点击「连接此浏览器」，且地址与核对码都一致时允许。',
@@ -270,15 +282,15 @@ export async function confirmStart(path: string, signal: AbortSignal) {
   }
 }
 
-export const directories = {
+export const directories = (panel: DesktopDialog = dialog) => ({
   async show(current: string, signal: AbortSignal) {
-    await dialog(signal, { message: safe(current), show: current });
+    await panel(signal, { message: safe(current), show: current });
   },
   async choose(current: string, signal: AbortSignal) {
-    const input = await chooseDirectory(signal);
+    const input = await panel(signal);
     if (!input || signal.aborted) return;
     const choice = pendingDirectory(input, Date.now());
-    const confirmed = await dialog(signal, {
+    const confirmed = await panel(signal, {
       message: [
         'OmniOperatorCode · 所选项目',
         choice.path,
@@ -292,7 +304,7 @@ export const directories = {
     if (!confirmed || signal.aborted) return;
     return { path: choice.path, check: choice.confirm(choice.code, Date.now()) };
   },
-};
+});
 
 // A native confirmation binds the exact installation manifest and launcher
 // metadata. Bridge secrets stay in the original private installation.
@@ -327,7 +339,14 @@ export function engineRegistration(path: string) {
   if (kind === 'windows-powershell-v1') {
     if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('UNAVAILABLE');
     const node = join(path, 'bin', 'node.exe');
-    if (!privateItem(node).isFile() || realpathSync(node) !== node) throw Error('DENIED');
+    const runtime = privateItem(node);
+    if (
+      !runtime.isFile() ||
+      runtime.nlink !== 1 ||
+      realpathSync(node) !== node ||
+      sha(readFileSync(node)) !== executableDigest
+    )
+      throw Error('DENIED');
     return { path, manifest: sha(manifest), kind };
   }
   if (process.platform === 'linux') return { path, manifest: sha(manifest) };
@@ -344,8 +363,8 @@ export function engineRegistration(path: string) {
     throw Error('INVALID');
   return { path, manifest: sha(manifest), bridge: sha(bridge) };
 }
-export async function chooseEngine(signal: AbortSignal) {
-  const input = await dialog(signal, undefined, true);
+export async function chooseEngine(signal: AbortSignal, panel: DesktopDialog = dialog) {
+  const input = await panel(signal, undefined, true);
   if (!input || signal.aborted) return;
   const selection = pendingDirectory(input, Date.now());
   let original: string;
@@ -354,7 +373,7 @@ export async function chooseEngine(signal: AbortSignal) {
   } catch {
     throw Error('INVALID');
   }
-  const confirmed = await dialog(signal, {
+  const confirmed = await panel(signal, {
     engine: true,
     message: [
       '仅选择由你安装并核验的专用隔离环境。不要选择项目或下载目录。',

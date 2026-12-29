@@ -1,12 +1,39 @@
 import assert from 'node:assert/strict';
+import { workbench } from '@omnioperator/product-sdk/workbench-v1';
+import { createHash, randomUUID } from 'node:crypto';
+import { setTimeout as wait } from 'node:timers/promises';
 import { execFileSync, fork } from 'node:child_process';
-import { mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, statSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { connect } from '@omnioperator/product-sdk';
 
-const base = mkdtempSync(join(tmpdir(), 'omni-app-default-'));
+const base = realpathSync(mkdtempSync(join(tmpdir(), 'omni app 默认-')));
+const digest = (data) => createHash('sha256').update(data).digest('hex');
+async function stopWindow() {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  const stopped = once(child, 'exit');
+  if (child.connected) child.disconnect();
+  const timer = setTimeout(() => child.kill(), 6000);
+  const [code] = await stopped;
+  clearTimeout(timer);
+  assert.equal(code, 0, 'gateway must exit cleanly');
+}
+async function installed(since) {
+  const file = join(root, 'build-default.json');
+  for (let n = 0; n < 600; n++) {
+    if (existsSync(file)) {
+      const row = JSON.parse(readFileSync(file, 'utf8'));
+      if (row.at > since && !['checking', 'installing'].includes(row.state)) {
+        assert.equal(row.state, 'ready');
+        return row.at;
+      }
+    }
+    await wait(50);
+  }
+  throw Error('Automatic Windows environment did not settle');
+}
 const root = join(base, 'profile');
 const workspace = join(base, 'workspace');
 let child;
@@ -16,29 +43,45 @@ try {
   delete process.env.OPENCODE_GO_API_KEY;
   client = await connect({ root });
   daemonPid = (await client.call('daemon.status', {})).pid;
-  child = fork('services/web/dist/app-entry.js', [], {
-    env: { ...process.env, OMNICODE_HOME: root, CI: '1', OMNICODE_AUTO_BUILD: '0' },
-    windowsHide: true,
-    detached: false,
-    stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-  });
-  const stderr = [];
-  child.stderr.setEncoding('utf8').on('data', (value) => stderr.push(value));
-  const first = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(Error('default workspace startup timed out')), 10000);
-    child.on('message', (value) => {
-      clearTimeout(timer);
-      resolve(value);
+  const testEnv = { ...process.env, OMNICODE_HOME: root };
+  // A hosted runner sets CI=true globally. This script intentionally verifies
+  // the real desktop first-run path on Windows, so do not let the test inherit
+  // the automation skip switches. Non-Windows keeps its offline smoke path.
+  delete testEnv.CI;
+  delete testEnv.OMNICODE_AUTO_BUILD;
+  if (process.platform !== 'win32') {
+    // macOS and Linux require their platform-specific guest fixtures. Keep
+    // this short startup test offline there, while Windows exercises the
+    // real native PowerShell auto-provisioning path.
+    testEnv.CI = '1';
+    testEnv.OMNICODE_AUTO_BUILD = '0';
+  }
+  let last = 0,
+    installation,
+    nodeIdentity;
+  for (let boot = 0; boot < (process.platform === 'win32' ? 2 : 1); boot++) {
+    child = fork('services/web/dist/app-entry.js', [], {
+      env: testEnv,
+      windowsHide: true,
+      detached: process.platform === 'win32',
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     });
-    child.once('exit', (code) => {
-      clearTimeout(timer);
-      reject(Error('default workspace startup exited with ' + code));
+    const stderr = [];
+    child.stderr.setEncoding('utf8').on('data', (value) => stderr.push(value));
+    const first = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error('default workspace startup timed out')), 30000);
+      child.on('message', (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      });
+      child.once('exit', (code) => {
+        clearTimeout(timer);
+        reject(Error('default workspace startup exited with ' + code));
+      });
     });
-  });
-  assert.equal(first.type, 'ready', JSON.stringify(first) + stderr.join(''));
-  assert.equal(first.owned, true);
-  assert.equal(stderr.join(''), '');
-  try {
+    assert.equal(first.type, 'ready', JSON.stringify(first) + stderr.join(''));
+    assert.equal(first.owned, true);
+    assert.equal(stderr.join(''), '');
     const projects = await client.call('projects.list', {});
     assert.equal(projects.length, 1);
     const info = await client.call('projects.status', { project: projects[0].id });
@@ -46,6 +89,50 @@ try {
     assert.equal(info.path, realpathSync(workspace));
     assert.deepEqual(readdirSync(workspace), ['.omnioperator-default-workspace-v1']);
     if (process.platform === 'win32') {
+      last = await installed(last);
+      const engine = JSON.parse(readFileSync(join(root, 'build-engine.json'), 'utf8'));
+      const native = join(root, '.omni-windows-native-v1');
+      const node = join(native, 'bin', 'node.exe');
+      const identity = statSync(node, { bigint: true }).ino;
+      assert.equal(engine.path, native);
+      assert.equal(engine.kind, 'windows-powershell-v1');
+      assert.match(engine.automatic, /^[0-9a-f]{64}$/);
+      assert.equal(engine.bridge, undefined);
+      assert(!existsSync(join(native, 'bridge.key')));
+      const fixture = readFileSync(join(native, 'fixture.json'));
+      assert.equal(engine.manifest, digest(fixture));
+      assert.equal(JSON.parse(fixture).executableDigest, digest(readFileSync(process.execPath)));
+      assert.equal(digest(readFileSync(node)), JSON.parse(fixture).executableDigest);
+      const params = { project: info.id, trust: info.revision };
+      const { generation } = await workbench({ ...params, generation: 0, body: { action: 'open' } }, root);
+      const call = (body) => workbench({ ...params, generation, body }, root);
+      const view = await call({ action: 'buildOptions' });
+      assert.equal(view.engine, 'registered');
+      assert.equal(view.platform, 'windows');
+      if (!boot) {
+        installation = engine;
+        nodeIdentity = identity;
+        await call({
+          action: 'modelConfigure',
+          provider: 'local',
+          port: 11434,
+          name: 'Local',
+          model: 'offline',
+          key: randomUUID(),
+          revision: 0,
+        });
+        const before = await call({ action: 'buildDefaults' });
+        assert.equal(before.state, 'prepare');
+        const key = randomUUID();
+        await call({ action: 'prepareBuild', stamp: before.stamp, key });
+        assert.equal((await call({ action: 'lookup', intent: key })).intent.state, 'accepted');
+      } else {
+        assert.deepEqual(engine, installation);
+        assert.equal(identity, nodeIdentity);
+        assert.equal(view.index, 1);
+      }
+      assert.equal((await call({ action: 'buildDefaults' })).state, 'ready');
+      assert.equal((await call({ action: 'readiness' })).state, 'declared');
       // Check the actual console attachment, even on a headless runner.
       // Only examine the processes owned by this disposable launch.
       const program = String.raw`
@@ -86,41 +173,28 @@ foreach($target in $targets) {
       );
       console.log('desktop gateway, daemon and project hosts have no console');
     }
-  } finally {
-    client.close();
+    await stopWindow();
   }
 } finally {
-  if (child && child.exitCode === null) {
-    const stopped = once(child, 'exit').catch(() => {});
-    if (child.connected) child.disconnect();
-    const timer = setTimeout(() => child.kill(), 3500);
-    await stopped;
-    clearTimeout(timer);
-  }
-  client?.close();
-  if (daemonPid) {
-    try {
-      process.kill(daemonPid, 'SIGTERM');
-    } catch {
-      /* The daemon may already have exited with the temporary profile. */
-    }
-    for (let i = 0; i < 40; i++) {
+  try {
+    await stopWindow();
+  } finally {
+    if (client) {
       try {
-        process.kill(daemonPid, 0);
-      } catch {
-        break;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    if (process.platform === 'win32') {
-      try {
-        execFileSync('taskkill.exe', ['/PID', String(daemonPid), '/T', '/F'], {
-          windowsHide: true,
-          stdio: 'ignore',
-          timeout: 5000,
-        });
-      } catch {
-        // The daemon may have exited between the bounded wait and taskkill.
+        assert.deepEqual(await client.call('daemon.stop', {}), { stopping: true });
+        for (let n = 0; daemonPid && n < 150; n++) {
+          try {
+            process.kill(daemonPid, 0);
+          } catch (e) {
+            assert.equal(e.code, 'ESRCH');
+            daemonPid = undefined;
+            break;
+          }
+          await wait(50);
+        }
+        assert(!daemonPid, 'daemon did not close');
+      } finally {
+        client.close();
       }
     }
   }

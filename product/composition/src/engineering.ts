@@ -38,7 +38,13 @@ import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
 import type { Policy } from '@omnioperator/sb-contracts';
-import { developmentResources, directoryPort, openContainer, openJournal } from '@omnioperator/sb-providers';
+import {
+  developmentResources,
+  directoryPort,
+  openContainer,
+  openJournal,
+  openWindows,
+} from '@omnioperator/sb-providers';
 import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { developerCriteria, engineeringLimits, fitsInstruction } from './build-budget.js';
@@ -268,9 +274,7 @@ export function prepareBuild(
     ...(units && { units }),
     ...(development &&
       permitted.length && {
-        diagnostic: (process.platform === 'win32' ? 'powershell-v1' : 'bash-v1') as
-          | 'bash-v1'
-          | 'powershell-v1',
+        diagnostic: (nativeWindows ? 'powershell-v1' : 'bash-v1') as 'bash-v1' | 'powershell-v1',
       }),
     ...(regression && { regression }),
 
@@ -394,8 +398,12 @@ export async function build(
   const { spec, content, chunks } = plan;
   requireThat(!spec.direct || (!spec.mandate && !spec.independentReview), 'DENIED');
   const { image, executableDigest } = spec;
-  const nativeWindows =
-    process.platform === 'win32' && registeredEngine(directory)?.kind === 'windows-powershell-v1';
+  const engineRegistration = process.platform === 'win32' ? registeredEngine(directory) : undefined;
+  const windowsNodePath =
+    engineRegistration?.kind === 'windows-powershell-v1'
+      ? join(engineRegistration.path, 'bin', 'node.exe')
+      : undefined;
+  const nativeWindows = windowsNodePath !== undefined;
   requireThat(process.platform === 'linux' || nativeWindows, 'UNAVAILABLE');
   const ticket = checkRecord('pd12', db.need('approval', id));
   requireThat(
@@ -474,7 +482,11 @@ export async function build(
     bootId: randomUUID(),
   };
   await delay(0, undefined, { signal });
-  const probe = await openContainer(options);
+  // The Windows provider is a native AppContainer path. It must be probed
+  // with the same pinned Node executable that will be used by the qualified
+  // execution below. Linux keeps the container provider and its image.
+  const windowsOptions = nativeWindows ? { ...options, nodePath: windowsNodePath } : undefined;
+  const probe = windowsOptions ? await openWindows(windowsOptions) : await openContainer(options);
   requireThat(probe.ok, 'UNAVAILABLE');
   const { workspace, identity, inputDigest } = probe.value;
   const ref: ExecutionRef = {
@@ -622,14 +634,8 @@ export async function build(
       },
       {
         version: '2.0.0',
-        source: nativeWindows
-          ? {
-              kind: 'windows-appcontainer' as const,
-              options: {
-                ...options,
-                nodePath: join(registeredEngine(directory)?.path ?? '', 'bin', 'node.exe'),
-              },
-            }
+        source: windowsOptions
+          ? { kind: 'windows-appcontainer' as const, options: windowsOptions }
           : { kind: 'linux-container' as const, options },
         policy,
         inputDigest,
@@ -966,7 +972,7 @@ export async function build(
       validator: {
         id: 'receipts',
         author: 'validator',
-        environment: process.platform === 'win32' ? 'windows-appcontainer' : 'linux-container',
+        environment: backendId,
         version: '1.0.0',
         verify: ({ operations, allocation, task, output: result }) => {
           try {
@@ -1157,7 +1163,7 @@ export async function build(
             scope: () => capacity.scope,
             available: () => ({
               authorized: live() && ticket.expires > Date.now(),
-              environment: process.platform === 'win32' ? 'windows-appcontainer' : 'linux-container',
+              environment: backendId,
               requests: capacity.requests,
             }),
             snapshot(allocation) {
@@ -1497,8 +1503,7 @@ export async function build(
           requireThat(
             proof.author === 'validator' &&
               proof.validator === 'receipts' &&
-              proof.environment ===
-                (process.platform === 'win32' ? 'windows-appcontainer' : 'linux-container') &&
+              proof.environment === backendId &&
               proof.until > Date.now(),
             'REVIEW',
           );

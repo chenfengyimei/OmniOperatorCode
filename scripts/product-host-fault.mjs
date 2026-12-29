@@ -46,7 +46,12 @@ try {
     assert([join(dir, 'A'), join(dir, 'B')].includes(project.path));
     assert.equal(rest[0].windowsHide, true, 'A project child must never open a console');
     assert.equal(rest[0].silent, true);
-    assert.notEqual(rest[0].detached, true);
+    assert(!Object.hasOwn(rest[0].env, 'PATH'));
+    if (process.platform === 'win32') {
+      for (const name of ['SystemRoot', 'TEMP', 'TMP', 'USERPROFILE'])
+        assert.equal(rest[0].env[name], process.env[name]);
+    }
+    assert.equal(rest[0].detached, process.platform === 'win32');
     const child = fork(file, args, ...rest);
     children.set(project.id, child);
     return child;

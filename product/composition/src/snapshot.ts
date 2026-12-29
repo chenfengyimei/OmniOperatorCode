@@ -118,7 +118,9 @@ function folder(path: string) {
   mkdirSync(path, { recursive: true, mode: 0o700 });
   const st = lstatSync(path);
   requireThat(
-    realpathSync(path) === path && st.isDirectory() && st.uid === process.getuid?.() && !(st.mode & 0o077),
+    realpathSync(path) === path &&
+      st.isDirectory() &&
+      (process.platform === 'win32' || (st.uid === process.getuid?.() && !(st.mode & 0o077))),
     'DENIED',
   );
   return path;

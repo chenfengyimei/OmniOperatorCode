@@ -534,3 +534,7 @@ WB12 的 `workerThread` 最多返回 256 次调用及 256 条操作，`workerSte
 ## WB 1.41 · 会话目录执行状态
 
 沿用 WB08 的 `sessionDirectory`。新客户端可传 `includeActivity: true`，同一项目、授信、宿主代次和水位下，每个会话及 Worker 行都有布尔值 `running`。未传时保留 1.40 格式，传入 false 或其他值拒绝。仅已执行中的运行可标记，排队、暂停和待审批单独处理。Worker 状态由本人执行步骤、单人指派及其续聊决定，不能按上级会话、拖放分组或其他人的步骤推断。跨页总数与下一页位置应和实际行数相符。见 [ADR-321](../../decisions/README.md#adr-321-按会话和派工标识显示执行状态)。
+
+## WB 1.42 · Windows 原生环境
+
+WB19 的 `buildOptions.platform` 增加 `windows`，表示 Windows x64 默认的 PowerShell 与 AppContainer。用户显式登记的桥接环境仍显示 `wsl2`。工作台、桌面共用客户端和网关一起协商版本。1.11–1.41 客户端收到原生环境时投影为 `other`，旧版时长与文件上限不变。没有新写命令、路径字段或授信，保留 1.41 及以前的锁与原档案。引擎目录由本机选择器确认，浏览器不能指定程序或目录。

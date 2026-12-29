@@ -33,10 +33,10 @@ function checked(value: Launch) {
   return value;
 }
 
-export async function choose() {
+export async function choose(engine = false) {
   const result = await dialog.showOpenDialog({
-    title: '选择项目文件夹',
-    properties: ['openDirectory', 'createDirectory'],
+    title: engine ? '选择已安装的隔离环境目录' : '选择项目文件夹',
+    properties: engine ? ['openDirectory'] : ['openDirectory', 'createDirectory'],
   });
   return result.canceled ? undefined : result.filePaths[0];
 }
@@ -55,7 +55,6 @@ export function sidecar(path: string | undefined, lost: () => void, invalidated:
     'TMPDIR',
     'TMP',
     'TEMP',
-    'PATH',
     'SystemRoot',
     'WINDIR',
     'USERPROFILE',
@@ -71,14 +70,18 @@ export function sidecar(path: string | undefined, lost: () => void, invalidated:
     'OMNICODE_HOME',
     'OMNICODE_AUTO_BUILD',
     'CI',
-  ])
+  ]) {
+    if (app.isPackaged && key === 'CI') continue;
     if (process.env[key]) env[key] = process.env[key];
+  }
   // The packaged shell disables Electron-as-Node. Run only the pinned product binary.
   const child = spawn(execPath, path ? [entry, path] : [entry], {
     env,
     cwd: app.getPath('userData'),
     shell: false,
-    detached: false,
+    // Keep the sidecar independent from Electron. On Windows this also
+    // prevents the pinned Node runtime from inheriting a terminal window.
+    detached: process.platform === 'win32',
     windowsHide: true,
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
   });
@@ -94,7 +97,7 @@ export function sidecar(path: string | undefined, lost: () => void, invalidated:
           lost();
           return;
         }
-        if (active) return;
+        if (active && (value.type === 'failure' || value.type === 'ready')) return;
         if (value.type === 'failure') throw Error(value.code);
         if (value.type === 'ready') {
           const grant = checked(value);
@@ -102,26 +105,41 @@ export function sidecar(path: string | undefined, lost: () => void, invalidated:
           resolve(grant);
           return;
         }
-        if (value.type !== 'confirm' && value.type !== 'choose') throw Error('INVALID');
-        const answer =
-          value.type === 'choose'
-            ? await choose()
-            : (
-                await dialog.showMessageBox({
-                  type: 'question',
-                  title: '首次打开项目',
-                  message: '信任这个项目文件夹？',
-                  detail:
-                    value.path +
-                    '\n\n信任后允许本机索引、使用全局模型，并在以后启动时恢复。请只打开可信项目。',
-                  buttons: ['取消', '信任并打开'],
-                  defaultId: 0,
-                  cancelId: 0,
-                })
-              ).response === 1;
+        // Only the trusted gateway owns this IPC channel. A project change
+        // after startup still needs its own native user confirmation.
+        if (!/^[0-9a-f-]{36}$/.test(value.id)) throw Error('INVALID');
+        let answer: string | boolean | undefined;
+        if (value.type === 'choose' || value.type === 'chooseEngine') {
+          answer = await choose(value.type === 'chooseEngine');
+        } else {
+          const question = new Map([
+            ['confirm', ['信任这个项目文件夹？', '信任并打开']],
+            ['trust', ['信任并打开项目？', '信任并打开']],
+            ['engine', ['为所有项目切换隔离环境？', '注册环境']],
+            ['browser', ['允许这个浏览器连接？', '允许连接']],
+            ['show', ['当前工作目录', '完成']],
+          ]).get(value.type);
+          if (!question || typeof value.path !== 'string') throw Error('INVALID');
+          const show = value.type === 'show';
+          const result = await dialog.showMessageBox({
+            type: show ? 'info' : 'question',
+            title: 'OmniOperatorCode',
+            message: question[0] ?? '',
+            detail:
+              value.path +
+              (value.type === 'confirm'
+                ? '\n\n信任后允许本机索引、使用全局模型，并在以后启动时恢复。请只打开可信项目。'
+                : ''),
+            buttons: show ? ['完成'] : ['取消', question[1] ?? '确认'],
+            defaultId: 0,
+            cancelId: 0,
+          });
+          answer = show || result.response === 1;
+        }
         if (!closed && child.connected) child.send({ id: value.id, answer: answer ?? null });
       } catch (error) {
-        reject(error);
+        if (active && !closed && child.connected) child.send({ id: value.id, answer: null });
+        else reject(error);
       }
     });
     child.once('error', reject);

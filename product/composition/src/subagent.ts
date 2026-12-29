@@ -72,7 +72,7 @@ export function delegationTool(tools: Tool[]) {
   return {
     name: 'delegate',
     description:
-      'Ask a disposable investigator for help before editing. Choose an offered kind: explore for approved sources, test for the unit suite, command for disposable Bash. Results are advice, never proof of final verification.',
+      'Ask a disposable investigator for help before editing. Choose an offered kind: explore for approved sources, test for the unit suite, command for a disposable shell. Results are advice, never proof of final verification.',
     parameters: JSON.stringify({
       type: 'object',
       properties: {
@@ -251,7 +251,7 @@ export function subagents(
             );
             leaf.command = cleanText(args.command);
             leaf.kind = 'command';
-            return '正在隔离副本中执行 Bash 调查。';
+            return '正在隔离副本中执行 终端调查。';
           }
           requireThat(
             leaf.kind === 'test' &&
@@ -318,15 +318,15 @@ export function subagents(
           row.state = 'completed';
           row.summary = answer;
         } else if (leaf.command) {
-          row.title = '运行隔离 Bash 调查';
-          row.summary = '等待隔离 Bash 回执';
+          row.title = '运行隔离 终端调查';
+          row.summary = '等待隔离 终端回执';
         } else if (leaf.kind === 'command') {
           // A command delegation is only valid after the child has submitted
           // the registered Bash call. A plain "finish" must never fall back
           // to the unit-test lane or execute an unrelated command.
           row.state = 'failed';
           row.retryUntil = 0;
-          row.summary = '子代理未提交 Bash 调查命令，已交回 Worker。';
+          row.summary = '子代理未提交 终端调查命令，已交回 Worker。';
         } else if (leaf.testRequested) {
           row.title = '运行检查命令 · unit';
           row.summary = '等待运行已批准的检查命令';
@@ -539,7 +539,7 @@ export function subagents(
         } else {
           leaf.checkpoint = observation;
           leaf.record.title =
-            (expected === 'bash' ? 'Bash 调查' : '检查命令 · unit') + ' · ' + JSON.parse(observation).status;
+            (expected === 'bash' ? '终端调查' : '检查命令 · unit') + ' · ' + JSON.parse(observation).status;
           leaf.record.summary = '已收到检查命令回执';
           save(leaf);
           await execute([leaf], ctx, signal);

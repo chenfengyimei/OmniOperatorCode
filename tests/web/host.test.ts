@@ -857,6 +857,30 @@ async function signedPage(
   generation = (await call({ action: 'open' })).result.generation;
   return { call, packet, connection };
 }
+test('WB 1.42 identifies native Windows without leaking it into old platform enums', () =>
+  lab(async ({ root, path }) => {
+    browserAssets(path);
+    const host = await startWeb({ root, assets: path });
+    try {
+      const reg = await host.register(path);
+      for (const version of ['1.38.0', '1.41.0', '1.42.0']) {
+        const { call } = await signedPage(host, path, () => '', 'direct', reg, version);
+        const reply = await call({ action: 'buildOptions' });
+        expect(reply.ok).toBe(true);
+        if (process.platform === 'win32' && process.arch === 'x64') {
+          expect(reply.result).toMatchObject({
+            engine: 'missing',
+            platform: version === '1.42.0' ? 'windows' : 'other',
+          });
+        }
+        if (version === '1.38.0') expect(reply.result).not.toHaveProperty('duration');
+        else expect(reply.result).toHaveProperty('duration', 'day');
+      }
+    } finally {
+      await host.close();
+    }
+  }));
+
 test('WB 1.29 keeps discovered effort lists scoped to the saved account and hides them from older pages', () =>
   lab(async ({ root, path, p }) => {
     browserAssets(path);

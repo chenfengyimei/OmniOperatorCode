@@ -40,7 +40,7 @@ const platform =
     : process.platform === 'darwin' && process.arch === 'arm64'
       ? 'vz'
       : process.platform === 'win32' && process.arch === 'x64'
-        ? 'wsl2'
+        ? 'windows'
         : 'other';
 
 export function setupView(db: Journal, p: ProductProject, directory: string) {
@@ -55,6 +55,14 @@ export function setupView(db: Journal, p: ProductProject, directory: string) {
     engine = 'invalid';
   }
   if (platform === 'other') engine = 'unsupported';
+  const selectedPlatform =
+    process.platform === 'win32'
+      ? registration?.kind === 'windows-powershell-v1'
+        ? 'windows'
+        : registration
+          ? 'wsl2'
+          : platform
+      : platform;
   let source: BuildOptions['source'] = 'none',
     old: ReturnType<typeof declaration> | undefined;
   try {
@@ -83,7 +91,7 @@ export function setupView(db: Journal, p: ProductProject, directory: string) {
   return buildOptions({
     stamp,
     index,
-    platform,
+    platform: selectedPlatform,
     engine,
     source,
     duration: managed?.duration ?? 'day',

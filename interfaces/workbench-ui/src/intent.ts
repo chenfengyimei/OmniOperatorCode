@@ -295,6 +295,11 @@ export async function recoverIntent(request: Request, original: Pending, binding
     const { intent } = await request<{ intent: RecentIntent | null }>({
       action: 'lookup',
       intent: original.key,
+    }).catch((error: unknown) => {
+      // Only retry a transient failed read. A refusal or a changed binding
+      // must stop recovery immediately.
+      if (error instanceof Error && error.message === 'UNAVAILABLE') return { intent: null };
+      throw error;
     });
     if (!intent || intent.state === 'checking') continue;
     return verifiedIntent(original, binding, intent);

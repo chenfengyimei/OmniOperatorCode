@@ -10,7 +10,9 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import { startDaemon } from '@omnioperator/product-daemon';
+import { projectHost } from '@omnioperator/product-host';
 import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { openJournal } from '@omnioperator/product-store';
@@ -22,6 +24,7 @@ import type {
   WebCommand,
   WorkbenchRequest,
 } from '@omnioperator/wb-contracts';
+import { workbenchRequest } from '@omnioperator/wb-contracts';
 import { startWeb } from '@omnioperator/web-gateway';
 import { expect, test, vi } from 'vitest';
 import { lab, localModel } from '../product/fixture.js';
@@ -527,6 +530,72 @@ function syntheticEngine(root: string, guest: string) {
     JSON.stringify({ path: guest, manifest: sha(manifest), bridge: sha(bridge), automatic: hash }),
   );
 }
+
+test.runIf(process.platform === 'win32')(
+  'a failed NTFS read settles both setup intents before writing a declaration',
+  () =>
+    lab(async ({ root, path, p, stop }) => {
+      const guest = path + '-private';
+      mkdirSync(guest);
+      syntheticEngine(root, guest);
+      writeFileSync(join(path, 'main.js'), 'export const value = 42;');
+      const directory = join(root, 'projects', p.id);
+      const client = await open(root, p.id, p.info.revision);
+      await client(local());
+      await stop();
+      let host = projectHost(root, directory, p.info);
+      let generation = 0;
+      const call = async <T = unknown>(body: WebCommand) =>
+        (await host.handle(
+          workbenchRequest({
+            method: 'workbench.v1',
+            id: randomUUID(),
+            jsonrpc: '2.0',
+            params: { project: p.id, trust: p.info.revision, generation, body },
+          }),
+        )) as T;
+      try {
+        for (const action of ['prepareBuild', 'configureBuild'] as const) {
+          generation = (await call<{ generation: number }>({ action: 'open' })).generation;
+          if (action === 'configureBuild') await call({ action: 'scan', key: randomUUID() });
+          const { stamp } = await call<BuildOptions>({ action: 'buildOptions' });
+          const key = randomUUID();
+          const command: WebCommand =
+            action === 'prepareBuild'
+              ? { action, stamp, key }
+              : { action, stamp, key, files: [0], writable: [0], check: 0, duration: 'day' };
+          const original = Worker.prototype.postMessage;
+          const fault = vi.spyOn(Worker.prototype, 'postMessage').mockImplementation(function (
+            this: Worker,
+            message,
+            transfer,
+          ) {
+            if (message?.kind === (action === 'prepareBuild' ? 'directory' : 'file'))
+              throw Error('isolated NTFS helper unavailable');
+            original.call(this, message, transfer);
+          });
+          try {
+            await expect(call(command)).rejects.toThrow('UNAVAILABLE');
+          } finally {
+            fault.mockRestore();
+          }
+          await host.close();
+          host = projectHost(root, directory, p.info);
+          generation = 0;
+          generation = (await call<{ generation: number }>({ action: 'open' })).generation;
+          expect(await call({ action: 'lookup', intent: key })).toMatchObject({
+            intent: { key, action, state: 'declined', reason: 'UNAVAILABLE' },
+          });
+          expect(await call({ action: 'buildDefaults' })).toMatchObject({ state: 'prepare' });
+          expect(await call({ action: 'readiness' })).toMatchObject({ state: 'absent' });
+          await expect(call(command)).rejects.toThrow('REVIEW');
+          generation = 0;
+        }
+      } finally {
+        await host.close();
+      }
+    }),
+);
 
 test('automatic build setup scans once, binds a source check and renews only its own scope', () =>
   lab(async ({ root, path, p, client }) => {

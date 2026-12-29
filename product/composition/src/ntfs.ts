@@ -1,4 +1,5 @@
 import { Worker } from 'node:worker_threads';
+import { join } from 'node:path';
 import { requireThat } from '@omnioperator/product-core';
 
 // There is one project per child process. Keep a single transport, never a
@@ -15,8 +16,19 @@ export class NativeReadUnavailable extends Error {
 function open() {
   const system = process.env['SystemRoot'];
   if (!system || !/^[a-z]:\\Windows$/i.test(system)) throw new NativeReadUnavailable();
+
+  const temp = process.env['TEMP'] ?? process.env['TMP'] ?? join(system, 'Temp');
+  const environment = {
+    SystemRoot: system,
+    WINDIR: system,
+    SystemDrive: system.slice(0, 2),
+    PATH: join(system, 'System32'),
+    TEMP: temp,
+    TMP: process.env['TMP'] ?? temp,
+    USERPROFILE: process.env['USERPROFILE'] ?? temp,
+  };
   const worker = new Worker(new URL('./ntfs-worker.js', import.meta.url), {
-    env: { SystemRoot: system },
+    env: environment,
     execArgv: [],
   });
   worker.on('error', () => {
@@ -37,16 +49,19 @@ export function checkNtfs(path: string, kind: 'directory' | 'file') {
     'DENIED',
   );
   const result = new Int32Array(new SharedArrayBuffer(4));
+  // Only the first request has to pay for PowerShell startup. Bound that
+  // wait below the 12.5 s project RPC timeout. Do not replay a late read.
+  const timeout = helper ? 6000 : 10500;
   try {
     helper ??= open();
-    helper.postMessage({ path, kind, result });
+    helper.postMessage({ path, kind, result, timeout });
   } catch {
     retire();
     throw new NativeReadUnavailable();
   }
   // A late success cannot revive the expired request, even if the worker
   // publishes its answer between the wait returning and the next load.
-  if (Atomics.wait(result, 0, 0, 6000) !== 'timed-out') {
+  if (Atomics.wait(result, 0, 0, timeout) !== 'timed-out') {
     const code = Atomics.load(result, 0);
     if (code === 1) return;
     if (code === 2) throw Error('DENIED');

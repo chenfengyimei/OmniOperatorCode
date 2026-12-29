@@ -859,7 +859,11 @@ export async function dispatch(
     entry.reason = fault(error);
     if (
       (b.action === 'modelConfigure' && error instanceof VaultUnavailable) ||
-      (b.action === 'scan' && error instanceof NativeReadUnavailable) ||
+      // The native read can also run inside automatic setup or during
+      // validation of selected files. Neither path has saved the declaration
+      // at this point. A transport error with the same name is not proof.
+      (['scan', 'prepareBuild', 'configureBuild'].includes(b.action) &&
+        error instanceof NativeReadUnavailable) ||
       ['CONFLICT', 'INVALID', 'DENIED', 'BUDGET', 'APPROVAL'].includes(entry.reason)
     )
       entry.state = 'declined';

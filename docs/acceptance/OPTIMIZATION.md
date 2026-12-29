@@ -624,3 +624,11 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 - 新增 `node scripts/windows-native-smoke.mjs` 并接入 `pnpm run verify`。Windows runner 会实际打开 AppContainer，执行一次 Node 写入，核对输出，再销毁任务。非 Windows 平台跳过该专用步骤，不把跳过当作 Windows 证据。`pnpm run build`、`pnpm run format:check`、`pnpm run lint`、`pnpm run typecheck`、`pnpm run check:arch`、`pnpm run check:engineering`、`pnpm run check:sandbox`、`pnpm run test:sandbox`、`pnpm run test:engineering`、`pnpm run test:integration` 和 `pnpm run test:web` 已在本机 macOS ARM64 通过。
 
 本节点尚未在当前机器运行 Windows AppContainer。Windows 2025 runner 的完整 `verify` 和独立原生 smoke 是必要证据，需区分 helper/ACL/Token 失败、桌面安装流程和模型实网结果。没有该运行记录前，不宣称 Windows 真机隔离或三平台发行完成。
+
+## O08 首次配置和原生选择
+
+2026-12-30，`optimize` 基于 `bae398d`。前次 [GitHub Actions 52617444976](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52617444976) 的 Windows 工作台扫描返回 UNAVAILABLE，另一个多次重启用例超时，Linux 通过，macOS 取消。更早的 [52612154692](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52612154692) 发现项目进程可附加控制台。旧记录不作本次通过证据。
+
+- 修改了 Windows 后台子进程、冷启动读取、私有默认环境安装与选取、自动配置的意图结算和 Worker 诊断提示。WB 1.42 摘要 `d1073f0a5be33ad140a9c9d25781438123aaa3106b6e684c784d9c0fbaf4a7e9`。核对新旧签名页面、拒绝非法平台、原生对话框取消和目录替换。Windows 用例使用独立的随包运行时副本，禁止给机器的 Node 安装目录授予权限。
+- 本机 macOS ARM64、Node 24.16.0、pnpm 11.25.0。修正提示词遗漏工具名后，全仓 `pnpm run verify` 通过，Vitest 1,760 通过、41 跳过。追加原键只读恢复和 Windows 故障用例后，`check:web`、`test:web`（406 通过、Windows 专项 1 跳过）、`web:smoke`（Chromium 149，构建 `42ebbcb9`，一次本地模拟调用）、`test:web-arcs`（浏览器 1 通过，其他入口 4 未选）、`test:sandbox`（66 通过）、`test:integration`（52 通过、4 跳过）、根类型检查、格式、lint 和 `audit:scope` 通过。
+- Windows 专项验证两次启动、含空格及中文路径、默认登记和声明、冷启动读取失败后回执、无控制台以及 AppContainer 写入。当前本机无法执行这些 Windows 步骤，实际结果须按新提交在 Windows runner 核对。未运行真实模型、签名安装包或整日负载。

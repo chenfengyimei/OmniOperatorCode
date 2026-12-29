@@ -1805,6 +1805,22 @@ export const buildOptionsSchema39 = record(
   { ...buildOptionsView(candidateFileLimit).properties, duration: duration39 },
   ['duration'],
 );
+// WB 1.42 exposes the native Windows PowerShell engine separately from the
+// optional WSL2 bridge. Older pinned wires keep their original platform enum.
+const buildOptionsView42 = (count: number) => {
+  const view = buildOptionsView(count);
+  return {
+    ...view,
+    properties: {
+      ...view.properties,
+      platform: choice('linux', 'vz', 'wsl2', 'windows', 'other'),
+    },
+  };
+};
+export const buildOptionsSchema42 = record(
+  { ...buildOptionsView42(candidateFileLimit).properties, duration: duration39 },
+  ['duration'],
+);
 export const developmentTeamSchema39 = developmentTeamView(maxTeamSize, candidateFileLimit);
 export const turnPreviewSchema39 = turnPreviewView(candidateFileLimit);
 export const workerThreadSchema39 = workerManifest(candidateFileLimit);
@@ -1916,7 +1932,7 @@ export const catalogue40 = [
   ),
   command40('mergedHistory', { session, after, watermark: nat }),
 ];
-export const currentCatalogue = catalogue40.map((command) =>
+export const catalogue41 = catalogue40.map((command) =>
   command.action === 'sessionDirectory'
     ? {
         ...command,
@@ -1926,9 +1942,10 @@ export const currentCatalogue = catalogue40.map((command) =>
       }
     : command,
 );
+export const currentCatalogue = catalogue41;
 // Each public wire version has a pinned command catalogue. Only these exact
 // keys can be negotiated, accepted or used for capability checks.
-export const latestWebVersion = '1.41.0';
+export const latestWebVersion = '1.42.0';
 export const protocolCatalogues = Object.freeze({
   '1.0.0': original,
   '1.1.0': second,
@@ -1971,6 +1988,7 @@ export const protocolCatalogues = Object.freeze({
   '1.38.0': catalogue38,
   '1.39.0': catalogue39,
   '1.40.0': catalogue40,
+  '1.41.0': catalogue41,
   [latestWebVersion]: currentCatalogue,
 });
 export const requestSchema = wire(latestWebVersion, currentCatalogue);

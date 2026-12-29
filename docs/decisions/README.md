@@ -1997,3 +1997,10 @@ CP12 固定参数按文件路径运行 `node --test`。客机先执行原有检�
 - **工程适配**　Windows 客机用 PowerShell 执行原诊断工具，用随包 Node 执行行为测试。内部工具名保持 `bash` 以避免修改公共回执和恢复记录。工程目录、结果和候选状态读取在 Windows 跳过不可用的 Linux `uid` 比较，但继续检查 canonical path、硬链接、文件大小、摘要和当前授权绑定。
 - **回退与兼容**　不改变 SB、CP、PD 或 WB 公开 Schema，不把 Windows 模拟执行标为真实隔离。回退需先停止 Windows 运行并清理自动登记，再整体恢复 provider、工程适配和启动路径，不能重放旧 WSL 任务。
 - **验证**　本机 `pnpm run build`、`pnpm run format:check`、`pnpm run lint`、`pnpm run typecheck`、`pnpm run check:arch`、`pnpm run check:engineering`、`pnpm run check:sandbox`、`pnpm run test:sandbox`、`pnpm run test:engineering`、`pnpm run test:integration`、`pnpm run test:web` 和 `pnpm run check:docs` 通过。Windows 原生 smoke 已接入 `pnpm run verify`，真实 Windows 2025 runner、安装包、非管理员账户、签名和外部模型仍待取证。
+
+## ADR-381 Windows 桌面首次配置与回执
+
+- **问题**　干净 Windows 的首次扫描依赖系统目录和后台进程。读取失败时，自动或手动设置可能留下永久待核查的意图。旧工作台也无法区分原生与 WSL2 登记。
+- **决定**　WB19 1.42 新增平台值 `windows`。原生环境使用随包 Node、系统 PowerShell 和 AppContainer，桌面通过私有 IPC 调用原生选择器。工程探测和正式执行共用已绑定的 Node。只在确认配置写入前的 NTFS 读取失败时登记拒绝，短暂失联仅按原键读取回执。未知写入保持待核查。
+- **兼容和回退**　旧工作台保留原锁并接收 `other`，显式 WSL2 选择继续使用桥接。首次安装先在同级临时目录完成校验再发布，不修改用户指定环境。回退时停止活动任务，保留新旧目录和原始回执，一起回退网关、UI、启动器和宿主。不得用旧客户端重发原指令。
+- **验证**　见 [O08 首次配置和原生选择](../acceptance/OPTIMIZATION.md#o08-首次配置和原生选择)。CI 与真机安装分列。

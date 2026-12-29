@@ -48,7 +48,12 @@ type Outputs = {
 };
 function launch(root: string) {
   const env: NodeJS.ProcessEnv = { OMNICODE_HOME: root };
-  const desktop = process.platform === 'linux' ? ['XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS'] : [];
+  const desktop =
+    process.platform === 'linux'
+      ? ['XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS']
+      : process.platform === 'win32'
+        ? ['USERPROFILE', 'APPDATA']
+        : [];
   for (const name of [
     'HOME',
     'LOCALAPPDATA',
@@ -68,9 +73,10 @@ function launch(root: string) {
   );
   const child = spawn(process.execPath, [file], {
     env,
-    // Keep the daemon independent on Unix. Windows detached processes get a
-    // console of their own, so the GUI path must stay attached but hidden.
-    detached: process.platform !== 'win32',
+    // A detached, hidden child is the reliable way to prevent a GUI launch
+    // from inheriting the caller's console. The SDK keeps the daemon
+    // independent on every platform.
+    detached: true,
     stdio: 'ignore',
     cwd: root,
     windowsHide: true,

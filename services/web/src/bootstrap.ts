@@ -7,6 +7,7 @@ import {
   copyFileSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -133,27 +134,38 @@ function launcher() {
       ensure(windows && process.arch === 'x64');
       const node = packaged ? join(install, 'bin', 'node.exe') : process.execPath;
       ensure(realpathSync(node) === node && lstatSync(node).isFile());
-      mkdirSync(dest, { recursive: true, mode: 0o700 });
-      const bin = join(dest, 'bin');
-      mkdirSync(bin, { recursive: true, mode: 0o700 });
-      copyFileSync(node, join(bin, 'node.exe'));
-      const sourceCompiler = packaged
-        ? join(scripts, 'compiler')
-        : join(source, 'node_modules', 'typescript');
-      if (lstatSync(sourceCompiler, { throwIfNoEntry: false })?.isDirectory())
-        cpSync(sourceCompiler, join(dest, 'compiler'), { recursive: true, force: false });
-      const executableDigest = hash(readFileSync(join(bin, 'node.exe')));
+      const executableDigest = hash(readFileSync(node));
+      ensure(!packaged || manifest.files['bin/node.exe'] === executableDigest);
       const image = 'sha256:' + hash('omni-windows-appcontainer-v1');
       const fixture = JSON.stringify({ kind: 'windows-powershell-v1', image, executableDigest });
-      writeFileSync(join(dest, 'fixture.json'), fixture, { flag: 'wx', mode: 0o600, flush: true });
-      // The native provider does not use a bridge secret. Keep a small,
-      // non-secret marker so a partially provisioned directory is diagnosable
-      // without ever treating an old WSL installation as this engine.
-      writeFileSync(
-        join(dest, 'native.json'),
-        JSON.stringify({ kind: 'windows-powershell-v1', node: join(bin, 'node.exe') }),
-        { flag: 'wx', mode: 0o600, flush: true },
-      );
+      const marker = JSON.stringify({ kind: 'windows-powershell-v1', node: join(dest, 'bin', 'node.exe') });
+      if (exists(dest)) {
+        // Resume a fully published installation after a crash before
+        // registration. An unrelated directory must never become executable.
+        ensure(
+          realpathSync(dest) === dest &&
+            privateText(join(dest, 'fixture.json')) === fixture &&
+            privateText(join(dest, 'native.json')) === marker,
+        );
+        return;
+      }
+      const stage = mkdtempSync(dest + '.install-');
+      try {
+        const bin = join(stage, 'bin');
+        mkdirSync(bin, { mode: 0o700 });
+        copyFileSync(node, join(bin, 'node.exe'));
+        ensure(hash(readFileSync(join(bin, 'node.exe'))) === executableDigest);
+        const compiler = packaged
+          ? join(scripts, 'compiler')
+          : realpathSync(join(source, 'node_modules', 'typescript'));
+        cpSync(compiler, join(stage, 'compiler'), { recursive: true, force: false, errorOnExist: true });
+        writeFileSync(join(stage, 'fixture.json'), fixture, { flag: 'wx', mode: 0o600, flush: true });
+        writeFileSync(join(stage, 'native.json'), marker, { flag: 'wx', mode: 0o600, flush: true });
+        ensure(!exists(dest));
+        renameSync(stage, dest);
+      } finally {
+        rmSync(stage, { recursive: true, force: true, maxRetries: 3 });
+      }
     },
     async install(dest: string) {
       let archive: string, sha: string;
@@ -231,38 +243,30 @@ export async function ensureDefault(
   try {
     await outsideProjects(root, dest);
     let path = dest;
-    if (previous) {
-      if (windows) {
-        if (existing.kind === 'windows-powershell-v1') {
-          const base = hash(JSON.stringify(register(dest)));
-          ensure(existing.automatic === base);
-          ensure(JSON.stringify({ ...register(existing.path), automatic: base }) === previous);
-          path = existing.path;
-        } else {
-          // A profile created by an older Windows build may point at the WSL
-          // guest. Keep that installation intact, but provision the native
-          // PowerShell engine at the new default path instead of reviving WSL.
-          output('正在把旧版 Windows 环境迁移到原生隔离环境，可继续使用工作台。');
-          if (!exists(join(dest, 'fixture.json'))) await launcher().installNative(dest);
-          path = dest;
-        }
-      } else if (!linux) {
+    if (windows) {
+      if (!previous) output('首次启动正在准备 Windows 原生隔离环境，可继续使用工作台。');
+      else if (existing.kind !== 'windows-powershell-v1')
+        output('正在把旧版 Windows 环境迁移到原生隔离环境，可继续使用工作台。');
+      await launcher().installNative(dest);
+    } else if (previous) {
+      if (!linux) {
         const base = hash(JSON.stringify(register(dest)));
         ensure(existing.automatic === base);
         ensure(JSON.stringify({ ...register(existing.path), automatic: base }) === previous);
         path = await launcher().resume(dest, existing.path, join(root, 'pair-' + randomUUID()));
       }
-    } else if (windows && exists(join(dest, 'fixture.json'))) {
-      path = dest;
-    } else if (windows) {
-      output('首次启动正在准备 Windows 原生隔离环境，可继续使用工作台。');
-      await launcher().installNative(dest);
     } else if (!linux) {
       output('首次启动正在后台安装专用构建环境，可继续使用工作台。');
       await launcher().install(dest);
     }
     await outsideProjects(root, dest, !!previous && path !== existing.path);
-    const registration = { ...register(path), automatic: hash(JSON.stringify(register(dest))) };
+    const selected = register(path);
+    const registration = {
+      ...selected,
+      automatic: hash(JSON.stringify(path === dest ? selected : register(dest))),
+    };
+    if (windows && existing?.kind === 'windows-powershell-v1')
+      ensure(JSON.stringify(registration) === previous);
     // A custom registration may have won while the installer was running.
     if (privateText(engine) !== previous) return;
     if (JSON.stringify(registration) !== previous) publish(engine, registration);

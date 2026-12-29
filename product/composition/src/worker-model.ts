@@ -380,7 +380,10 @@ export function workerModel({
         const bash = view.tools.find((t) => t.name === 'bash');
         if (bash) {
           system.content +=
-            '\nBash runs diagnostics in a disposable offline copy. All shell writes are discarded. Use edit for existing files. Bash exit codes never replace the final unit check.';
+            (scope.diagnostic === 'powershell-v1'
+              ? '\nThe bash tool runs Windows PowerShell. Use PowerShell syntax.'
+              : '\nThe bash tool runs Bash.') +
+            ' Diagnostics run offline in a disposable copy. Shell writes are discarded. Use edit for existing files. Run the final unit check separately.';
         }
         if (read) {
           // File samples can exceed RT08 even for a small number of long

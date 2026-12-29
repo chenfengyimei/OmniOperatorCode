@@ -100,7 +100,12 @@ function send(value: object) {
   process.send?.(value);
 }
 
-function ask(type: 'choose' | 'confirm', path?: string) {
+function ask(
+  type: 'choose' | 'chooseEngine' | 'confirm' | 'trust' | 'engine' | 'browser' | 'show',
+  path?: string,
+  request?: AbortSignal,
+) {
+  const signal = request ? AbortSignal.any([lifetime.signal, request]) : lifetime.signal;
   const id = randomUUID();
   return new Promise<unknown>((resolve) => {
     signal.throwIfAborted();
@@ -121,7 +126,7 @@ function ask(type: 'choose' | 'confirm', path?: string) {
       )
         finish(message.answer);
     }
-    const timeout = setTimeout(cancel, type === 'confirm' ? 90000 : 300000);
+    const timeout = setTimeout(cancel, type === 'choose' || type === 'chooseEngine' ? 300000 : 90000);
     signal.addEventListener('abort', cancel, { once: true });
     process.on('message', receive);
     try {
@@ -171,6 +176,14 @@ async function run() {
       output: () => {},
       native: {
         signal,
+        async panel(request, info, engine) {
+          if (!info) {
+            const path = await ask(engine ? 'chooseEngine' : 'choose', undefined, request);
+            return typeof path === 'string' && isAbsolute(path) ? path : '';
+          }
+          const type = info.show ? 'show' : info.engine ? 'engine' : info.browser ? 'browser' : 'trust';
+          return (await ask(type, info.message, request)) === true ? 'ok' : '';
+        },
         confirm: async (path) => (await ask('confirm', path)) === true,
         // Notify the shell before close revokes page grants. A local shutdown
         // can otherwise be confused with an explicit project revocation.

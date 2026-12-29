@@ -1,6 +1,7 @@
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import {
   branchPage,
+  buildOptions,
   clearPreview,
   descriptions,
   type Envelope,
@@ -66,6 +67,23 @@ function command(body: unknown) {
     body,
   };
 }
+test('WB 1.42 accepts native Windows and the optional bridge but rejects unregistered platforms', () => {
+  const view = {
+    stamp: 'a'.repeat(64),
+    index: 0,
+    engine: 'registered',
+    source: 'none',
+    files: [],
+    writable: [],
+    check: null,
+    changed: false,
+    busy: false,
+  };
+  for (const platform of ['windows', 'wsl2'])
+    expect(buildOptions({ ...view, platform }).platform).toBe(platform);
+  expect(() => buildOptions({ ...view, platform: 'cmd' })).toThrow('INVALID');
+});
+
 test('WB advertises only registered wire versions, and the shared client chooses the newest supported one', () => {
   expect(Object.isFrozen(webVersions)).toBe(true);
   expect(webVersions.at(-1)).toBe(latestWebVersion);

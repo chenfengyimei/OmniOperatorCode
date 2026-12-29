@@ -20,14 +20,28 @@ import { address, home, key, listen, privateDirectory, request } from '@omnioper
 import { credential } from './vault.js';
 
 function launch(root: string, project: ProductProject, onExit: () => void, secret?: string) {
+  // Only the system paths required by PowerShell, DPAPI and the disposable
+  // helper may cross this boundary. Never inherit the caller's search path.
+  const windowsEnv =
+    process.platform === 'win32'
+      ? Object.fromEntries(
+          ['SystemRoot', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'TEMP', 'TMP'].map((name) => [
+            name,
+            process.env[name],
+          ]),
+        )
+      : {};
   const child = fork(new URL('./child.js', import.meta.url), [root, JSON.stringify(project)], {
     execArgv: [],
-    // Redirecting stdio alone still lets a GUI parent open a console on Windows.
+    // Redirecting stdio alone still lets a GUI parent open a console on
+    // Windows. A detached hidden host has no inherited console and remains
+    // owned by this daemon until its IPC channel is closed.
     windowsHide: true,
-    detached: false,
+    detached: process.platform === 'win32',
     silent: true,
     cwd: root,
     env: {
+      ...windowsEnv,
       ...(secret ? { OPENCODE_GO_API_KEY: secret } : {}),
       ...(process.platform === 'linux'
         ? {
@@ -35,7 +49,6 @@ function launch(root: string, project: ProductProject, onExit: () => void, secre
             DBUS_SESSION_BUS_ADDRESS: process.env['DBUS_SESSION_BUS_ADDRESS'],
           }
         : {}),
-      ...(process.platform === 'win32' ? { SystemRoot: process.env['SystemRoot'] } : {}),
     },
   });
   let stdoutBytes = 0,

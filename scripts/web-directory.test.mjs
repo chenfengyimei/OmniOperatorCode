@@ -3,7 +3,13 @@ import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { desktopTarget, launchDocument } from '../services/web/src/desktop.ts';
-import { backend, decodeSelection, pendingDirectory } from '../services/web/src/directory.ts';
+import {
+  backend,
+  decodeSelection,
+  pendingDirectory,
+  directories,
+  chooseEngine,
+} from '../services/web/src/directory.ts';
 
 for (const platform of ['win32', 'darwin', 'linux']) {
   const env = { DISPLAY: ':9', SystemRoot: 'C:\\Windows' };
@@ -54,6 +60,28 @@ try {
   assert.equal(decodeSelection(path + '\r\n', true), path);
   for (const extra of ['\nextra', '\r', '\u202e', '\u001b[0m'])
     assert.throws(() => decodeSelection(path + extra + '\n'));
+  const abort = new AbortController();
+  const panels = [];
+  const native = directories(async (signal, info) => {
+    assert.equal(signal, abort.signal);
+    panels.push(info?.message);
+    return info ? 'ok' : path;
+  });
+  const selected = await native.choose(second, abort.signal);
+  assert.equal(selected.path, path);
+  selected.check(path);
+  assert(panels[1].includes(path) && panels[1].includes(second));
+  await native.show(second, abort.signal);
+  assert.equal(panels[2], second);
+  assert.equal(
+    await chooseEngine(abort.signal, async (_signal, info, engine) => {
+      assert(!info && engine);
+      return '';
+    }),
+    undefined,
+  );
+  abort.abort();
+  assert.equal(await native.choose(second, abort.signal), undefined);
   const choice = pendingDirectory(path, 100);
   assert.throws(() => choice.confirm('bad', 101));
   assert.throws(() => choice.confirm(choice.code, 102));

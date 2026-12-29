@@ -42,7 +42,9 @@ export function moduleDeveloperPrompt(followUp = false, tools: readonly { name: 
     (names.has('search') ? ' Use search for unseen code.' : '') +
     (names.has('create') ? ' Use create for new supporting files under assigned roots.' : '') +
     (names.has('delegate') ? ' Delegate independent investigation when useful.' : '') +
-    (names.has('bash') ? ' Bash runs in a disposable copy for diagnostics.' : '') +
+    (names.has('bash')
+      ? ' The bash tool runs diagnostics in a disposable copy using the specified shell.'
+      : '') +
     editGuidance +
     verifyGuidance;
   // Initial proposals go through the same host verification as tool edits.

@@ -104,6 +104,26 @@ export function personal(
   }
 }
 
+// Repeated readiness projections often inspect the same large runtime many
+// times per IPC call. Cache only the last verified file identity. The sandbox
+// independently hashes the executable at the actual execution boundary.
+let verified: string | undefined;
+function verifiedRuntime(file: string, expected: string) {
+  const stamp = () => {
+    const st = lstatSync(file, { bigint: true });
+    return JSON.stringify([
+      file,
+      expected,
+      ...[st.dev, st.ino, st.birthtimeNs, st.ctimeNs, st.mtimeNs, st.size].map(String),
+    ]);
+  };
+  const before = stamp();
+  if (verified === before) return true;
+  if (checksum(readFileSync(file)) !== expected || stamp() !== before) return false;
+  verified = before;
+  return true;
+}
+
 // Only the owner-side launcher creates this registration. Reading these
 // non-secret metadata does not contact the guest or certify a working engine.
 export function registeredEngine(directory: string) {
@@ -137,7 +157,10 @@ export function registeredEngine(directory: string) {
     const node = join(path, 'bin', 'node.exe');
     const nodeStat = lstatSync(node);
     requireThat(
-      nodeStat.isFile() && realpathSync(node) === node && checksum(readFileSync(node)) === executableDigest,
+      nodeStat.isFile() &&
+        nodeStat.nlink === 1 &&
+        realpathSync(node) === node &&
+        verifiedRuntime(node, executableDigest),
       'CONFLICT',
     );
   } else if (process.platform !== 'linux') {

@@ -40,11 +40,18 @@ const proc = spawn(
     '-EncodedCommand',
     Buffer.from(program, 'utf16le').toString('base64'),
   ],
-  { windowsHide: true, env: { SystemRoot: system }, cwd: system, stdio: ['pipe', 'pipe', 'ignore'] },
+  {
+    windowsHide: true,
+    // The Worker has its own explicit, credential-free environment.
+    env: process.env,
+    cwd: system,
+    stdio: ['pipe', 'pipe', 'ignore'],
+  },
 );
 let waiting: Int32Array | undefined;
 let timer: NodeJS.Timeout | undefined;
 let closed = false;
+
 function reply(code: number) {
   clearTimeout(timer);
   if (!waiting) return;
@@ -69,12 +76,15 @@ lines.on('line', (line) => {
   if (!waiting || !/^[123]$/.test(line)) return stop();
   reply(Number(line));
 });
-channel.on('message', (msg: { kind: 'file' | 'directory'; path: string; result: Int32Array } | null) => {
-  if (!msg || waiting || closed) return stop();
-  waiting = msg.result;
-  timer = setTimeout(stop, 5000);
-  proc.stdin.write(
-    (msg.kind === 'file' ? 'F' : 'D') + Buffer.from(msg.path, 'utf16le').toString('base64') + '\n',
-  );
-});
+channel.on(
+  'message',
+  (msg: { kind: 'file' | 'directory'; path: string; result: Int32Array; timeout: number } | null) => {
+    if (!msg || waiting || closed) return stop();
+    waiting = msg.result;
+    timer = setTimeout(stop, msg.timeout - 1000);
+    proc.stdin.write(
+      (msg.kind === 'file' ? 'F' : 'D') + Buffer.from(msg.path, 'utf16le').toString('base64') + '\n',
+    );
+  },
+);
 channel.on('close', stop);

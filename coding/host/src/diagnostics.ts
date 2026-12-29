@@ -39,7 +39,8 @@ export function diagnosticBinding(
     spec: {
       name: 'bash',
       description:
-        'Run a Bash command in a fresh offline copy of the approved candidate. Use for inspection and project tests (up to 55 minutes). Files do not persist. Read exit and untrusted output. Always run test unit separately.',
+        (process.platform === 'win32' ? 'Run a Windows PowerShell command' : 'Run a Bash command') +
+        ' in a fresh offline copy of the approved candidate. Use for inspection and project tests (up to 55 minutes). Files do not persist. Read exit and untrusted output. Always run test unit separately.',
       parameters: JSON.stringify({
         type: 'object',
         additionalProperties: false,
@@ -88,7 +89,7 @@ export function diagnosticBinding(
           kind: 'command',
           command,
           ...view.source,
-          diagnostic: 'bash-v1',
+          diagnostic: process.platform === 'win32' ? 'powershell-v1' : 'bash-v1',
         });
         const chunks = packet.match(/.{1,1800}/gsu);
         must(chunks && chunks.join('') === packet && Buffer.byteLength(packet) <= 60000);

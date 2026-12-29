@@ -2,7 +2,7 @@ import type { Preferences, WebCommand } from '@omnioperator/wb-contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AutoBuild } from './build-preflight.js';
 import { key, NotSent, type Project, type Request } from './channel.js';
-import { bindWrite, type RecentIntent, verifiedIntent, type WriteBinding } from './intent.js';
+import { bindWrite, recoverIntent, type WriteBinding } from './intent.js';
 
 type Change = Extract<
   WebCommand,
@@ -76,11 +76,7 @@ export function usePreferences(project: Project, request: Request, enabled: bool
       }
       const prior = original.current;
       if (!prior) throw Error('REVIEW');
-      const lookup = await request<{ intent: RecentIntent | null }>({
-        action: 'lookup',
-        intent: prior.key,
-      }).catch(() => undefined);
-      const receipt = await verifiedIntent(prior, prior.binding, lookup?.intent ?? null);
+      const receipt = await recoverIntent(request, prior, prior.binding).catch(() => undefined);
       if (!receipt) throw Error('REVIEW');
       original.current = undefined;
       if (receipt.state === 'declined') throw Error(receipt.reason ?? 'INVALID');

@@ -1209,3 +1209,7 @@ O10-B 将工具批次的回执、超时和恢复处理提取到独立模块，�
 ### R330 Windows 原生隔离尚未取证
 
 [O08 Windows 原生首次启动与隔离](../acceptance/OPTIMIZATION.md#o08-windows-原生首次启动与隔离)已实现默认 PowerShell、AppContainer、Job Object、ACL 清理和资格刷新，并把短 smoke 接入 `verify`。当前工作机是 macOS，尚未得到 Windows 2025 runner 的 AppContainer token、Job Object 杀树、ACL 清理、无控制台和首次启动证据。Windows runner 失败时必须保持原生路径拒绝执行，不能回退到 WSL、宿主 Shell 或未约束进程。安装器、签名包、非管理员账户、路径含空格和缺少 Git 的工程仍需独立验证。
+
+### R331 Windows 首次读取与设置回执
+
+[首次配置和原生选择](../acceptance/OPTIMIZATION.md#o08-首次配置和原生选择)区分写入前 NTFS 读取失败和未知写入。客户端仅重查同一意图，不重复发起设置。历史待核查记录缺少写入前失败证明时不得批量清除。Windows 冷启动、原生对话框、控制台和真实隔离仍需对应平台取证。

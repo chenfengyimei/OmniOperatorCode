@@ -25,7 +25,13 @@ type Data = {
   next: number | null;
   total: number;
 };
-const platforms = { linux: 'Linux · Docker', vz: 'macOS · Lima VZ', wsl2: 'Windows · WSL2', other: '—' };
+const platforms = {
+  linux: 'Linux · Docker',
+  vz: 'macOS · Lima VZ',
+  wsl2: 'Windows · WSL2',
+  windows: 'Windows · PowerShell',
+  other: '—',
+} as const;
 const testEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
 const readOnlyTest = (file: string) =>
   testEntry.test(file) ||
@@ -396,42 +402,55 @@ export function EnvironmentSettings({
                       ? en
                         ? 'Prepare a dedicated Linux Docker engine and an offline toolchain. Select the private directory containing fixture.json with the image and executable digests.'
                         : '在专用 Linux Docker 引擎上准备离线工具链。选择包含 fixture.json 的私有目录，清单须绑定镜像和执行程序摘要。'
-                      : en
-                        ? 'Use a matching Linux package and its verified checksum. From the desktop package root, run the installer below. Select the resulting private folder containing fixture.json, bridge.json and bridge.key.'
-                        : '准备同版本 Linux 安装包和核验过的 SHA-256。在桌面安装包根目录运行下方命令。选择生成的私有目录，其中应包含 fixture.json、bridge.json 和 bridge.key。'}
+                      : options.platform === 'windows'
+                        ? en
+                          ? 'Windows uses the built-in PowerShell host and a private AppContainer automatically. WSL2 is optional and is only used when you explicitly register a WSL2 engine.'
+                          : 'Windows 默认使用系统 PowerShell 和专用 AppContainer 自动准备环境。WSL2 是可选引擎，只有你手动登记时才会使用。'
+                        : en
+                          ? 'Use a matching Linux package and its verified checksum. From the desktop package root, run the installer below. Select the resulting private folder containing fixture.json, bridge.json and bridge.key.'
+                          : '准备同版本 Linux 安装包和核验过的 SHA-256。在桌面安装包根目录运行下方命令。选择生成的私有目录，其中应包含 fixture.json、bridge.json 和 bridge.key。'}
                   </p>
-                  {options.platform !== 'linux' && (
+                  {options.platform !== 'linux' && options.platform !== 'windows' && (
                     <code>
                       {options.platform === 'wsl2'
                         ? '.\\bin\\node.exe .\\environment\\product-environment.mjs install "$Private\\guest" $LinuxKit $TrustedSha256'
                         : './bin/node environment/product-environment.mjs install "$PRIVATE/guest" "$LINUX_KIT" "$TRUSTED_SHA256"'}
                     </code>
                   )}
-                  {options.platform !== 'linux' && options.platform !== 'other' && (
-                    <>
-                      <p>
-                        {en
-                          ? 'From a source checkout, use the following command. Supply a new private folder, a matching Linux archive and its independently verified SHA-256.'
-                          : '使用源码版时，在仓库根目录运行下方命令。依次替换为新的私有安装目录、同版 Linux 压缩包的绝对路径和独立核实的 SHA-256。'}
-                      </p>
-                      <code>
-                        {options.platform === 'wsl2'
-                          ? 'node scripts/product-environment.mjs install "$Private\\guest" $LinuxKit $TrustedSha256'
-                          : 'node scripts/product-environment.mjs install "$PRIVATE/guest" "$LINUX_KIT" "$TRUSTED_SHA256"'}
-                      </code>
-                      <p>
-                        {options.platform === 'wsl2'
-                          ? en
-                            ? 'Requires Linux x64, WSL2 and systemd.'
-                            : '需要 Linux x64 包，先启用 WSL2 与 systemd。'
-                          : en
-                            ? 'Requires Linux ARM64 and macOS virtualization.'
-                            : '需要 Linux ARM64 包和 macOS 虚拟化支持。'}{' '}
-                        {en
-                          ? 'The installer downloads dependencies and creates a dedicated guest. After a guest reboot, run product-pair.mjs and select the new binding.'
-                          : '安装器将下载依赖并创建专用虚拟机。虚拟机重启后，用 product-pair.mjs 复核并选择新的绑定目录。'}
-                      </p>
-                    </>
+                  {options.platform !== 'linux' &&
+                    options.platform !== 'windows' &&
+                    options.platform !== 'other' && (
+                      <>
+                        <p>
+                          {en
+                            ? 'From a source checkout, use the following command. Supply a new private folder, a matching Linux archive and its independently verified SHA-256.'
+                            : '使用源码版时，在仓库根目录运行下方命令。依次替换为新的私有安装目录、同版 Linux 压缩包的绝对路径和独立核实的 SHA-256。'}
+                        </p>
+                        <code>
+                          {options.platform === 'wsl2'
+                            ? 'node scripts/product-environment.mjs install "$Private\\guest" $LinuxKit $TrustedSha256'
+                            : 'node scripts/product-environment.mjs install "$PRIVATE/guest" "$LINUX_KIT" "$TRUSTED_SHA256"'}
+                        </code>
+                        <p>
+                          {options.platform === 'wsl2'
+                            ? en
+                              ? 'Requires Linux x64, WSL2 and systemd.'
+                              : '需要 Linux x64 包，先启用 WSL2 与 systemd。'
+                            : en
+                              ? 'Requires Linux ARM64 and macOS virtualization.'
+                              : '需要 Linux ARM64 包和 macOS 虚拟化支持。'}{' '}
+                          {en
+                            ? 'The installer downloads dependencies and creates a dedicated guest. After a guest reboot, run product-pair.mjs and select the new binding.'
+                            : '安装器将下载依赖并创建专用虚拟机。虚拟机重启后，用 product-pair.mjs 复核并选择新的绑定目录。'}
+                        </p>
+                      </>
+                    )}
+                  {options.platform === 'windows' && (
+                    <p>
+                      {en
+                        ? 'The bundled runtime is prepared on first launch. No Bash, WSL2, Docker or manual command is required.'
+                        : '首次启动会自动准备随包运行时，不需要 Bash、WSL2、Docker 或手动执行命令。'}
+                    </p>
                   )}
                   <p>
                     {en
