@@ -182,10 +182,14 @@ it('a late Worker release failure cannot reopen a settled result', () => {
       usage: { tokens: 5, costMicros: 1, unknown: false },
       operations: [{ key: 'original', state: 'settled', result: { effect: 'none', status: 'ok' } }],
     });
-    expect(s.all()[0].state).toBe('settled');
+    const settled = s.all()[0];
+    if (!settled) throw Error();
+    expect(settled.state).toBe('settled');
     expect(s.reg.getTask(a.taskId).state).toBe('verifying');
     s.suspend(a, 'late-release');
-    expect(s.all()[0].state).toBe('settled');
+    const after = s.all()[0];
+    if (!after) throw Error();
+    expect(after.state).toBe('settled');
     expect(s.reg.getTask(a.taskId).state).toBe('verifying');
   } finally {
     db.close();
