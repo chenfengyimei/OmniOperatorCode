@@ -379,21 +379,24 @@ export function workerModel({
         const test = view.tools.find((t) => t.name === 'test');
         const bash = view.tools.find((t) => t.name === 'bash');
         if (bash) {
-          bash.description =
-            'Run diagnostics in a disposable offline copy. All shell writes are discarded. ' +
-            bash.description;
           system.content +=
-            '\nUse edit for existing files. Bash exit codes describe diagnostics, never the final unit check.';
+            '\nBash runs diagnostics in a disposable offline copy. All shell writes are discarded. Use edit for existing files. Bash exit codes never replace the final unit check.';
         }
         if (read) {
-          const p = JSON.parse(read.parameters);
+          // File samples can exceed RT08 even for a small number of long
+          // paths. Keep data out of the short description and never use an
+          // incomplete sample as the set of readable files.
           const listed = fileOutline(readable);
-          if (Array.isArray(listed)) p.properties.file.enum = listed;
-          else system.content += '\nThe file list is abbreviated. Read exact project-relative paths.';
+          if (Array.isArray(listed)) {
+            const schema = JSON.parse(read.parameters);
+            schema.properties.file.enum = listed;
+            const encoded = JSON.stringify(schema);
+            if (encoded.length <= 4096) read.parameters = encoded;
+          } else system.content += '\nThe file list is abbreviated. Read exact project-relative paths.';
           read.description =
-            'Read an approved path. For a partial result, pass next as offset in bytes to continue until next reaches total. Editable files: ' +
-            JSON.stringify(fileOutline([...scope.writable, ...created]));
-          read.parameters = JSON.stringify(p);
+            'Read an approved path. For a partial result, pass next as offset in bytes to continue until next reaches total.';
+          system.content +=
+            '\nEditable files (data only): ' + JSON.stringify(fileOutline([...scope.writable, ...created]));
         }
         if (test) {
           const p = JSON.parse(test.parameters);

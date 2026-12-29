@@ -590,3 +590,11 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 - 旧实现逐一替换清单副本中的摘要时，仅能识别 rt-loop 入口。storage 协调器、rt-loop 批次、rt-budget 接续、工程容量、rt-worker、rt-composition 入口和 RT01 JSON 共七项漏报。修改后同一组 8 项均触发更新。
 - `test:product-integrity` 改前通过 34 项拒绝，改后保留原结果并增加依赖闭包、导出、文件增删、第三方、声明、浏览器资源和残留输出测试。与干净导出对照，旧包 76 个依赖中有 6 个已改名模块的残留输出。重打包只去掉这 3 对 JS 和类型声明，保留文件仅 BUILD.json 因输入指纹变化。未删除工作区文件。
 - 源码模式 `product-pair.mjs --resume … --sync-runtime` 实测更新一次，重复检查未生成新配对。Chromium 经 `OMNI_MODULE_ROUTING=1` 在新配对上运行三个模块，共用测试失败后原 API Worker 修复、复验并写回。模型为回环脚本。未验证已安装应用升级、WSL2 和外部供应商。
+
+## O07 大型工程工具说明
+
+2026-12-29，基于 `d132a96`，Worker 模型适配器对象 `c98afb5`。macOS ARM64、Node 24.16.0、pnpm 11.25.0。Linux ARM64 客机清单 SHA-256 为 `6f259d510a4a3947ba521f267019e7368bd01050613b1aa48fdd516b9b080c53`。
+
+- 两次 4,608 文件测试均停在派工后。临时诊断只采集异常栈，确认首次失败在宿主 `checkTurnMessages` 的 RT06 校验。12 个长路径产生 923 个字符的文件清单，加上说明超过 RT08 的 1,024 字符。Worker 模型尚未收到请求。1,600 文件和 4,096 文件短路径对照成功。桥接中断记录不足以判断供应商是否已执行。
+- `node scripts/web-worker-provider.test.mjs` 新增 12、65、4,608 路径用例。改前首例抛 INVALID，改后 12 个路径完整保留，较大的样本标明不完整且未成为可读路径枚举。构建、格式、lint 及 `pnpm run test:web-main` 通过。
+- 新配对实跑 `OMNI_MODULE_LARGE=many node scripts/web-modules.test.mjs --dedicated-guest <配对目录>`。Chromium Super 读取跨页中文目标、修改、运行检查、汇总并保存，4,608 文件、7.52 MiB 填充逐项核对通过。模型为脚本，未接入外部供应商。

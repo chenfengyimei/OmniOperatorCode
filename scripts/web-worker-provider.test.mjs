@@ -493,6 +493,46 @@ async function step(expected, frames = [{ content: 'done' }], adapter = source) 
   return result;
 }
 try {
+  // Length and path count are independent. Twelve long paths used to break
+  // RT08 even before the first scoped read was sent to the provider.
+  for (const count of [12, 65, 4608]) {
+    const files = Array.from(
+      { length: count },
+      (_, i) => 'backend/part' + createHash('sha256').update(String(i)).digest('hex') + '.js',
+    );
+    files[count - 1] = 'backend/server.js';
+    const adapter = engineeringSource(
+      {
+        provider: 'deepseek',
+        endpoint: 'https://api.deepseek.com/v1',
+        model,
+        tokens: 500000,
+        cost: 1000,
+        rate: 1,
+      },
+      'project',
+      'session',
+      [],
+      { files, writable: files, direct: true },
+      () => 'fixture-only',
+    );
+    chunks = call('read', { file: files.at(-1) });
+    const seen = await Array.fromAsync(
+      adapter.stream({ model, messages, tools, maxTokens: 8192 }, new AbortController().signal),
+    );
+    const read = body.tools.find((t) => t.function.name === 'read').function;
+    assert(read.description.length <= 1024);
+    assert(body.messages[0].content.includes(files[0]));
+    const names = read.parameters.properties.file.enum;
+    if (count === 12) assert.deepEqual(names, files);
+    else {
+      assert.equal(names, undefined);
+      assert(body.messages[0].content.includes('"incomplete":true'));
+    }
+    assert.equal(seen.find((f) => f.kind === 'call')?.name, 'read');
+    assert.equal(seen.at(-1).kind, 'done');
+  }
+  body = undefined;
   await assert.rejects(
     Array.fromAsync(
       source.stream({ model, messages, tools: [], maxTokens: 2048 }, new AbortController().signal),
