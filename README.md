@@ -12,72 +12,83 @@
 
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
-  <a href="#能力提升">能力提升</a> ·
+  <a href="#为什么是-omnioperatorcode">项目特点</a> ·
   <a href="#架构创新">架构创新</a> ·
+  <a href="docs/wiki/Home.md">Wiki</a> ·
   <a href="docs/showcase/README.md">示例</a> ·
-  <a href="docs/specifications/WEB.md">使用手册</a> ·
   <a href="#参与开发">参与开发</a> ·
   <a href="README.en.md">English</a>
 </p>
 
-**在 OmniOperatorCode 里，你可以把跨模块的改动交给一组 AI 开发者，下一轮再找原班人马接着做。** 在 **Super** 里说出目标，主会话 **Main** 负责分工和汇总。各个 **Worker** 开发时，你可以继续向 Main 提问、调整需求，也可以打开某个 Worker 的会话，查看它读过的文件、提出的修改和执行的检查。
+**OmniOperatorCode 让一个 Super Agent 负责完整的工程协作。** 用户在 Super 会话中描述目标，Main 负责理解需求、拆分模块、派遣 Worker、协调接口、处理失败并汇总结果。Worker 是可以复用的完整开发会话，能够在任务范围内读取、搜索、编辑、新建目录、执行命令、运行测试和持续迭代。一次性的探索、分析和测试可以交给临时 Subagent。
 
-工作台采用**统一微内核和插件化扩展**。OWA 编排本轮任务，ARCS 管理模块之间的长期协作关系，微内核统一管理授权与执行记录。每轮修改都要重新核对文件版本、权限和检查结果，最终回复会告诉你哪些文件已经保存到本机。
+工作台运行在本机，Web 和桌面 App 使用同一套工作台协议、共享客户端和 UI 组件。OWA 负责 Super Agent 的规划与调度，ARCS 记录模块之间的长期协作关系，Agent Runtime 管理模型、上下文、工具和用量，隔离执行层负责工作区、进程和资源，微内核统一授权、租约、审计和恢复。用户只在方向、授权、冲突、预算提升或确实需要决策的节点介入。
 
 ![湾岸单车项目的工作台，左侧为 Super 的两次派工和汇总，右侧为库存 Worker 的代码差异和子代理回报](docs/showcase/images/workbench.png)
 
-*本机工作台截图。示例使用预设模型回复和模拟执行器，两个文件实际保存到了临时项目。*
+*本机工作台截图。示例使用预设模型回复和模拟执行器，两个文件实际保存到了临时项目。截图用于说明交互，不代表付费模型或完整平台验收。*
 
-## 能力提升
+## 为什么是 OmniOperatorCode
 
-| 当前本机直连工作台 | [早期工作台](https://github.com/chenfengyimei/OmniOperatorCode/blob/8ca8a11b8e67e78e799058a16b7834ad63355217/docs/specifications/WEB.md#L19-L20) |
+### 把复杂目标交给一个 Super Agent
+
+用户不需要把一个大型项目强行拆成单文件任务。Main 可以把前端、后端、数据层、测试和可视化分成多个模块 Worker。每个 Worker 保有稳定身份和完整历史，同一项目的后续任务优先复用已经做过该模块的 Worker。模块之间需要接口协调时由 Main 统一转发和决策。
+
+### 让用户看见真正发生的事
+
+主会话的工具链只显示 Main 的派工、协调和汇总。Worker 会话显示自己的读取、搜索、编辑、命令和测试，每一步都可以展开。完成回复支持 Markdown、文件链接、网页链接和图片预览。变更长条显示文件数、增加行数、删除行数和逐文件差异。工作台只提醒需要用户处理的状态，内部核查和重复操作不会堆到用户面前。
+
+### 支持长程、多轮和故障恢复
+
+任务、消息、分配、工具、检查、交付和用量分别持久化。模型连接中断、审批回执丢失、Worker 失败、进程重启或写入结果不明时，系统查询原记录并从安全断点继续。未知效果不会自动重放，已完成模块可以先写入工作目录，失败模块保留续接位置。
+
+### 面向生态而设计
+
+插件、模型、工具、外部渠道、工作台和桌面宿主都通过版本化协议或注入端口接入。GitHub Issue、Pull Request、自建网站、飞书和 QQ 可以通过 `webhook.v1` 进入同一 Main 链。插件作者可以使用清单和签名 SDK 生成发布请求，市场审核、安装、撤销和隔离仍由宿主控制。
+
+## 主要能力
+
+| 能力 | 当前行为 |
 | --- | --- |
-| **按模块派工**　一次可点名 2 至 8 个符合条件的已有源文件。独立任务可并行，有前置要求的任务依次执行 | Super 分配 1 个开发会话，可另设独立评审 |
-| **开发中随时沟通**　Main 展示派工与汇总。每名 Worker 都有独立会话，可以追问、引导当前修改或安排下一项工作 | 在主回复的「工具活动」中查看分工和回报 |
-| **调节上下文**　按模型选择四档窗口或精确到单个 Token。压缩时保留当前任务，将工具调用和对应结果放在一起 | [上下文圆环](https://github.com/chenfengyimei/OmniOperatorCode/blob/8ca8a11b8e67e78e799058a16b7834ad63355217/docs/specifications/WEB.md#L122)只显示估算占用 |
-| **一次授权完成保存**　默认权限下点一次「允许并保存」，本机服务负责检查和保存。文件被其他程序改过时保留外部修改 | 已有项目通常需重新测试、验收并核对文件、确认写回 |
-
-**六个模块的一次实测**　Main 默认最多同时调度 5 名 Worker。[浏览器测试](docs/acceptance/WEB.md#预算中心与临时提额)在 Super 中要求把六个模块的版本号从 1 改成 2。同意本轮临时提额后，**6 名 Worker 同时开发**。测试逐一核对了六个文件的新内容和对应的 Worker，项目上限仍为 5。拒绝提额时，调度器按原上限分批执行。
-
-[这项测试](scripts/web-main-ui.test.mjs)实际运行了 Chromium、本机网关和调度器，并读写了临时项目文件。模型回复和工程检查结果由测试程序模拟，实际开发的耗时与费用取决于模型服务和任务。
+| Super 调度 | Main 可并行派遣多个完整模块 Worker，按依赖等待，优先复用同任务 Worker，并在 Worker 回报后总结 |
+| Worker 开发 | 一个 Worker 可以跨多个文件和目录连续开发，执行读取、搜索、编辑、命令、测试和检查 |
+| 临时 Subagent | Worker 可按需调用探索、分析、命令和测试子代理。Subagent 不能写文件或继续派生代理 |
+| 运行中沟通 | Super 实时接收消息。Work 和 Worker 支持按顺序排队或在下一步引导当前任务 |
+| 工具链与变更 | 按会话区分工具调用，支持展开详情、Markdown 回复、实时状态和可核对差异 |
+| 会话组织 | 会话支持新建、置顶、重命名、复制 ID、分叉、归档、恢复、排序、分组和 Super 合并 |
+| 模型与上下文 | 推理强度按供应商档位自适应。上下文支持四档滑条和精确 Token，设置 `0` 跟随滑条 |
+| 预算中心 | 默认最多 5 个并发 Worker，每个 Worker 默认最多 5 个 Subagent。Main 可申请本轮提额 |
+| 工作台与 App | Web、macOS、Windows、Linux 复用共享状态、协议、设计令牌和核心页面，按项目恢复布局 |
+| 外部渠道 | 归一化 Webhook 事件进入同一产品宿主、OWA Main、审批、预算、隔离和交付链 |
+| 插件生态 | 独立的 `market/1.0.0` 契约、作者 SDK、本地目录、审核、下架、撤销和受控安装计划 |
 
 ## 架构创新
 
-一次跨文件开发会留下三种有用的信息。**任务**记录这次要做什么，**协作关系**记录谁负责什么，**执行记录**说明实际发生了什么。三者各自保存，因而可以换会话继续合作，也可以从一条回复追到具体代码。
+### 三类事实分开保存
 
-### 一次任务与长期协作
+一次跨模块开发会留下三种不同事实。任务记录要完成什么，协作关系记录谁负责什么，执行记录记录实际发生了什么。三者分开保存，才能在新会话中继续找回 Worker，也能从最终回复追到具体工具和文件。
 
-[OWA](docs/architecture/OWA.md) 在每个项目里设置一个逻辑 Main 和一个调度器。Main 理解需求、提出计划并解释结果。调度器核对任务依赖、权限与预算，决定哪些工作可以开始。Main 自身没有开发工具，派工后就可以按顺序回答你接着发来的问题。
+### OWA、ARCS 与微内核各司其职
 
-[ARCS](docs/architecture/ARCS.md) 单独记录模块、角色、依赖和接口约定。以单车调度为例，库存模块需要向路线模块说明「负数代表缺车」。只要这个约定保持稳定，两边就能分别开发。若改成用正数表示缺口，路线模块也需要一同调整，即使两份文件单独都能通过语法检查。
+[OWA](docs/architecture/OWA.md) 为项目维护逻辑 Main、目标、计划、任务、分配、检查点和预算。Main 负责沟通与调度，Worker 负责执行。 [ARCS](docs/architecture/ARCS.md) 记录模块、角色、依赖和接口约定，避免多个 Worker 各自修改同一份隐含规则。
 
-工作台通过 [Worker 目录](product/composition/src/worker-directory.ts)记录模块归属。同一任务优先找原 Worker。同一受信项目的另一个主会话也能复用已交付过该模块的 Worker 身份，聊天记录、权限和队列各自独立。一次性的代码检索和固定检查可以交给[临时子代理](docs/specifications/WEB.md#worker-复用和临时子代理)，它只向发起者回报，不能改文件或继续派工。
+[微内核](docs/specifications/MICROKERNEL.md) 只承载身份、授权、租约、资源、执行、审计、持久化、恢复和装配等稳定事实。业务、模型、界面、渠道和插件都在内核之外，通过公开协议和宿主端口接入。这样新增工具或渠道时可以复用相同的授权、去重、撤权和恢复机制。
 
-### 多份修改如何成为一次交付
+### 从并行提案到本机文件
 
-![Main 把库存和路线分别交给两名 Worker，方案合并检查后由本机服务保存。主回复分别呈现修改与检查结果、实际保存状态](docs/showcase/images/super-flow.svg)
+![Main 把库存和路线分别交给两名 Worker，方案合并检查后由本机服务保存。主回复呈现修改与检查结果、实际保存状态](docs/showcase/images/super-flow.svg)
 
-1. **按同一份代码分工。** [开发团队](product/composition/src/development-team.ts)以同一份项目快照为起点。每名 Worker 只为分配到的文件提出替换方案，标明原文和新内容。整合时核对原文、版本和修改范围。
-2. **检查合并后的代码。** 在隔离副本里应用修改，针对最终内容统一检查。继续编辑会使之前的检查失效。比如要求新建含 10 行非空文本的文件，即使工具回报通过，[只有 9 行的结果也会被拒绝](docs/acceptance/WEB.md#super-调度与结果回报)。
-3. **分别确认改动和保存。** [Main 的总结](product/composition/src/main-report.ts)依据原需求、Worker 回报、实际改动的文件清单和检查结果生成。[本机项目服务](product/composition/src/project-save.ts)确认保存后，界面才显示「已在当前项目修改」。总结中断时仍能查看文件和检查结果。
+1. Worker 从同一份项目快照开始，提出带原文和新内容的候选修改
+2. 本机服务在隔离副本中合并候选，核对文件版本、范围、权限和检查结果
+3. 新一轮编辑会使旧检查失效，必须重新检查最终候选
+4. 交付回执确认后才写入工作目录，Main 根据实际证据生成总结
+5. 写入结果不明时暂停后续写入，保留原件和核查记录
 
-**关掉浏览器会怎样？** 只要本机项目服务仍在运行，已经授权的任务就可以[继续检查和保存](docs/acceptance/WEB.md#本轮修改和保存)。审批回信丢失时，工作台会查询原决定。写入结果不明时，系统会暂停后续写入，避免同一个修改执行两次。
+## 一个完整示例
 
-### 一个微内核，多种扩展
+> 给湾岸单车做早高峰调度。跨模块修改 `balance.js` 和 `routes.js`。少于 4 辆的站补到 6 辆，调出站至少留 8 辆。先补缺车最多的站，就近调车，车不够时列出缺口。
 
-微内核把身份、授权、资源占用、执行、审计和恢复等工作划分为 [16 项职责](docs/specifications/MICROKERNEL.md)，通过 [20 组基础协议](docs/protocols/GOVERNANCE.md)协作。界面、模型适配器和编程工具都在内核之外。新增工具可以沿用已有的授权、去重和恢复机制，无需为每个插件重新实现一套。
-
-工作台通过[本机网关](docs/roadmap/phase7/ARCHITECTURE.md)访问项目服务，浏览器不持有宿主凭证。项目服务负责选择受信实现，[扩展协议](docs/protocols/extensions/README.md)定义插件的版本、依赖、启停和工具绑定。插件声明所需的权限，实际授权仍由微内核核对。
-
-- **接入模型**　[Agent Runtime](docs/architecture/RUNTIME.md) 管理会话、上下文、工具调用与用量。每次调用都能关联到具体步骤和原操作。模型连接中断且用量未知时保留预算，重开会话不会自动重发。
-- **接入执行环境**　[隔离执行层](docs/architecture/EXECUTION.md)管理工作副本、进程和资源限制。缺少必需的隔离能力时，工程任务会停止，仍可使用 Chat 讨论方案。
-- **接入新工具**　宿主通过[公开接口](docs/specifications/KERNEL_BASELINE.md#稳定边界)装配能力，调用方使用绑定身份的 SDK。[只读扩展示例](tests/integration/extension.test.ts)只引用协议、装配和 SDK 三个包。测试用模拟后端验证了授权前不可见、错误输入被拒绝、同一请求重复提交只执行一次。
-
-## 一次开发是怎样完成的
-
-> 给湾岸单车做早高峰调度。跨模块修改 balance.js 和 routes.js。少于 4 辆的站补到 6 辆，调出站至少留 8 辆。先补缺车最多的站，就近调车，车不够时列出缺口。
-
-**Super** 把库存规则和路线分配交给两名 Worker，并在原会话汇总两份回报。我们在「查看 Worker 会话」里追问「恰好 4 辆要补车吗？」库存 Worker 回答不用。打开「查看变更」，两个文件合计 **新增 20 行，删除 2 行**，可以直接核对这条规则。
+Super 把库存规则和路线分配交给两个 Worker，在原会话汇总回报。用户可以打开 Worker 会话追问「恰好 4 辆要补车吗」，再从变更视图核对两个文件的实际差异。
 
 | 站点库存 | `balance.js` 的返回值 | `routes.js` 如何处理 |
 | --- | --- | --- |
@@ -85,25 +96,29 @@
 | 4 辆 | `0` | 保留现有库存 |
 | 9 辆 | `1` | 最多调出 1 辆，留足 8 辆 |
 
-把保存的两个函数放进八站点演示页后，车源充足时可分 4 趟调动 12 辆车。切到「车源不足」，就能看到还有哪两个站点各缺 3 辆。
-
 [按步骤看派工、回复和代码差异](docs/showcase/README.md) · [打开演示文件](docs/showcase/baycycle.html)（下载后用浏览器打开，无需安装或密钥）
 
 ![湾岸单车离线示例，地图展示八个站点，右侧清单按顺序列出四趟调度](docs/showcase/images/baycycle.png)
 
 ## 快速开始
 
-当前提供源码和桌面安装包。桌面用户可以从 [GitHub Releases](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.1) 下载 `v1.0.1` 的 macOS Apple Silicon、Windows x64 或 Linux x64 安装包。源码开发者准备 Git、[Node.js 24.16.0](.node-version) 和 [pnpm 11.25.0](package.json)。以下命令会在仓库旁边创建一个空目录，方便第一次试用。
+### 桌面安装包
 
-### v1.0.1 桌面版
-
-三个安装包使用同一份工作台和产品后台构建。下载后请先核对 Release 中的 `SHA256SUMS.txt`，再运行对应平台的安装包。当前 Release 工件由本机候选构建产生，清单签名用于工件完整性校验，尚未接入 Apple 公证、Windows Authenticode 或发行级 Linux 签名。正式平台签名和公证完成后会在后续版本更新发布说明。
+从 [GitHub Releases v1.0.1](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.1) 下载并核对 `SHA256SUMS.txt`。
 
 | 平台 | 工件 |
 | --- | --- |
 | macOS Apple Silicon | `OmniOperatorCode-1.0.1-darwin-arm64.dmg` |
 | Windows x64 | `OmniOperatorCode-1.0.1-win32-x64.exe` |
 | Linux x64 | `OmniOperatorCode-1.0.1-linux-x64.AppImage` |
+
+Windows 安装器提供标准向导、自定义安装路径、开始菜单和桌面快捷方式。macOS DMG 复制到「应用程序」后从启动台、聚焦或访达打开。Linux 使用 AppImage。首次启动自动创建并保留默认工作区，不需要额外选择目录，也不要求用户打开终端。
+
+当前工件使用本机候选构建和清单签名，尚未接入 Apple 公证、Windows Authenticode 或发行级 Linux 签名。正式平台签名状态以 Release 说明为准。
+
+### 源码启动
+
+源码开发需要 Git、[Node.js 24.16.0](.node-version) 和 [pnpm 11.25.0](package.json)。
 
 ```sh
 git clone https://github.com/chenfengyimei/OmniOperatorCode.git
@@ -113,93 +128,97 @@ mkdir ../omni-demo
 pnpm start --project ../omni-demo
 ```
 
-也可从 [Gitee](https://gitee.com/chenfengloveyuri/OmniOperatorCode) 克隆。在仓库根目录直接运行 `pnpm start` 会打开仓库本身。桌面窗口用 `pnpm run desktop`，终端会话用 `pnpm run cli`。
+也可以从 [Gitee](https://gitee.com/chenfengloveyuri/OmniOperatorCode) 克隆。仓库根目录直接运行 `pnpm start` 会打开当前仓库。开发者可以用 `pnpm run desktop` 打开桌面窗口，或用 `pnpm run cli` 运行终端会话。
 
-首次安装时，若仅提示 `Failed to create bin`，且指向尚未构建的 `interfaces/cli/dist/index.js`，可以继续运行 `pnpm start`。启动器会自动构建所需文件。
+### 第一个任务
 
-1. **打开项目。** 首次构建完成后，核对本机窗口显示的目录，选择「信任并打开」。没有弹窗时，按终端提示核对目录并输入 `trust`，在同机浏览器打开一次性入口。保持启动终端开启。
-2. **连接模型。** 点输入框右下角「连接模型」。选择 DeepSeek 等供应商，填写模型 ID 和密钥。使用 Ollama、LM Studio 或 vLLM 等本机服务时，先启动服务，再填写端口和模型 ID。保存后可分别切换模型和推理强度。[连接说明](docs/specifications/WEB.md#设置模型并发送消息)
-3. **发出第一条需求。** 新会话默认 Super。可以试试「做一个自包含的个人主页，标题为春日书架，列出三本书」。在默认权限下核对文件范围后点「允许并保存」。
-4. **看结果。** 回复中会显示实际改动的文件。点「查看变更」审阅代码，或在项目目录打开 `index.html`。保存文件后，Git 提交和推送仍由你决定。
+1. 打开工作台，确认项目目录和模型连接
+2. 新建会话，默认模式是 Super
+3. 发送「创建一个自包含的个人主页，标题是春日书架，列出三本书」
+4. 在默认权限下核对文件范围，选择「允许并保存」
+5. 打开 Worker 会话、工具链和变更视图，确认文件和检查结果
 
-**首次运行提示**　工程任务需要专用执行环境，初次准备可能联网下载依赖。macOS ARM64 使用 Lima/VZ，Windows x64 需要 WSL2 和 systemd，Linux 需要准备专用引擎。准备期间可先用 Chat。之后可从「工作目录」[切换项目](docs/specifications/WEB.md#切换和移除项目)。在启动终端输入 `stop` 可关闭工作台网关。
+源码模式的启动终端用于诊断和显式停止网关。桌面安装包不依赖长期可见的终端。工程任务需要合格的隔离执行环境，初次准备可能需要下载平台组件。环境不可用时可以先用 Chat。
 
 ## 选择工作方式
 
-| 模式 | 适合什么 | 执行时可以做什么 |
+| 模式 | 适合场景 | 执行行为 |
 | --- | --- | --- |
-| **Super** | 让主会话 Main 协调一个或多个开发 Worker | 随时问进度或补充需求。Main 判断是交给原 Worker 继续，还是另行安排 |
-| **Work** | 直接和开发会话一起改代码 | 连续发送多条需求，拖动排序，或点「引导」在下一次合适的执行步骤补充要求 |
-| **Chat** | 讨论设计、解释贴进来的代码 | 只对话，不派工、不使用工具、不改动项目 |
+| **Super** | 复杂项目、跨模块目标和需要统一协调的任务 | Main 派工、协调、接收补充消息并总结，Worker 负责开发 |
+| **Work** | 直接和一个开发会话一起完成任务 | 支持多条队列、顺序调整和运行中引导 |
+| **Chat** | 讨论设计、解释代码和整理需求 | 只对话，不派工、不运行工具、不改项目 |
 
-首条消息受理后，Super 保持独立，Work 和 Chat 之间仍可切换。需要换到另一类会话时，点「新建会话」。
+在 Super 中可以用 `@worker:前八位ID` 指定已有 Worker。Worker 任务可以跨多个文件，不必按单文件拆开。模型与上下文设置见 [设置说明](docs/wiki/Settings.md)，完整操作规则见 [工作台手册](docs/specifications/WEB.md)。
 
-- **追踪一次改动**　[主会话](docs/specifications/WEB.md#super-的派工和回复)展示派工和回报。进入 [Worker 会话](docs/specifications/WEB.md#查看-worker-会话)可逐条展开[工具调用](docs/specifications/WEB.md#会话中的工具调用和-markdown)，也能从[代码差异](docs/specifications/WEB.md#在变更中看代码)引用某一行继续讨论。
-- **延续任务**　在原主会话用 `@worker:前八位ID` 指定已有 Worker，或说「新任务」另派。想调整正在进行的工作，可以[引导下一步](docs/specifications/WEB.md#运行中发送消息)，已提交的工具操作会继续执行。
-- **控制开销**　[预算中心](docs/specifications/WEB.md#预算中心)默认允许 5 名 Worker 并发，每名 Worker 最多同时运行 5 个子代理。派工、调查、开发和总结按实际用量计费，Worker 不会因固定的模型请求次数停止。临时增加并发不会提高 Token 或费用上限。
-- **调整会话**　推理强度优先使用供应商提供的档位。1M 模型的上下文滑条提供 300k、600k、800k 和 1M 四档。设置中填 `0` 跟随滑条，填 `55.5k` 使用 55,500 Token。[上下文说明](docs/specifications/WEB.md#草稿和上下文)
+## 权限、容量与隐私
 
-## 权限与当前边界
+- 工作台和项目服务运行在本机，远端模型只接收获准的消息、文件内容和上下文
+- 完全权限仍受项目授信、隔离、预算、路径和协议门禁约束
+- 1M 模型通常提供 300k、600k、800k 和 1M 四档上下文。设置中的 `0` 跟随滑条，`55.5k` 表示 55,500 Token
+- 当前工程候选约束为最多 16,384 个文件、单文件 64 MiB、候选总量 512 MiB。实际任务还受模型、权限、隔离、内存和供应商限制
+- 文件冲突、权限变化、检查失败和未知写入会暂停保存，不会用新请求键自动重放
+- Git 提交、远端推送和发布不会由工作台擅自执行
 
-- 工作台和项目服务运行在本机。使用远端模型会把获准的消息、文件内容或历史上下文发给所选供应商，可能产生费用。本机模型服务也可能转发数据。请核对发送范围，不要在对话中粘贴密钥。
-- 想先读代码，可以在 Super 或 Work 中输入 `只读分析 a.js、b.js 比较行为`。这会把选中文件发给模型，不运行项目程序。[只读分析和发送范围](docs/specifications/WEB.md#发送前核对范围和只读分析)
-- [从空目录开始](docs/specifications/WEB.md#从空目录开始)时，默认先建一个文件。也可以直接说「创建 index.html、style.css 和 app.js，做一个三栏任务板」，让 Worker 一起检查和保存这三个文件。自动配置下，可以点名文件或让 Worker 按模块协作，分页读取和连续编辑。一份候选最多 16,384 个文件，单文件上限为 64 MiB，含封装元数据的候选内容合计最多 512 MiB。固定检查的覆盖范围有限，实际业务行为仍需单独验证。
-- 「已保存」表示文件交付已有回执。如果模型断线前的用量仍待确认，可以在「待我处理 → 通知」里查看原消息。打开通知不会重发请求。
-- 遇到文件冲突、权限变化或写入结果不明时，工作台会暂停保存。先核对原操作，避免重复发送。请勿分享一次性入口或转发本机端口。[授权与重连](docs/specifications/WEB.md#授权与撤销) · [构建环境](docs/specifications/WEB.md#会话模式与构建环境) · [平台验证进度](docs/acceptance/WEB.md)
+更多处理方式见 [用户指南](docs/wiki/User-Guide.md)、[设置说明](docs/wiki/Settings.md)、[故障排查](docs/wiki/Troubleshooting.md) 和 [平台验收记录](docs/acceptance/WEB.md)。
+
+## 文档与生态入口
+
+- [Wiki 首页](docs/wiki/Home.md)　用户指南、设置、故障排查、架构、SDK、API、插件和 Webhook
+- [工作台手册](docs/specifications/WEB.md)　完整 Web 操作规则
+- [桌面工作台](docs/specifications/APP.md)　安装、默认工作区、平台能力和更新回退
+- [开发指南](docs/wiki/Developer-Guide.md)　代码结构、测试、协议变更和贡献流程
+- [SDK 指南](docs/wiki/SDK.md)　产品 SDK、Workbench Client、OWA、Runtime 和市场 SDK
+- [本机 API](docs/wiki/API.md)　IPC、workbench.v1、只读 HTTP API 和错误处理
+- [扩展与插件市场](docs/wiki/Extensions.md)　扩展边界、清单、审核、安装和回退
+- [外部渠道](docs/wiki/Webhooks.md)　GitHub、自建网站和其他 Webhook 适配方式
 
 ## 代码导览
 
-项目使用 TypeScript 和 pnpm 工作区。要跟踪一条 Super 消息，可以从[补充消息的去向](product/composition/src/work-queue.ts)读到[团队调度](product/composition/src/team-tasks.ts)，再看[本机保存](product/composition/src/project-save.ts)。
+项目使用 TypeScript 和 pnpm workspace。要跟踪一条 Super 消息，可以从[消息队列](product/composition/src/work-queue.ts)读到[团队调度](product/composition/src/team-tasks.ts)，再看[项目保存](product/composition/src/project-save.ts)。
 
-| 从哪里读 | 负责什么 | 深入了解 |
+| 目录 | 负责内容 | 深入阅读 |
 | --- | --- | --- |
-| `interfaces/`、`services/` | React 工作台、终端、SDK、本机网关和后台服务 | [工作台架构](docs/roadmap/phase7/ARCHITECTURE.md) · [浏览器协议](docs/roadmap/phase7/CONTRACTS.md) |
-| `product/` | 会话、项目、审批、变更与交付 | [产品架构](docs/architecture/PRODUCT.md) · [产品协议](docs/protocols/product/README.md) |
-| `owa/`、`arcs/`、`domains/` | 任务编排、协作和领域规则 | [OWA 调度](docs/architecture/OWA.md) · [ARCS 协作](docs/architecture/ARCS.md) |
-| `runtime/`、`models/`、`coding/`、`extensions/` | 模型接入、上下文、工具调用与编程扩展 | [运行时](docs/architecture/RUNTIME.md) · [工程能力](docs/architecture/ENGINEERING.md) |
-| `sandbox/`、`infrastructure/` | 工作区、执行环境、存储和平台适配 | [执行架构](docs/architecture/EXECUTION.md) · [隔离模型](docs/architecture/ISOLATION.md) |
-| `kernel/`、`protocols/` | 微内核职责与基础协议 | [内核边界](docs/specifications/MICROKERNEL.md) · [协议目录](docs/protocols/README.md) |
-| `testing/`、`tests/`、`scripts/` | 测试装配、集成场景和本地检查 | [工程规范](docs/development/ENGINEERING.md) · [工具链](docs/development/TOOLCHAIN.md) |
-
-**底层能力可以独立验证。** [调度测试](docs/acceptance/PHASE4-OPTIMIZATION.md)中，四个文件至少需要 4 次读取、4 次编辑和 1 次检查。只剩 8 次工具调用时，调度器在发起模型请求前就指出缺口。[编程扩展测试](docs/acceptance/PHASE5-OPTIMIZATION.md)在一个 5,000 行的 Unicode 文件上同时预览首尾两处补丁，保留原来的 BOM 和换行符。这是独立的补丁预览，工作台自动开发仍遵循上述文件限制。
+| `protocols/` | 公共协议、Schema、状态和版本锁 | [协议治理](docs/protocols/GOVERNANCE.md) |
+| `kernel/`、`contracts/`、`core/`、`services/` | 微内核授权、租约、审计、存储和恢复 | [微内核职责](docs/specifications/MICROKERNEL.md) · [依赖表](docs/architecture/DEPENDENCIES.md) |
+| `sandbox/`、`execution/` | 隔离工作区、进程、资源、网络和凭据 | [执行架构](docs/architecture/EXECUTION.md) · [隔离模型](docs/architecture/ISOLATION.md) |
+| `runtime/`、`models/`、`coding/` | 模型、上下文、工具和工程执行 | [运行时](docs/architecture/RUNTIME.md) · [工程能力](docs/architecture/ENGINEERING.md) |
+| `owa/`、`arcs/`、`domains/` | Main 调度、Worker 协作和领域规则 | [OWA](docs/architecture/OWA.md) · [ARCS](docs/architecture/ARCS.md) |
+| `product/`、`interfaces/` | 产品宿主、会话、SDK、网关、Web 和 App | [产品架构](docs/architecture/PRODUCT.md) · [工作台协议](docs/roadmap/phase7/CONTRACTS.md) |
+| `extensions/` | 扩展宿主、插件市场和作者 SDK | [市场规范](docs/specifications/MARKETPLACE.md) |
+| `testing/`、`tests/`、`scripts/` | 测试装配、契约测试和短链路 | [开发指南](docs/wiki/Developer-Guide.md) |
 
 ## 参与开发
 
 欢迎通过 [Issues](https://github.com/chenfengyimei/OmniOperatorCode/issues) 报告问题，或提交带有复现步骤和验证结果的 Pull Request。反馈界面问题时请写明操作系统、启动方式、会话模式和预期结果，并遮盖密钥、私有路径和项目内容。
 
-| 本地命令 | 用途 |
+| 命令 | 用途 |
 | --- | --- |
-| `pnpm run check:docs` | 检查首页链接和基础设计文档 |
-| `pnpm run test:web` | 构建网页并运行工作台测试 |
-| `pnpm run web:build` 后运行 `pnpm run test:web-main` | 用本机模拟服务验证 Super 与 Worker。需要 Playwright 对应的 Chromium |
-| `pnpm run verify` | 运行仓库的综合检查，不调用收费模型 |
+| `pnpm run check:docs` | 阶段资料和基础文档检查 |
+| `pnpm run check:wiki` | Wiki 源文档链接和代码围栏检查 |
+| `pnpm run check:web` | Web 契约、目录、工具链和工作区回归 |
+| `pnpm run test:web` | 构建工作台并运行 Web 测试 |
+| `pnpm run test:web-main` | Super、Worker、队列和主会话回归 |
+| `pnpm run verify` | 仓库综合检查，不调用收费模型 |
 
-开始修改前请阅读 [AGENTS.md](AGENTS.md)、[系统分层与依赖规则](docs/architecture/DEPENDENCIES.md) 和 [安全模型](docs/architecture/SECURITY.md)。日常检查在本地执行，[跨平台 CI](https://github.com/chenfengyimei/OmniOperatorCode/actions/workflows/ci.yml) 按需手动启动。
+开始修改前请阅读 [AGENTS.md](AGENTS.md)、[系统分层与依赖规则](docs/architecture/DEPENDENCIES.md)、[安全模型](docs/architecture/SECURITY.md) 和 [开发指南](docs/wiki/Developer-Guide.md)。
 
-[当前路线图](docs/roadmap/PHASE8.md) · [全链路优化进度](docs/roadmap/OPTIMIZATION.md) · [架构决定](docs/decisions/README.md) · [已知风险](docs/risks/REGISTER.md) · [六阶段架构评审](docs/reviews/README.md)
+## 项目路线
 
-<details>
-<summary>按阶段查阅设计、接口与验收记录</summary>
-
-前六阶段的技术快照已归档。最新开发使用 `dev`，与 `main` 同步。第七阶段已完成基本验收，正式归档与发行验证仍在进行。
-
-| 阶段与计划 | 设计与接口 | 运行与证据 |
+| 阶段 | 主题 | 入口 |
 | --- | --- | --- |
-| [一 · 微内核](docs/roadmap/PHASE1.md) | [基础架构](docs/architecture/FOUNDATION.md) · [协议治理](docs/protocols/GOVERNANCE.md) · [接入边界](docs/specifications/KERNEL_BASELINE.md) · [参考矩阵](docs/legacy/CORE_MATRIX.md) | [运行手册](docs/specifications/RUNTIME.md) · [验收](docs/acceptance/N04.md) |
-| [二 · 执行隔离](docs/roadmap/PHASE2.md) | [职责](docs/specifications/SANDBOX.md) · [协议](docs/protocols/sandbox/README.md) · [兼容性](docs/specifications/KERNEL_COMPATIBILITY.md) · [参考矩阵](docs/legacy/AGENT_MATRIX.md) | [运行手册](docs/specifications/SANDBOX_RUNTIME.md) · [平台矩阵](docs/architecture/PROVIDERS.md) · [验收](docs/acceptance/N17.md) |
-| [三 · Agent Runtime](docs/roadmap/PHASE3.md) | [协议](docs/protocols/runtime/README.md) · [公开接口](docs/specifications/RUNTIME_API.md) · [参考矩阵](docs/legacy/RUNTIME_MATRIX.md) | [运行手册](docs/specifications/AGENT_RUNTIME.md) · [验收](docs/acceptance/N32.md) |
-| [四 · 调度与协作](docs/roadmap/PHASE4.md) | [OW](docs/protocols/owa/README.md) · [AR](docs/protocols/arcs/README.md) · [公开接口](docs/specifications/OWA_API.md) · [兼容性](docs/specifications/MANAGED_RUNTIME.md) · [参考矩阵](docs/legacy/OWA_MATRIX.md) | [运行手册](docs/specifications/OWA_RUNTIME.md) · [验收](docs/acceptance/N64.md) |
-| [五 · 模型与编程](docs/roadmap/PHASE5.md) | [模型](docs/protocols/models/README.md) · [编程](docs/protocols/coding/README.md) · [扩展](docs/protocols/extensions/README.md) · [参考矩阵](docs/legacy/CODING_MATRIX.md) | [运行手册](docs/specifications/CODING.md) · [场景](docs/acceptance/CODING_SCENARIOS.md) · [验收](docs/acceptance/N112.md) |
-| [六 · 产品集成](docs/roadmap/PHASE6.md) | [入口参考](docs/legacy/PRODUCT_MATRIX.md) · [模型与平台报告](docs/acceptance/N162-candidate/README.md) · [交付清单](docs/acceptance/N162-close/README.md) | [预览手册](docs/specifications/PRODUCT.md) · [验收记录](docs/acceptance/PRODUCT.md) · [结论](docs/acceptance/PRODUCT.md#n162) |
-| [七 · 本机工作台](docs/roadmap/PHASE7.md) | [交互设计](docs/roadmap/phase7/WORKBENCH.md) · [平台计划](docs/roadmap/phase7/PLATFORMS.md) · [参考矩阵](docs/roadmap/phase7/REFERENCES.md) | [操作手册](docs/specifications/WEB.md#使用工作台) · [验收计划](docs/roadmap/phase7/ACCEPTANCE.md) · [实测](docs/acceptance/WEB.md) |
+| 一 | 微内核 | [计划](docs/roadmap/PHASE1.md) · [基线](docs/acceptance/N04.md) |
+| 二 | 隔离与执行 | [计划](docs/roadmap/PHASE2.md) · [验收](docs/acceptance/N17.md) |
+| 三 | Agent Runtime | [计划](docs/roadmap/PHASE3.md) · [验收](docs/acceptance/N32.md) |
+| 四 | OWA 与 ARCS | [计划](docs/roadmap/PHASE4.md) · [验收](docs/acceptance/N64.md) |
+| 五 | 模型与编程 | [计划](docs/roadmap/PHASE5.md) · [验收](docs/acceptance/N112.md) |
+| 六 | 产品集成 | [计划](docs/roadmap/PHASE6.md) · [验收](docs/acceptance/PRODUCT.md) |
+| 七 | 本机工作台 | [计划](docs/roadmap/PHASE7.md) · [工作台验收](docs/acceptance/WEB.md) |
+| 八 | 共享工作台、生态与 App | [计划](docs/roadmap/PHASE8.md) · [App 验收](docs/acceptance/PHASE8-APP.md) · [生态验收](docs/acceptance/PHASE8-ECOSYSTEM.md) |
 
-**基础验证**　[设计](docs/acceptance/N00.md) · [协议](docs/acceptance/N01.md) · [工具链](docs/acceptance/N02.md) · [协议实现](docs/acceptance/N03.md) · [隔离设计](docs/acceptance/N05.md) · [隔离契约](docs/acceptance/N06.md) · [阶段优化](docs/roadmap/PHASE1-6-OPTIMIZATION.md)
+当前优化分支的进度见 [全链路优化](docs/roadmap/OPTIMIZATION.md) 和 [优化验收记录](docs/acceptance/OPTIMIZATION.md)。历史阶段资料保留为工程证据，不等于当前版本已通过所有真实平台和供应商门槛。
 
-**扩展与隔离**　[协议样例](docs/protocols/IMPLEMENTATION.md) · [跨协议场景](docs/protocols/SCENARIOS.md) · [接入用例](tests/integration/extension.test.ts) · [执行接口](docs/specifications/FOUNDATION_API.md) · [真实隔离联调](docs/specifications/ISOLATED_RUNTIME.md) · [容器环境](docs/development/CONTAINER.md) · [上线专项](docs/development/SANDBOX_BASELINE.md)
-
-维护者已有对应的参考副本时，可用 `node scripts/check-n00.mjs --legacy ../OmniOperator` 和 `node scripts/check-n05.mjs --references xuexi` 只读核对历史引用。普通开发无需准备这些副本。
-
-</details>
+基础工程索引包括 [总体架构](docs/architecture/FOUNDATION.md)、[微内核职责](docs/specifications/MICROKERNEL.md)、[依赖表](docs/architecture/DEPENDENCIES.md)、[安全模型](docs/architecture/SECURITY.md)、[协议治理](docs/protocols/GOVERNANCE.md)、[决策登记](docs/decisions/README.md)、[固定参考矩阵](docs/legacy/CORE_MATRIX.md)、[第一阶段计划](docs/roadmap/PHASE1.md)、[风险登记](docs/risks/REGISTER.md) 和 [N00 记录](docs/acceptance/N00.md)。
+隔离基础索引包括 [执行架构](docs/architecture/EXECUTION.md)、[Sandbox 职责](docs/specifications/SANDBOX.md)、[隔离威胁模型](docs/architecture/ISOLATION.md)、[平台矩阵](docs/architecture/PROVIDERS.md)、[Agent 固定矩阵](docs/legacy/AGENT_MATRIX.md)、[内核兼容规范](docs/specifications/KERNEL_COMPATIBILITY.md)、[第二阶段计划](docs/roadmap/PHASE2.md) 和 [N05 记录](docs/acceptance/N05.md)。
 
 ## 许可证
 

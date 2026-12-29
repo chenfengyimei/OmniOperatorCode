@@ -1,98 +1,129 @@
 <h1 align="center">OmniOperatorCode</h1>
 
-<p align="center"><strong>A local AI coding workbench for coordinating multiple agents</strong></p>
+<p align="center"><strong>A local multi-agent AI coding workbench</strong></p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2563eb"></a>
   <a href="package.json"><img alt="Node.js 24.16.0" src="https://img.shields.io/badge/Node.js-24.16.0-38833d"></a>
   <a href="docs/roadmap/phase7/PLATFORMS.md"><img alt="Target platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0078D6"></a>
   <a href="docs/architecture/OWA.md"><img alt="Architecture: OWA + ARCS" src="https://img.shields.io/badge/architecture-OWA%20%2B%20ARCS-8250df"></a>
-  <a href="docs/roadmap/PHASE7.md"><img alt="Status: Preview" src="https://img.shields.io/badge/status-Preview-d97706"></a>
+  <a href="https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.1"><img alt="Release: v1.0.1" src="https://img.shields.io/badge/release-v1.0.1-brightgreen"></a>
 </p>
 
 <p align="center">
   <a href="README.md">简体中文</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="#what-has-changed">What's new</a> ·
+  <a href="#why-omnioperatorcode">Why OmniOperatorCode</a> ·
   <a href="#architecture">Architecture</a> ·
-  <a href="docs/showcase/README.md">Illustrated walkthrough</a> ·
+  <a href="docs/wiki/Home.md">Wiki</a> ·
   <a href="#development">Development</a>
 </p>
 
-**OmniOperatorCode lets you keep working with the same team of AI coding agents across changes to a project.** Describe a goal in **Super**. The main conversation, **Main**, assigns modules to **Workers**. While they work, you can ask Main a question, change direction or open an individual Worker's conversation to inspect file reads, patches and checks.
+**OmniOperatorCode lets one Super Agent carry a project from a goal to a verified local change.** Describe the goal in a Super conversation. Main plans the work, assigns complete module tasks to reusable Workers, coordinates interfaces, recovers from failures and summarizes the evidence. A Worker can read, search, edit, create directories, run commands, test and iterate across multiple files. A temporary Subagent can handle exploration, analysis or testing inside the Worker's scope.
 
-The workbench builds on **a shared microkernel and a plugin architecture**. OWA schedules the current work. ARCS tracks long-term relationships between modules. The microkernel handles authorization and records execution. Each new change gets its own scope, file version checks and verification. The final reply shows which files reached your local project.
+The workbench runs locally. Web and desktop use the same workbench protocol, client facade and UI components. OWA provides Super Agent planning and scheduling. ARCS records long-lived module relationships. Agent Runtime manages models, context and tools. The isolation layer owns workspaces, processes and resources. The microkernel keeps authorization, leases, audit and recovery in one stable boundary.
 
-![Super shows two assignments and a summary on the left. The inventory Worker shows the exact patch and a subagent report on the right.](docs/showcase/images/workbench.png)
+![The workbench shows two Super assignments and a summary on the left, with an inventory Worker patch and subagent report on the right.](docs/showcase/images/workbench.png)
 
-*The screenshots use the local workbench with scripted model replies and a simulated executor. The project host saved the two files in a temporary directory. We ran the resulting functions separately in Chromium.*
+*The screenshot uses scripted model replies and a simulated executor. The two files were saved in a temporary project. It illustrates the interaction and is not evidence of a paid-model or full-platform run.*
 
-## What has changed
+## Why OmniOperatorCode
 
-| Current local preview | [Earlier workbench](https://github.com/chenfengyimei/OmniOperatorCode/blob/8ca8a11b8e67e78e799058a16b7834ad63355217/docs/specifications/WEB.md#L19-L20) |
+### Give a complete objective to Super
+
+Main can split a large project into frontend, backend, data, tests and visualization modules. Each Worker keeps a stable identity, a full conversation and a tool record. The next task in the same project can reuse the Worker that already knows the module. Main handles interface agreements, conflicts, permissions and budget decisions.
+
+### See what actually happened
+
+Main's tool chain shows dispatch, coordination and summary. A Worker conversation shows its own reads, searches, edits, commands and tests. Every call can be expanded. Final replies support Markdown, file links, web links and image previews. The change bar shows files, added lines, deleted lines and per-file diffs. The workbench surfaces states that need user action and keeps internal bookkeeping out of the main conversation.
+
+### Continue long-running work safely
+
+Tasks, messages, assignments, tools, checks, deliveries and usage are persisted separately. If a provider disconnects, an approval reply is lost, a Worker fails, a process restarts or a write is uncertain, the system queries the original record and continues from a safe checkpoint. Unknown effects are never replayed automatically. Completed modules can be written while failed modules retain a continuation point.
+
+### Build an ecosystem
+
+Models, tools, channels, plugins and desktop capabilities enter through versioned protocols or injected ports. GitHub Issues, Pull Requests, a user website, Feishu and QQ can enter the same Main chain through `webhook.v1`. Plugin authors can create signed manifests and publish requests. Project authorization, isolation, installation and revocation remain host responsibilities.
+
+## Capabilities
+
+| Capability | Current behavior |
 | --- | --- |
-| **Parallel modules.** Name 2 to 8 eligible existing files. Workers handle independent modules in parallel and wait for prerequisites when needed. | One coding session with an optional reviewer |
-| **Live steering.** Ask Main for an update or open a Worker's own chat and tool history. Steer the current task or queue the next one. | Assignments and reports in the main activity log |
-| **Adjustable context.** Choose one of four window sizes or an exact token limit. Compression retains the task and pairs tool calls with results. | A [read-only estimate](https://github.com/chenfengyimei/OmniOperatorCode/blob/8ca8a11b8e67e78e799058a16b7834ad63355217/docs/specifications/WEB.md#L122) of context usage |
-| **One approval.** With default permissions the host checks and saves approved edits. External changes pause the save. | Existing projects typically required separate steps to retest, review and save |
-
-**Six modules in one run.** Main normally schedules up to five Workers at once. In a [browser test](docs/acceptance/WEB.md#预算中心与临时提额), Super received a request to bump six modules from version 1 to 2. The user approved a temporary increase for one turn. **All six Worker requests overlapped.** The test checked the saved contents of all six files and the Worker roster. The project limit stayed at five. Declining an increase lets the scheduler run batches under the existing limit.
-
-The [test](scripts/web-main-ui.test.mjs) used Chromium, the local gateway, the scheduler and real file I/O in a temporary project. It simulated model responses and engineering checks. Actual latency and cost depend on the task and provider.
+| Super scheduling | Main can run several complete module Workers, respect dependencies, reuse a Worker and summarize verified results |
+| Worker development | A Worker can iterate across files and directories with reads, searches, edits, commands, tests and checks |
+| Temporary Subagents | A Worker can delegate exploration, analysis, commands or tests. A Subagent cannot edit files or spawn another agent |
+| Live collaboration | Super accepts messages in real time. Work and Workers support ordered queues and next-step steering |
+| Tool chain and changes | Session-owned tool traces, expandable details, Markdown replies, live status and reviewable diffs |
+| Session organization | New, pin, rename, copy ID, fork, archive, restore, reorder, group and merge Super conversations |
+| Models and context | Provider reasoning levels are preferred. Context supports four presets and exact token values. `0` follows the slider |
+| Budget center | Five concurrent Workers by default and five Subagents per Worker. Main can request a one-turn increase |
+| Shared workbench | Web, macOS, Windows and Linux reuse protocols, state selectors, design tokens and core UI |
+| External channels | Normalized Webhook events enter the same product host, Main, approval, budget, isolation and delivery chain |
+| Plugin ecosystem | Versioned `market/1.0.0` contracts, author SDK, local catalog, review, yank, revoke and controlled installation |
 
 ## Architecture
 
-Three records answer different questions. A **task** states what this change must achieve. A **collaboration agreement** describes how modules and their owners work together. An **execution record** ties an action to its result. Keeping these records separate lets you return to a module in a new conversation and trace a particular result back to the code.
+Three records answer different questions. A task records what must be achieved. A collaboration record describes who owns which module and which interface assumptions are active. An execution record records the actions and their results. Keeping them separate lets a new conversation continue a Worker and lets a final reply point back to concrete evidence.
 
-### Project coordination across conversations
+[OWA](docs/architecture/OWA.md) maintains the project's logical Main, goals, plans, tasks, assignments, checkpoints and budgets. Main handles communication and scheduling. Workers handle development. [ARCS](docs/architecture/ARCS.md) records module roles, dependencies and contracts so independent Workers do not silently change the same assumption.
 
-[OWA](docs/architecture/OWA.md) gives each project one logical Main and one scheduler. Main interprets the request, proposes a plan and explains the result. The scheduler checks prerequisites, permissions and budgets before work starts. Main has no development tools of its own. After dispatch, it can answer follow-up questions in order while the Workers continue.
+The [microkernel](docs/specifications/MICROKERNEL.md) owns identity, authorization, leases, resources, execution, audit, persistence, recovery and extension assembly. Business sessions, models, UI, channels and plugins stay outside it and enter through public contracts or host ports.
 
-[ARCS](docs/architecture/ARCS.md) tracks roles, dependencies and versioned agreements between modules. Consider a bike-sharing app. Inventory and routing can evolve independently as long as both agree that a negative balance represents a shortage. Changing the sign convention affects the route planner too, even if both files still pass a syntax check.
+```text
+User message
+  -> shared Workbench Client in Web or Desktop
+  -> local gateway and product host
+  -> product session and PD records
+  -> OWA Main planning and dispatch
+  -> Worker session and temporary Subagent
+  -> Runtime, model, tools and isolated execution
+  -> candidate, checks and delivery receipt
+  -> Main summary and local project files
+```
 
-The workbench's [Worker directory](product/composition/src/worker-directory.ts) tracks module ownership. A follow-up prefers the original Worker. Another conversation in the same trusted project can reuse that Worker's identity for a previously delivered module. Its messages, permissions and queue stay separate. Workers can delegate searches and approved checks to [temporary subagents](docs/specifications/WEB.md#worker-复用和临时子代理). Subagents report to their caller and cannot edit files or delegate further.
+![Main assigns inventory and routing to separate Workers. Their proposals are checked together before the local host saves the result.](docs/showcase/images/super-flow.svg)
 
-### From parallel proposals to a saved change
+1. Workers start from a shared project snapshot and propose exact replacements
+2. The host applies proposals in an isolated copy and checks scope, versions, permissions and results
+3. A later edit invalidates earlier checks, so the final candidate is checked again
+4. A delivery receipt confirms the write before the workbench marks the file as saved
+5. An uncertain write stays in review with the original evidence
 
-![Main assigns inventory and routing to separate Workers. Their proposed edits are combined and checked. The final reply shows the changes and checks alongside the host's save status.](docs/showcase/images/super-flow.svg)
+## Bike-sharing example
 
-1. **Start from a shared snapshot.** The [development team](product/composition/src/development-team.ts) works from the same file versions. Each Worker proposes exact replacements within its assigned files. Integration checks the original text, version and scope.
-2. **Check the combined result.** Edits are applied to an isolated copy. A later edit invalidates earlier checks. In a [regression test](docs/acceptance/WEB.md#super-调度与结果回报), the request required ten nonempty lines. The host rejected nine even when the simulated tool reported success.
-3. **Report what actually happened.** [Main](product/composition/src/main-report.ts) summarizes the request, Worker reports, verified file list and checks. The interface marks a file as saved only after [the local host](product/composition/src/project-save.ts) confirms the write. File and check details remain available if the summary fails.
+> Build morning dispatch for a bike-sharing system. Update `balance.js` and `routes.js`. Stations below four bikes should reach six. Donors must keep eight. Prefer the largest shortages and list any remaining gap.
 
-**What if you close the browser?** Approved work can [continue through checks and saving](docs/acceptance/WEB.md#本轮修改和保存) while the local project service runs. If an approval response is lost, the workbench looks up the original decision. An uncertain write pauses further writes to avoid applying a change twice.
+Super assigns inventory and routing to two Workers. The user can open a Worker conversation, ask about the boundary at exactly four bikes and inspect both patches.
 
-### One microkernel, multiple extension points
-
-The microkernel splits identity, authorization, resource ownership, execution, auditing and recovery across [16 responsibilities](docs/specifications/MICROKERNEL.md) and [20 core protocols](docs/protocols/GOVERNANCE.md). The UI, model adapters and coding tools live outside the kernel. New tools can reuse its permission checks, request deduplication and recovery logic.
-
-The browser reaches the project host through a [local gateway](docs/roadmap/phase7/ARCHITECTURE.md) and never holds host credentials. The host chooses trusted implementations. [Extension protocols](docs/protocols/extensions/README.md) cover plugin versions, dependencies, lifecycle and tool bindings. Plugins declare the permissions they need. The kernel checks the actual grants.
-
-- **Models.** The [Agent Runtime](docs/architecture/RUNTIME.md) manages sessions, context, tool calls and usage. Each call can be traced to its step and operation. If a connection drops and usage is unclear, the reservation stays in place. Reopening the conversation does not resend the request.
-- **Execution environments.** The [isolation layer](docs/architecture/EXECUTION.md) manages working copies, processes and resource limits. If required protections are unavailable, coding stops and Chat remains available.
-- **Tools.** The host wires in capabilities through [public interfaces](docs/specifications/KERNEL_BASELINE.md#稳定边界). Callers use an SDK client bound to their identity. A [read-only extension example](tests/integration/extension.test.ts) uses just the protocols, composition and SDK packages. Its mock backend demonstrates permission-based discovery, input validation and a single execution for repeated submissions with the same key.
-
-## A bike-sharing dispatch example
-
-Eight bike stations share a morning rush. Stations with fewer than four bikes need six. Donors must keep at least eight. Which bikes can move, and where should they go first?
-
-Super assigned the inventory rules in `balance.js` to one Worker and the routing logic in `routes.js` to another. We asked the first Worker what happens at exactly four bikes and checked the answer against the patch. The two files gained **20 lines and lost 2**.
-
-| Bikes at a station | `balance.js` returns | How `routes.js` responds |
+| Bikes at a station | `balance.js` returns | `routes.js` response |
 | --- | --- | --- |
-| 3 | `-3` | Request three more to reach six |
-| 4 | `0` | Leave the inventory alone |
+| 3 | `-3` | Request three bikes to reach six |
+| 4 | `0` | Leave the station unchanged |
 | 9 | `1` | Offer one bike and keep eight |
 
-[See the conversation and screenshots in Chinese](docs/showcase/README.md) · [Inspect both patches](docs/showcase/images/changes.png) · [Get the standalone demo](docs/showcase/baycycle.html)
+[See the illustrated walkthrough](docs/showcase/README.md) · [Open the standalone demo](docs/showcase/baycycle.html)
 
-Download `baycycle.html` and open it locally. The page embeds both saved functions in a separate map interface. Click **执行下一趟** to move the next batch. With ample supply, four trips move all 12 bikes needed. Select **车源不足** to try the shortage scenario. Four trips move six bikes and leave two stations three bikes short each. No setup, network connection or model key is needed for this example.
-
-![The BayCycle example with eight stations and four planned transfers](docs/showcase/images/baycycle.png)
+Download `baycycle.html` and open it locally. The page needs no setup, network or model key.
 
 ## Quick start
 
-This is a **source preview**. Install Git, [Node.js 24.16.0](.node-version) and [pnpm 11.25.0](package.json). These commands create a separate empty project next to the checkout.
+### Desktop packages
+
+Download [GitHub Release v1.0.1](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.1) and verify `SHA256SUMS.txt` first.
+
+| Platform | Artifact |
+| --- | --- |
+| macOS Apple Silicon | `OmniOperatorCode-1.0.1-darwin-arm64.dmg` |
+| Windows x64 | `OmniOperatorCode-1.0.1-win32-x64.exe` |
+| Linux x64 | `OmniOperatorCode-1.0.1-linux-x64.AppImage` |
+
+The Windows installer provides a standard wizard, a custom install location, Start Menu and desktop shortcuts. Drag the macOS app to Applications, then launch it from Finder, Spotlight or Launchpad. Linux uses the AppImage. The first launch creates a persistent default workspace without asking for a folder or opening a terminal.
+
+The current artifacts use a local candidate build and a manifest signature. They do not yet carry Apple notarization, Windows Authenticode or a release-grade Linux signature. Check the Release notes for the platform status of each build.
+
+### Source checkout
+
+Install Git, [Node.js 24.16.0](.node-version) and [pnpm 11.25.0](package.json).
 
 ```sh
 git clone https://github.com/chenfengyimei/OmniOperatorCode.git
@@ -102,51 +133,65 @@ mkdir ../omni-demo
 pnpm start --project ../omni-demo
 ```
 
-A clean install may warn that pnpm cannot create the `omnicode` command because `interfaces/cli/dist/index.js` does not exist yet. If installation otherwise succeeded, continue with `pnpm start`. It builds the workbench on first launch.
+Run `pnpm start` in the repository root to use the checkout itself. Developers can use `pnpm run desktop` for a desktop window or `pnpm run cli` for a terminal session. The source launch terminal is useful for diagnostics and explicit gateway shutdown. Desktop users do not need to keep a terminal open.
 
-1. Confirm the project directory in the local trust prompt. If the terminal asks instead, check the path, type `trust` and open the one-time link on the same computer. Keep the launch terminal open.
-2. Select **Connect model** in the composer. Configure a provider such as DeepSeek with your own key, or enter the port and model ID for a running Ollama, LM Studio or vLLM server. You can change the interface language in Settings.
-3. In **Super**, try “Build a self-contained personal homepage titled Spring Bookshelf with three book recommendations.” Review the scope before approving.
-4. Inspect the resulting diff and open `index.html` in your project. Git commits and pushes are separate decisions.
+### First task
 
-Run `pnpm start` in the repository root to open the checkout itself. Use `pnpm run desktop` for a desktop window or `pnpm run cli` for terminal chat. Type `stop` in the original launch terminal to close the web gateway.
+1. Open the workbench and confirm the project and model
+2. Create a conversation. Super is the default mode
+3. Send “Build a self-contained personal homepage titled Spring Bookshelf with three book recommendations”
+4. Review the file scope and choose **Allow and save** in the default approval mode
+5. Open the Worker conversation, tool details and change view
+
+Coding tasks require a qualified isolation environment. Chat remains available when the environment is unavailable.
 
 ## Working modes
 
-| Mode | When to use it | During a run |
+| Mode | Use it for | Behavior |
 | --- | --- | --- |
-| **Super** | Coordinate multiple modules or continue work with an existing Worker | Ask Main for an update or send a correction while Workers continue |
-| **Work** | Work directly with a coding agent | Queue multiple requests, reorder them or steer an eligible job at its next opportunity |
-| **Chat** | Discuss requirements or explain pasted code | No delegation, tools or project edits |
+| **Super** | Large projects, module coordination and reusable Workers | Main dispatches, coordinates, accepts follow-up messages and summarizes |
+| **Work** | Direct development with one coding conversation | Queue, reorder or steer messages while the Worker works |
+| **Chat** | Design discussion and code explanation | Conversation only, with no tools or project edits |
 
-Super is the initial default. Once the first message is accepted, a Super conversation stays in Super. Other conversations can switch between Work and Chat.
+In Super, type `@worker:<first-eight-id>` to target a known Worker. Worker tasks are module-scoped and can span multiple files. See the [Chinese settings guide](docs/wiki/Settings.md) and the [workbench manual](docs/specifications/WEB.md) for the complete interaction rules.
 
-- In the original Super conversation, type `@worker:` followed by the first eight characters of a Worker ID to target that Worker. [Steering](docs/specifications/WEB.md#运行中发送消息) takes effect at the next eligible step and leaves submitted tool calls running.
-- The [budget center](docs/specifications/WEB.md#预算中心) defaults to five concurrent Workers and five concurrent subagents per Worker. Dispatch, research, development and reporting share 12 model requests per turn. A temporary concurrency increase leaves request, token and spending limits unchanged.
-- Reasoning effort follows the provider's available levels when known. For a 1M model, the [context slider](docs/specifications/WEB.md#草稿和上下文) offers 300k, 600k, 800k and 1M. A custom value of `0` in Settings follows the slider. `55.5k` means 55,500 tokens.
+## Scope, privacy and boundaries
 
-## Scope and privacy
+- The workbench and project host run locally. A remote provider receives only approved messages, files and context, and may charge for requests.
+- Full permission still respects project trust, isolation, budgets, paths and protocol gates.
+- A 1M model commonly offers 300k, 600k, 800k and 1M context presets. Settings value `0` follows the slider. `55.5k` means 55,500 tokens.
+- Engineering candidates currently allow up to 16,384 files, 64 MiB per file and 512 MiB total including envelope metadata. Model, permission, isolation, memory and provider limits also apply.
+- File conflicts, permission changes, failed checks and uncertain writes pause saving. The system does not replay them with a new request key.
+- The workbench does not commit, push or publish to a remote without an explicit authorized flow.
 
-- The workbench runs locally. A remote provider receives approved messages, file contents and conversation context. Providers may charge for requests. Local model servers can also forward data. Never share the one-time launch file or expose the local port.
-- Coding tasks require a dedicated execution environment. macOS ARM64 uses Lima/VZ, Windows x64 requires WSL2 with systemd, and Linux needs a dedicated engine. Initial setup may download dependencies. Chat is available independently.
-- In an empty project, the first development turn creates one self-contained file. Workers can coordinate by module, read files in pages and apply successive edits. A candidate can include up to 16,384 files of up to 64 MiB each and 512 MiB in total including serialized metadata. Syntax checks alone do not establish application correctness.
-- If a write is uncertain, inspect the original operation before trying again. See the [workbench manual](docs/specifications/WEB.md), [platform evidence](docs/acceptance/WEB.md) and [known risks](docs/risks/REGISTER.md) in Chinese.
+Read the [Wiki home](docs/wiki/Home.md), [User Guide](docs/wiki/User-Guide.md), [Settings](docs/wiki/Settings.md), [Troubleshooting](docs/wiki/Troubleshooting.md), [SDK Guide](docs/wiki/SDK.md), [API Guide](docs/wiki/API.md) and [Extensions](docs/wiki/Extensions.md).
 
 ## Development
 
-To follow a Super request through the TypeScript workspace, start with [message routing](product/composition/src/work-queue.ts), [team scheduling](product/composition/src/team-tasks.ts) and [saving files](product/composition/src/project-save.ts). See the [source map](README.md#代码导览), [architecture rules](docs/architecture/DEPENDENCIES.md) and [contributor instructions](AGENTS.md).
-
-**You can test the layers independently.** A [scheduling test](docs/acceptance/PHASE4-OPTIMIZATION.md) requires four reads, four edits and one check. With only eight tool calls available, the scheduler detects the shortfall before any model request. A [coding extension test](docs/acceptance/PHASE5-OPTIMIZATION.md) previews two edits at opposite ends of a 5,000-line Unicode file, preserving the byte order mark and line endings. This is a standalone patch preview. The workbench's file limits still apply.
+The repository is a TypeScript pnpm workspace. To follow one Super request, start with [message routing](product/composition/src/work-queue.ts), [team scheduling](product/composition/src/team-tasks.ts) and [project saving](product/composition/src/project-save.ts). The [Developer Guide](docs/wiki/Developer-Guide.md) covers package boundaries, protocol changes, tests and contribution flow.
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm run check:docs` | Check the documentation index and core specifications |
-| `pnpm run test:web` | Build and run local workbench tests |
-| `pnpm run web:build` followed by `pnpm run test:web-main` | Exercise Super and Worker flows with local fixtures and Playwright Chromium |
-| `pnpm run verify` | Run the broader repository checks without paid model calls |
+| `pnpm run check:docs` | Check the phase documents and core specifications |
+| `pnpm run check:wiki` | Check Wiki source links and fenced code |
+| `pnpm run check:web` | Check workbench contracts, directory, tools and workspace behavior |
+| `pnpm run test:web` | Build and run workbench tests |
+| `pnpm run test:web-main` | Exercise Super, Worker, queues and Main replies |
+| `pnpm run verify` | Run the broader local checks without paid model calls |
 
-[Report an issue](https://github.com/chenfengyimei/OmniOperatorCode/issues) with your OS, launch command, mode, steps and expected result. Remove credentials, private paths and project content first. Pull requests with focused tests are welcome.
+Before changing code, read [AGENTS.md](AGENTS.md), [dependencies](docs/architecture/DEPENDENCIES.md), [security](docs/architecture/SECURITY.md) and the [Developer Guide](docs/wiki/Developer-Guide.md).
+
+## Roadmap and evidence
+
+- [Phase 7](docs/roadmap/PHASE7.md)　local Web workbench
+- [Phase 8](docs/roadmap/PHASE8.md)　shared workbench, ecosystem and desktop shell
+- [Optimization branch](docs/roadmap/OPTIMIZATION.md)　cross-layer review and follow-up
+- [Web acceptance](docs/acceptance/WEB.md)　workbench evidence and open platform boundaries
+- [App acceptance](docs/acceptance/PHASE8-APP.md)　desktop candidate evidence
+- [Ecosystem acceptance](docs/acceptance/PHASE8-ECOSYSTEM.md)　market and extension evidence
+
+Historical records describe their measured environment. They do not turn simulated or single-platform evidence into a full platform or provider certification.
 
 ## License
 
-[MIT License](LICENSE). Keep the copyright and permission notices in copies or substantial portions of the software. Third-party dependencies retain their own licenses.
+[MIT License](LICENSE). You may use, modify, distribute and sell the software while retaining the copyright and permission notices. Third-party dependencies keep their own licenses.

@@ -168,7 +168,8 @@
     "web:keyboard": "node scripts/web-keyboard.mjs",
     "web:focus": "node scripts/web-focus.mjs",
     "web:startup": "node scripts/web-startup.mjs",
-    "web:smoke": "node scripts/web-smoke.mjs"
+    "web:smoke": "node scripts/web-smoke.mjs",
+    "check:wiki": "node scripts/check-wiki.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
