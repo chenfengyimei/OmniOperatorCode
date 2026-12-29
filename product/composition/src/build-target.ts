@@ -220,13 +220,17 @@ export function targetMismatch(
   discovered: readonly string[] = [],
 ): 'TARGET_MISMATCH' | 'TARGET_CONTENT' | undefined {
   if (!target) return;
-  const expected = targetFiles(target);
+  const files = targetFiles(target);
+  const expected = new Set(files);
+  const actual = new Set(changed);
+  const allowed = new Set(discovered);
+  const plain = plainName(target.file);
   if (
-    !expected.every((file) => changed.includes(file)) ||
-    changed.some((file) => !expected.includes(file) && (plainName(target.file) || !discovered.includes(file)))
+    files.some((file) => !actual.has(file)) ||
+    changed.some((file) => !expected.has(file) && (plain || !allowed.has(file)))
   )
     return 'TARGET_MISMATCH';
-  if (plainName(target.file)) {
+  if (plain) {
     if (content === undefined || content.includes('[New text file]') || content.includes('\0'))
       return 'TARGET_CONTENT';
     const n = textRows(content);

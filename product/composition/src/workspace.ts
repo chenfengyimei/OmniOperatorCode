@@ -176,15 +176,26 @@ export function deliveryBytes(original: string, next: string) {
     (original.startsWith('\uFEFF') ? '\uFEFF' : '') + (crlf ? next.replaceAll('\n', '\r\n') : next),
   );
 }
-export function readSource(root: string, old: WorkspaceItem, expected: string | undefined) {
+function indexedSource(root: string, old: WorkspaceItem, expected: string | undefined) {
   requireThat(old.size <= caps.text, 'BUDGET');
   const { item, parts, identity } = sourceIO(() => read(root, old.file, true, caps.text));
   requireThat(identity === expected && item.digest === old.digest && item.size === old.size, 'CONFLICT');
   const bytes = Buffer.concat(parts);
   // Binary or malformed data is not public text. Keep identity and I/O failures distinct.
-  const text = cleanText(sourceText(bytes));
+  const text = sourceText(bytes);
   requireThat(Buffer.byteLength(text) <= caps.text, 'BUDGET');
   return { ...item, text };
+}
+export function readSource(root: string, old: WorkspaceItem, expected: string | undefined) {
+  const item = indexedSource(root, old, expected);
+  cleanText(item.text);
+  return item;
+}
+// Even a placeholder may have been replaced since indexing. Only the
+// optional test discovery path may ignore a verified blank source.
+export function readCompanion(root: string, old: WorkspaceItem, expected: string | undefined) {
+  const { text } = indexedSource(root, old, expected);
+  return /^[ \t\n]*$/.test(text) ? undefined : cleanText(text);
 }
 // Tree checks already authenticate every file. Only compute a standalone
 // text digest when the caller actually needs an individual observation.

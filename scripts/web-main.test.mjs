@@ -111,6 +111,15 @@ assert.equal(targetMismatch(pair, ['a.js']), 'TARGET_MISMATCH');
 assert.equal(targetMismatch(target, ['index.html'], content), 'TARGET_MISMATCH');
 assert.equal(targetMismatch(target, [file, 'index.html'], content), 'TARGET_MISMATCH');
 assert.equal(targetMismatch(target, [], content), 'TARGET_MISMATCH');
+{
+  const files = Array.from({ length: 16384 }, (_, i) => 'src/' + i + '.js');
+  const all = { file: files[0], create: false, additional: files.slice(1) };
+  const extra = 'src/lib/new.js';
+  assert.equal(targetMismatch(all, files.toReversed()), undefined);
+  assert.equal(targetMismatch(all, [extra, ...files], undefined, [extra]), undefined);
+  assert.equal(targetMismatch(all, [extra, ...files]), 'TARGET_MISMATCH');
+  assert.equal(targetMismatch(all, files.with(-1, files[0])), 'TARGET_MISMATCH');
+}
 
 const folder = realpathSync(mkdtempSync(join(tmpdir(), 'web-main-')));
 const project = randomUUID(),

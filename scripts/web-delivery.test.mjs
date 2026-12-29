@@ -13,12 +13,13 @@ import { caps } from '@omnioperator/product-core';
 import { openJournal } from '@omnioperator/product-store';
 import { board } from '../product/composition/dist/board.js';
 import { absentFile, starterContent } from '../product/composition/dist/build-files.js';
+import { restoreInputs } from '../product/composition/dist/build-inputs.js';
 import { defaultsView, prepareDefaults } from '../product/composition/dist/build-setup.js';
 import { operate } from '../product/composition/dist/control.js';
 import { buildAnswer } from '../product/composition/dist/main-report.js';
 import { saveResult } from '../product/composition/dist/project-save.js';
 import { proofSnapshot, verifyCandidate } from '../product/composition/dist/verification.js';
-import { inventory, publishIndex } from '../product/composition/dist/workspace.js';
+import { inventory, publishIndex, readCompanion, readSource } from '../product/composition/dist/workspace.js';
 import {
   checkProjection,
   inventoryDepth,
@@ -64,6 +65,96 @@ import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
     );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+// Reconstruct the pinned inputs independently of discovery. No current
+// project file, test or directory may silently replace the approved ones.
+{
+  const path = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'recheck-inputs-')));
+  try {
+    fs.mkdirSync(join(path, 'src'));
+    const base = [
+      ['src/z.js', 'export const z=0;'],
+      ['src/a.js', 'export const a=0;'],
+      ['src/z.test.js', "import test from 'node:test';"],
+    ];
+    for (const [file, text] of base) fs.writeFileSync(join(path, file), text);
+    fs.writeFileSync(join(path, 'src/a.test.js'), "import test from 'node:test';");
+    fs.writeFileSync(join(path, 'src/empty.test.js'), '\uFEFF\r\n\t ');
+    fs.writeFileSync(join(path, 'src/other.test.js'), 'token = fixture');
+    fs.writeFileSync(join(path, 'src/binary.test.js'), Buffer.from([255]));
+    const { entries: index, identities } = inventory(path);
+    const source = { project: { id: 'project', path, revision: 2 }, index, identities };
+    const read = (file, fn) => {
+      const i = index.findIndex((row) => row.file === file);
+      return fn(path, index[i], identities[i]);
+    };
+    assert.equal(read('src/empty.test.js', readCompanion), undefined);
+    assert.throws(() => read('src/empty.test.js', readSource), /DENIED/);
+    for (const file of ['src/other.test.js', 'src/binary.test.js'])
+      assert.throws(() => read(file, readCompanion), /DENIED/);
+    const target = { file: 'src/z.js', create: false, additional: ['src/a.js'] };
+    const spec = {
+      project: 'project',
+      configDigest: 'config',
+      workspaceRevision: 7,
+      target,
+      files: base.map(([file]) => file),
+      writable: ['src/z.js', 'src/a.js'],
+      createRoots: ['src'],
+      base: treeDigest(base),
+      regression: 'behavior-v3',
+      checkBase: ['src/z.js', 'src/a.js'],
+    };
+    const candidate = [
+      ['src/a.js', 'export const a=1;'],
+      ['src/lib/new.js', 'export const b=1;'],
+      ['src/z.js', 'export const z=1;'],
+      base[2],
+    ];
+    function restore(files, override = {}, binding = {}) {
+      const journal = {
+        need: (kind, job) => {
+          assert.deepEqual([kind, job], ['disclosure', 'approved']);
+          return { spec: { ...spec, ...override } };
+        },
+      };
+      const check = { run: 'approved', trust: 2, candidate: treeDigest(candidate), ...binding };
+      return restoreInputs(source, { check, files, target }, journal, 7, 'config');
+    }
+    const restored = restore(candidate);
+    assert.deepEqual(restored.entries, [candidate[2], candidate[0], base[2], candidate[1]]);
+    assert.deepEqual(restored.permitted, []);
+    assert.deepEqual(restored.creationFiles, []);
+    assert.deepEqual(restored.checkBase, spec.checkBase);
+    for (const override of [
+      { project: 'other' },
+      { configDigest: 'changed' },
+      { verification: 'other' },
+      { workspaceRevision: 8 },
+      { files: [...spec.files, spec.files[0]] },
+      { writable: ['src/lib/new.js'] },
+      { base: 'changed' },
+      { target: { ...target, create: true } },
+      { createRoots: ['src/lib/new.js'] },
+    ])
+      assert.throws(() => restore(candidate, override), /CONFLICT/);
+    for (const binding of [{ trust: 3 }, { candidate: 'changed' }])
+      assert.throws(() => restore(candidate, {}, binding), /CONFLICT/);
+    assert.throws(() => restore([...candidate, candidate[1]]), /CONFLICT/);
+    for (const files of [
+      candidate.slice(1),
+      candidate.with(3, ['src/z.test.js', '// changed']),
+      candidate.with(1, ['src2/other.js', '// sibling']),
+      candidate.with(1, ['src/a.test.js', '// occupied']),
+    ])
+      assert.throws(() => restore(files, {}, { candidate: treeDigest(files) }), /CONFLICT/);
+    fs.mkdirSync(join(path, 'src/lib'));
+    fs.writeFileSync(join(path, 'src/lib/new.js'), 'late file');
+    assert.throws(() => restore(candidate), /CONFLICT/);
+  } finally {
+    fs.rmSync(path, { recursive: true, force: true });
   }
 }
 

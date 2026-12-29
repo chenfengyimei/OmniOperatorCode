@@ -659,6 +659,8 @@ test('automatic build setup scans once, binds a source check and renews only its
     }
     expect(read().files).toEqual(['src/index.js']);
     expect(await p.approvals()).toEqual([]);
+    write(join(path, 'src', 'index.spec.js'), '');
+    write(join(path, 'src', 'index.test.mjs'), '\uFEFF \t\r\n');
     write(join(path, 'src', 'index.spec.cjs'), "const { test } = require('node:test');");
     write(join(path, 'src', 'other.test.mjs'), "import test from 'node:test';");
     await call({ action: 'scan', key: randomUUID() });
@@ -667,7 +669,11 @@ test('automatic build setup scans once, binds a source check and renews only its
     await call({ ...change, stamp: refreshed.stamp, key: randomUUID() });
     expect(read()).toMatchObject({ index: 2, files: ['src/index.js'], writable: ['src/index.js'] });
     for (const mode of ['build', 'work'] as const) {
-      expect(await call({ ...group, mode, text: '修改 src/index.js' })).toMatchObject({
+      for (const text of ['新建 Lib/a.js 和 lib/b.js', '新建 first.js 和 first.js/child.js']) {
+        expect.soft(await call({ ...group, mode, text }), text).toMatchObject({ issue: 'ambiguous' });
+      }
+      expect(await call({ ...group, mode, text: '新建 Src/util.js' })).toMatchObject({ issue: 'exists' });
+      expect.soft(await call({ ...group, mode, text: '修改 src/index.js' })).toMatchObject({
         issue: 'none',
         files: ['src/index.js', 'src/index.spec.cjs'],
         writable: ['src/index.js'],
@@ -681,6 +687,9 @@ test('automatic build setup scans once, binds a source check and renews only its
         required: ['src/index.test.cjs'],
       });
     }
+    // A blank companion is ignored only after observing the indexed file.
+    write(join(path, 'src', 'index.spec.js'), "import test from 'node:test';");
+    expect(await call({ ...group, text: '修改 src/index.js' })).toMatchObject({ issue: 'stale' });
     const automatic = readFileSync(file, 'utf8');
     write(file, JSON.stringify({ ...read(), expires: 123 }));
     const manual = await status();

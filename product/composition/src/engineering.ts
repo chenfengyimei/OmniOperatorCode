@@ -7,13 +7,11 @@ import { discoverSuites, proposeIntegration } from '@omnioperator/coding-pack/go
 import { observedActions } from '@omnioperator/coding-pack/project-v2';
 import { openTaskWorkbench } from '@omnioperator/coding-pack/workbench-v1';
 import { createQualifiedDevelopmentKernel } from '@omnioperator/composition/qualification-v1';
-import type { Command } from '@omnioperator/cp-contracts';
 import {
   bindScope,
   developmentLimits,
   type FileEntry,
   hash,
-  pathOf,
   type Scope,
   treeDigest,
 } from '@omnioperator/cp-core';
@@ -32,8 +30,8 @@ import {
 import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { validate as checkRecord } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
-import { type Journal, digest as storedDigest } from '@omnioperator/product-store';
-import { fail, digest as frameDigest, ok, type Result } from '@omnioperator/protocols';
+import type { Journal } from '@omnioperator/product-store';
+import { fail, ok, type Result } from '@omnioperator/protocols';
 import {
   bindingOf,
   describeContent,
@@ -47,43 +45,31 @@ import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
 import type { Policy } from '@omnioperator/sb-contracts';
 import { developmentResources, directoryPort, openContainer, openJournal } from '@omnioperator/sb-providers';
 import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
-import { candidateFileLimit, type ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
+import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { developerCriteria, engineeringLimits, fitsInstruction } from './build-budget.js';
 import {
-  absentFile,
   additionalChecks,
-  candidateBytes,
   checkable,
   checkSuite,
-  companionTests,
   creationRoots,
   creationTargets,
-  declaredTest,
   extendedRegression,
-  fitsCandidate,
   fixedSuite,
   groupSuite,
-  maxBuildFileBytes,
-  moduleChecks,
-  type Regression,
-  starterBase,
+  insideDirectories,
   starterFile,
-  starterModules,
   testEntry,
   timedSuite,
-  withinRoots,
 } from './build-files.js';
-import { ownsDefault } from './build-setup.js';
 import {
-  type BuildTarget,
-  newTargets,
-  pageRequest,
-  plainName,
-  requestBody,
-  requestedTarget,
-  TargetError,
-  targetFiles,
-} from './build-target.js';
+  type ApprovedInputs,
+  type CandidateCheck,
+  manifestBinding,
+  restoreInputs,
+  selectInputs,
+} from './build-inputs.js';
+import { ownsDefault } from './build-setup.js';
+import { plainName, requestBody, requestedTarget, TargetError, targetFiles } from './build-target.js';
 import { summarizeCases } from './cases.js';
 import { taskGroups, teamDriver } from './development-team.js';
 import { diagnosticOutput, diagnostics } from './diagnostics.js';
@@ -103,27 +89,14 @@ import { checksum } from './link.js';
 import { engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
 import { scopeSuffix } from './model-context.js';
-import {
-  type Continuation,
-  existingModules,
-  independentUnits,
-  inventoryStamp,
-  moduleTarget,
-} from './module-progress.js';
+import { type Continuation, independentUnits, inventoryStamp, moduleTarget } from './module-progress.js';
 import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview } from './review.js';
 import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
 import { developmentWindow, diagnosticWallMs, engineeringLeaseMs } from './turn-budget.js';
-import {
-  type FailedTest,
-  type Recheck,
-  suiteController,
-  policy as verificationPolicy,
-} from './verification.js';
+import { type FailedTest, suiteController, policy as verificationPolicy } from './verification.js';
 import { matchOperations } from './worker-receipts.js';
 import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
-import { readSource } from './workspace.js';
-import { occupiedPaths } from './workspace-paths.js';
 
 export { fitsInstruction } from './build-budget.js';
 
@@ -147,7 +120,7 @@ export function prepareBuild(
   identities: string[],
   blocks: string[][],
   mandate?: import('./collaboration.js').Mandate,
-  recheck?: { check: Recheck; files: FileEntry[]; target?: BuildTarget | undefined },
+  recheck?: CandidateCheck,
   message = '',
   delivered?: string,
   direct = false,
@@ -190,14 +163,16 @@ export function prepareBuild(
   );
   const { expires, admission, startBefore } = developmentWindow(config.expires, config.duration, continuing);
   requireThat(validForModel(config, model) && validity(admission, now) === 'declared', 'DENIED');
+  const configDigest = checksum(raw);
+  const automatic = !!journal && managedDeclaration(cfg) && ownsDefault(journal, directory, raw);
   if (link) {
     requireThat(
       journal &&
         journal.generation === link.generation &&
-        link.configDigest === checksum(raw) &&
+        link.configDigest === configDigest &&
         link.trust === p.revision &&
         link.inventory === inventoryStamp(journal) &&
-        ownsDefault(journal, directory, raw),
+        automatic,
       'CONFLICT',
     );
     // A saved sibling is outside the remaining worker's read scope. An
@@ -208,10 +183,6 @@ export function prepareBuild(
   if (process.platform === 'linux') boundEngine(directory, config, p.revision);
   const bridge =
     process.platform === 'linux' ? undefined : projectPins(directory, config, p.revision).environment;
-  // A fresh document is scoped to this approval only. Never amend a manual
-  // declaration, include the default page, or copy it into the candidate.
-  const fresh = namedText?.create === true;
-  const automatic = !!journal && managedDeclaration(cfg) && ownsDefault(journal, directory, raw);
   const development =
     automatic &&
     !recheck &&
@@ -221,211 +192,27 @@ export function prepareBuild(
     cfg['language'] !== 'clangd' &&
     !mandate &&
     !cfg['independentReview'];
-  const creationFiles = recheck
-    ? []
-    : link
-      ? link.creates
-      : requested
-        ? newTargets(requested)
-        : config.starter
-          ? starterModules(requestBody(message), target)
-          : [];
-  const occupied = occupiedPaths(index);
-  const scopedText = namedText && (fresh || !config.writable.includes(namedText.file));
-  if (!recheck && requested && !namedText) {
-    if (creationFiles.some((file) => !occupied.available(file))) throw new TargetError('TARGET_EXISTS');
-    if (
-      (!link && config.starter && creationFiles.length !== targetFiles(requested).length) ||
-      (!config.starter && creationFiles.length && !automatic)
-    )
-      throw new TargetError('TARGET_SCOPE');
-  }
-  if (
-    scopedText &&
-    (!journal ||
-      !managedDeclaration(cfg) ||
-      !ownsDefault(journal, directory, raw) ||
-      (!fresh &&
-        !index.some(
-          (item) => item.file === namedText.file && item.size > 0 && item.size <= maxBuildFileBytes,
-        )))
-  )
-    throw new TargetError('TARGET_SCOPE');
-  // The automatically chosen entry point is a default, not an extra
-  // target. Bind even a single explicitly named source to its own check.
-  // Preserve every manual declaration and its original check.
-  const requestedFiles = requested ? targetFiles(requested) : creationFiles;
-  const supporting =
-    link && !recheck
-      ? link.units.flatMap((unit) => unit.files.filter((file) => !unit.required.includes(file)))
-      : automatic && !config.starter && !recheck && !namedText
-        ? existingModules(message, index, requestedFiles)
-        : [];
-  const group =
-    !recheck && link
-      ? link.units.flatMap((u) => u.files)
-      : supporting.length
-        ? [...requestedFiles, ...supporting]
-        : !recheck &&
-            !namedText &&
-            requestedFiles.length &&
-            (config.starter ||
-              (automatic &&
-                (creationFiles.length ||
-                  requestedFiles.length > 1 ||
-                  !config.writable.includes(requestedFiles[0] ?? ''))))
-          ? requestedFiles
-          : undefined;
-  const checks = group ? moduleChecks(group, development ? creationFiles : []) : undefined;
-  const groupCheck = checks?.suite;
-
-  if (
-    group &&
-    (!groupCheck ||
-      !group.every(
-        (f) =>
-          creationFiles.includes(f) ||
-          index.some((item) => item.file === f && item.size > 0 && item.size <= maxBuildFileBytes),
-      ))
-  )
-    throw new TargetError('TARGET_SCOPE');
-  // pendingRecheck has already checked the approval, source seal, policy
-  // and operation receipts. Reconstruct the independent input from that
-  // original disclosure and the pinned index, never from candidate paths.
-  const original = recheck
-    ? journal?.need<{
-        spec: {
-          project: string;
-          files: string[];
-          writable: string[];
-          base: string;
-          suite: Command;
-          workspaceRevision: number;
-          configDigest: string;
-          target?: BuildTarget;
-          create?: string;
-          createFiles?: string[];
-          createRoots?: string[];
-          checkBase?: string[];
-          regression?: Regression;
-          verification?: string;
-        };
-      }>('disclosure', recheck.check.run).spec
-    : undefined;
-  const originalFiles = new Set(original?.files);
-  const verifiedFiles = new Set(recheck?.files.map(([file]) => file));
-  if (recheck)
-    requireThat(
-      original &&
-        original.project === p.id &&
-        !original.verification &&
-        original.workspaceRevision === workspaceRevision &&
-        original.configDigest === checksum(raw) &&
-        manifestBinding(original.target ?? null) === manifestBinding(requested ?? null) &&
-        recheck.files.length >= original.files.length &&
-        originalFiles.size === original.files.length &&
-        verifiedFiles.size === recheck.files.length &&
-        original.files.every((file) => verifiedFiles.has(file)) &&
-        recheck.files.every(([file]) => originalFiles.has(file) || withinRoots(file, original.createRoots)) &&
-        original.writable.every((f) => originalFiles.has(f)),
-      'CONFLICT',
-    );
-  const files = original?.files ?? group ?? (scopedText ? [namedText.file] : config.files);
-  const writable = original?.writable ?? group ?? (scopedText ? [namedText.file] : config.writable);
-  const permitted = group ?? (requested ? targetFiles(requested) : writable);
-  const regression =
-    original?.regression ?? (development && permitted.length ? ('behavior-v3' as const) : undefined);
-  if (!recheck && !requested && writable.every(plainName) && pageRequest(message))
-    throw new TargetError('TARGET_SCOPE');
-  if (!recheck && requested && !targetFiles(requested).every((file) => writable.includes(file)))
-    throw new TargetError('TARGET_SCOPE');
-  if (!recheck && requested?.create && !occupied.available(requested.file))
-    throw new TargetError('TARGET_EXISTS');
-  if (config.starter && namedText && !fresh) throw new TargetError('TARGET_SCOPE');
-  const starters = original ? creationTargets(original) : creationFiles;
-  const starterPaths = new Set(starters);
-  requireThat(files.length <= candidateFileLimit, 'BUDGET');
-  const positions = new Map(index.map((item, i) => [item.file, i]));
-  let remainingBytes: number = candidateBytes;
-  const entries: FileEntry[] = files.map((f) => {
-    if (starterPaths.has(f)) {
-      try {
-        return starterBase(p.path, f, occupied);
-      } catch {
-        throw new TargetError('TARGET_EXISTS');
-      }
-    }
-    const at = positions.get(f) ?? -1;
-    const old = index[at];
-    requireThat(old && old.size <= maxBuildFileBytes, 'CONFLICT');
-    remainingBytes -= old.size;
-    requireThat(remainingBytes >= 0, 'BUDGET');
-    return [f, readSource(p.path, old, identities[at]).text];
-  });
-  // Discover only co-located tests declaring a supported runner for this approved source set.
-  // Never run an unrelated Jest/Vitest suite, add an existing test to
-  // writable, or rediscover project files during independent verification.
-  if (regression && !original) {
-    const included = new Set(files);
-    for (const file of companionTests(
-      permitted,
-      index.map((item) => item.file),
-    )) {
-      const at = positions.get(file) ?? -1;
-      const item = index[at];
-      if (!item || included.has(file) || item.size > maxBuildFileBytes) continue;
-      const text = readSource(p.path, item, identities[at]).text;
-      if (declaredTest(file, text)) {
-        remainingBytes -= item.size;
-        requireThat(remainingBytes >= 0 && entries.length < candidateFileLimit, 'BUDGET');
-        entries.push([file, text]);
-      }
-    }
-  }
-  requireThat(entries.length <= candidateFileLimit, 'BUDGET');
-  if (recheck) {
-    const { check, files: candidate } = recheck;
-    // CP exports its tree in sorted path order. The approval also binds
-    // command argv order. Compare by path, then restore the approved order.
-    const byFile = new Map(candidate);
-    const editable = new Set(writable);
-    requireThat(
-      original &&
-        p.revision === check.trust &&
-        treeDigest(entries) === original.base &&
-        byFile.size >= entries.length &&
-        treeDigest(candidate) === check.candidate,
-      'CONFLICT',
-    );
-    for (const [file, text] of candidate) {
-      pathOf(file);
-      requireThat(
-        text.isWellFormed() && !text.includes('\0') && Buffer.byteLength(text) <= maxBuildFileBytes,
-        'BUDGET',
-      );
-      if (!originalFiles.has(file)) {
-        requireThat(withinRoots(file, original?.createRoots), 'DENIED');
-        absentFile(p.path, file, occupied);
-        entries.push([file, text]);
-      }
-    }
-    requireThat(byFile.size === entries.length, 'CONFLICT');
-    for (const [i, [file, source]] of entries.entries()) {
-      const text = byFile.get(file);
-      requireThat(
-        typeof text === 'string' &&
-          Buffer.byteLength(text) <= maxBuildFileBytes &&
-          (!originalFiles.has(file) || editable.has(file) || text === source),
-        'CONFLICT',
-      );
-      entries[i] = [file, text];
-    }
-  }
+  const source = { project: p, index, identities };
+  const {
+    original,
+    entries,
+    permitted,
+    requestedFiles,
+    creationFiles,
+    supporting,
+    writable,
+    checks,
+    scopedText,
+    regression,
+    checkBase,
+  } = recheck
+    ? restoreInputs(source, recheck, journal, workspaceRevision, configDigest)
+    : selectInputs(source, { automatic, development, requested, target, config, link, message });
   const chosen = explicit ? undefined : discoverSuites(entries, catalogRows, () => treeDigest(entries));
   if (chosen) requireThat(chosen.unresolved.length === 0 && chosen.suites.length === 1, 'CONFLICT');
   const selectedSuite =
     (original && fixedSuite(original.suite, regression)) ??
-    groupCheck ??
+    checks?.suite ??
     (namedText && (scopedText || (managedDeclaration(cfg) && cfg['checkFile'] === namedText.file))
       ? checkSuite(namedText.file, true, namedText.lines)
       : (explicit ?? fixedSuite(catalogRows.find((r) => r.id === chosen?.suites[0])?.command)));
@@ -442,7 +229,6 @@ export function prepareBuild(
     extras.push(e.kind === 'skill' ? 'skill' : 'mcp_query');
   }
   if (cfg['language'] === 'clangd') extras.push('symbols', 'definition');
-  requireThat(fitsCandidate(entries), 'BUDGET');
   requireThat(workspaceRevision > 0, 'CONFLICT');
   if (recheck) extras.length = 0;
   const chunks = new Map<string, Uint8Array>();
@@ -455,7 +241,6 @@ export function prepareBuild(
   requireThat(!mandate?.kinds.length || cfg['independentReview'] === true, 'DENIED');
   // Work never bypasses a project-mandated second reviewer or a delegation.
   if (direct && (mandate || cfg['independentReview'] === true)) throw Error('SUPER_REQUIRED');
-  const checkBase = original?.checkBase ?? original?.files ?? checks?.primary ?? files;
   const units =
     !recheck &&
     !direct &&
@@ -485,7 +270,7 @@ export function prepareBuild(
     ...(host?.mainReport && !direct && !recheck && { mainReport: true as const }),
     ...(recheck ? { verification: recheck.check.run } : {}),
     ...(mandate ? { mandate } : {}),
-    configDigest: checksum(raw),
+    configDigest,
     ...(chosen ? { testSelection: { catalog: chosen.catalogDigest, suites: chosen.suites } } : {}),
     extras,
     extensions,
@@ -515,21 +300,13 @@ export function prepareBuild(
     expires,
     ...(startBefore !== undefined &&
       !(follow && follow.job === host?.run && follow.approved) && { startBefore }),
-  };
+  } satisfies ApprovedInputs & Record<string, unknown>;
   if (recheck) requireThat(verificationPolicy(spec) === recheck.check.policy, 'CONFLICT');
   if (!recheck && message && !fitsInstruction(spec, model, message + scopeSuffix(spec)))
     throw new TargetError('MODEL_CONTEXT');
   return { spec, content, chunks };
 }
 export type Plan = ReturnType<typeof prepareBuild>;
-// Preserve every previously issued binding. Large scope metadata is
-// authenticated with the product's canonical digest inside a tagged frame.
-function manifestBinding(value: unknown) {
-  const single = frameDigest('engineering.v1', value);
-  if (single.ok) return single.value;
-  requireThat(single.error.code === 'LIMIT', 'INVALID');
-  return hash(['engineering.manifest.v2', storedDigest(value)]);
-}
 export function inputBinding(spec: Plan['spec']) {
   return manifestBinding([spec.files, spec.mirror ?? null]);
 }
@@ -737,6 +514,7 @@ export async function build(
   // parts and tree digest.
   const initialEntries = pinnedEntries(plan);
   const writablePaths = new Set(spec.writable);
+  const creatable = insideDirectories(spec.createRoots);
   // A small host/guest clock offset must not put a valid grant beyond
   // the kernel's one-day identity bound. Never extend either signed date.
   const expires = Math.min(spec.expires, ticket.expires, Date.now() + engineeringLeaseMs);
@@ -861,6 +639,7 @@ export async function build(
   } finally {
     channel.close();
   }
+  const prior = new Map(entries);
   const registry = new WorkspaceRegistry(
     take(directoryPort({ pool, scratch, protectedPaths: [storage, database] })),
   );
@@ -1182,7 +961,7 @@ export async function build(
             ? {
                 mcp: {
                   server: file,
-                  program: new Map(entries).get(file) ?? '',
+                  program: prior.get(file) ?? '',
                   tool: service.id,
                   schema: { type: 'object' },
                 },
@@ -1379,15 +1158,14 @@ export async function build(
             if (requests.includes('integration')) {
               requireThat(restored, 'REVIEW');
               const output = new Map(restored.files);
-              const originalPaths = new Set(spec.files);
               const merged = entries.map(([file, original]): FileEntry => {
                 const next = output.get(file);
                 requireThat(next !== undefined && (next === original || writablePaths.has(file)), 'DENIED');
                 return [file, next];
               });
               for (const entry of restored.files) {
-                if (originalPaths.has(entry[0])) continue;
-                requireThat(withinRoots(entry[0], spec.createRoots), 'DENIED');
+                if (prior.has(entry[0])) continue;
+                requireThat(creatable(entry[0]), 'DENIED');
                 merged.push(entry);
               }
               requireThat(
@@ -1432,8 +1210,8 @@ export async function build(
             if (!spec.verification && !spec.units && spec.target && !unchanged) {
               const onHead = new Map(head.files);
               if (
-                targetFiles(spec.target).some((file) =>
-                  entries.some(([p, v]) => p === file && onHead.get(file) === v),
+                targetFiles(spec.target).some(
+                  (file) => prior.has(file) && onHead.get(file) === prior.get(file),
                 )
               ) {
                 incomplete = 'NO_PROGRESS';
@@ -1477,7 +1255,6 @@ export async function build(
             snapshot(allocation) {
               requireThat(primary && assigned === allocation.id && live(), 'REVIEW');
               const head = primary.candidate();
-              const prior = new Map(entries);
               const currentNames = new Set(head.files.map(([name]) => name));
               requireThat(
                 head.files.length >= prior.size && [...prior.keys()].every((file) => currentNames.has(file)),
@@ -1487,10 +1264,7 @@ export async function build(
                 .filter(([file, text]) => prior.get(file) !== text || !prior.has(file))
                 .map(([file]) => file);
               requireThat(
-                changed.every(
-                  (file) =>
-                    writablePaths.has(file) || (!prior.has(file) && withinRoots(file, spec.createRoots)),
-                ),
+                changed.every((file) => writablePaths.has(file) || (!prior.has(file) && creatable(file))),
                 'REVIEW',
               );
               const actions = observedActions(primary).map((a) =>
