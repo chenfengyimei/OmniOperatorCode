@@ -175,7 +175,7 @@ test('a reopened durable run can continue from a settled segment without replayi
   first.create(data);
   first.close();
 
-  let now = 11;
+  const now = 11;
   const reopened = sqlite(directory);
   try {
     const adopted = adopt(reopened, session.id, 'bind', new Catalog([]), [], now);
