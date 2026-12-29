@@ -18,6 +18,12 @@ const raw = require('node:fs').readFileSync(require('node:path').join(__dirname,
 if(require('node:crypto').createHash('sha256').update(raw).digest('hex') !== expected) process.exit(125);
 const args = JSON.parse(raw.toString('utf8'));
 if(args[0] !== 'start.mjs') process.exit(125);
+// Windows may redirect profile variables when it creates a package token.
+// Pin the tool profile to the disposable sibling provisioned for this task.
+if(process.platform === 'win32') {
+  const scratch = require('node:path').join(__dirname,'..','temp');
+  for (const key of ['TEMP','TMP','USERPROFILE','APPDATA','LOCALAPPDATA','HOME']) process.env[key] = scratch;
+}
 process.argv = [process.execPath, require('node:path').resolve(args[0]), ...args.slice(1)];
 require('node:module').runMain();
 `;

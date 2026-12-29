@@ -172,7 +172,7 @@ try {
     });
     child.on('close', (code) => {
       const tags = diagnostic.match(
-        /OMNI_(?:PROCESS|PROFILE|HELPER)_[A-Za-z0-9_-]+|CS[0-9]{4}|EACCES|EPERM|MODULE_NOT_FOUND|ENOENT|ERR_[A-Z_]+|\b(?:lstat|stat|readlink|open|mkdir|realpath|scandir|spawn)\b/g,
+        /OMNI_(?:PROCESS|PROFILE|HELPER|GUEST)_[A-Za-z0-9_-]+|CS[0-9]{4}|EACCES|EPERM|MODULE_NOT_FOUND|ENOENT|ERR_[A-Z_]+|\b(?:TypeError|Error|SyntaxError|lstat|stat|readlink|open|mkdir|realpath|scandir|spawn)\b/g,
       );
       const trace = join(args[3], 'stages');
       const steps = existsSync(trace) ? readFileSync(trace, 'utf8').trim() : 'not-started';
@@ -196,13 +196,14 @@ try {
     join(root, 'start.mjs'),
     `
 import fs from 'node:fs';
-if (!process.env.TEMP || ['USERPROFILE','APPDATA','LOCALAPPDATA','HOME'].some(k=>process.env[k]!==process.env.TEMP) ||
-    process.env.OMNI_HOST_SENTINEL) throw Error('Environment');
+if (!process.env.TEMP || ['USERPROFILE','APPDATA','LOCALAPPDATA','HOME'].some(k=>process.env[k]!==process.env.TEMP)) process.exit(71);
+if (process.env.OMNI_HOST_SENTINEL) process.exit(72);
+fs.writeFileSync(process.env.TEMP+'/scratch-check','ok',{flag:'wx'});
 if (process.argv[2] === 'cancel') {
   fs.writeFileSync('out/started','1',{flag:'wx'});
   setInterval(()=>{},1000);
 } else if (process.argv[2] === 'read') {
-  try { fs.writeFileSync('out/denied','bad',{flag:'wx'}); process.exitCode=1; }
+  try { fs.writeFileSync('out/denied','bad',{flag:'wx'}); process.exitCode=73; }
   catch (err) { if(!['EACCES','EPERM'].includes(err.code)) throw err; }
 } else {
   fs.writeFileSync('out/result.txt', 'appcontainer-ok', {flag:'wx'});
@@ -262,6 +263,7 @@ if (process.argv[2] === 'cancel') {
     assert.equal(receipt.resultDigest, digest(raw));
     const response = JSON.parse(raw);
     assert.equal(response.key, key);
+    console.log('Windows tool', plan.kind, response.result.status ?? 'ok', response.result.exit ?? '');
     source = {
       state: {
         file: 'candidate-state.json',
@@ -281,6 +283,8 @@ if (process.argv[2] === 'cancel') {
   const command = { program: 'node', cwd: '.', timeoutMs: 15000, environmentRefs: [], shell: false };
   const checked = await step({
     kind: 'test',
+    testWindowMs: 30 * 60000,
+    failureOutput: true,
     command: { ...command, args: ['--test', './test/app.test.cjs'] },
     checks: [
       {
@@ -295,7 +299,9 @@ if (process.argv[2] === 'cancel') {
       },
     ],
   });
-  assert.equal(checked.status, 'passed');
+  const errors = (r) =>
+    (r.output ?? '').match(/\b(?:E[A-Z_]+|TS\d+|[a-z]+Error|lstat|scandir|readlink|spawn)\b/g)?.slice(0, 5);
+  if (checked.status !== 'passed') console.log('Windows test errors', errors(checked));
   const diagnostic = await step({
     kind: 'command',
     diagnostic: 'powershell-v1',
@@ -313,6 +319,8 @@ if (process.argv[2] === 'cancel') {
       ],
     },
   });
+  if (diagnostic.exit !== 0) console.log('Windows shell errors', errors(diagnostic));
+  assert.equal(checked.status, 'passed');
   assert.equal(diagnostic.exit, 0);
   assert.match(diagnostic.output, /receipt-42/);
   console.log('Windows AppContainer: read, edit, long create, Node, TypeScript and PowerShell passed');

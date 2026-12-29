@@ -694,6 +694,11 @@ async function execute() {
 }
 try {
   await execute();
-} catch {
+} catch (error) {
+  if (windows) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (code && ['ENOENT', 'EPERM', 'EACCES', 'EINVAL', 'EEXIST', 'ENOSPC', 'EBUSY'].includes(code))
+      process.stderr.write('OMNI_GUEST_' + code);
+  }
   process.exitCode = 1;
 }
