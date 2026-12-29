@@ -742,3 +742,9 @@ macOS ARM64、Node 24.16.0、pnpm 11.25.0，修改前后 `node scripts/app-defau
 ## O03 与 O10-C 专用 Linux 复验
 
 2026-12-30，基于 `ba3d3eb`，范围见 [ADR-384](../decisions/README.md#adr-384-优化分支专用-linux-复验)。`pnpm exec vitest run tests/unit/workflow.test.ts` 在更新目标断言后 3 失败、4 通过，接入后 7 通过。覆盖默认矩阵、平台冲突、手动入口、无凭据签出和专用宿主检查。macOS ARM64 实跑本机拒绝，退出 3，未接触容器服务。根类型、架构及脚本语法检查通过。专用 Linux 正例与运行结果另列。
+
+## O08 Windows 中文目录打包
+
+[ba3d3eb 随包复验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52640776801)的源码冷启动、控制台和运行时路径、Edge 首条消息、目录占用复验通过。构建随包目录时，Windows tar 将临时目录名称中的中文转换为两个问号，无法读取已下载的运行时。此时还没有启动随包工作台。将运行时解包、产品压缩和可选客机预处理的目录通过 Node 的 cwd 传入，命令参数只使用预定或生成的相对文件名。保留原始校验、平台选择与独立临时目录。
+
+macOS ARM64、Node 24.16.0。中文和空格路径下 `--packaged` 检查和 Windows x64 交叉打包通过，后者经过 ZIP 完整性与解包清单逐字节核对。`test:product-integrity` 保留 34 个拒绝用例。实际预处理 Linux ARM64 归档，完成解包和载荷构造，再用无效的本地 Lima 测试包触发摘要拒绝，目录已清理，未启动客机。Windows 原生复验另列。

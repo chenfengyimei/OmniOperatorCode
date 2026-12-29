@@ -17,7 +17,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const windows = process.platform === 'win32';
@@ -79,7 +79,7 @@ function bundle(variable, url, digest, file) {
       '--max-time',
       '600',
       '-o',
-      target,
+      file,
       url,
     ]);
   assert.equal(sha(target), digest, 'Unverified bootstrap archive');
@@ -99,7 +99,10 @@ try {
   const copy = join(staged, 'linux.tar.gz');
   copyFileSync(archive, copy);
   assert.equal(sha(copy), expected);
-  tar('-xzf', copy, '-C', kit);
+  // cwd already points at the private installation directory. Keep the
+  // user's path out of archive tools that decode argv with a legacy code page.
+  const stage = basename(staged);
+  tar('-xzf', join(stage, 'linux.tar.gz'), '-C', join(stage, 'kit'));
   const manifest = join(kit, 'manifest.json');
   assert.equal(JSON.parse(readFileSync(manifest)).platform, windows ? 'linux-x64' : 'linux-arm64');
   const key = randomBytes(32);
@@ -113,8 +116,18 @@ try {
       flag: 'wx',
     });
   }
-  const payload = join(staged, '..', 'payload.tar');
-  tar('-cf', payload, '-C', staged, 'linux.tar.gz', 'bridge.key', 'compiler', 'fixture.sh', 'provision.sh');
+  const payload = join(directory, 'payload.tar');
+  tar(
+    '-cf',
+    'payload.tar',
+    '-C',
+    stage,
+    'linux.tar.gz',
+    'bridge.key',
+    'compiler',
+    'fixture.sh',
+    'provision.sh',
+  );
   let profile;
   const begin = () => {
     publish('instance.json', JSON.stringify({ instance, program, home }));

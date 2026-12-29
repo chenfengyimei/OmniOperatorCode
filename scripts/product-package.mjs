@@ -71,7 +71,11 @@ else {
   else {
     const tar = join(path, 'runtime.archive');
     writeFileSync(tar, data, { flag: 'wx' });
-    const raw = execFileSync('tar', ['-xOf', tar, 'node-v24.16.0-' + platform + '/bin/node'], {
+    // Windows tar can replace non-ANSI characters in command-line paths.
+    // Node passes cwd through the wide-character process API.
+    const raw = execFileSync('tar', ['-xOf', basename(tar), 'node-v24.16.0-' + platform + '/bin/node'], {
+      cwd: path,
+      windowsHide: true,
       maxBuffer: 200000000,
     });
     writeFileSync(runtime, raw, { flag: 'wx' });
@@ -222,21 +226,17 @@ writeFileSync(
 const archive = path + (windows ? '.zip' : '.tar.gz');
 const partial = path + (windows ? '.tmp.zip' : '.tmp');
 const env = { ...process.env, COPYFILE_DISABLE: '1' };
-if (windows && process.platform !== 'win32')
-  execFileSync('zip', ['-q', '-r', partial, '.'], { cwd: path, env });
-else if (windows) execFileSync('tar', ['-a', '-cf', partial, '-C', path, '.'], { env });
+// Keep all archive arguments relative to the freshly created kit, including
+// the sibling output. Its basename is generated from the platform and nonce.
+const output = '../' + basename(partial);
+const options = { cwd: path, env, windowsHide: true };
+if (windows && process.platform !== 'win32') execFileSync('zip', ['-q', '-r', output, '.'], options);
+else if (windows) execFileSync('tar', ['-a', '-cf', output, '.'], options);
 else
   execFileSync(
     'tar',
-    [
-      ...(process.platform === 'darwin' ? ['--no-xattrs', '--no-mac-metadata'] : []),
-      '-czf',
-      partial,
-      '-C',
-      path,
-      '.',
-    ],
-    { env },
+    [...(process.platform === 'darwin' ? ['--no-xattrs', '--no-mac-metadata'] : []), '-czf', output, '.'],
+    options,
   );
 renameSync(partial, archive);
 const sha = hash(readFileSync(archive));
