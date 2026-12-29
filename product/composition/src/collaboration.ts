@@ -47,13 +47,8 @@ export function edit(
   if (isEdit && action !== 'intervene')
     requireThat(
       !db
-        .list<ProductRun>('run')
-        .some(
-          (r) =>
-            r.mode === 'build' &&
-            ['running', 'review'].includes(r.state) &&
-            db.get<Mandate>('mandate', r.id)?.subject,
-        ),
+        .runsInStates(['running', 'review'])
+        .some((r) => r.mode === 'build' && db.get<Mandate>('mandate', r.id)?.subject),
       'CONFLICT',
     );
   const store = createArcs(

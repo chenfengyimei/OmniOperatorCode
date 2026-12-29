@@ -118,7 +118,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
   );
   const runs = new Map(
     db
-      .list<ProductRun>('run')
+      .runHeaders(trust)
       .filter(
         (r) =>
           r.project === p.id &&

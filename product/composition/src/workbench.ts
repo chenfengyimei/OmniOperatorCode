@@ -12,59 +12,36 @@ import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
 import { cleanText, fault, type LocalRequest, parseLocal, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
-import {
-  branchPage36 as branchPage,
-  clearPreview,
-  mergedHistory,
-  type MergedHistory,
-  modelScope,
-  threadPage36 as threadPage,
-  turnPoint,
-  type WorkbenchRequest,
-  workerPageSize,
-} from '@omnioperator/wb-contracts';
+import { clearPreview, modelScope, type WorkbenchRequest, workerPageSize } from '@omnioperator/wb-contracts';
 import { board } from './board.js';
 import { creationTarget, creationTargets } from './build-files.js';
-import {
-  buildReviewRequiresInspection,
-  checkpointHasRecovery,
-  interruptedBuild,
-  interruptionReply,
-} from './build-recovery.js';
+import { buildReviewRequiresInspection, checkpointHasRecovery } from './build-recovery.js';
 import { configureBuild, defaultsView, prepareDefaults, setupView } from './build-setup.js';
 import { type Connections, runModel, type Selection, VaultUnavailable } from './connections.js';
 import { currentDraft, operate, reviewDelivery } from './control.js';
-import { budgetCenter, decideBudget, pendingBudget, setBudgetPolicy } from './dispatch-budget.js';
+import { budgetCenter, decideBudget, setBudgetPolicy } from './dispatch-budget.js';
 import type { Plan } from './engineering.js';
 import { environmentView } from './environment.js';
 import { diffReference } from './feedback.js';
-import { branchHistory, createConversation, recordTitle, webConversation } from './history.js';
+import { createConversation, recordTitle } from './history.js';
 import { interventions } from './interventions.js';
 import type { Inspection } from './investigation.js';
-import { buildReply } from './main-report.js';
-import type { Measurement } from './model-context.js';
 import { NativeReadUnavailable } from './ntfs.js';
 import { traceView } from './observations.js';
 import { personal, profile } from './profile.js';
-import { checkSave, saveInstruction, saveResult } from './project-save.js';
+import { checkSave, saveInstruction } from './project-save.js';
 import { readReplyFile } from './reply-file.js';
-import {
-  buildResult,
-  candidateFacts,
-  completeReview,
-  recentBuilds,
-  recentReviews,
-  reviewPart,
-} from './review.js';
+import { candidateFacts, completeReview, recentBuilds, recentReviews, reviewPart } from './review.js';
 import { readDirectory, organize, mergeSessions } from './session-directory.js';
-import { mergeHead, mergedRefs } from './session-merge.js';
-import { conversationMode, type Family, sessionFamily } from './session-mode.js';
+import { conversationMode, type Family } from './session-mode.js';
 import { modelCheck } from './settings.js';
 import { requestRetry, viewTeam } from './team-records.js';
 import { approvalDigest, decisionDeadline } from './turn-approval.js';
 import { buildEvidence, verification, verifyCandidate } from './verification.js';
 import type { WebIntent as Intent } from './web-intent.js';
-import { activeWork, dispatchView, type FollowUp, queueView } from './work-queue.js';
+import type { FollowUp } from './work-queue.js';
+import { readHistory } from './workbench-history.js';
+import { conversationLimit, fits, page, workbenchView } from './workbench-view.js';
 import { readWorkbenchLayout, saveWorkbenchLayout } from './workbench-layout.js';
 import { pageStart } from './worker-pages.js';
 import { readWorkerStep } from './worker-steps.js';
@@ -82,30 +59,6 @@ type Ticket = {
   candidate: string;
   kind: string;
 };
-function page<T>(items: T[], offset: number, size = 32) {
-  requireThat(offset <= items.length, 'CONFLICT');
-  const rows = items.slice(offset, offset + size);
-  return {
-    items: rows,
-    total: items.length,
-    next: offset + rows.length < items.length ? offset + rows.length : null,
-  };
-}
-const projectionLimit = 256 * 1024;
-const conversationLimit = 1536 * 1024;
-const fits = (value: unknown) => Buffer.byteLength(JSON.stringify(value)) <= projectionLimit;
-
-// Offsets count complete exchanges. Measure the final payload, including
-// metadata and escaping. Never return an empty non-terminal page.
-function historyPage<T, Meta extends object>(rows: T[], after: number, total: number, meta: Meta) {
-  for (let size = rows.length; size > 0 || (after === total && size === 0); size--) {
-    const end = after + size;
-    const result = { ...meta, items: rows.slice(0, size), total, next: end < total ? end : null };
-    if (fits(result) || (size === 1 && Buffer.byteLength(JSON.stringify(result)) <= conversationLimit))
-      return result;
-  }
-  throw Error('BUDGET');
-}
 export async function dispatch(
   db: Journal,
   project: () => ProductProject,
@@ -130,18 +83,6 @@ export async function dispatch(
     revision: number;
   },
 ) {
-  function publicRun(r: ProductRun) {
-    const { id, session, revision, state, created, reason } = r;
-    return {
-      id,
-      session,
-      revision,
-      state,
-      created,
-      mode: conversationMode(db, r),
-      ...(reason ? { reason } : {}),
-    };
-  }
   const { trust, body: b, generation } = params;
   const verify = () => {
     const p = project();
@@ -180,13 +121,8 @@ export async function dispatch(
     );
   }
   const op = (action: string, fields: Record<string, unknown>) => pd('operator.v1', { action, ...fields });
-  const bound = (run: string) => db.get<{ trust: number }>('binding', run)?.trust === trust;
-  const visible = (run: string) => {
-    requireThat(bound(run), 'DENIED');
-    return db.need<ProductRun>('run', run);
-  };
-  const matches = (watermark: number, offset: number) =>
-    requireThat(offset === 0 || watermark === cursor, 'CONFLICT');
+  const view = workbenchView(db, trust, cursor);
+  const { bound, visible, display, publicRun, matches, config } = view;
   const read = (ref: { file: string; digest: string; index: number }) => {
     requireThat(ref.index === index, 'CONFLICT');
     const items = db.need<WorkspaceItem[]>('workspace', 'index');
@@ -195,12 +131,6 @@ export async function dispatch(
     requireThat(item, 'CONFLICT');
     return readItem(p.path, item, db.need<string[]>('workspace', 'identities')[i]);
   };
-  const config = () => {
-    const s = db.get<ModelSettings>('settings', 'model');
-    return s
-      ? { provider: s.provider, model: s.model, tokens: s.tokens, cost: s.cost, revision: s.revision }
-      : null;
-  };
   const usage = () => ({ model: config(), usage: pd('usage.get') });
   const scoped = (item: Trace) => bound(item.run);
   const intent = (key: string) => {
@@ -208,7 +138,6 @@ export async function dispatch(
     requireThat(!x || x.trust === trust, 'DENIED');
     return x;
   };
-  const display = (c: Conversation) => webConversation(db, c, trust);
   function preview(
     c: Conversation,
     target: Extract<Params['body'], { action: 'clearPreview' | 'clearSession' }>,
@@ -257,39 +186,6 @@ export async function dispatch(
       'DENIED',
     );
   }
-  function projectTurn(id: string, session: string) {
-    const r = visible(id);
-    requireThat(r.id === id && r.project === p.id && r.session === session, 'DENIED');
-    const input = db.need<ProductInput>('input', r.id);
-    requireThat(input.project === p.id && input.session === r.session && input.key === r.key, 'DENIED');
-    const result = buildResult(db, r);
-    const delivery = saveResult(db, r);
-    const routed = db.get<{ reason: 'guided' | 'removed' }>('message-route', r.id)?.reason;
-    const assignment = dispatchView(db, trust, r);
-    const noChange = result === 'empty';
-    const interrupted = interruptedBuild(db, r);
-    const shown = interrupted
-      ? {
-          ...r,
-          state: 'failed' as const,
-          reason: r.reason === 'REQUEST_LIMIT' ? r.reason : 'BRIDGE_LOST',
-        }
-      : noChange
-        ? { ...r, state: 'failed' as const, reason: 'NO_CHANGE' }
-        : r;
-    return {
-      ...publicRun(shown),
-      ...(assignment ? { dispatch: assignment } : routed && { routed }),
-      ...(delivery && { delivery }),
-      // A batch has its own Worker and review links but no new user message.
-      input: db.get('module-source', r.id) ? '' : input.text,
-      ...(!interrupted && !noChange && result === 'candidate'
-        ? buildReply(db, r, input, trust, true, delivery)
-        : { answer: interrupted ? interruptionReply(input.text) : noChange ? '' : (r.answer ?? '') }),
-      review: result === 'candidate',
-      terminal: !!db.get('terminal', r.id),
-    };
-  }
   async function execute(): Promise<unknown> {
     switch (b.action) {
       case 'overview':
@@ -318,49 +214,6 @@ export async function dispatch(
         });
         return display(db.need<Conversation>('conversation', id));
       }
-      case 'mergedHistory': {
-        matches(b.watermark, b.after);
-        const c = db.need<Conversation>('conversation', b.session);
-        const head = mergeHead(db, b.session, trust);
-        requireThat(
-          head && c.id === b.session && c.project === db.project && c.state !== 'cleared',
-          'DENIED',
-        );
-        const items: MergedHistory['items'] = [];
-        let next: number | null = null;
-        const known = new Map<string, ReturnType<typeof projectTurn>>();
-        for (const { ref, run, offset } of mergedRefs(db, c.id, trust, b.after)) {
-          const turn = known.get(run.id) ?? projectTurn(run.id, ref.session);
-          known.set(run.id, turn);
-          const text = ref.role === 'user' ? turn.input : turn.answer;
-          const item = {
-            session: ref.session,
-            run: ref.run,
-            at: ref.at,
-            role: ref.role,
-            text,
-            state: turn.state,
-          };
-          if (
-            items.length >= 16 ||
-            (items.length && !fits({ items: [...items, item], padding: ' '.repeat(1024) }))
-          ) {
-            next = offset - 1;
-            break;
-          }
-          items.push(item);
-        }
-        return mergedHistory({
-          project: p.id,
-          trust,
-          generation,
-          session: c.id,
-          cursor,
-          total: head.total,
-          next,
-          items,
-        });
-      }
       case 'snapshot': {
         matches(b.watermark, b.after);
         const rows = db.list<Conversation>('conversation').reverse();
@@ -385,37 +238,6 @@ export async function dispatch(
           ),
           pending: approvals.length,
           ...usage(),
-        };
-      }
-      case 'find': {
-        matches(b.watermark, b.after);
-        const term = b.query.trim().toLowerCase();
-        requireThat(term.length > 0, 'INVALID');
-        const rows = db
-          .list<Conversation>('conversation')
-          .reverse()
-          .filter((c) => c.state !== 'cleared')
-          .map(display);
-        const hits = new Set<string>();
-        if (b.scope === 'history') {
-          const active = new Set(rows.map((c) => c.id));
-          for (const run of db.list<ProductRun>('run')) {
-            if (!active.has(run.session) || hits.has(run.session) || !bound(run.id)) continue;
-            if (
-              run.answer?.toLowerCase().includes(term) ||
-              db.get<ProductInput>('input', run.id)?.text.toLowerCase().includes(term)
-            )
-              hits.add(run.session);
-          }
-        }
-        return {
-          cursor,
-          ...page(
-            rows.filter((c) =>
-              b.scope === 'history' ? hits.has(c.id) : c.title.toLowerCase().includes(term),
-            ),
-            b.after,
-          ),
         };
       }
       case 'usage':
@@ -559,96 +381,12 @@ export async function dispatch(
           approval,
         });
       }
-      case 'turnPoint': {
-        const run = visible(b.run);
-        const conversation = db.need<Conversation>('conversation', b.session);
-        const input = db.need<ProductInput>('input', b.run);
-        requireThat(
-          run.project === p.id &&
-            run.id === b.run &&
-            run.session === b.session &&
-            conversation.id === b.session &&
-            conversation.project === p.id &&
-            conversation.state !== 'cleared' &&
-            input.project === p.id &&
-            input.key === run.key &&
-            input.session === b.session &&
-            input.mode === run.mode,
-          'DENIED',
-        );
-        const { state, mode, revision } = run;
-        const interrupted = mode !== 'build' && ['review', 'failed', 'cancelled'].includes(state);
-        const { ordinal, partial } = db.turnPoint(
-          b.session,
-          trust,
-          b.run,
-          interrupted ? revision - 1 : undefined,
-        );
-        const current = config();
-        const model =
-          db.get<ModelSettings>('turn-model', b.run)?.model ??
-          db.get<{ model: string }>('disclosure', b.run)?.model ??
-          (db.get<{ model: number }>('binding', b.run)?.model === current?.revision ? current?.model : null);
-        return turnPoint({
-          project: p.id,
-          trust,
-          generation,
-          cursor,
-          run: run.id,
-          session: b.session,
-          state,
-          mode: conversationMode(db, run),
-          revision,
-          model: model ?? null,
-          ordinal,
-          partial: partial ? cleanText(partial) : '',
-          usage: db.get<{ state: string }>('charge', b.run)?.state ?? 'none',
-        });
-      }
+      case 'turnPoint':
+      case 'thread':
       case 'branchHistory':
-      case 'thread': {
-        matches(b.watermark, b.after);
-        const current = display(db.need<Conversation>('conversation', b.session));
-        requireThat(
-          current.project === p.id && current.id === b.session && current.state !== 'cleared',
-          'DENIED',
-        );
-        if (b.action === 'branchHistory') {
-          requireThat(b.watermark === cursor, 'CONFLICT');
-          const branch = branchHistory(db, b.session, trust);
-          requireThat(b.after <= branch.length, 'CONFLICT');
-          return branchPage(
-            historyPage(branch.slice(b.after, b.after + 4), b.after, branch.length, { cursor }),
-          );
-        }
-        const { ids, total } = db.sessionRuns(b.session, trust, b.after, 4);
-        const items = ids.map((id) => projectTurn(id, b.session));
-        const branch = b.after ? [] : branchHistory(db, b.session, trust);
-        const family = sessionFamily(db, b.session, trust);
-        const active = b.after ? undefined : activeWork(db, trust, b.session);
-        const budgetRequest = active && pendingBudget(db, active);
-        const queue = b.after || family === 'super' ? [] : queueView(db, trust, b.session);
-        const contextUsage = !b.after && total && db.get<Measurement>('context-usage', b.session);
-        const page = historyPage(items, b.after, total, {
-          ...(contextUsage &&
-            bound(contextUsage.run) &&
-            visible(contextUsage.run).session === b.session && { contextUsage }),
-          ...(family && { family }),
-          ...(active && { activeWork: active.id }),
-          ...(budgetRequest && { budgetRequest }),
-          ...(queue.length && { queue }),
-          cursor,
-          current,
-          branch: [],
-          ...(branch.length ? { branchCount: branch.length } : {}),
-        });
-        if (branch.length) {
-          const { branchCount: _, ...base } = page;
-          const inline = { ...base, branch };
-          if (fits(inline)) return threadPage(inline);
-        }
-        return threadPage(page);
-      }
+      case 'mergedHistory':
+      case 'find':
+        return readHistory(db, view, b);
       case 'events': {
         if (b.session)
           requireThat(db.need<Conversation>('conversation', b.session).state !== 'cleared', 'DENIED');
@@ -691,15 +429,13 @@ export async function dispatch(
         return {
           cursor,
           generation: db.generation,
-          checkpoint: checkpointHasRecovery(db, checkpoint) ? checkpoint : null,
+          // A sealed recovery point may include runs from a previous grant.
+          // Never rewrite its membership or send a partial seal to the browser.
+          checkpoint:
+            checkpoint?.unresolved?.every(bound) && checkpointHasRecovery(db, checkpoint) ? checkpoint : null,
           unresolved: db
-            .list<ProductRun>('run')
-            .filter(
-              (r) =>
-                r.state === 'review' &&
-                bound(r.id) &&
-                (r.mode !== 'build' || buildReviewRequiresInspection(db, r)),
-            )
+            .runsInStates(['review'])
+            .filter((r) => bound(r.id) && (r.mode !== 'build' || buildReviewRequiresInspection(db, r)))
             .map(publicRun)
             .slice(-32),
         };
@@ -723,11 +459,7 @@ export async function dispatch(
           ...rows,
           items,
           workers: workers.filter((w) => rows.items.some((t) => w.run === t.run)).slice(-128),
-          cases: interventions(
-            db,
-            trust,
-            db.list<ProductRun>('run').filter((r) => bound(r.id)),
-          ),
+          cases: interventions(db, trust, db.runHeaders(trust)),
           view: digest([items, workers]),
         };
       }

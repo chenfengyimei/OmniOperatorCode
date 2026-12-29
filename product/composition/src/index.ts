@@ -327,7 +327,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
         usage: runs.usage(),
       };
     if (m === 'project.inspect') {
-      const current = runs.all();
+      const current = p.trusted ? db.runHeaders(p.revision) : [];
       const checkpoint = db.get<{ unresolved?: string[] }>('checkpoint', 'latest');
       return {
         interventions: p.trusted ? interventions(db, p.revision, current) : null,
@@ -356,8 +356,9 @@ export function projectHost(root: string, directory: string, initial: ProductPro
           : [],
         generation: db.generation,
         cursor: db.cursor(),
-        unresolved: current
-          .filter((r) => r.state === 'review' && (r.mode !== 'build' || buildReviewRequiresInspection(db, r)))
+        unresolved: db
+          .runsInStates(['review'])
+          .filter((r) => r.mode !== 'build' || buildReviewRequiresInspection(db, r))
           .map((r) => r.id),
         checkpoint: checkpointHasRecovery(db, checkpoint) ? checkpoint : null,
       };

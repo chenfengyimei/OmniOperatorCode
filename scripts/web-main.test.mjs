@@ -366,6 +366,19 @@ try {
   assert.match(run.answer, /^Verified isolated candidate /);
   assert.equal(modelCalls, 1);
   assert(answer().includes(summary), answer());
+  const { dispatch } = await import('../product/composition/dist/workbench.js');
+  const find = (query) =>
+    dispatch(db, () => p, undefined, {
+      project,
+      trust,
+      generation: db.generation,
+      body: { action: 'find', scope: 'history', query, after: 0, watermark: 0 },
+    });
+  assert.deepEqual(
+    [(await find(summary)).items.map((c) => c.id), (await find(run.answer)).total],
+    [[session], 0],
+    'search should match the visible Main reply and exclude the internal PD10 receipt',
+  );
   assert.match(answer(), /qwq\.txt（10 行非空文本）.*检查通过.*尚无项目写回/);
   assert.equal(db.need('charge', run.id).requests, 2);
   const followup = coordinator.context(session).at(-1);
@@ -382,6 +395,7 @@ try {
   const saved = db.need('main-report', run.id);
   db.atomic(() => db.put('main-report', run.id, { ...saved, text: '伪造的回报' }));
   assert(!answer().includes('伪造'));
+  assert.equal((await find('伪造的回报')).total, 0);
   db.atomic(() => db.put('main-report', run.id, saved));
   const candidate = treeDigest([[file, content]]);
   const check = () =>
@@ -407,8 +421,11 @@ try {
   assert.equal(deliver('apply'), 'applied');
   assert.equal(readFileSync(join(path, file), 'utf8'), content);
   assert.match(answer(), /已写回项目/);
+  assert.equal((await find('记录显示已写回项目')).total, 1);
   assert.equal(deliver('undo'), 'restored');
   assert.match(answer(), /已撤销写回/);
+  assert.equal((await find('记录显示已写回项目')).total, 0);
+  assert.equal((await find('已撤销写回')).total, 1);
   assert.deepEqual(readdirSync(path), ['index.html']);
   assert.equal(readFileSync(join(path, 'index.html'), 'utf8'), page);
   configureBuild(

@@ -230,6 +230,19 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       .all(trust)
       .map((r) => JSON.parse(String(r['body'])) as Omit<ProductRun, 'answer'>);
   }
+  // Read only runs that can have a review. The host still verifies each
+  // receipt, its grant and the original run answer before using a candidate.
+  function reviewIds(trust: number) {
+    return prepare(`SELECT r.id FROM records r
+      JOIN records b ON b.kind='binding' AND b.id=r.id
+      JOIN records v ON v.kind='review' AND v.id=r.id
+      WHERE r.kind='run' AND json_extract(r.body,'$.mode')='build'
+        AND json_extract(r.body,'$.state')='completed'
+        AND json_type(b.body,'$.trust')='integer' AND json_extract(b.body,'$.trust')=?
+      ORDER BY r.rowid DESC`)
+      .all(trust)
+      .map((row) => String(row['id']));
+  }
   // Recheck and pointer are inserted together in submit. Read the immutable
   // job ids in journal order, even when two requests have the same timestamp.
   function latestRecheck(source: string) {
@@ -321,14 +334,18 @@ export function openJournal(path: string, project: string, clock = Date.now) {
   // The thread window and a recovery locator must use identical trust,
   // ordering and user-facing run rules. Recheck workers are internal runs
   // linked to an original candidate and must not appear as duplicate turns.
-  const visibleTurns = `WITH visible AS MATERIALIZED (
-        SELECT r.rowid AS seq, r.id
-        FROM records AS r
+  const visibleSource = `FROM records AS r
         JOIN records AS b ON b.kind='binding' AND b.id=r.id
         WHERE r.kind='run' AND json_extract(r.body,'$.session')=?
           AND json_extract(b.body,'$.trust')=? AND json_type(b.body,'$.trust')='integer'
-          AND NOT EXISTS (SELECT 1 FROM records AS c WHERE c.kind='recheck' AND c.id=r.id)
-      )`;
+          AND NOT EXISTS (SELECT 1 FROM records AS c WHERE c.kind='recheck' AND c.id=r.id)`;
+  const visibleTurns = `WITH visible AS MATERIALIZED (SELECT r.rowid AS seq, r.id ${visibleSource})`;
+  // Search shares the exact membership of sessionRuns and turnPoint. Stream
+  // ids so the first match can end a session scan without loading old replies.
+  function* sessionTurnIds(session: string, trust: number) {
+    const ids = prepare(`SELECT r.id ${visibleSource} ORDER BY r.rowid DESC`);
+    for (const row of ids.iterate(session, trust)) yield String(row['id']);
+  }
   // WB08 revisits the first four ids when switching conversations. Keep only
   // that small selection in this open journal, never bodies or authorization
   // decisions. The host still revalidates every visible row on each request.
@@ -627,6 +644,8 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     reservedRuns,
     latestBuild,
     runHeaders,
+    reviewIds,
+    sessionTurnIds,
     latestRecheck,
     pendingRuns,
     sessionRuns,

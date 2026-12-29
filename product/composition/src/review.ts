@@ -378,12 +378,12 @@ export function recentReviews(db: Journal, revision: number, selected?: string) 
 function readReviews(db: Journal, revision: number, selected: string | undefined, originals: boolean) {
   const visible: Review[] = [];
   const roots = new Set<string>();
-  const rows =
-    selected === undefined ? db.list<ProductRun>('run').reverse() : [db.get<ProductRun>('run', selected)];
-  for (const run of rows) {
+  const ids = selected === undefined ? db.reviewIds(revision) : [selected];
+  for (const id of ids) {
+    const run = db.get<ProductRun>('run', id);
     if (!run) continue;
     if (
-      (selected !== undefined && run.id !== selected) ||
+      run.id !== id ||
       run.mode !== 'build' ||
       run.state !== 'completed' ||
       (originals && db.get('recheck', run.id)) ||
