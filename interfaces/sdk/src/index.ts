@@ -68,9 +68,10 @@ function launch(root: string) {
   );
   const child = spawn(process.execPath, [file], {
     env,
-    // On Windows detaching requests a new console. Ignored stdio and
-    // unref already let the daemon serve other windows after SDK exit.
-    detached: process.platform !== 'win32',
+    // The daemon must not inherit a caller's console. `windowsHide` hides the
+    // detached Windows process, while the Unix branch keeps the existing
+    // independent lifecycle used by the local socket transport.
+    detached: true,
     stdio: 'ignore',
     cwd: root,
     windowsHide: true,

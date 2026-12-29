@@ -19,6 +19,7 @@ try {
   child = fork('services/web/dist/app-entry.js', [], {
     env: { ...process.env, OMNICODE_HOME: root, CI: '1', OMNICODE_AUTO_BUILD: '0' },
     windowsHide: true,
+    detached: true,
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
   });
   const stderr = [];
@@ -97,6 +98,14 @@ foreach($target in (@(${daemonPid},${child.pid}) + @($hosts.ProcessId))) {
       process.kill(daemonPid, 'SIGTERM');
     } catch {
       /* The daemon may already have exited with the temporary profile. */
+    }
+    for (let i = 0; i < 40; i++) {
+      try {
+        process.kill(daemonPid, 0);
+      } catch {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
     }
   }
   rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
