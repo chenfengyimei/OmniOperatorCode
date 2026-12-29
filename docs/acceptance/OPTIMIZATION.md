@@ -520,3 +520,11 @@
 - 续接前仍要求显式 `continueOnLimit`、没有未决工具或输入、未知用量为零、工具效果全部确定且租期未到。未知结果不会释放额度，也不会重发旧模型或工具调用。分配租期到期时保留 `TIMEOUT`，不会延长授权。
 - `tests/runtime/continuation.test.ts` 覆盖跨本地段时限、工具窗口先耗尽、租期边界和持久化重启后从已结算段继续。结合 `tests/runtime/loop.test.ts`、`tests/runtime/recovery.test.ts` 与 `tests/runtime/managed.test.ts` 共 96 项通过。`node scripts/check-runtime.mjs`、改动文件类型检查、构建、Biome 和 `git diff --check` 通过。
 - 本节点只取证本机回环模型、内存存储和受管合成执行端。真实供应商、整日持续运行、真实隔离以及 Windows、Linux、macOS 原生桌面组合仍未取证，不能据此宣称 O10 完成。
+
+## O10-B Runtime 批次执行职责拆分
+
+在 O10-B 的续接基础上，将 `runtime/loop/src/index.ts` 中的工具批次执行、回执核对、超时诊断、恢复查询和结算状态迁移提取到 `runtime/loop/src/batch.ts`。`Runner` 继续负责队列、步骤和模型决策，批次模块只接收显式的 Book、Clock、Catalog、配置、关闭状态和检查点端口，不复制会话或授权状态。
+
+- 该拆分没有增加新的状态机、公开入口或恢复策略。超时、未知效果、迟到回执、取消、分配租期续接和检查点写回仍沿用 O10-B 的单一判定。
+- `pnpm --filter @omnioperator/rt-loop... run typecheck`、构建、`node scripts/check-runtime.mjs`、架构检查和 `tests/runtime/loop.test.ts`、`tests/runtime/recovery.test.ts`、`tests/runtime/managed.test.ts`、`tests/runtime/continuation.test.ts` 共 96 项通过。
+- 本节点只验证本机回环模型、合成工具端口和持久化替身。真实供应商、三平台原生组合和整日持续运行仍未取证。
