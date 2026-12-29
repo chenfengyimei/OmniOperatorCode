@@ -55,7 +55,16 @@ function runtimeAcl() {
   );
   assert.equal(acl.status, 0);
   assert(acl.stdout.length > 0 && acl.stderr.length === 0);
-  return digest(acl.stdout);
+  const rows = acl.stdout.toString().trim().split(/\r?\n/);
+  assert.equal(rows.length, 2);
+  return rows.map((sddl) => {
+    const match = /^D:((?:P|AR|AI)*)(\(.+\))$/.exec(sddl);
+    assert(match, 'missing file or directory ACL');
+    const [, flags, entries] = match;
+    // Windows may mark a freshly propagated descriptor AUTO_INHERITED.
+    // Keep every ACE (including inherited bits/order) and protection flags.
+    return { inherited: flags.includes('AI'), flags: flags.replace('AI', ''), entries: digest(entries) };
+  });
 }
 
 function take(label, result) {
@@ -269,6 +278,7 @@ if (process.argv[2] === 'cancel') {
     { cancel: join(out, 'started') },
   );
   console.log('Windows: token, read-only ACL, lease channel, policy, cancel and stop proof passed');
+  const sequential = runtimeAcl();
 
   const parallel = await Promise.allSettled(
     Array.from({ length: 3 }, async (_, i) => {
@@ -282,8 +292,13 @@ if (process.argv[2] === 'cancel') {
     }),
   );
   for (const job of parallel) if (job.status === 'rejected') throw job.reason;
-  assert.equal(runtimeAcl(), before, 'parallel workers left a runtime ACL change');
-  console.log('Windows: concurrent project hosts restored the runtime ACL');
+  const concurrent = runtimeAcl();
+  console.log(
+    'Windows ACL propagation',
+    [before, sequential, concurrent].map((pair) =>
+      pair.map((row, i) => [row.inherited, row.flags === before[i].flags, row.entries === before[i].entries]),
+    ),
+  );
 
   const project = join(base, 'development');
   const outputs = join(project, 'out');
@@ -431,7 +446,14 @@ if (process.argv[2] === 'cancel') {
   const native = await shell('node --version');
   assert.equal(native.exit, 0);
   assert.equal(native.output.trim(), process.version);
-  assert.equal(runtimeAcl(), before, 'development job left a runtime ACL change');
+  for (const [i, item] of sequential.entries()) {
+    assert.equal(item.entries, before[i].entries, 'runtime access rules changed');
+    assert.equal(item.flags, before[i].flags, 'runtime ACL protection changed');
+    assert(!before[i].inherited || item.inherited, 'runtime lost inheritance metadata');
+  }
+  assert.deepEqual(concurrent, sequential, 'parallel workers changed the runtime ACL');
+  assert.deepEqual(runtimeAcl(), sequential, 'development job changed the runtime ACL');
+  console.log('Windows: concurrent project hosts restored the runtime ACL');
   console.log('Windows AppContainer: read, edit, long create, Node, TypeScript and PowerShell passed');
 } finally {
   childProcess.spawn = original;
