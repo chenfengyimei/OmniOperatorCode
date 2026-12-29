@@ -29,6 +29,51 @@ import {
 } from '../product/composition/dist/turn-budget.js';
 import { account } from './product-account.mjs';
 import { matchOperations } from '../product/composition/dist/worker-receipts.js';
+import { prepareJob, sandboxPolicy } from '../product/composition/dist/engineering-isolation.js';
+
+{
+  const spec = { executableDigest: 'a'.repeat(64), image: 'sha256:' + 'b'.repeat(64) };
+  const workspace = {
+    targetId: 'root',
+    revision: 1,
+    identity: 'c'.repeat(64),
+    readable: ['.'],
+    writable: [],
+    denied: [],
+  };
+  const windows = sandboxPolicy('windows-appcontainer', spec, workspace);
+  const linux = sandboxPolicy('linux-container', spec, workspace);
+  assert.deepEqual(windows.workspace.writable, ['out']);
+  assert.deepEqual(workspace.writable, []);
+  assert.deepEqual(windows.network, { mode: 'offline', routes: [] });
+  assert.equal(windows.budget.scratchBytes, undefined);
+  assert(!windows.requirements.features.includes('scratchBytes'));
+  assert(linux.budget.scratchBytes > 0 && linux.requirements.features.includes('scratchBytes'));
+  const extended = { ...spec, diagnostic: 'powershell-v1' };
+  assert(sandboxPolicy('windows-appcontainer', extended, workspace).budget.wallMs > windows.budget.wallMs);
+  assert.deepEqual(
+    sandboxPolicy('windows-appcontainer', { ...extended, verification: 'recheck' }, workspace),
+    windows,
+  );
+  const directory = realpathSync.native(mkdtempSync(join(tmpdir(), 'job-parent-')));
+  try {
+    for (const id of ['..', '../other', 'a/b', 'a\\b', 'file:stream']) {
+      await assert.rejects(
+        prepareJob(
+          directory,
+          id,
+          spec,
+          { kind: 'linux-container' },
+          () => assert.fail('unexpected staging'),
+          new AbortController().signal,
+        ),
+        /DENIED/,
+      );
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
 
 {
   const proof = { key: 'a', operationId: 'issued', digest: 'result' };

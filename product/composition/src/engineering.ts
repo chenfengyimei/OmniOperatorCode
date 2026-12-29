@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { activateCodingPack, codingManifest } from '@omnioperator/coding-pack';
@@ -7,14 +6,7 @@ import { discoverSuites, proposeIntegration } from '@omnioperator/coding-pack/go
 import { observedActions } from '@omnioperator/coding-pack/project-v2';
 import { openTaskWorkbench } from '@omnioperator/coding-pack/workbench-v1';
 import { createQualifiedDevelopmentKernel } from '@omnioperator/composition/qualification-v1';
-import {
-  bindScope,
-  developmentLimits,
-  type FileEntry,
-  hash,
-  type Scope,
-  treeDigest,
-} from '@omnioperator/cp-core';
+import { bindScope, type FileEntry, hash, type Scope, treeDigest } from '@omnioperator/cp-core';
 import { createCodingHost } from '@omnioperator/engineering-host';
 import { snapshotInput } from '@omnioperator/engineering-host/snapshot-v1';
 import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
@@ -34,17 +26,9 @@ import {
   manifestDigest,
   openContent,
 } from '@omnioperator/protocols/isolation-v4';
-import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
-import type { Policy } from '@omnioperator/sb-contracts';
-import {
-  developmentResources,
-  directoryPort,
-  openContainer,
-  openJournal,
-  openWindows,
-} from '@omnioperator/sb-providers';
+import { directoryPort, openJournal } from '@omnioperator/sb-providers';
 import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { developerCriteria, engineeringLimits, fitsInstruction } from './build-budget.js';
@@ -67,7 +51,7 @@ import {
   selectInputs,
 } from './build-inputs.js';
 import { ownsDefault } from './build-setup.js';
-import { registeredEngine } from './profile.js';
+import { jobPlatform, prepareJob, sandboxPolicy } from './engineering-isolation.js';
 import { plainName, requestBody, requestedTarget, TargetError, targetFiles } from './build-target.js';
 import { summarizeCases } from './cases.js';
 import { teamDriver } from './development-team.js';
@@ -93,7 +77,7 @@ import { type Continuation, independentUnits, inventoryStamp, moduleTarget } fro
 import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview } from './review.js';
 import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
-import { developmentWindow, diagnosticWallMs, engineeringLeaseMs } from './turn-budget.js';
+import { developmentWindow, engineeringLeaseMs } from './turn-budget.js';
 import { type FailedTest, suiteController, policy as verificationPolicy } from './verification.js';
 import { BuildStopped, buildCapacity, pinnedEntries } from './engineering-capacity.js';
 import { taskGroups } from './worker-planning.js';
@@ -398,13 +382,7 @@ export async function build(
   const { spec, content, chunks } = plan;
   requireThat(!spec.direct || (!spec.mandate && !spec.independentReview), 'DENIED');
   const { image, executableDigest } = spec;
-  const engineRegistration = process.platform === 'win32' ? registeredEngine(directory) : undefined;
-  const windowsNodePath =
-    engineRegistration?.kind === 'windows-powershell-v1'
-      ? realpathSync.native(join(engineRegistration.path, 'bin', 'node.exe'))
-      : undefined;
-  const nativeWindows = windowsNodePath !== undefined;
-  requireThat(process.platform === 'linux' || nativeWindows, 'UNAVAILABLE');
+  const platform = jobPlatform(directory, spec);
   const ticket = checkRecord('pd12', db.need('approval', id));
   requireThat(
     ticket.run === id &&
@@ -444,55 +422,16 @@ export async function build(
     src.verify();
     db.atomic(() => db.put('materialized', id, { ...summary, run: id, trust }));
   }
-  // NTFS can give the profile an 8.3 alias (notably under TEMP). Resolve
-  // the already verified parent before creating children so the workspace,
-  // journal and ledger all bind the same physical path.
-  const parent = nativeWindows ? realpathSync.native(directory) : directory;
-  const dir = join(parent, 'jobs', id),
-    pool = join(dir, 'pool'),
-    root = join(pool, 'work'),
-    scratch = join(dir, 'scratch'),
-    storage = join(dir, 'kernel'),
-    database = join(dir, 'isolation'),
-    output = join(root, 'out');
-  mkdirSync(join(parent, 'jobs'), { recursive: true, mode: 0o700 });
-  for (const path of [dir, pool, root, output, scratch, storage, database]) mkdirSync(path, { mode: 0o700 });
-  // The fixed guest is loaded as data for the container and never executed by the host.
-  const guest = readFileSync(
-    new URL('./development-guest.js', import.meta.resolve('@omnioperator/sb-providers')),
-  );
-  writeFileSync(join(root, 'start.mjs'), guest, { flag: 'wx', mode: 0o600 });
-  // Keep the authenticated candidate in one immutable input. Tool plans can
-  // then reference this snapshot instead of duplicating a large file in every
-  // request frame.
-  // Reserve room for output, the assignment, tool definitions and the
-  // developer instructions. Narrow windows need smaller authenticated pages.
-  const pageBytes = Math.min(
-    16384,
-    Math.max(512, Math.floor((spec.context?.window ?? defaults.window) / 2) - 3072),
-  );
-  // Give the authenticated reader an opportunity to process renewals between
-  // independent CPU-heavy digest passes on large inputs.
   await delay(0, undefined, { signal });
-  const candidateSnapshot = snapshotInput(initialEntries, pageBytes);
-  writeFileSync(join(root, 'candidate.json'), candidateSnapshot, { flag: 'wx', mode: 0o600 });
-  const options = {
-    root,
-    inputs: ['start.mjs', 'candidate.json'],
-    image,
-    executableDigest,
-    spaceId: id,
-    targetId: 'root',
-    bootId: randomUUID(),
-  };
-  await delay(0, undefined, { signal });
-  // The Windows provider is a native AppContainer path. It must be probed
-  // with the same pinned Node executable that will be used by the qualified
-  // execution below. Linux keeps the container provider and its image.
-  const windowsOptions = nativeWindows ? { ...options, nodePath: windowsNodePath } : undefined;
-  const probe = windowsOptions ? await openWindows(windowsOptions) : await openContainer(options);
-  requireThat(probe.ok, 'UNAVAILABLE');
-  const { workspace, identity, inputDigest } = probe.value;
+  const job = await prepareJob(
+    directory,
+    id,
+    spec,
+    platform,
+    (size) => snapshotInput(initialEntries, size),
+    signal,
+  );
+  const { pool, scratch, storage, database, output, source, identity, inputDigest } = job;
   const ref: ExecutionRef = {
     version: '4.0.0',
     project: db.project,
@@ -501,7 +440,7 @@ export async function build(
     manifest: spec.manifest,
     workspaceRevision: spec.workspaceRevision,
     guest: hash(identity),
-    bootId: options.bootId,
+    bootId: source.options.bootId,
     generation: db.generation,
     toolchain: hash([image, executableDigest, spec.suite]),
     inputs: inputBinding(spec),
@@ -566,43 +505,8 @@ export async function build(
       denied: [],
     }),
   );
-  const backendId = nativeWindows ? 'windows-appcontainer' : 'linux-container';
-  const policy: Policy = {
-    revision: 1,
-    backendId,
-    backendRevision: 1,
-    mode: 'workspace-write',
-    requirements: {
-      features: [
-        'read',
-        'tree',
-        'stop',
-        'offline',
-        'wallMs',
-        'outputBytes',
-        'concurrent',
-        'write',
-        'memoryBytes',
-        ...(nativeWindows ? [] : ['scratchBytes' as const]),
-      ],
-    },
-    workspace: { ...workspace, writable: ['out'] },
-    program: { executable: 'node', executableDigest, cwd: '.', args: ['start.mjs'], environment: [] },
-    // Managed reads and edits have their own 60-second intent deadline.
-    budget: {
-      wallMs: diagnostics(spec).length
-        ? diagnosticWallMs
-        : extendedRegression(spec.regression)
-          ? developmentLimits.testWindowMs + 10_000
-          : 55000,
-      outputBytes: 4096,
-      concurrent: 1,
-      memoryBytes: developmentResources.memoryBytes,
-      ...(nativeWindows ? {} : { scratchBytes: developmentResources.scratchBytes }),
-    },
-    network: { mode: 'offline', routes: [] },
-    credentials: [],
-  };
+  const backendId = source.kind;
+  const policy = sandboxPolicy(backendId, spec, job.workspace);
   const journal = take(openJournal(database));
   const subject = { spaceId: id, principalId: 'worker' };
   const principals = (['identity', 'approval', 'audit', 'grants', 'review'] as const).map((role) => ({
@@ -638,9 +542,7 @@ export async function build(
       },
       {
         version: '2.0.0',
-        source: windowsOptions
-          ? { kind: 'windows-appcontainer' as const, options: windowsOptions }
-          : { kind: 'linux-container' as const, options },
+        source,
         policy,
         inputDigest,
         identity,
