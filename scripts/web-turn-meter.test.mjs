@@ -6,6 +6,7 @@ import { openJournal } from '@omnioperator/product-store';
 import { gateway } from '@omnioperator/rt-gateway';
 import { engineeringSource } from '../product/composition/dist/main.js';
 import { interruptCharge, projectUsage, turnMeter } from '../product/composition/dist/turn-meter.js';
+import { finishTurn } from '../product/composition/dist/turn-outcome.js';
 
 const model = {
   provider: 'local',
@@ -90,6 +91,30 @@ test('a reported overrun counts in full and never releases an unknown sibling', 
     assert.equal(charge.state, sibling ? 'unknown' : 'settled');
     assert.equal(charge.tokens, sibling ? 125001 : 100001);
     assert.equal(charge.cost, sibling ? 126 : 101);
+  }
+});
+
+test('a provider stop cannot override project evidence, a mismatched bridge or a cancelled run', (t) => {
+  for (const record of ['execution-ref', 'delivery-intent', 'operation', 'ticket', 'mismatch', 'cancelled']) {
+    const { db, id, meter } = host(t);
+    meter.started();
+    meter.usage(150);
+    const state = record === 'cancelled' ? 'cancelled' : 'running';
+    db.atomic(() => {
+      db.put('run', id, { id, state, mode: 'build', session: randomUUID(), project: db.project });
+      db.put('bridge-intent', id, { binding: id });
+      db.put('bridge-lost', id, { binding: record === 'mismatch' ? randomUUID() : id });
+      if (record !== 'mismatch' && record !== 'cancelled') db.put(record, id, { id, run: id });
+    });
+    const transitions = [];
+    finishTurn(db, id, (_run, next) => transitions.push(next), {
+      account: meter,
+      trust: 1,
+      kind: 'bridge',
+      failure: 'MODEL_LIMIT',
+    });
+    assert.deepEqual(transitions, record === 'cancelled' ? [] : ['review'], record);
+    assert.equal(db.need('charge', id).tokens, 150);
   }
 });
 

@@ -27,6 +27,13 @@ function matchingLoss(db: Journal, id: string) {
   return !!intent?.binding && intent.binding === db.get<BridgeRecord>('bridge-lost', id)?.binding;
 }
 
+// Use the same evidence boundary before and after a restart. A diagnostic
+// from a model cannot release an unmatched bridge or a partial delivery.
+export function modelOnlyStop(db: Journal, run: ProductRun) {
+  const bridged = db.get('bridge-intent', run.id) || db.get('bridge-lost', run.id);
+  return (!bridged || matchingLoss(db, run.id)) && !hasProjectEvidence(db, run);
+}
+
 // Only affects the inbox. An unknown model charge stays reserved and
 // visible in recovery. A missing or mismatched bridge binding is not enough.
 export function failedBeforeReceipt(db: Journal, run: ProductRun) {

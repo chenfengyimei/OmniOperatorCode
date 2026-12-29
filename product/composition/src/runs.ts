@@ -19,10 +19,10 @@ import { budgetCenter, expireBudget, pendingBudget, requestWorkers } from './dis
 import type { prepareBuild } from './engineering.js';
 import { environmentLimit, environmentView } from './environment.js';
 import { conversationHistory, localHistory } from './history.js';
-import { type Inspection, investigation, isInvestigation } from './investigation.js';
+import { type Inspection, inspectionReply, investigation, isInvestigation } from './investigation.js';
 import { checksum, restricted } from './link.js';
 import { type MainRecords, mainRecords, type SuperRecords, superRecords } from './main-queries.js';
-import { explanation, reportInput, storeReport } from './main-report.js';
+import { explanation, reportInput } from './main-report.js';
 import {
   historyLimit,
   type Measurement,
@@ -50,14 +50,8 @@ import { issueLease } from './terminal.js';
 import { approvalDigest, decisionDeadline } from './turn-approval.js';
 import { availableInput, engineeringExpiry, turnBudget } from './turn-budget.js';
 import { interruptCharge, projectUsage, turnMeter } from './turn-meter.js';
-import {
-  type FailedTest,
-  pendingRecheck,
-  sealBuild,
-  sealStopped,
-  sealVerification,
-  verification,
-} from './verification.js';
+import { finishTurn } from './turn-outcome.js';
+import { type FailedTest, pendingRecheck } from './verification.js';
 import {
   type FollowUp,
   liveGuidance,
@@ -639,78 +633,16 @@ export function coordinator(
         });
     });
     const finish = (answer?: string | FailedTest, error?: unknown) =>
-      db.atomic(() => {
-        const r = get(run.id);
-        const recent = db.page(Math.max(0, db.cursor() - 128), 128, run.session).events;
-        const modelLimit = recent.some((event) => event.run === run.id && event.kind === 'model.length');
-        const beforeReceipt =
-          !!work &&
-          !db.get('execution-ref', run.id) &&
-          !db.get('execution-evidence', run.id) &&
-          !db.get('candidate', run.id);
-        account.finish();
-        if (r.state !== 'running') return;
-        if (typeof answer === 'object') {
-          requireThat(check && !account.contacted && answer.status === 'failed', 'REVIEW');
-          sealVerification(db, run.id, check, answer);
-          change(r, 'failed', { reason: 'TEST_FAILED' });
-          const result = verification(db, check.run, p.revision);
-          requireThat(result?.job === run.id && result.test?.status === 'failed', 'REVIEW');
-        } else if (answer !== undefined) {
-          if (check) sealVerification(db, run.id, check);
-          const completed = change(r, 'completed', { answer });
-          // Keep a compact, non-sensitive milestone in the conversation event
-          // stream. The UI can distinguish a Main handoff from a Work reply
-          // without exposing model text or internal task identifiers.
-          // A bridged Worker already journals each model step while the
-          // isolated guest streams it. Emit the completion milestone here for
-          // Chat and direct local builds only, so a bridged response is not
-          // displayed twice in the conversation timeline.
-          if (!work?.spec.bridge)
-            db.event({
-              kind: readOnly ? 'inspection.completed' : 'model.response',
-              subject: run.id,
-              session: run.session,
-              run: run.id,
-              revision: completed.revision,
-            });
-          if (work && !check) {
-            sealBuild(db, completed);
-            if (summary) storeReport(db, completed, p.revision, summary);
-          }
-        } else if (beforeReceipt && (modelFailure || modelLimit)) {
-          // A provider failure or output-limit stop before the isolated guest
-          // produced any receipt has no project-side effect. Mark it as a
-          // retryable failure instead of an unknown result, so the user can
-          // continue from the conversation without a manual recovery screen.
-          change(r, 'failed', { reason: modelFailure ?? 'MODEL_LIMIT' });
-        } else if (
-          work &&
-          !check &&
-          engineering &&
-          error instanceof engineering.BuildStopped &&
-          account.contacted &&
-          !account.pending &&
-          !modelFailure &&
-          db.get('execution-evidence', run.id) &&
-          (!work.spec.bridge || db.get('bridge-stop', run.id))
-        ) {
-          // Deterministic worker outcomes are retryable from the conversation.
-          // Keep them out of the review state reserved for unknown external
-          // effects, while preserving whether the worker made no progress or
-          // stopped before its required check.
-          sealStopped(db, change(r, 'failed', { reason: error.reason }), p.revision);
-        } else if (
-          db.get('bridge-intent', run.id) ||
-          (check && db.get('execution-ref', run.id)) ||
-          (account.contacted && (account.pending || work))
-        )
-          change(r, 'review', {
-            reason:
-              modelFailure ??
-              (db.get('bridge-lost', run.id) ? 'BRIDGE_LOST' : work ? 'REVIEW' : 'MODEL_INTERRUPTED'),
-          });
-        else change(r, 'failed', { reason: modelFailure ?? fault(error) });
+      finishTurn(db, run.id, change, {
+        account,
+        trust: p.revision,
+        check,
+        kind: work ? (work.spec.bridge ? 'bridge' : 'local') : readOnly ? 'inspect' : 'consult',
+        answer,
+        error,
+        stopped: engineering && error instanceof engineering.BuildStopped ? error : undefined,
+        failure: modelFailure,
+        summary,
       });
     function configured() {
       if (!work) return true;
@@ -764,6 +696,9 @@ export function coordinator(
             }
           }
           account.started();
+          // The new call supersedes diagnostics from earlier attempts only
+          // after its own reservation has been accepted.
+          modelFailure = undefined;
         },
         usage: account.usage,
       };
@@ -904,24 +839,7 @@ export function coordinator(
       requireThat(!abort.signal.aborted && configured(), 'DENIED');
       if (readOnly) {
         requireThat(typeof answer === 'string', 'REVIEW');
-        const names = readOnly.inspection.files.join('、');
-        const note = /\p{Script=Han}/u.test(input.text)
-          ? '只读分析了 ' +
-            names +
-            '。' +
-            (readOnly.partial ? '长文件仅查看了开头和结尾，未检查省略的内容。' : '') +
-            '未运行项目程序或写入文件。'
-          : 'Read-only analysis of ' +
-            names +
-            '. ' +
-            (readOnly.partial ? 'Only the beginning and end of long files were inspected. ' : '') +
-            'No programs were run or files changed.';
-        answer =
-          Array.from(answer)
-            .slice(0, 32768 - 2 - Array.from(note).length)
-            .join('') +
-          '\n\n' +
-          note;
+        answer = inspectionReply(input.text, answer, readOnly);
       }
       finish(answer);
     } catch (e) {

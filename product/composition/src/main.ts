@@ -207,6 +207,7 @@ export function engineeringSource(
     team,
     pending: () => !!meter?.guidance?.pending(),
     reporting,
+    stopped: failure,
   });
 }
 

@@ -65,11 +65,24 @@ export function reportFrames<T extends { kind: string; text?: string; finish?: s
 }
 // Count transport fragments independently of model tokens. Buffer enough
 // for one RT07 response, including the finish, usage and done frames.
-async function collectFrames(stream: ReturnType<ModelSource['stream']>) {
+async function collectFrames(stream: ReturnType<ModelSource['stream']>, stopped?: (reason: string) => void) {
   const frames = [];
   for await (const frame of stream) {
     requireThat(frames.length < 32768, 'BUDGET');
     frames.push(frame);
+  }
+  // Diagnose only a closed response for this request. A prefix that merely
+  // contains a finish reason is not evidence of a completed model response.
+  // RT still receives the original frames and decides whether to accept them.
+  if (stopped && frames.at(-1)?.kind === 'done') {
+    const end = frames.length - (frames.at(-2)?.kind === 'usage' ? 3 : 2);
+    const frame = frames[end];
+    if (
+      frame?.kind === 'end' &&
+      (frame.finish === 'length' || frame.finish === 'content_filter') &&
+      frames.every((item, i) => i >= end || item.kind === 'text' || item.kind === 'call')
+    )
+      stopped(frame.finish === 'length' ? 'MODEL_LIMIT' : 'MODEL_BLOCKED');
   }
   return frames;
 }
@@ -102,6 +115,7 @@ export function workerModel({
   team,
   pending,
   reporting,
+  stopped,
 }: {
   s: Pick<ModelSettings, 'model' | 'provider'>;
   agent: TeamRuntime['source'];
@@ -113,6 +127,7 @@ export function workerModel({
   team: TeamDriver | undefined;
   pending: () => boolean;
   reporting: WeakSet<Parameters<ModelSource['stream']>[0]>;
+  stopped: ((reason: string) => void) | undefined;
 }): ModelSource {
   // A job may span many windows. Keep only paths and the current
   // candidate fingerprint. A read or passing test must remain visible.
@@ -242,7 +257,7 @@ export function workerModel({
           system.content += markdownReport;
           observe?.('reviewer', req);
         }
-        const frames = await collectFrames((consult ? reviewer : main).stream(view, signal));
+        const frames = await collectFrames((consult ? reviewer : main).stream(view, signal), stopped);
         const result = reportFrames(frames);
         if (consult) observe?.('reviewer', req, result);
         else if (team && team.members.length > 1) {
@@ -687,7 +702,7 @@ export function workerModel({
           }),
         });
       }
-      const frames = await collectFrames(developer.stream(view, signal));
+      const frames = await collectFrames(developer.stream(view, signal), stopped);
       const calls = frames.filter((f) => f.kind === 'call');
       // Some local endpoints ignore parallel_tool_calls. A CP step has one
       // observation slot. Validate a complete multi-read proposal, admit

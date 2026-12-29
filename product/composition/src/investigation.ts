@@ -130,3 +130,26 @@ export function investigation(
   };
 }
 export type Inspection = ReturnType<typeof investigation>['inspection'];
+
+// Preserve the disclosure even if the answer fills the entire PD10 reply.
+export function inspectionReply(input: string, answer: string, readOnly: ReturnType<typeof investigation>) {
+  const names = readOnly.inspection.files.join('、');
+  const note = /\p{Script=Han}/u.test(input)
+    ? '只读分析了 ' +
+      names +
+      '。' +
+      (readOnly.partial ? '长文件仅查看了开头和结尾，未检查省略的内容。' : '') +
+      '未运行项目程序或写入文件。'
+    : 'Read-only analysis of ' +
+      names +
+      '. ' +
+      (readOnly.partial ? 'Only the beginning and end of long files were inspected. ' : '') +
+      'No programs were run or files changed.';
+  return (
+    Array.from(answer)
+      .slice(0, 32768 - 2 - Array.from(note).length)
+      .join('') +
+    '\n\n' +
+    note
+  );
+}

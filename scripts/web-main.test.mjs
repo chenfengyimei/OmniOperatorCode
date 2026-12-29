@@ -23,6 +23,7 @@ import { configureBuild, setupView } from '../product/composition/dist/build-set
 import { requestedTarget, targetMismatch } from '../product/composition/dist/build-target.js';
 import { operate } from '../product/composition/dist/control.js';
 import { diffReference } from '../product/composition/dist/feedback.js';
+import { engineeringSource } from '../product/composition/dist/main.js';
 import { buildAnswer, buildReply, explanation } from '../product/composition/dist/main-report.js';
 import { verifyCandidate } from '../product/composition/dist/verification.js';
 import { inventory, publishIndex } from '../product/composition/dist/workspace.js';
@@ -149,6 +150,17 @@ globalThis.fetch = async (url, options) => {
   assert.equal(new URL(url).hostname, '127.0.0.1');
   const body = JSON.parse(options.body);
   assert(!body.tools?.length);
+  if (fault.startsWith('stop-')) {
+    const finish_reason = fault === 'stop-filter' ? 'content_filter' : 'length';
+    const frames = [{ choices: [{ index: 0, delta: {}, finish_reason }] }];
+    const cut = fault === 'stop-partial';
+    if (!cut)
+      frames.push({ choices: [], usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 } });
+    return new Response(
+      frames.map((f) => 'data: ' + JSON.stringify(f) + '\n\n').join('') + (cut ? '' : 'data: [DONE]\n\n'),
+      { headers: { 'content-type': 'text/event-stream' } },
+    );
+  }
   assert(body.messages[0].content.includes('reporting a verified isolated candidate'));
   const prompt = JSON.stringify(body.messages);
   assert(prompt.includes(note) && prompt.includes(text) && prompt.includes('finalIsolatedCheck'));
@@ -254,7 +266,54 @@ try {
     },
     content,
     edits: [named],
-    afterFirstRequest(meter, spec) {
+    async afterFirstRequest(meter, spec, id, settings) {
+      if (fault.startsWith('stop-')) {
+        const source = engineeringSource(
+          settings,
+          project,
+          id,
+          [],
+          spec,
+          undefined,
+          meter.failure,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          meter,
+        );
+        const frames = await Array.fromAsync(
+          source.stream(
+            {
+              model: settings.model,
+              tools: [],
+              maxTokens: 2048,
+              messages: [
+                { role: 'system', content: 'Plan' },
+                { role: 'user', content: text },
+              ],
+            },
+            new AbortController().signal,
+          ),
+        );
+        const finish = frames.find((frame) => frame.kind === 'end').finish;
+        db.atomic(() => {
+          const event = { run: id, session, subject: id, revision: 3 };
+          db.put('bridge-intent', id, { binding: id });
+          db.put('bridge-lost', id, { binding: id });
+          db.event({ ...event, kind: 'model.' + finish });
+          if (fault === 'stop-busy') {
+            const peer = { ...event, session: randomUUID(), run: randomUUID() };
+            for (let i = 0; i < 200; i++) db.event({ ...peer, subject: peer.run, kind: 'model.read' });
+          }
+        });
+        if (fault === 'stop-later') {
+          meter.started();
+          meter.usage(8);
+          db.atomic(() => db.event({ run: id, session, subject: id, revision: 3, kind: 'model.read' }));
+        }
+        throw Error('fixture bridge lost');
+      }
       if (fault === 'report-unknown-child') assert(meter.reserve('unfinished'));
       if (fault === 'small-balance' || fault === 'short-report') {
         meter.started();
@@ -553,6 +612,21 @@ try {
       assert.equal(after.unknown, before.unknown + charge.tokens);
     }
   }
+  const stops = [];
+  for (fault of ['stop-busy', 'stop-filter', 'stop-later', 'stop-partial']) {
+    const before = modelCalls;
+    const result = await approve(submit());
+    const charge = db.need('charge', result.id);
+    assert.equal(modelCalls, before + 1);
+    assert(!db.get('candidate', result.id));
+    stops.push([result.state, result.reason, charge.state, charge.requests]);
+  }
+  assert.deepEqual(stops, [
+    ['failed', 'MODEL_LIMIT', 'settled', 2],
+    ['failed', 'MODEL_BLOCKED', 'settled', 2],
+    ['review', 'BRIDGE_LOST', 'settled', 3],
+    ['review', 'BRIDGE_LOST', 'unknown', 2],
+  ]);
   console.log(
     'Offline Super coordinator, synthetic receipts, one Main summary, Work, mismatch, fallback, read-only verification, exclusive create and undo passed.',
   );
