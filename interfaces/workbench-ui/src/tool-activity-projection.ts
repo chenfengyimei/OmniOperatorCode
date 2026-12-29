@@ -362,7 +362,7 @@ export function executionRows(
     rows.push({
       key: 'call-' + i,
       icon: bash ? 'code' : toolCatalog[name][0],
-      title: bash ? (en ? 'Run Bash command' : '运行 Bash 命令') : toolCatalog[name][en ? 2 : 1],
+      title: bash ? (en ? 'Run terminal command' : '运行终端命令') : toolCatalog[name][en ? 2 : 1],
       call,
       ordinal: i + 1,
       at: call.at,

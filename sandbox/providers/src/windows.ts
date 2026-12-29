@@ -1,14 +1,11 @@
-import { spawn, spawnSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { fail, ok, validate, type Code, type Result, type Signal } from '@omnioperator/protocols';
+import { fail, ok, validate, type Result, type Signal } from '@omnioperator/protocols';
 import * as S from '@omnioperator/sb-contracts';
-import { directoryIdentity } from './workspace.js';
-import { inputLimits, developmentResources } from './input-limits.js';
-import { windowsHelperScript } from './windows-helper.js';
+import { developmentResources } from './input-limits.js';
+import { claim, type Controller } from './lease-v1.js';
+import { digest, runtimeIdentity, snapshot } from './windows-input.js';
+import { launch, launcherIdentity, probe } from './windows-launch.js';
 
 const backendId = 'windows-appcontainer';
 const revision = 1;
@@ -30,99 +27,6 @@ const features: S.Feature[] = [
   'memoryBytes',
   'processes',
 ];
-const digest = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
-const validName = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,119}$/;
-let helperDirectory: string | undefined;
-
-function helperPath() {
-  if (process.platform !== 'win32') throw Error('UNAVAILABLE');
-  if (helperDirectory) return join(helperDirectory, 'run.ps1');
-  helperDirectory = mkdtempSync(join(tmpdir(), 'omni-windows-helper-'));
-  const file = join(helperDirectory, 'run.ps1');
-  writeFileSync(file, windowsHelperScript, { flag: 'wx', mode: 0o600, flush: true });
-  return file;
-}
-
-function systemPowerShell() {
-  const system = process.env['SystemRoot'];
-  if (!system || !/^[a-z]:\\Windows$/i.test(system)) throw Error('UNAVAILABLE');
-  return join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-}
-
-function helperEnvironment() {
-  const system = process.env['SystemRoot'];
-  if (!system) throw Error('UNAVAILABLE');
-  return {
-    SystemRoot: system,
-    SystemDrive: process.env['SystemDrive'] ?? system.slice(0, 2),
-    TEMP: process.env['TEMP'] ?? join(system, 'Temp'),
-    TMP: process.env['TMP'] ?? process.env['TEMP'] ?? join(system, 'Temp'),
-    USERPROFILE: process.env['USERPROFILE'] ?? join(system, 'Temp'),
-    PATH: join(system, 'System32'),
-  };
-}
-
-function runHelper(
-  mode: 'probe' | 'run',
-  node: string,
-  root: string,
-  memory = limits.memoryBytes,
-  args: string[] = [],
-) {
-  const encoded = args.map((value) => Buffer.from(value, 'utf8').toString('base64')).join(',');
-  return {
-    file: systemPowerShell(),
-    args: [
-      '-NoLogo',
-      '-NoProfile',
-      '-NonInteractive',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-File',
-      helperPath(),
-      mode,
-      node,
-      root,
-      String(Math.min(limits.memoryBytes, Math.max(64 * 1024 * 1024, memory))),
-      ...(mode === 'run' ? [encoded] : []),
-    ],
-  };
-}
-
-function snapshot(root: string, inputs: readonly string[]) {
-  const base = lstatSync(root);
-  if (
-    !base.isDirectory() ||
-    realpathSync(root) !== root ||
-    inputs.length === 0 ||
-    inputs.length > inputLimits.count
-  )
-    throw Error('workspace');
-  const allowed = new Set(inputs);
-  if (allowed.size !== inputs.length || allowed.has('out') || inputs.some((name) => !validName.test(name)))
-    throw Error('manifest');
-  const entries = readdirSync(root);
-  if (entries.length !== allowed.size + 1 || entries.some((name) => name !== 'out' && !allowed.has(name)))
-    throw Error('scope');
-  const out = join(root, 'out');
-  const outStat = lstatSync(out);
-  if (!outStat.isDirectory() || realpathSync(out) !== out) throw Error('output');
-  let total = 0;
-  const files = inputs.toSorted().map((name) => {
-    const file = join(root, name);
-    const stat = lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.size > inputLimits.file)
-      throw Error('file');
-    total += stat.size;
-    if (total > inputLimits.total) throw Error('total');
-    return [name, digest(readFileSync(file))] as const;
-  });
-  return {
-    identity: directoryIdentity(root),
-    inputDigest: digest(JSON.stringify([directoryIdentity(root), directoryIdentity(out), files])),
-  };
-}
-
 export interface WindowsOptions {
   readonly root: string;
   readonly inputs: readonly string[];
@@ -145,7 +49,9 @@ type Run = {
   readonly policy: S.Policy;
   readonly id: string;
   proof: S.Evidence;
-  process?: ReturnType<typeof spawn>;
+  supervision?: Controller;
+  stop?: () => void;
+  cleaned: boolean;
   result?: Promise<Result<S.Report>>;
   consumed: boolean;
   removed: boolean;
@@ -161,31 +67,24 @@ export async function openWindows(input: WindowsOptions): Promise<Result<Windows
       !validate('Id', input.targetId).ok
     )
       return fail('INVALID');
-    if (!validate('Digest', input.executableDigest).ok || realpathSync(input.nodePath) !== input.nodePath)
-      return fail('DENIED');
-    const stat = lstatSync(input.nodePath);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1) return fail('DENIED');
+    if (!validate('Digest', input.executableDigest).ok) return fail('DENIED');
+    input = Object.freeze({ ...input, inputs: Object.freeze([...input.inputs]) });
     const manifest = snapshot(input.root, input.inputs);
-    if (digest(readFileSync(input.nodePath)) !== input.executableDigest) return fail('STALE');
+    const runtime = runtimeIdentity(input.nodePath, input.executableDigest);
     const identity = digest(
       JSON.stringify([
         backendId,
         revision,
         input.nodePath,
         input.executableDigest,
-        digest(windowsHelperScript),
+        runtime,
+        launcherIdentity,
       ]),
     );
-    const probe = runHelper('probe', input.nodePath, input.root);
-    const checked = spawnSync(probe.file, probe.args, {
-      cwd: input.root,
-      env: helperEnvironment(),
-      windowsHide: true,
-      stdio: 'ignore',
-      timeout: 15000,
-    });
-    if (checked.status !== 0) return fail('UNAVAILABLE');
-    const provider = new WindowsProvider(input, identity, manifest.inputDigest);
+    const checked = await probe(input);
+    if (!checked.ok) return checked;
+    if (snapshot(input.root, input.inputs).inputDigest !== manifest.inputDigest) return fail('STALE');
+    const provider = new WindowsProvider(input, identity, manifest, runtime);
     return ok({
       provider,
       identity,
@@ -210,15 +109,28 @@ class WindowsProvider implements S.Provider {
   readonly #input: WindowsOptions;
   readonly #identity: string;
   readonly #inputDigest: string;
+  readonly #runtime: string;
+  readonly #workspace: string;
+  readonly #development: boolean;
+  readonly #names = new Set<string>();
+  #fence = 0;
   #expires = performance.now() + 60_000;
   readonly #handles = new WeakMap<S.Handle, Run>();
   readonly #history = new Map<string, S.Evidence>();
   #active: Run | undefined;
   #qualifying: Promise<Result<void>> | undefined;
-  constructor(input: WindowsOptions, identity: string, inputDigest: string) {
-    this.#input = Object.freeze({ ...input, inputs: Object.freeze([...input.inputs]) });
+  constructor(
+    input: WindowsOptions,
+    identity: string,
+    manifest: ReturnType<typeof snapshot>,
+    runtime: string,
+  ) {
+    this.#input = input;
+    this.#runtime = runtime;
+    this.#workspace = manifest.identity;
+    this.#development = manifest.development;
     this.#identity = identity;
-    this.#inputDigest = inputDigest;
+    this.#inputDigest = manifest.inputDigest;
   }
   describeCapabilities() {
     return features.slice();
@@ -261,42 +173,26 @@ class WindowsProvider implements S.Provider {
     if (this.#active) return fail('BUSY');
     if (this.#current() && performance.now() < this.#expires - 15_000) return ok(undefined);
     if (this.#qualifying) return this.#qualifying;
-    this.#qualifying = new Promise<Result<void>>((resolve) => {
-      let finished = false;
-      const finish = (result: Result<void>) => {
-        if (finished) return;
-        finished = true;
-        clearTimeout(timeout);
-        resolve(result);
-      };
-      const probe = runHelper('probe', this.#input.nodePath, this.#input.root);
-      const child = spawn(probe.file, probe.args, {
-        cwd: this.#input.root,
-        env: helperEnvironment(),
-        windowsHide: true,
-        stdio: 'ignore',
-      });
-      const timeout = setTimeout(() => {
-        child.kill();
-        finish(fail('TIMEOUT'));
-      }, 15000);
-      child.once('error', () => finish(fail('UNAVAILABLE')));
-      child.once('close', (code) => {
-        if (code !== 0) return finish(fail('UNAVAILABLE'));
-        try {
-          if (!this.#snapshotCurrent()) return finish(fail('STALE'));
-          this.#expires = performance.now() + 60_000;
-          finish(ok(undefined));
-        } catch {
-          finish(fail('STALE'));
-        }
-      });
-    });
+    this.#qualifying = (async (): Promise<Result<void>> => {
+      try {
+        if (!this.#snapshotCurrent() || !this.#runtimeCurrent()) return fail('STALE');
+        const result = await probe(this.#input);
+        if (!result.ok) return result;
+        if (!this.#snapshotCurrent() || !this.#runtimeCurrent()) return fail('STALE');
+        this.#expires = performance.now() + 60_000;
+        return ok(undefined);
+      } catch {
+        return fail('STALE');
+      }
+    })();
     try {
       return await this.#qualifying;
     } finally {
       this.#qualifying = undefined;
     }
+  }
+  #runtimeCurrent() {
+    return runtimeIdentity(this.#input.nodePath, this.#input.executableDigest) === this.#runtime;
   }
   #validate(attempt: S.Attempt, policy: S.Policy): Result<void> {
     const digestValue = S.policyDigest(policy);
@@ -310,7 +206,7 @@ class WindowsProvider implements S.Provider {
       attempt.backendId !== backendId ||
       policy.backendRevision !== revision ||
       attempt.backendRevision !== revision ||
-      policy.workspace.identity !== directoryIdentity(this.#input.root) ||
+      policy.workspace.identity !== this.#workspace ||
       policy.workspace.targetId !== this.#input.targetId ||
       policy.workspace.revision !== 1 ||
       policy.program.executable !== 'node' ||
@@ -328,6 +224,8 @@ class WindowsProvider implements S.Provider {
       policy.network.routes.length ||
       policy.credentials.length ||
       policy.budget.concurrent !== 1 ||
+      policy.budget.cpuMs !== undefined ||
+      policy.budget.scratchBytes !== undefined ||
       policy.budget.wallMs > limits.wallMs ||
       policy.budget.outputBytes > limits.outputBytes ||
       (policy.budget.memoryBytes !== undefined &&
@@ -345,9 +243,19 @@ class WindowsProvider implements S.Provider {
     const a = S.validate('sb01', attempt),
       p = S.validate('sb03', policy);
     if (!a.ok || !p.ok) return fail('INVALID');
-    if (this.#active) return fail('BLOCKED');
+    if (this.#active || this.#qualifying) return fail('BLOCKED');
+    if (this.#history.has(a.value.operationId) || this.#names.has(a.value.environmentId))
+      return fail('CONFLICT');
+    if (a.value.fence <= this.#fence) return fail('STALE');
     const valid = this.#validate(a.value, p.value);
     if (!valid.ok) return valid;
+    let supervision: Controller | undefined;
+    try {
+      supervision = claim(this, a.value);
+    } catch {
+      return fail('STALE');
+    }
+    if (supervision && p.value.budget.processes === 1) return fail('ISOLATION');
     const handle = Object.freeze({}) as S.Handle;
     const proof: S.Evidence = { attempt: a.value, status: 'pending', effect: 'unknown', stopped: false };
     const run: Run = {
@@ -355,10 +263,14 @@ class WindowsProvider implements S.Provider {
       policy: p.value,
       id: randomUUID().replaceAll('-', ''),
       proof,
+      ...(supervision && { supervision }),
+      cleaned: false,
       consumed: false,
       removed: false,
       aborted: false,
     };
+    this.#fence = a.value.fence;
+    this.#names.add(a.value.environmentId);
     this.#handles.set(handle, run);
     this.#history.set(a.value.operationId, proof);
     this.#active = run;
@@ -370,79 +282,60 @@ class WindowsProvider implements S.Provider {
     const valid = this.#validate(run.attempt, run.policy);
     if (!valid.ok) return valid;
     if (signal.aborted) return fail('CANCELLED');
-    run.consumed = true;
-    const launch = runHelper(
-      'run',
-      this.#input.nodePath,
-      this.#input.root,
-      run.policy.budget.memoryBytes,
-      run.policy.program.args,
-    );
-    const child = spawn(launch.file, launch.args, {
-      cwd: this.#input.root,
-      env: helperEnvironment(),
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    run.process = child;
     const started = performance.now();
-    run.result = new Promise<Result<S.Report>>((resolve) => {
-      let reason: Code | undefined;
-      let bytes = 0;
-      const output = createHash('sha256');
-      const timeout = setTimeout(
-        () => {
-          reason ??= 'TIMEOUT';
-          child.kill();
+    let job: ReturnType<typeof launch>;
+    try {
+      if (!this.#runtimeCurrent()) return fail('STALE');
+      if (signal.aborted || run.aborted) return fail('CANCELLED');
+      job = launch(
+        {
+          nodePath: this.#input.nodePath,
+          root: this.#input.root,
+          development: this.#development,
+          policy: run.policy,
+          until: run.attempt.until,
+          ...(run.supervision && { supervision: run.supervision }),
         },
-        Math.max(1, Math.min(run.policy.budget.wallMs, run.attempt.until - Date.now())),
+        signal,
       );
-      const stop = () => {
-        reason ??= 'CANCELLED';
-        if (child.exitCode === null) child.kill();
-      };
-      const unlink = signal.onCancel(stop);
-      for (const stream of [child.stdout, child.stderr])
-        stream.on('data', (chunk: Buffer) => {
-          bytes += chunk.length;
-          if (bytes > run.policy.budget.outputBytes) {
-            reason ??= 'LIMIT';
-            child.kill();
-          } else output.update(chunk);
-        });
-      child.once('error', () => {
-        reason ??= 'UNAVAILABLE';
-      });
-      child.once('close', (code) => {
-        clearTimeout(timeout);
-        unlink();
-        const usage = { wallMs: Math.ceil(performance.now() - started), outputBytes: bytes };
-        run.proof =
-          code === 0 && !reason
-            ? {
-                attempt: run.attempt,
-                status: 'ok',
-                effect: run.policy.workspace.writable.length ? 'applied' : 'none',
-                resultDigest: output.digest('hex'),
-                stopped: false,
-                usage,
-              }
-            : {
-                attempt: run.attempt,
-                status: 'error',
-                effect: run.policy.workspace.writable.length ? 'unknown' : 'none',
-                code: run.policy.workspace.writable.length ? 'UNKNOWN' : (reason ?? 'UNAVAILABLE'),
-                stopped: false,
-                usage,
-              };
-        this.#history.set(run.attempt.operationId, run.proof);
-        const evidence = S.validate('sb11', run.proof);
-        resolve(
-          evidence.ok
-            ? ok({ evidence: evidence.value, ...(code !== null ? { exitCode: code } : {}) })
-            : fail('UNKNOWN'),
-        );
-      });
+    } catch {
+      return fail('UNAVAILABLE');
+    }
+    run.consumed = true;
+    run.stop = job.stop;
+    run.result = job.result.then(({ code, reason, bytes, resultDigest, stopped }): Result<S.Report> => {
+      run.cleaned = stopped;
+      let validOutput = false;
+      try {
+        validOutput = stopped && this.#snapshotCurrent();
+      } catch {
+        /* reject unsafe output */
+      }
+      const usage = { wallMs: Math.ceil(performance.now() - started), outputBytes: bytes };
+      const write = run.policy.workspace.writable.length > 0;
+      run.proof =
+        code === 0 && !reason && validOutput
+          ? {
+              attempt: run.attempt,
+              status: 'ok',
+              effect: write ? 'applied' : 'none',
+              resultDigest,
+              stopped: false,
+              usage,
+            }
+          : {
+              attempt: run.attempt,
+              status: 'error',
+              effect: write ? 'unknown' : 'none',
+              code: write ? 'UNKNOWN' : (reason ?? (code === 124 ? 'TIMEOUT' : 'UNAVAILABLE')),
+              stopped: false,
+              usage,
+            };
+      this.#history.set(run.attempt.operationId, run.proof);
+      const evidence = S.validate('sb11', run.proof);
+      return evidence.ok
+        ? ok({ evidence: evidence.value, ...(code !== null && { exitCode: code }) })
+        : fail('UNKNOWN');
     });
     return run.result;
   }
@@ -450,7 +343,7 @@ class WindowsProvider implements S.Provider {
     const run = this.#handles.get(handle);
     if (!run) return fail('DENIED');
     run.aborted = true;
-    if (run.process?.exitCode === null) run.process.kill();
+    if (!run.cleaned) run.stop?.();
     return ok(undefined);
   }
   async destroy(handle: S.Handle): Promise<Result<S.Evidence>> {
@@ -459,6 +352,7 @@ class WindowsProvider implements S.Provider {
     await this.cancel(handle);
     if (run.result) await run.result;
     if (run.removed) return S.validate('sb11', run.proof);
+    if (run.consumed && !run.cleaned) return fail('BLOCKED');
     run.removed = true;
     if (run.proof.status === 'pending')
       run.proof = {
@@ -468,7 +362,13 @@ class WindowsProvider implements S.Provider {
         code: run.consumed ? 'UNKNOWN' : 'CANCELLED',
         stopped: false,
       };
-    run.proof = { ...run.proof, stopped: true, stopDigest: digest(this.#identity + run.id) };
+    run.proof = {
+      ...run.proof,
+      stopped: true,
+      stopDigest: digest(
+        JSON.stringify([this.#identity, run.id, run.attempt, run.consumed ? 'job-empty' : 'never-started']),
+      ),
+    };
     this.#history.set(run.attempt.operationId, run.proof);
     if (this.#active === run && run.proof.effect !== 'unknown') this.#active = undefined;
     return S.validate('sb11', run.proof);

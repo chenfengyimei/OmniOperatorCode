@@ -431,7 +431,7 @@ export function groupSuite(files: string[]) {
     return suite(
       'node',
       '-e',
-      "for(const f of process.argv.slice(1))require('node:child_process').execFileSync(process.execPath,['--check',f],{stdio:'inherit',timeout:30000})",
+      "for(const f of process.argv.slice(1))require('node:child_process').execFileSync(process.execPath,['--check',f],{stdio:'inherit',timeout:30000,windowsHide:true})",
     );
   if (files.every((f) => /\.[cm]?[jt]s$/i.test(f)))
     return suite(

@@ -20,7 +20,7 @@
 
 1. 检查本机网关是否仍在运行，刷新页面或重启应用
 2. 在设置中查看项目授信和环境状态
-3. macOS ARM64 核对 Lima/VZ，Windows 核对 WSL2 和 systemd，Linux 核对专用执行引擎
+3. macOS ARM64 核对 Lima/VZ，Windows 开发版默认自动准备系统 PowerShell 和 AppContainer，只有主动选择 WSL2 或使用旧桥接版本时才核对 WSL2 和 systemd，Linux 核对专用执行引擎
 4. 没有合格隔离能力时改用 Chat 讨论，系统不会退回到无约束宿主
 5. 记录错误类别和最近一次运行编号，再重新打开原会话
 

@@ -632,3 +632,11 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 - 修改了 Windows 后台子进程、冷启动读取、私有默认环境安装与选取、自动配置的意图结算和 Worker 诊断提示。WB 1.42 摘要 `d1073f0a5be33ad140a9c9d25781438123aaa3106b6e684c784d9c0fbaf4a7e9`。核对新旧签名页面、拒绝非法平台、原生对话框取消和目录替换。Windows 用例使用独立的随包运行时副本，禁止给机器的 Node 安装目录授予权限。
 - 本机 macOS ARM64、Node 24.16.0、pnpm 11.25.0。修正提示词遗漏工具名后，全仓 `pnpm run verify` 通过，Vitest 1,760 通过、41 跳过。追加原键只读恢复和 Windows 故障用例后，`check:web`、`test:web`（406 通过、Windows 专项 1 跳过）、`web:smoke`（Chromium 149，构建 `42ebbcb9`，一次本地模拟调用）、`test:web-arcs`（浏览器 1 通过，其他入口 4 未选）、`test:sandbox`（66 通过）、`test:integration`（52 通过、4 跳过）、根类型检查、格式、lint 和 `audit:scope` 通过。
 - Windows 专项验证两次启动、含空格及中文路径、默认登记和声明、冷启动读取失败后回执、无控制台以及 AppContainer 写入。当前本机无法执行这些 Windows 步骤，实际结果须按新提交在 Windows runner 核对。未运行真实模型、签名安装包或整日负载。
+
+## O03 Windows 作业监督
+
+2026-12-30，基于 `9c00b1a`。该提交的 [Windows 作业](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52625586433/job/162850745575) 1,731 通过、71 跳过，自动配置和手动读取失败均已拒绝并允许后续准备。默认工作区两次启动和首次准备通过，网关、守护进程、项目进程两次均无控制台。随后 AppContainer 探测返回 UNAVAILABLE。不能据此宣称安装包、可见桌面或原生工程执行通过。
+
+- 拆分 Windows 输入检查与启动器。加入长参数文件、受监督运行、只读输出、Job 总预算、取消和清理检查。工程检查复用内置 TypeScript，工具明细使用通用终端名称。验收脚本只在一次性运行时副本和临时工程中工作，单独报告固定阶段和错误类别。
+- macOS ARM64，Node 24.16.0、pnpm 11.25.0。`verify` 1,760 通过、42 跳过。独立检查长参数、签名续租、参数变更、硬链接和非专用运行目录。`test:integration` 52 通过、4 跳过，`test:recovery` 17 通过、1 跳过，`sandbox:smoke` 一轮 macOS Seatbelt 零残留。`check:web` 和 `test:web-modules` 通过。后者用真实浏览器、本地脚本模型和合成客机回执复核同一 Super 恢复丢失回复、三次写回、复用 Worker、单次 Main 汇报、HTTP/DOM/SVG 12 → 76 以及多模块恢复和逆序撤销。
+- 增补短诊断后单独重建 sb-providers 并复验跨平台参数传递。Windows 原生开发客机、自动安装后的可见桌面和供应商模型另行取证。

@@ -32,11 +32,28 @@ const systemPowerShell = join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0
 const nodeDirectory = dirname(process.execPath);
 const windowsPath = [nodeDirectory, join(systemRoot, 'System32')].join(';');
 
+function windowsEnvironment() {
+  const temp = process.env['TEMP'];
+  if (!temp || !/^[a-z]:\\Windows$/i.test(systemRoot)) throw Error('system directories');
+  return {
+    SystemRoot: systemRoot,
+    WINDIR: systemRoot,
+    SystemDrive: systemRoot.slice(0, 2),
+    USERPROFILE: temp,
+    HOME: temp,
+    TEMP: temp,
+    TMP: temp,
+    PATH: windowsPath,
+    CI: '1',
+    LANG: 'C',
+    TZ: 'UTC',
+  };
+}
+
 function localCandidate(root: string, files: [string, string][]) {
   // A disposable branch inside the guest only. No host object database, config, hooks or remotes.
   const env = {
-    PATH: windows ? windowsPath : '/usr/bin:/bin',
-    HOME: windows ? (process.env['TEMP'] ?? workRoot) : '/tmp',
+    ...(windows ? windowsEnvironment() : { PATH: '/usr/bin:/bin', HOME: '/tmp' }),
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_CONFIG_GLOBAL: windows ? 'NUL' : '/dev/null',
     GIT_TERMINAL_PROMPT: '0',
@@ -171,10 +188,7 @@ function candidateFiles(value: unknown): [string, string][] {
 async function stdio(root: string, server: string, config: { schema: unknown; tool: string; args: unknown }) {
   const child = spawn(process.execPath, [server], {
     cwd: root,
-    env: {
-      HOME: windows ? (process.env['TEMP'] ?? workRoot) : '/tmp',
-      PATH: windows ? windowsPath : '/usr/bin:/bin',
-    },
+    env: windows ? windowsEnvironment() : { HOME: '/tmp', PATH: '/usr/bin:/bin' },
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'ignore'],
   });
@@ -509,14 +523,14 @@ async function execute() {
     );
   else if (plan.kind === 'stdio') result = await stdio(root, file(plan.rpc.server), plan.rpc);
   else if (plan.kind === 'test' || plan.kind === 'command') {
-    const diagnostic =
-      plan.kind === 'command' && (plan.diagnostic === 'bash-v1' || plan.diagnostic === 'powershell-v1');
+    const diagnostic = plan.kind === 'command' && plan.diagnostic !== undefined;
     if (
       diagnostic &&
-      (!plan.command.shell ||
-        (windows
-          ? !['bash', 'powershell'].includes(plan.command.program)
-          : plan.command.program !== 'bash') ||
+      (plan.diagnostic !== (windows ? 'powershell-v1' : 'bash-v1') ||
+        plan.command.shell !== true ||
+        plan.command.program !== 'bash' ||
+        typeof plan.command.args.at(-1) !== 'string' ||
+        !plan.command.args.at(-1).trim() ||
         plan.command.cwd !== '.' ||
         (windows
           ? !isDeepStrictEqual(plan.command.args.slice(0, -1), [
@@ -576,19 +590,22 @@ async function execute() {
               ['gcc', '/usr/bin/gcc'],
             ]).get(program);
       if (!executable) throw Error();
+      // Keep the approved cross-platform check unchanged in the receipt.
+      // Translate only the exact fixed compiler entry inside the guest.
+      const actual =
+        windows &&
+        plan.kind === 'test' &&
+        program === 'node' &&
+        args[0] === '/usr/share/typescript/lib/tsc.js'
+          ? [join(nodeDirectory, '..', 'compiler', 'lib', 'tsc.js'), ...args.slice(1)]
+          : args;
       const r = await runCheck(
         executable,
-        args,
+        actual,
         cwd === '.' ? root : file(cwd),
         Math.max(1, Math.min(timeoutMs, until - Date.now())),
         windows
-          ? {
-              CI: '1',
-              LANG: 'C',
-              TZ: 'UTC',
-              HOME: process.env['TEMP'] ?? workRoot,
-              PATH: windowsPath,
-            }
+          ? windowsEnvironment()
           : {
               GOROOT: '/usr/lib/go-1.22',
               GOCACHE: '/tmp/cache',

@@ -3,6 +3,11 @@ name: Engineering checks
 on:
   workflow_dispatch:
     inputs:
+      windows_native:
+        description: Check only the Windows AppContainer provider on optimize
+        type: boolean
+        required: false
+        default: false
       product_linux:
         description: Run the dedicated Ubuntu x64 product fixture after offline checks
         type: boolean
@@ -20,7 +25,7 @@ on:
         default: false
 
 concurrency:
-  group: engineering-checks
+  group: ${{ github.ref == 'refs/heads/optimize' && inputs.windows_native && 'windows-native-check' || 'engineering-checks' }}
   cancel-in-progress: false
 
 permissions:
@@ -30,9 +35,11 @@ jobs:
   verify:
     # Conflicting selectors fall back to the default matrix.
     if: >-
-      github.ref != 'refs/heads/main' ||
-      (inputs.windows_recheck && (inputs.product_linux || inputs.linux_recheck)) ||
-      (!inputs.windows_recheck && (!inputs.product_linux || !inputs.linux_recheck))
+      !(github.ref == 'refs/heads/optimize' && inputs.windows_native &&
+        !inputs.product_linux && !inputs.linux_recheck && !inputs.windows_recheck) &&
+      (github.ref != 'refs/heads/main' ||
+        (inputs.windows_recheck && (inputs.product_linux || inputs.linux_recheck)) ||
+        (!inputs.windows_recheck && (!inputs.product_linux || !inputs.linux_recheck)))
     name: Verify (${{ matrix.platform }}-${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -112,3 +119,26 @@ jobs:
             platform: win32
             arch: x64
     steps: *engineering_steps
+
+  windows_native:
+    if: >-
+      github.ref == 'refs/heads/optimize' && inputs.windows_native &&
+      !inputs.product_linux && !inputs.linux_recheck && !inputs.windows_recheck
+    name: AppContainer diagnostics (win32-x64)
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm --filter "@omnioperator/sb-providers..." run build
+      - run: node scripts/windows-transport.test.mjs
+      - run: node scripts/windows-native-smoke.mjs

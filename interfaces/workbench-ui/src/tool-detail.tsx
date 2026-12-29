@@ -113,7 +113,7 @@ function DetailBody({
     return (
       <>
         <div className="tool-detail-bar">
-          <span>{en ? 'Isolated Bash command' : '隔离环境中的 Bash 命令'}</span>
+          <span>{en ? 'Isolated shell command' : '隔离环境中的终端命令'}</span>
           {!step.command.endsWith('\n[truncated]') && <Copy value={step.command} en={en} />}
         </div>
         <pre dir="ltr" className="tool-command">

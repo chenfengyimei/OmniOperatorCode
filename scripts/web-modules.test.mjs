@@ -1665,7 +1665,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       await worker.locator('.tool-disclosure').click();
       assert.notEqual(await worker.locator('.tool-outcome').count(), 0);
       assert.doesNotMatch(await worker.locator('.tool-outcome').textContent(), /未收到可确认的执行结果/);
-      const bash = worker.locator('.tool-step').filter({ hasText: '运行 Bash 命令' });
+      const bash = worker.locator('.tool-step').filter({ hasText: '运行终端命令' });
       await bash.nth(1).waitFor();
       const tests = worker.locator('.tool-step').filter({ hasText: '运行测试' });
       assert.equal(await tests.count(), 2);

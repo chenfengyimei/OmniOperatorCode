@@ -11,6 +11,7 @@
  */
 export const windowsHelperScript = String.raw`
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 $source = @'
 using System;
 using System.IO;
@@ -26,11 +27,11 @@ public static class OmniWindowsIsolation {
   const uint EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
   const int PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES = 0x00020009;
   const uint JOB_OBJECT_LIMIT_ACTIVE_PROCESS = 0x00000008;
-  const uint JOB_OBJECT_LIMIT_PROCESS_MEMORY = 0x00000100;
+  const uint JOB_OBJECT_LIMIT_JOB_MEMORY = 0x00000200;
   const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
   const int JobObjectExtendedLimitInformation = 9;
   const int TokenIsAppContainer = 29;
-  const uint INFINITE = 0xffffffff;
+  const uint WAIT_TIMEOUT = 258;
 
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
   struct STARTUPINFO {
@@ -58,7 +59,14 @@ public static class OmniWindowsIsolation {
     public UIntPtr ProcessMemoryLimit; public UIntPtr JobMemoryLimit; public UIntPtr PeakProcessMemoryUsed; public UIntPtr PeakJobMemoryUsed;
   }
 
-  [DllImport("userenv.dll", CharSet = CharSet.Unicode)] static extern int DeriveAppContainerSidFromAppContainerName(string name, out IntPtr sid);
+  [StructLayout(LayoutKind.Sequential)] struct ACCOUNTING {
+    public long UserTime, KernelTime, PeriodUserTime, PeriodKernelTime;
+    public uint PageFaults, TotalProcesses, ActiveProcesses, TerminatedProcesses;
+  }
+  [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetHandleInformation(IntPtr handle, uint mask, uint flags);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateJobObject(IntPtr job, uint exit);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool QueryInformationJobObject(IntPtr job, int info, out ACCOUNTING result, uint size, IntPtr length);
   [DllImport("userenv.dll", CharSet = CharSet.Unicode)] static extern int CreateAppContainerProfile(string name, string displayName, string description, IntPtr capabilities, uint capabilityCount, out IntPtr sid);
   [DllImport("userenv.dll", CharSet = CharSet.Unicode)] static extern int DeleteAppContainerProfile(string name);
   [DllImport("advapi32.dll", SetLastError = true)] static extern IntPtr FreeSid(IntPtr sid);
@@ -87,7 +95,22 @@ public static class OmniWindowsIsolation {
     }
     b.Append('\\', slashes * 2); b.Append('"'); return b.ToString();
   }
-  static string Decode(string value) { return Encoding.UTF8.GetString(Convert.FromBase64String(value)); }
+  static bool Drain(IntPtr job) {
+    if (!TerminateJobObject(job, 125)) return false;
+    for (var i = 0; i < 200; ++i) {
+      ACCOUNTING info;
+      if (!QueryInformationJobObject(job, 1, out info, (uint)Marshal.SizeOf(typeof(ACCOUNTING)), IntPtr.Zero)) return false;
+      if (info.ActiveProcesses == 0) return true;
+      System.Threading.Thread.Sleep(10);
+    }
+    return false;
+  }
+  static long Now() { return DateTime.UtcNow.Ticks / 10000L - 62135596800000L; }
+  static IntPtr Standard(int id) {
+    var handle = GetStdHandle(id);
+    if (!SetHandleInformation(handle, 1, 1)) throw new IOException("Standard handle");
+    return handle;
+  }
   static void Grant(string path, SecurityIdentifier sid, FileSystemRights rights, bool remove) {
     var info = Directory.GetAccessControl(path);
     var rule = new FileSystemAccessRule(sid, rights, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow);
@@ -97,79 +120,115 @@ public static class OmniWindowsIsolation {
   static void Close(IntPtr handle) { if (handle != IntPtr.Zero) CloseHandle(handle); }
 
   public static int Run(string[] args) {
-    if (args.Length < 3 || (args[0] != "run" && args[0] != "probe")) return 87;
-    var node = args[1]; var cwd = args[2];
+    if (args.Length != 11 || (args[0] != "run" && args[0] != "watch" && args[0] != "probe")) return 87;
+    var node = args[1]; var cwd = args[2]; var control = args[3];
+    var deadline = long.Parse(args[4]); var remaining = deadline - Now();
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    var write = args[8] == "write"; var compiled = args[9] != "none";
+    var task = Path.Combine(control, "task");
+    var cancel = Path.Combine(control, "cancel");
     if (!Path.IsPathRooted(node) || !Path.IsPathRooted(cwd) || !File.Exists(node) || !Directory.Exists(cwd)) return 2;
     var outDir = Path.Combine(cwd, "out"); if (!Directory.Exists(outDir)) return 3;
     var name = "OmniOperatorCode-" + Guid.NewGuid().ToString("N");
     IntPtr sidPtr = IntPtr.Zero, attrs = IntPtr.Zero, value = IntPtr.Zero, job = IntPtr.Zero, environment = IntPtr.Zero;
     PROCESS_INFORMATION pi = new PROCESS_INFORMATION(); SecurityIdentifier sid = null;
     bool profileCreated = false;
-    bool processExited = false;
-    string tempPath = null;
+    bool processExited = false, assigned = false, initialized = false;
+    var grants = new System.Collections.Generic.List<Tuple<string,FileSystemRights>>();
+    IntPtr owner = OpenProcess(0x00100000, false, uint.Parse(args[5]));
+    if (owner == IntPtr.Zero) return 14;
     try {
       var profileResult = CreateAppContainerProfile(name, "OmniOperatorCode", "Disposable OmniOperatorCode task", IntPtr.Zero, 0, out sidPtr);
-      if (profileResult == 0) profileCreated = true;
-      else if (profileResult == 183) {
-        if (DeriveAppContainerSidFromAppContainerName(name, out sidPtr) != 0) return 4;
-      } else return 4;
+      if (profileResult != 0) { Console.Error.WriteLine("OMNI_PROFILE_" + profileResult); return 4; }
+      profileCreated = true;
       sid = new SecurityIdentifier(sidPtr);
       var nodeDir = Path.GetDirectoryName(node); if (nodeDir == null) return 3;
-      tempPath = Path.Combine(Path.GetTempPath(), "omni-job-" + Guid.NewGuid().ToString("N"));
+      var tempPath = Path.Combine(control, "temp");
       Directory.CreateDirectory(tempPath);
-      Grant(nodeDir, sid, FileSystemRights.ReadAndExecute | FileSystemRights.ListDirectory, false);
-      Grant(cwd, sid, FileSystemRights.ReadAndExecute | FileSystemRights.ListDirectory, false);
-      Grant(outDir, sid, FileSystemRights.Modify, false);
-      Grant(tempPath, sid, FileSystemRights.Modify, false);
+      var read = FileSystemRights.ReadAndExecute;
+      Action<string,FileSystemRights> allow = (path, rights) => {
+        Grant(path, sid, rights, false);
+        grants.Add(Tuple.Create(path, rights));
+      };
+      allow(nodeDir, read);
+      allow(cwd, read);
+      if (write) allow(outDir, FileSystemRights.Modify);
+      if (args[0] != "probe") allow(task, read);
+      if (compiled) allow(args[9], read);
+      allow(tempPath, FileSystemRights.Modify);
       job = CreateJobObject(IntPtr.Zero, null); if (job == IntPtr.Zero) return 5;
       var limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-      limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_PROCESS_MEMORY;
-      limits.BasicLimitInformation.ActiveProcessLimit = 64;
-      limits.ProcessMemoryLimit = (UIntPtr)(args[0] == "run" && args.Length > 4 ? ulong.Parse(args[3]) : 536870912UL);
+      limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_JOB_MEMORY;
+      limits.BasicLimitInformation.ActiveProcessLimit = uint.Parse(args[7]);
+      limits.JobMemoryLimit = (UIntPtr)ulong.Parse(args[6]);
       if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, ref limits, (uint)Marshal.SizeOf(limits))) return 6;
       var caps = new SECURITY_CAPABILITIES { AppContainerSid = sidPtr, Capabilities = IntPtr.Zero, CapabilityCount = 0, Reserved = 0 };
       IntPtr size = IntPtr.Zero; InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
       attrs = Marshal.AllocHGlobal(size.ToInt32()); if (!InitializeProcThreadAttributeList(attrs, 1, 0, ref size)) return 7;
+      initialized = true;
       value = Marshal.AllocHGlobal(Marshal.SizeOf(caps)); Marshal.StructureToPtr(caps, value, false);
       if (!UpdateProcThreadAttribute(attrs, 0, (IntPtr)PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, value, (IntPtr)Marshal.SizeOf(caps), IntPtr.Zero, IntPtr.Zero)) return 8;
       var systemRoot = Environment.GetEnvironmentVariable("SystemRoot") ?? "C:\\Windows";
-      var systemDrive = Path.GetPathRoot(systemRoot) ?? "C:\\";
-      var path = nodeDir + ";" + Path.Combine(systemRoot, "System32");
-      var envText = string.Join("\0", new[] {
-        "CI=1", "LANG=C", "TZ=UTC", "SystemRoot=" + systemRoot, "SystemDrive=" + systemDrive,
-        "WINDIR=" + systemRoot, "PATH=" + path, "TEMP=" + tempPath, "TMP=" + tempPath,
-        "USERPROFILE=" + tempPath, "HOME=" + tempPath,
-      }) + "\0\0";
-      environment = Marshal.StringToHGlobalUni(envText);
+      var env = new System.Collections.Generic.List<string> {
+        "SystemRoot=" + systemRoot, "SystemDrive=" + systemRoot.Substring(0,2), "WINDIR=" + systemRoot,
+        "PATH=" + nodeDir + ";" + Path.Combine(systemRoot, "System32"),
+        "TEMP=" + tempPath, "TMP=" + tempPath, "USERPROFILE=" + tempPath, "HOME=" + tempPath
+      };
+      foreach (var key in args[10].Split(',')) {
+        if (key == "CI") env.Add("CI=1");
+        if (key == "LANG") env.Add("LANG=C");
+        if (key == "TZ") env.Add("TZ=UTC");
+      }
+      env.Sort(StringComparer.OrdinalIgnoreCase);
+      environment = Marshal.StringToHGlobalUni(string.Join("\0", env.ToArray()) + "\0\0");
       var si = new STARTUPINFOEX(); si.StartupInfo.cb = (uint)Marshal.SizeOf(si); si.lpAttributeList = attrs;
-      si.StartupInfo.dwFlags = 0x00000100; si.StartupInfo.hStdInput = GetStdHandle(-10); si.StartupInfo.hStdOutput = GetStdHandle(-11); si.StartupInfo.hStdError = GetStdHandle(-12);
+      si.StartupInfo.dwFlags = 0x00000100;
+      si.StartupInfo.hStdInput = Standard(-10); si.StartupInfo.hStdOutput = Standard(-11); si.StartupInfo.hStdError = Standard(-12);
       var command = new StringBuilder(Quote(node));
-      if (args[0] == "run") {
-        if (args.Length < 5) return 87;
-        foreach (var encoded in args[4].Split(',')) command.Append(' ').Append(Quote(Decode(encoded)));
-      } else command.Append(" --version");
-      if (!CreateProcess(node, command, IntPtr.Zero, IntPtr.Zero, true, CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT, environment, cwd, ref si, out pi)) return 9;
+      if (args[0] == "probe") command.Append(" --version");
+      else command.Append(" -- ").Append(Quote(Path.Combine(task, args[0] == "watch" ? "watch.cjs" : "entry.cjs")));
+      Func<bool> expired = () => clock.ElapsedMilliseconds >= remaining || Now() >= deadline ||
+        WaitForSingleObject(owner, 0) != WAIT_TIMEOUT || File.Exists(cancel);
+      if (expired()) return 124;
+      if (!CreateProcess(node, command, IntPtr.Zero, IntPtr.Zero, true, CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT, environment, cwd, ref si, out pi)) {
+        Console.Error.WriteLine("OMNI_PROCESS_" + Marshal.GetLastWin32Error()); return 9;
+      }
       IntPtr token = IntPtr.Zero; int app = 0, returned = 0;
-      if (!OpenProcessToken(pi.hProcess, 0x0008, out token) || !GetTokenInformation(token, TokenIsAppContainer, out app, sizeof(int), out returned) || app != 1) return 10;
-      Close(token);
+      if (!OpenProcessToken(pi.hProcess, 0x0008, out token)) return 10;
+      try {
+        if (!GetTokenInformation(token, TokenIsAppContainer, out app, sizeof(int), out returned) || app != 1) return 10;
+      } finally { Close(token); }
       if (!AssignProcessToJobObject(job, pi.hProcess)) return 11;
+      assigned = true;
+      if (expired()) return 124;
       if (ResumeThread(pi.hThread) == 0xffffffff) return 12;
-      WaitForSingleObject(pi.hProcess, INFINITE);
+      for (;;) {
+        var state = WaitForSingleObject(pi.hProcess, 40);
+        if (state == 0) break;
+        if (state != WAIT_TIMEOUT || expired()) return 124;
+      }
       uint exit;
       if (!GetExitCodeProcess(pi.hProcess, out exit)) return 13;
       processExited = true;
       return (int)Math.Min(exit, 255);
     } finally {
-      if (pi.hProcess != IntPtr.Zero && !processExited) { try { TerminateProcess(pi.hProcess, 1); } catch {} }
-      Close(pi.hThread); Close(pi.hProcess);
-      if (attrs != IntPtr.Zero) { DeleteProcThreadAttributeList(attrs); Marshal.FreeHGlobal(attrs); }
+      bool clean = true;
+      if (assigned) clean = Drain(job);
+      else if (pi.hProcess != IntPtr.Zero && !processExited) {
+        clean = TerminateProcess(pi.hProcess, 1) && WaitForSingleObject(pi.hProcess, 2000) == 0;
+      }
+      Close(pi.hThread); Close(pi.hProcess); Close(job); Close(owner);
+      if (initialized) DeleteProcThreadAttributeList(attrs);
+      if (attrs != IntPtr.Zero) Marshal.FreeHGlobal(attrs);
       if (value != IntPtr.Zero) Marshal.FreeHGlobal(value);
       if (environment != IntPtr.Zero) Marshal.FreeHGlobal(environment);
-      Close(job);
-      if (sid != null) { try { Grant(outDir, sid, FileSystemRights.Modify, true); } catch {} try { Grant(cwd, sid, FileSystemRights.ReadAndExecute | FileSystemRights.ListDirectory, true); } catch {} try { Grant(Path.GetDirectoryName(node), sid, FileSystemRights.ReadAndExecute | FileSystemRights.ListDirectory, true); } catch {} }
-      if (tempPath != null) { try { Grant(tempPath, sid, FileSystemRights.Modify, true); } catch {} try { Directory.Delete(tempPath, true); } catch {} }
+      grants.Reverse();
+      foreach (var grant in grants) {
+        try { Grant(grant.Item1, sid, grant.Item2, true); } catch { clean = false; }
+      }
       if (sidPtr != IntPtr.Zero) FreeSid(sidPtr);
-      if (profileCreated) { try { DeleteAppContainerProfile(name); } catch {} }
+      if (profileCreated && DeleteAppContainerProfile(name) != 0) clean = false;
+      if (clean) File.WriteAllText(Path.Combine(control, "stopped"), "empty");
     }
   }
   [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateProcess(IntPtr process, uint code);
@@ -177,7 +236,13 @@ public static class OmniWindowsIsolation {
   [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
 }
 '@
-Add-Type -TypeDefinition $source -Language CSharp -ReferencedAssemblies 'System.dll','System.Core.dll','System.Security.dll'
-$args64 = @($args)
-exit [OmniWindowsIsolation]::Run($args64)
+try {
+  Add-Type -TypeDefinition $source -Language CSharp -ReferencedAssemblies 'System.dll','System.Core.dll','System.Security.dll'
+  exit [OmniWindowsIsolation]::Run([string[]]$args)
+} catch {
+  $cause = $_.Exception.GetBaseException()
+  [Console]::Error.WriteLine('OMNI_HELPER_' + $cause.GetType().Name + '_' + $cause.HResult)
+  if ($_.Exception.Message -match 'CS[0-9]{4}') { [Console]::Error.WriteLine($Matches[0]) }
+  exit 15
+}
 `;

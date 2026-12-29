@@ -1,11 +1,15 @@
-// Focused Windows x64 proof for the native AppContainer provider. This is a
-// short platform check, not a substitute for the full product acceptance.
+// Focused Windows x64 proof. This never changes the runner's Node ACLs.
 if (process.platform !== 'win32') process.exit(0);
 if (process.arch !== 'x64') throw Error('Windows native provider requires x64');
 
+import assert from 'node:assert/strict';
+import childProcess from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   copyFileSync,
+  cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -15,45 +19,42 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import * as SB from '@omnioperator/sb-contracts';
+import { openWindows } from '../sandbox/providers/dist/index.js';
+import { snapshot, runtimeIdentity } from '../sandbox/providers/dist/windows-input.js';
+import { offer } from '../sandbox/providers/dist/lease-v1.js';
 
-const { openWindows } = await import(
-  pathToFileURL(join(process.cwd(), 'sandbox/providers/dist/index.js')).href
-);
+const digest = (value) => createHash('sha256').update(value).digest('hex');
+const signal = { aborted: false, onCancel: () => () => {} };
+const original = childProcess.spawn;
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'omni native 测试-')));
-try {
-  const root = join(base, 'workspace');
-  mkdirSync(root);
-  mkdirSync(join(base, 'bin'));
-  // Never grant a temporary task access to the runner's Node installation.
-  const nodePath = join(base, 'bin', 'node.exe');
-  copyFileSync(process.execPath, nodePath);
-  const out = join(root, 'out');
-  mkdirSync(out);
-  writeFileSync(
-    join(root, 'start.mjs'),
-    "import fs from 'node:fs'; fs.writeFileSync('out/result.txt', 'appcontainer-ok', { flag: 'wx' });\n",
-    { flag: 'wx' },
-  );
-  writeFileSync(join(root, 'candidate.json'), '{}\n', { flag: 'wx' });
+const nodePath = join(base, 'bin', 'node.exe');
+const executableDigest = digest(readFileSync(process.execPath));
+const bootId = randomUUID(),
+  spaceId = randomUUID(),
+  targetId = 'root';
 
-  const digest = (value) => createHash('sha256').update(value).digest('hex');
-  const executableDigest = digest(readFileSync(nodePath));
-  const bootId = randomUUID();
-  const spaceId = randomUUID();
-  const targetId = 'root';
-  const opened = await openWindows({
-    root,
-    inputs: ['start.mjs', 'candidate.json'],
-    nodePath,
-    executableDigest,
-    bootId,
-    spaceId,
-    targetId,
-  });
-  if (!opened.ok) throw Error('openWindows:' + opened.error.code);
-  const until = Date.now() + 30000;
+function take(label, result) {
+  if (!result.ok) throw Error(label + ': ' + result.error.code);
+  return result.value;
+}
+async function fixture(root) {
+  runtimeIdentity(nodePath, executableDigest);
+  snapshot(root, ['start.mjs', 'candidate.json']);
+  const { provider, workspace, prepareQualification } = take(
+    'openWindows',
+    await openWindows({
+      root,
+      inputs: ['start.mjs', 'candidate.json'],
+      nodePath,
+      executableDigest,
+      bootId,
+      spaceId,
+      targetId,
+    }),
+  );
+  let fence = 0;
   const policy = {
     revision: 1,
     backendId: 'windows-appcontainer',
@@ -70,40 +71,230 @@ try {
         'concurrent',
         'write',
         'memoryBytes',
+        'processes',
       ],
     },
-    workspace: { ...opened.value.workspace, writable: ['out'] },
+    workspace: { ...workspace, writable: ['out'] },
     program: { executable: 'node', executableDigest, cwd: '.', args: ['start.mjs'], environment: [] },
-    budget: { wallMs: 15000, outputBytes: 4096, concurrent: 1, memoryBytes: 512 * 1024 * 1024 },
+    budget: {
+      wallMs: 30000,
+      outputBytes: 4096,
+      concurrent: 1,
+      memoryBytes: 768 * 1024 * 1024,
+      processes: 16,
+    },
     network: { mode: 'offline', routes: [] },
     credentials: [],
   };
-  const policyDigest = SB.policyDigest(policy);
-  if (!policyDigest.ok) throw Error('policy:' + policyDigest.error.code);
-  const attempt = {
-    operationId: randomUUID(),
-    bootId,
-    spaceId,
-    targetId,
-    environmentId: randomUUID(),
-    backendId: 'windows-appcontainer',
-    backendRevision: 1,
-    fence: 1,
-    policyDigest: policyDigest.value,
-    deadline: until,
-    until,
+  const issue = (p) => {
+    const until = Date.now() + 45000;
+    return {
+      operationId: randomUUID(),
+      bootId,
+      spaceId,
+      targetId,
+      environmentId: randomUUID(),
+      backendId: p.backendId,
+      backendRevision: 1,
+      fence: ++fence,
+      policyDigest: take('policy', SB.policyDigest(p)),
+      deadline: until,
+      until,
+    };
   };
-  const handle = await opened.value.provider.create(attempt, policy);
-  if (!handle.ok) throw Error('create:' + handle.error.code);
-  const signal = { aborted: false, onCancel: () => () => {} };
-  const result = await opened.value.provider.execute(handle.value, signal);
-  if (!result.ok || result.value.exitCode !== 0 || result.value.evidence.status !== 'ok')
-    throw Error('execute:' + (result.ok ? result.value.evidence.status : result.error.code));
-  if (readFileSync(join(out, 'result.txt'), 'utf8') !== 'appcontainer-ok') throw Error('write proof missing');
-  const stopped = await opened.value.provider.destroy(handle.value);
-  if (!stopped.ok || !stopped.value.stopped)
-    throw Error('destroy:' + (stopped.ok ? 'not-stopped' : stopped.error.code));
-  console.log('Windows AppContainer native smoke passed');
+  return {
+    provider,
+    policy,
+    issue,
+    async execute(p, options = {}) {
+      take('qualify', await prepareQualification());
+      const attempt = issue(p);
+      if (options.watch) {
+        const lease = { ...attempt, state: 'held', until: Date.now() + 20000 };
+        const controller = offer(provider, attempt, lease);
+        assert(controller.update({ ...lease, until: attempt.until }));
+      }
+      const handle = take('create', await provider.create(attempt, p));
+      let result, stopped;
+      try {
+        const pending = provider.execute(handle, signal);
+        if (options.cancel) {
+          for (let i = 0; i < 300 && !existsSync(options.cancel); i++) await delay(50);
+          assert(existsSync(options.cancel), 'cancellation must interrupt a started job');
+          take('cancel', await provider.cancel(handle));
+        }
+        result = take('execute', await pending);
+      } finally {
+        stopped = take('destroy', await provider.destroy(handle));
+      }
+      assert(stopped.stopped && stopped.stopDigest);
+      assert.deepEqual(take('inspect', await provider.inspect(attempt)), stopped);
+      if (options.cancel) {
+        assert.equal(stopped.effect, 'unknown');
+        assert.equal((await provider.create(issue(p), p)).error.code, 'BLOCKED');
+      } else {
+        assert.equal(result.exitCode, 0);
+        assert.equal(result.evidence.status, 'ok');
+        assert.equal((await provider.create(attempt, p)).error.code, 'CONFLICT');
+        assert.equal(
+          (await provider.create({ ...issue(p), environmentId: attempt.environmentId }, p)).error.code,
+          'CONFLICT',
+        );
+        assert.equal((await provider.create({ ...issue(p), fence: attempt.fence }, p)).error.code, 'STALE');
+      }
+      return result.evidence;
+    },
+  };
+}
+
+try {
+  // Report only the fixed launch stage and exit status. Never echo commands,
+  // script bodies, arguments, paths or provider output.
+  childProcess.spawn = (file, args, options) => {
+    assert(options.windowsHide);
+    const child = original(file, args, options);
+    const stage = args[args.indexOf('-File') + 2];
+    let diagnostic = '';
+    child.stderr.on('data', (chunk) => {
+      diagnostic = (diagnostic + chunk.toString()).slice(-4096);
+    });
+    child.on('close', (code) => {
+      const tags = diagnostic.match(
+        /OMNI_(?:PROCESS|PROFILE|HELPER)_[A-Za-z0-9_-]+|CS[0-9]{4}|EACCES|EPERM|MODULE_NOT_FOUND|ENOENT/g,
+      );
+      console.log('Windows helper', stage, code, tags?.slice(0, 5) ?? []);
+    });
+    return child;
+  };
+  syncBuiltinESMExports();
+  mkdirSync(join(base, 'bin'));
+  copyFileSync(process.execPath, nodePath);
+  const root = join(base, 'workspace');
+  const out = join(root, 'out');
+  mkdirSync(out, { recursive: true });
+  writeFileSync(
+    join(root, 'start.mjs'),
+    `
+import fs from 'node:fs';
+if (process.argv[2] === 'cancel') {
+  fs.writeFileSync('out/started','1',{flag:'wx'});
+  setInterval(()=>{},1000);
+} else if (process.argv[2] === 'read') {
+  try { fs.writeFileSync('out/denied','bad',{flag:'wx'}); process.exitCode=1; }
+  catch (err) { if(!['EACCES','EPERM'].includes(err.code)) throw err; }
+} else {
+  fs.writeFileSync('out/result.txt', 'appcontainer-ok', {flag:'wx'});
+}
+`,
+    { flag: 'wx' },
+  );
+  writeFileSync(join(root, 'candidate.json'), '{}', { flag: 'wx' });
+  const check = await fixture(root);
+  const { policy } = check;
+  for (const extra of [{ scratchBytes: 4096 }, { cpuMs: 20 }]) {
+    const unsupported = { ...policy, budget: { ...policy.budget, ...extra } };
+    assert.equal(
+      (await check.provider.create(check.issue(unsupported), unsupported)).error.code,
+      'ISOLATION',
+    );
+  }
+  await check.execute({
+    ...policy,
+    mode: 'read-only',
+    workspace: { ...policy.workspace, writable: [] },
+    requirements: { features: policy.requirements.features.filter((name) => name !== 'write') },
+    program: { ...policy.program, args: ['start.mjs', 'read'] },
+  });
+  assert(!existsSync(join(out, 'denied')));
+  await check.execute(policy, { watch: true });
+  assert.equal(readFileSync(join(out, 'result.txt'), 'utf8'), 'appcontainer-ok');
+  await check.execute(
+    { ...policy, program: { ...policy.program, args: ['start.mjs', 'cancel'] } },
+    { cancel: join(out, 'started') },
+  );
+  console.log('Windows: token, read-only ACL, lease channel, policy, cancel and stop proof passed');
+
+  const project = join(base, 'development');
+  const outputs = join(project, 'out');
+  mkdirSync(outputs, { recursive: true });
+  copyFileSync('sandbox/providers/dist/development-guest.js', join(project, 'start.mjs'));
+  const initial = JSON.stringify({
+    files: [
+      ['app.js', 'module.exports = 1;'],
+      ['main.ts', 'export const ok: number = 42;'],
+    ],
+  });
+  writeFileSync(join(project, 'candidate.json'), initial);
+  cpSync(realpathSync('node_modules/typescript/lib'), join(base, 'compiler', 'lib'), { recursive: true });
+  const dev = await fixture(project);
+  let source = { snapshot: { file: 'candidate.json', digest: digest(initial) } };
+  async function step(plan) {
+    const key = digest(randomUUID());
+    const packet = JSON.stringify({ key, ...source, ...plan });
+    const receipt = await dev.execute({
+      ...dev.policy,
+      program: { ...dev.policy.program, args: ['start.mjs', ...packet.match(/.{1,1800}/gsu)] },
+    });
+    const raw = readFileSync(join(outputs, key));
+    assert.equal(receipt.resultDigest, digest(raw));
+    const response = JSON.parse(raw);
+    assert.equal(response.key, key);
+    source = {
+      state: {
+        file: 'candidate-state.json',
+        digest: digest(readFileSync(join(outputs, 'candidate-state.json'))),
+      },
+    };
+    return response.result;
+  }
+  assert.equal((await step({ kind: 'read', file: 'app.js' })).text, 'module.exports = 1;');
+  assert.equal(
+    (await step({ kind: 'edit', file: 'app.js', before: '1', after: '42' })).text,
+    'module.exports = 42;',
+  );
+  const test = "if(require('../app.js')!==42) throw Error();\n//" + 'x'.repeat(44000);
+  const created = await step({ kind: 'create', file: 'test/app.test.cjs', text: test, receipt: 'sha256-v1' });
+  assert.equal(created.sha256, digest(test));
+  const command = { program: 'node', cwd: '.', timeoutMs: 15000, environmentRefs: [], shell: false };
+  const checked = await step({
+    kind: 'test',
+    command: { ...command, args: ['--test', './test/app.test.cjs'] },
+    checks: [
+      {
+        ...command,
+        args: [
+          '/usr/share/typescript/lib/tsc.js',
+          '--ignoreConfig',
+          '--noEmit',
+          '--skipLibCheck',
+          './main.ts',
+        ],
+      },
+    ],
+  });
+  assert.equal(checked.status, 'passed');
+  const diagnostic = await step({
+    kind: 'command',
+    diagnostic: 'powershell-v1',
+    command: {
+      ...command,
+      program: 'bash',
+      shell: true,
+      timeoutMs: 55 * 60000,
+      args: [
+        '-NoLogo',
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        "if ((Get-Content -Raw app.js) -match '42') { Write-Output 'receipt-42' } else { exit 2 }",
+      ],
+    },
+  });
+  assert.equal(diagnostic.exit, 0);
+  assert.match(diagnostic.output, /receipt-42/);
+  console.log('Windows AppContainer: read, edit, long create, Node, TypeScript and PowerShell passed');
 } finally {
+  childProcess.spawn = original;
+  syncBuiltinESMExports();
   rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
