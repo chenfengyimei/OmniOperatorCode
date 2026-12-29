@@ -14,6 +14,8 @@ const file = 'index.js';
 const objective = '创建 index.js 输出数字 42';
 const source = 'console.log(42);\n';
 const summary = '已创建 index.js，运行时会输出 42。';
+const command =
+  "if ((Get-Content -Raw index.js) -match '42') { Write-Output '已读取 index-42' } else { exit 2 }";
 
 function reply(body, actions) {
   const system = body.messages[0].content;
@@ -32,7 +34,7 @@ function reply(body, actions) {
   assert(system.includes('development Worker'));
   const prior = body.messages.filter((entry) => entry.role === 'tool');
   const receipt = prior.length && JSON.parse(JSON.parse(prior.at(-1).content).untrustedData);
-  if (prior.length === 3) {
+  if (prior.length === 4) {
     assert.equal(receipt.status, 'passed');
     actions.push('report');
     return {
@@ -45,15 +47,28 @@ function reply(body, actions) {
       }),
     };
   }
-  const name = ['read', 'edit', 'test'][prior.length];
+  const name = ['read', 'edit', 'bash', 'test'][prior.length];
   assert(name && body.tools.some((t) => t.function.name === name));
   if (name === 'edit') assert(receipt.file === file && receipt.text);
+  if (name === 'bash') {
+    const tool = body.tools.find((t) => t.function.name === 'bash');
+    assert.match(tool.function.description, /Windows PowerShell/);
+    assert.match(system, /Use PowerShell syntax/);
+  }
+  if (name === 'test') {
+    assert.equal(receipt.kind, 'bash');
+    assert.equal(receipt.status, 'passed');
+    assert.equal(receipt.exit, 0);
+    assert.equal(receipt.output.trim(), '已读取 index-42');
+  }
   const args =
     name === 'read'
       ? { file }
       : name === 'edit'
         ? { file, expected: 'observed', before: receipt.text, after: source }
-        : { suite: 'unit' };
+        : name === 'bash'
+          ? { command }
+          : { suite: 'unit' };
   actions.push(name);
   return {
     tool_calls: [
@@ -161,8 +176,12 @@ export async function exerciseSuper({ first, call, workspace }) {
     assert.equal(readFileSync(join(workspace, file), 'utf8'), source);
     assert.equal((await call({ action: 'review', run: data.id })).proof.state, 'passed');
     const trace = await call({ action: 'toolTrace', run: data.id });
-    assert(trace.operations.length >= 3 && trace.operations.every((item) => item.result && item.stop));
-    assert.deepEqual(actions, ['plan', 'read', 'edit', 'test', 'report', 'summary']);
+    assert(trace.operations.length >= 4 && trace.operations.every((item) => item.result && item.stop));
+    assert.deepEqual(actions, ['plan', 'read', 'edit', 'bash', 'test', 'report', 'summary']);
+    const detail = await call({ action: 'workerStep', session: body.session, run: data.id, ordinal: 3 });
+    assert.equal(detail.command, command);
+    assert.equal(detail.status, 'returned');
+    assert.equal(detail.exit, 0);
     for (const name of ['create', 'submit', 'decide'])
       assert.equal(writes.filter((x) => x === name).length, 1);
     // The first save replaces the empty starter with a real indexed file.

@@ -682,3 +682,5 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 [049d6ac 系统终端对照](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52633030961) 在同一 AppContainer 中，无论普通或编码命令，DETACHED_PROCESS 下的 PowerShell 都未执行首个标记。隐藏而不分离的进程可以执行标记。仅对该终端保留隐藏的 console host，三个标准句柄均重定向到作业私有文件，仍要求启动证据。补充退出、字符流、管道和文件读取检查。本机重建、传输、Sandbox 契约、架构与产品离线检查通过。
 
 [f99e1d4 原生短测](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52633916434) 已在 Windows 2025 通过 AppContainer 监督、Node、TypeScript、Edge 首条 Super 提交至 Main 总结、保存后重新索引及占用目录启动恢复。PowerShell 首条文件检查退出 1，失败反例返回 7，仍需确认命令是否正确执行。移除不同环境下的超时对照，改为失败时用相同工具路径分辨目录、内置命令、模块和编码问题，日志筛选固定标签。本机传输、Sandbox 和工作流 72 项通过。
+
+[e2c7a8e Windows 诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52634957296) 中候选文件存在，编码可以设置，读取和输出命令却触发 UnauthorizedAccessException。模块缓存绑定任务临时目录，补充失败时的系统组件分类。在 Edge 首条消息实测中要求 Worker 收到明确的 PowerShell 工具说明、实际读取修改后的文件、返回中文结果、单独运行测试并核对会话内的命令详情。本机重建提供方、传输、契约、架构、Worker、团队与宿主短测通过，Sandbox 和工作流 72 项通过，Windows 结果单列。

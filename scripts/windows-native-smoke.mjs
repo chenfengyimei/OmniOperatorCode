@@ -346,35 +346,40 @@ if (process.argv[2] === 'cancel') {
         )
         ?.slice(0, 16) ?? [];
     console.log('Windows shell errors', tags(diagnostic.output), tags(failed.output));
+    const path = "$PSHOME+'\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1'";
+    const test = "if ((Get-Content -Raw app.js) -match '42') { Write-Output 'probe-42' }";
     for (const [name, script] of [
       [
         'cwd',
-        "[Console]::WriteLine([IO.File]::Exists('app.js')); [Console]::WriteLine($PWD.Path -eq [Environment]::CurrentDirectory); [Console]::WriteLine([IO.File]::Exists($PSHOME+'\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1'))",
+        "[Console]::WriteLine([IO.File]::Exists('app.js')); [Console]::WriteLine([IO.File]::Exists(" +
+          path +
+          ")); [Console]::WriteLine([Environment]::CurrentDirectory.EndsWith('Windows'))",
       ],
-      ['cmdlet', "Get-Content -Raw app.js; Write-Output 'probe-1'"],
+      ['pwd', '[Console]::WriteLine($PWD.Path -eq [Environment]::CurrentDirectory)'],
+      ['cmdlet', test],
+      ['utility', "Write-Output 'probe-1'"],
+      ['import', 'Import-Module (' + path + ') -ErrorAction Stop; ' + test],
+      ['core', "Get-Command Import-Module; [Console]::WriteLine('probe-2')"],
       [
-        'import',
-        "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1') -ErrorAction Stop; Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop; Get-Content -Raw app.js; Write-Output 'probe-2'",
+        'absolute',
+        "$ExecutionContext.SessionState.Path.SetLocation('Microsoft.PowerShell.Core\\FileSystem::'+[Environment]::CurrentDirectory); " +
+          test,
       ],
+      ['builtin', "$PSModuleAutoLoadingPreference='None'; " + test],
       [
-        'modules',
-        "Import-Module Microsoft.PowerShell.Management,Microsoft.PowerShell.Utility -ErrorAction Stop; Get-Content -Raw app.js; Write-Output 'probe-3'",
+        'managed',
+        'Import-Module -Assembly ([Microsoft.PowerShell.Commands.GetContentCommand].Assembly) -ErrorAction Stop; Import-Module -Assembly ([Microsoft.PowerShell.Commands.WriteOutputCommand].Assembly) -ErrorAction Stop; ' +
+          test,
       ],
-      [
-        'provider',
-        "Get-Content -Raw ([IO.Path]::Combine([Environment]::CurrentDirectory,'app.js')); [Console]::WriteLine('probe-4')",
-      ],
-      [
-        'encoding',
-        "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); [Console]::WriteLine('probe-5')",
-      ],
+      ['node', "& node --version; if ($LASTEXITCODE -eq 0) { [Console]::WriteLine('probe-3') }"],
     ]) {
       const result = await shell(
         "$ErrorActionPreference='Stop'; try { " +
           script +
-          ' } catch { [Console]::WriteLine($_.FullyQualifiedErrorId); $e=$_.Exception; while($e) { [Console]::WriteLine($e.GetType().Name); $e=$e.InnerException }; exit 9 }',
+          " } catch { [Console]::WriteLine($_.FullyQualifiedErrorId); $e=$_.Exception; while($e) { [Console]::WriteLine($e.GetType().Name); foreach ($f in [Diagnostics.StackTrace]::new($e).GetFrames()) { $m=$f.GetMethod(); [Console]::WriteLine('FRAME-'+$m.DeclaringType.Name+'.'+$m.Name) }; $e=$e.InnerException }; exit 9 }",
       );
-      console.log('Windows shell probe', name, result.exit, tags(result.output));
+      const frames = result.output.match(/FRAME-[\w]+\.[\w]+/g)?.slice(0, 12) ?? [];
+      console.log('Windows shell probe', name, result.exit, tags(result.output).join(','), frames.join(','));
     }
   }
   assert.equal(checked.status, 'passed');

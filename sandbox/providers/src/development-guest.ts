@@ -48,6 +48,8 @@ function windowsEnvironment() {
     ProgramFiles: join(systemRoot.slice(0, 3), 'Program Files'),
     ProgramData: join(systemRoot.slice(0, 3), 'ProgramData'),
     PSModulePath: join(dirname(systemPowerShell), 'Modules'),
+    // Do not depend on a writable desktop profile or its module cache.
+    PSModuleAnalysisCachePath: join(temp, 'ModuleAnalysisCache'),
     LOCALAPPDATA: temp,
     APPDATA: temp,
     NODE_OPTIONS: '--preserve-symlinks-main --preserve-symlinks',
