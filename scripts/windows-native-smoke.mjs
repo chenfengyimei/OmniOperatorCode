@@ -162,7 +162,15 @@ try {
       const tags = diagnostic.match(
         /OMNI_(?:PROCESS|PROFILE|HELPER)_[A-Za-z0-9_-]+|CS[0-9]{4}|EACCES|EPERM|MODULE_NOT_FOUND|ENOENT/g,
       );
-      console.log('Windows helper', stage, code, tags?.slice(0, 5) ?? []);
+      const trace = join(args[args.indexOf('-File') + 5], 'stages');
+      const steps = existsSync(trace) ? readFileSync(trace, 'utf8').trim() : 'not-started';
+      console.log(
+        'Windows helper',
+        stage,
+        code,
+        tags?.slice(0, 5) ?? [],
+        /^[a-z0-9 -]{1,180}$/.test(steps) ? steps : 'invalid',
+      );
     });
     return child;
   };

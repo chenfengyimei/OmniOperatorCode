@@ -642,3 +642,5 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 - 增补短诊断后单独重建 sb-providers 并复验跨平台参数传递。Windows 原生开发客机、自动安装后的可见桌面和供应商模型另行取证。
 
 [Windows 短诊断 52628396594](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52628396594) 在 `020dbb3` 遇到目录身份错误 Bad root。临时目录原路径与 Windows 返回的原生路径不同。工程装配在创建私有作业前解析已核对的父目录和 Node 的原生路径，保留 Sandbox 的严格身份比较。两种 Windows 测试装配也从原生临时根目录开始。本机重建 product-host、长参数与租约传输通过，Sandbox、Web 配置和提示词回归 90 通过、1 Windows 用例跳过。
+
+[5c80345 短诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52628766728) 的 Windows 长参数、受监督启动、篡改和目录边界通过，原生探测超时。为后台进程禁用系统错误弹窗，记录固定启动阶段，诊断不打印路径、项目参数或命令输出。本机重建提供方、参数传递和 Sandbox 兼容检查通过。此前 9c00b1a 的 macOS 和 Linux 作业均已通过。

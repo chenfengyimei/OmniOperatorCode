@@ -12,6 +12,8 @@
 export const windowsHelperScript = String.raw`
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+$trace = [IO.Path]::Combine($args[3], 'stages')
+[IO.File]::WriteAllText($trace, "compile ")
 $source = @'
 using System;
 using System.IO;
@@ -119,9 +121,14 @@ public static class OmniWindowsIsolation {
   }
   static void Close(IntPtr handle) { if (handle != IntPtr.Zero) CloseHandle(handle); }
 
+  [DllImport("kernel32.dll")] static extern uint SetErrorMode(uint mode);
   public static int Run(string[] args) {
     if (args.Length != 11 || (args[0] != "run" && args[0] != "watch" && args[0] != "probe")) return 87;
     var node = args[1]; var cwd = args[2]; var control = args[3];
+    SetErrorMode(0x0001 | 0x0002 | 0x8000);
+    Action<string> stage = label => {
+      try { File.AppendAllText(Path.Combine(control, "stages"), label + " "); } catch (IOException) {}
+    };
     var deadline = long.Parse(args[4]); var remaining = deadline - Now();
     var clock = System.Diagnostics.Stopwatch.StartNew();
     var write = args[8] == "write"; var compiled = args[9] != "none";
@@ -138,6 +145,7 @@ public static class OmniWindowsIsolation {
     IntPtr owner = OpenProcess(0x00100000, false, uint.Parse(args[5]));
     if (owner == IntPtr.Zero) return 14;
     try {
+      stage("profile");
       var profileResult = CreateAppContainerProfile(name, "OmniOperatorCode", "Disposable OmniOperatorCode task", IntPtr.Zero, 0, out sidPtr);
       if (profileResult != 0) { Console.Error.WriteLine("OMNI_PROFILE_" + profileResult); return 4; }
       profileCreated = true;
@@ -150,12 +158,14 @@ public static class OmniWindowsIsolation {
         Grant(path, sid, rights, false);
         grants.Add(Tuple.Create(path, rights));
       };
+      stage("acl");
       allow(nodeDir, read);
       allow(cwd, read);
       if (write) allow(outDir, FileSystemRights.Modify);
       if (args[0] != "probe") allow(task, read);
       if (compiled) allow(args[9], read);
       allow(tempPath, FileSystemRights.Modify);
+      stage("job");
       job = CreateJobObject(IntPtr.Zero, null); if (job == IntPtr.Zero) return 5;
       var limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
       limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_JOB_MEMORY;
@@ -183,6 +193,7 @@ public static class OmniWindowsIsolation {
       environment = Marshal.StringToHGlobalUni(string.Join("\0", env.ToArray()) + "\0\0");
       var si = new STARTUPINFOEX(); si.StartupInfo.cb = (uint)Marshal.SizeOf(si); si.lpAttributeList = attrs;
       si.StartupInfo.dwFlags = 0x00000100;
+      stage("stdio");
       si.StartupInfo.hStdInput = Standard(-10); si.StartupInfo.hStdOutput = Standard(-11); si.StartupInfo.hStdError = Standard(-12);
       var command = new StringBuilder(Quote(node));
       if (args[0] == "probe") command.Append(" --version");
@@ -190,17 +201,21 @@ public static class OmniWindowsIsolation {
       Func<bool> expired = () => clock.ElapsedMilliseconds >= remaining || Now() >= deadline ||
         WaitForSingleObject(owner, 0) != WAIT_TIMEOUT || File.Exists(cancel);
       if (expired()) return 124;
+      stage("create");
       if (!CreateProcess(node, command, IntPtr.Zero, IntPtr.Zero, true, CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT, environment, cwd, ref si, out pi)) {
         Console.Error.WriteLine("OMNI_PROCESS_" + Marshal.GetLastWin32Error()); return 9;
       }
       IntPtr token = IntPtr.Zero; int app = 0, returned = 0;
+      stage("token");
       if (!OpenProcessToken(pi.hProcess, 0x0008, out token)) return 10;
       try {
         if (!GetTokenInformation(token, TokenIsAppContainer, out app, sizeof(int), out returned) || app != 1) return 10;
       } finally { Close(token); }
+      stage("assign");
       if (!AssignProcessToJobObject(job, pi.hProcess)) return 11;
       assigned = true;
       if (expired()) return 124;
+      stage("resume");
       if (ResumeThread(pi.hThread) == 0xffffffff) return 12;
       for (;;) {
         var state = WaitForSingleObject(pi.hProcess, 40);
@@ -209,10 +224,12 @@ public static class OmniWindowsIsolation {
       }
       uint exit;
       if (!GetExitCodeProcess(pi.hProcess, out exit)) return 13;
+      stage("exit-" + exit);
       processExited = true;
       return (int)Math.Min(exit, 255);
     } finally {
       bool clean = true;
+      stage("drain");
       if (assigned) clean = Drain(job);
       else if (pi.hProcess != IntPtr.Zero && !processExited) {
         clean = TerminateProcess(pi.hProcess, 1) && WaitForSingleObject(pi.hProcess, 2000) == 0;
@@ -222,12 +239,15 @@ public static class OmniWindowsIsolation {
       if (attrs != IntPtr.Zero) Marshal.FreeHGlobal(attrs);
       if (value != IntPtr.Zero) Marshal.FreeHGlobal(value);
       if (environment != IntPtr.Zero) Marshal.FreeHGlobal(environment);
+      stage("revoke");
       grants.Reverse();
       foreach (var grant in grants) {
         try { Grant(grant.Item1, sid, grant.Item2, true); } catch { clean = false; }
       }
       if (sidPtr != IntPtr.Zero) FreeSid(sidPtr);
+      stage("unload");
       if (profileCreated && DeleteAppContainerProfile(name) != 0) clean = false;
+      stage(clean ? "clean" : "unproved");
       if (clean) File.WriteAllText(Path.Combine(control, "stopped"), "empty");
     }
   }
