@@ -1908,3 +1908,12 @@ CP12 固定参数按文件路径运行 `node --test`。客机先执行原有检�
 - **结构范围**　`module-proposal`、`module-view`、`module-read`、`module-tools` 从 `development-team` 提取纯提案、模型视图、读取核验和工具装配。Worker 进度改为保存文件摘要版本映射，子代理和团队动作使用随机调用 ID，避免上下文压缩后按消息数量重用编号。打包清单同步登记所有新入口。
 - **兼容与回退**　不改变 RT、CP、PD、OWA 或 WB 的公开字段、授权和状态边。旧会话只按新读取回执重新观察，不能沿用旧调用或旧分页。回退时整体恢复原团队实现，历史候选和磁盘文件不迁移、不重放。
 - **验证**　`pnpm run verify` 通过，167 个测试文件、1,733 项通过，41 项按环境跳过。`node scripts/web-team.test.mjs` 和 `node scripts/web-modules.test.mjs` 通过，覆盖错调用、伪造正文、过期摘要、错误分页、UTF-8 多字节页、CRLF/LF、BOM、连续编辑、多 Worker 隔离、唯一调用编号和真实本机合成工作台旅程。专用 Linux ARM64 回环模型与真实隔离短链也通过三模块派工、失败修复、复验和保存。本节点未取代真实供应商、整日运行或三平台原生证据。
+
+## ADR-370 受管 Worker 的分段续接
+
+2026-12-29。长程 Worker 的续接判定只比较 RT10 步数。工具窗口刚好耗尽时，下一段会被 `BUDGET` 拒绝。上一段的本地时间窗到期后，即使工具回执已经完整结算，也会被直接标为 `TIMEOUT`，无法在仍有效的受管分配租期内继续。
+
+- **决定**　将续接判定抽到 `runtime/budget/continuation-v1.ts`。开始下一段时同时检查步数和工具窗口。工具批次只在确实跨过工具窗口时申请续接，避免在刚好填满当前窗口时提前释放额度。受管分配保留 `assignment.deadline` 作为外层租期，并按 `runMs` 建立下一段本地窗口。普通运行仍受原有 RT10 截止时间约束。
+- **事实门禁**　只有 `continueOnLimit` 已显式启用、当前没有未决输入或工具、所有用量不是 `unknown` 或 `reserved`、所有工具效果均已确定且分配租期仍有效时，已到期的段才可进入下一段。未知用量、未知效果、撤销和租期到期继续保留失败或核查状态。没有重放模型请求或工具操作。
+- **兼容与回退**　新增的是运行时内部预算入口和测试，不修改 RT05、RT10、RT14、公开 SDK、持久化格式或历史快照。回退时应先排空处于续接段的 Worker，再整体恢复 Runner 与预算入口，不迁移和重放旧记录。
+- **验证**　新增跨段、工具窗口先耗尽、分配租期边界和持久化重启后从已结算段继续四项回归。`tests/runtime/continuation.test.ts`、`tests/runtime/loop.test.ts`、`tests/runtime/recovery.test.ts` 与 `tests/runtime/managed.test.ts` 共 96 项通过，`node scripts/check-runtime.mjs` 通过。真实供应商、整日运行和三平台原生证据仍单列在 O10-C。

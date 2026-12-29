@@ -510,3 +510,13 @@
 - 工具层保留 CP 原始编辑参数，只对 LF/CRLF 做等价匹配检查。实际回归覆盖 Windows 换行、BOM、多字节字符从中间字节开始读取、跨页精确替换、连续编辑、多 Worker 文件隔离、子代理和团队调用编号唯一性。
 - `pnpm run verify` 通过，167 个测试文件、1,733 项通过，41 项按环境跳过。`node scripts/web-team.test.mjs`、`node scripts/web-modules.test.mjs`、`pnpm run check:web`、`pnpm run check:product-api`、根类型检查、格式检查、lint、`web:smoke` 和 `test:web-arcs` 通过。专用 Linux ARM64 真实隔离短链通过三模块派工、失败检查、原 Worker 修复、复验和保存。
 - 本节点没有修改公开协议、授权边界或历史快照。使用回环/本机脚本模型与合成 Web 旅程，真实供应商自主规划、整日长程运行、Windows/Linux 原生桌面和签名发行包仍未取证。
+
+## O10-B 受管 Worker 分段续接
+
+本节点在 `optimize` 分支继续，依据 [ADR-370](../decisions/README.md#adr-370-受管-worker-的分段续接)。环境为 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。
+
+- 运行时原先只在步数达到上限时尝试下一段。工具额度刚好用完后，下一次模型决策仍会因旧工具窗口失败。上一段的 `stepDeadline` 到期时，已经收到确定回执的受管任务也会直接进入 `TIMEOUT`。
+- 新增 `runtime/budget/continuation-v1.ts`，由一个入口判断是否需要续接、是否跨过工具窗口、以及回执是否足以安全续接。`Runner` 不再复制这组判定。工具窗口只有在提案实际跨界时才续接，段边界的已结算回执可以沿用受管 `Assignment.deadline` 建立新的本地窗口。普通会话仍不能借此变成无界运行。
+- 续接前仍要求显式 `continueOnLimit`、没有未决工具或输入、未知用量为零、工具效果全部确定且租期未到。未知结果不会释放额度，也不会重发旧模型或工具调用。分配租期到期时保留 `TIMEOUT`，不会延长授权。
+- `tests/runtime/continuation.test.ts` 覆盖跨本地段时限、工具窗口先耗尽、租期边界和持久化重启后从已结算段继续。结合 `tests/runtime/loop.test.ts`、`tests/runtime/recovery.test.ts` 与 `tests/runtime/managed.test.ts` 共 96 项通过。`node scripts/check-runtime.mjs`、改动文件类型检查、构建、Biome 和 `git diff --check` 通过。
+- 本节点只取证本机回环模型、内存存储和受管合成执行端。真实供应商、整日持续运行、真实隔离以及 Windows、Linux、macOS 原生桌面组合仍未取证，不能据此宣称 O10 完成。

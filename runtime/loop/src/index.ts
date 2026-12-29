@@ -22,6 +22,12 @@ import { get, head, move, enqueue, claim, discard, type Emit } from '@omnioperat
 import type { Feed } from '@omnioperator/rt-events';
 import { projectRun } from '@omnioperator/rt-tools/projection-v3';
 import type { Catalog } from '@omnioperator/rt-tools';
+import {
+  continuationNeeded,
+  continuationReady,
+  renewContinuation,
+  toolWindowExceeded,
+} from '@omnioperator/rt-budget/continuation-v1';
 import { remaining, totals } from '@omnioperator/rt-budget';
 import { finishFailure } from './failure.js';
 import { context, requestSize } from '@omnioperator/rt-context';
@@ -207,16 +213,8 @@ export class Runner {
   // Only a trusted managed binding can renew execution windows. Recheck
   // settled facts here, never catch unrelated BUDGET faults or retry a call.
   #renew(d: Journal, r: RunRecord, beyondWindow: boolean) {
-    if (!beyondWindow || !this.#o.config.continueOnLimit) return false;
-    const now = this.#o.clock.now();
-    ensure(now < r.deadline && (!d.assignment || now < d.assignment.deadline), 'TIMEOUT');
-    ensure(!r.cancel && !r.pending && !terminal(r.view.state), 'CONFLICT');
-    ensure(
-      !totals(r.charges).unknown &&
-        r.intents.every((t) => t.state === 'settled' && t.result?.effect !== 'unknown'),
-      'UNKNOWN',
-    );
-    return true;
+    if (!beyondWindow) return false;
+    return renewContinuation(d, r, this.#o.config, this.#o.clock.now());
   }
   async #step(id: string, signal: AbortSignal) {
     const { book, clock, config, catalog, feed } = this.#o;
@@ -228,7 +226,7 @@ export class Runner {
       move(r, 'running');
       claim(d, r);
       if (afterSummary) remaining(r, clock.now());
-      else beginStep(r, clock.now(), this.#renew(d, r, r.view.step >= r.limits.steps));
+      else beginStep(r, clock.now(), this.#renew(d, r, continuationNeeded(r)));
       emit(id, 'state');
       return { d, afterSummary };
     });
@@ -396,11 +394,7 @@ export class Runner {
         let intents: ToolIntent[] | undefined;
         try {
           intents = catalog.plan(message.calls, definition.tools, id, run.view.step);
-          admitBatch(
-            run,
-            intents.length,
-            this.#renew(data, run, run.intents.length + intents.length > run.limits.tools),
-          );
+          admitBatch(run, intents.length, this.#renew(data, run, toolWindowExceeded(run, intents.length)));
         } catch (error) {
           const code = codeOf(error);
           recordCalls(run, message.calls, definition.tools, { code, error });
@@ -628,7 +622,7 @@ export class Runner {
         if (r.view.state !== 'cancelling') move(r, 'cancelling');
         move(r, 'cancelled');
         discard(d, r);
-      } else if (expired()) {
+      } else if (expired() && !continuationReady(d, r, this.#o.config, clock.now())) {
         move(r, 'failed', 'TIMEOUT');
         discard(d, r);
       } else {

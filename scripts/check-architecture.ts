@@ -445,6 +445,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/rt-budget/windows-v1' &&
         local(target) === 'runtime/budget/src/windows-v1.ts' &&
         (layer.name === 'tests' || layer.name === 'rt-loop')) ||
+      (spec === '@omnioperator/rt-budget/continuation-v1' &&
+        local(target) === 'runtime/budget/src/continuation-v1.ts' &&
+        (layer.name === 'tests' || layer.name === 'rt-loop')) ||
       (spec === '@omnioperator/rt-budget/plan-v1' &&
         local(target) === 'runtime/budget/src/plan-v1.ts' &&
         ['rt-loop', 'rt-composition', 'product-host', 'tests'].includes(layer.name)) ||
