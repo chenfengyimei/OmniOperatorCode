@@ -552,3 +552,11 @@
 - OWA 关闭现在等待正在执行的协调 tick，再关闭 Runtime 和 Journal，避免有序停止时发生迟到写入。关闭期间不接受新的调度，已有运行和未知结果仍按原记录恢复，不自动重放。
 - `pnpm --filter @omnioperator/owa-core --filter @omnioperator/owa-composition build`、`pnpm exec vitest run tests/owa/recovery.test.ts tests/owa/project.test.ts` 和全量 `tests/owa` 通过，共 193 项通过、1 项按环境跳过。完整 `pnpm run verify` 在该修复前已通过，最终版本验证将在收尾提交后重跑。
 - 本节点使用本机回环模型、内存 Runtime 和合成执行端。真实供应商、专用隔离、三平台原生桌面、跨进程接管和整日持续运行仍未取证。
+
+## O02 协调账本与三平台检查
+
+2026-12-29，基于 `72e3f1b`，storage 源文件 Git 对象 `c8a40db`，见 [ADR-375](../decisions/README.md#adr-375-物理协调账本按提交唤醒)。
+
+- 本地在 `13ea049` 发现首页缺第五、六阶段检查要求的入口，`72e3f1b` 补全链接。[三端检查](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52448106457)的 Linux 和 macOS 通过。Windows 在 coordinated 前三项之后触发 `src/win/fs-event.c:72` 原生断言，后两项没有回报，Vitest 子进程异常退出。
+- macOS ARM64、Node 24.16.0、pnpm 11.25.0。改前协调和争用 6 项通过。新增用例复现无关文件引发 3 次通知，以及无写入回滚后等待 2.5 秒仍未调度。改后 8 项通过，独立子进程按原所有者释放，另一连接观察到新围栏，临时锁释放后仅派发一次。
+- `pnpm run test tests/security tests/integration tests/resilience` 通过 88 项，跳过 4 项。构建后执行 `node scripts/test-isolation.mjs --integration` 通过 52 项，跳过 4 项。独立内核 Mock、架构、类型、格式、lint、产品桥接和 Wiki 检查通过。未测专用容器、断电、跨主机共享文件系统和原生桌面组合。Windows 原生断言的消除须以新矩阵复验。

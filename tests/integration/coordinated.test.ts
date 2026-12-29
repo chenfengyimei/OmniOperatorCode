@@ -1,24 +1,26 @@
-import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
-import * as P from '@omnioperator/protocols';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
 import {
   createCoordinatedKernel,
   openResourceCoordinator,
   type PhysicalTarget,
 } from '@omnioperator/composition/coordinated-v1';
+import * as P from '@omnioperator/protocols';
 import { createMemoryResourceCoordinator, createResourceCoordinator } from '@omnioperator/storage';
 import {
   fixtures,
   invokeGrant,
   nextTurn,
+  TestBackend,
   testClient,
   testOptions,
-  TestBackend,
   unwrap,
   withTempDirectory,
 } from '@omnioperator/testing';
+import { expect, test } from 'vitest';
 
 const target: PhysicalTarget = {
   spaceId: 'lab',
@@ -86,6 +88,64 @@ test('a locked durable ledger stays retryable instead of becoming an unavailable
       lock.close();
       first.close();
       second.close();
+    }
+  }));
+
+test('coordination watches committed ledger changes across processes, not sibling file activity', () =>
+  withTempDirectory(async (directory) => {
+    const ledger = unwrap(createResourceCoordinator(directory));
+    const key = unwrap(P.digest('k12.physical-target.v1', { identity: target.identity, revision: 1 }));
+    const lease = { key, operationId: 'cross-process', bootId: 'first-boot', fence: 1, until: 5000 };
+    unwrap(ledger.claim(lease));
+    const child = fileURLToPath(new URL('./coordination-child.mjs', import.meta.url));
+    let notifications = 0;
+    const stop = ledger.watch?.(() => notifications++);
+    try {
+      writeFileSync(join(directory, 'unrelated.txt'), 'ignore');
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      expect(notifications).toBe(0);
+      const result = spawnSync(process.execPath, [child, directory, JSON.stringify(lease)], {
+        encoding: 'utf8',
+        timeout: 5000,
+      });
+      expect(result.status, result.stderr).toBe(0);
+      await eventually(async () => (notifications > 0 ? true : undefined));
+      expect(unwrap(ledger.inspect(lease))).toBe('missing');
+      expect(unwrap(ledger.next(key))).toBe(2);
+      stop?.();
+      stop?.();
+      const count = notifications;
+      unwrap(ledger.claim({ ...lease, fence: 2 }));
+      expect(notifications).toBe(count);
+    } finally {
+      unwrap(ledger.close());
+    }
+  }));
+
+test('a temporary SQLite lock wakes the waiting kernel even when the writer rolls back', () =>
+  withTempDirectory(async (directory) => {
+    const ledger = unwrap(createResourceCoordinator(directory));
+    const lock = new DatabaseSync(join(directory, 'k12-resources.db'), { timeout: 0 });
+    const backend = new TestBackend();
+    const host = unwrap(createCoordinatedKernel(testOptions(backend), target, ledger));
+    try {
+      unwrap(await host.kernel.start());
+      const api = unwrap(host.kernel.management());
+      const client = await testClient(api);
+      const grant = unwrap(await api.grant(unwrap(api.admin('grants', 'lab')), invokeGrant()));
+      lock.exec('BEGIN IMMEDIATE');
+      const op = unwrap(await client.submit(grant.id, { ...fixtures().Request, isolation: 'mock' }));
+      await nextTurn();
+      expect(backend.calls.create).toBe(0);
+      expect(unwrap(await client.get(op.id)).phase).toBe('ready');
+      lock.exec('ROLLBACK');
+      await eventually(async () => (backend.calls.create > 0 ? true : undefined), 2500);
+      await eventually(async () => unwrap(await client.get(op.id)).receipt);
+      expect(backend.calls.create).toBe(1);
+    } finally {
+      lock.close();
+      await host.kernel.close();
+      unwrap(ledger.close());
     }
   }));
 

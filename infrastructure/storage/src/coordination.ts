@@ -1,6 +1,6 @@
-import { DatabaseSync } from 'node:sqlite';
+import { realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { realpathSync, statSync, watch as watchDirectory, type FSWatcher } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import * as P from '@omnioperator/protocols';
 
 /** The durable identity used by the K16 resource coordinator. */
@@ -49,6 +49,69 @@ function failure(error: unknown): P.Result<never> {
   );
 }
 
+// Directory events include unrelated files and transient journal names. On
+// Windows they can also abort libuv before JS can catch a watcher error.
+// data_version is comparable only on this connection, across external commits.
+function ledgerNotifications(database: DatabaseSync) {
+  const query = database.prepare('PRAGMA data_version');
+  const listeners = new Set<() => void>();
+  let timer: NodeJS.Timeout | undefined;
+  let contended = false;
+  const version = () => {
+    try {
+      return query.get()?.['data_version'];
+    } catch {
+      // A locked reader must compare again after the lock clears.
+      return undefined;
+    }
+  };
+  const notify = () => {
+    for (const listener of [...listeners]) {
+      if (!listeners.has(listener)) continue;
+      try {
+        listener();
+      } catch {
+        // Only a wakeup hint. The kernel still has to acquire the lease.
+      }
+    }
+  };
+  const stop = () => {
+    clearInterval(timer);
+    timer = undefined;
+    listeners.clear();
+    contended = false;
+  };
+  return {
+    notify,
+    stop,
+    admissionFailure(error: unknown) {
+      const result = failure(error);
+      // BEGIN IMMEDIATE can fail even without a held lease. A rollback
+      // won't change data_version, so wake that waiter independently.
+      if (!result.ok && result.error.code === 'BUSY') contended = true;
+      return result;
+    },
+    subscribe(listener: () => void) {
+      const subscription = () => listener();
+      listeners.add(subscription);
+      if (!timer) {
+        let last = version();
+        timer = setInterval(() => {
+          const current = version();
+          if (current === undefined || (current === last && !contended)) return;
+          last = current;
+          contended = false;
+          notify();
+        }, 100).unref();
+      }
+      return () => {
+        listeners.delete(subscription);
+        if (!listeners.size) stop();
+      };
+    },
+  };
+}
+
 /**
  * Open the single durable coordination ledger used by trusted K16 hosts.
  * The directory is supplied by the trusted host and must already exist.
@@ -79,17 +142,7 @@ export function createResourceCoordinator(directory: string): P.Result<ResourceC
         ') STRICT',
     );
     let closed = false;
-    const watchers = new Set<FSWatcher>();
-    const listeners = new Set<() => void>();
-    const notify = () => {
-      for (const listener of listeners) {
-        try {
-          listener();
-        } catch {
-          // A notification is only a liveness hint. The ledger remains authoritative.
-        }
-      }
-    };
+    const notifications = ledgerNotifications(database);
     const active = () => {
       if (closed) return P.fail('CLOSED');
       return P.ok(undefined);
@@ -126,7 +179,7 @@ export function createResourceCoordinator(directory: string): P.Result<ResourceC
             )
             .run(input.key, input.fence);
           database.exec('COMMIT');
-          notify();
+          notifications.notify();
           return P.ok(undefined);
         } catch (error) {
           try {
@@ -134,7 +187,7 @@ export function createResourceCoordinator(directory: string): P.Result<ResourceC
           } catch {
             // The database remains the source of truth. The caller fails closed.
           }
-          return failure(error);
+          return notifications.admissionFailure(error);
         }
       },
       release(input) {
@@ -157,7 +210,7 @@ export function createResourceCoordinator(directory: string): P.Result<ResourceC
           }
           database.prepare('DELETE FROM leases WHERE resource=? AND owner=?').run(input.key, expected);
           database.exec('COMMIT');
-          notify();
+          notifications.notify();
           return P.ok(undefined);
         } catch (error) {
           try {
@@ -224,15 +277,13 @@ export function createResourceCoordinator(directory: string): P.Result<ResourceC
           const next = (row?.fence ?? 0) + 1;
           return Number.isSafeInteger(next) ? P.ok(next) : P.fail('LIMIT');
         } catch (error) {
-          return failure(error);
+          return notifications.admissionFailure(error);
         }
       },
       close() {
         if (closed) return P.ok(undefined);
         try {
-          for (const watcher of watchers) watcher.close();
-          watchers.clear();
-          listeners.clear();
+          notifications.stop();
           database.close();
           closed = true;
           return P.ok(undefined);
@@ -242,19 +293,7 @@ export function createResourceCoordinator(directory: string): P.Result<ResourceC
       },
       watch(listener) {
         if (closed) return () => {};
-        listeners.add(listener);
-        try {
-          const watcher = watchDirectory(root, { persistent: false }, () => notify());
-          watchers.add(watcher);
-          return () => {
-            listeners.delete(listener);
-            watcher.close();
-            watchers.delete(watcher);
-          };
-        } catch {
-          listeners.delete(listener);
-          return () => {};
-        }
+        return notifications.subscribe(listener);
       },
     };
     return P.ok(Object.freeze(coordinator));
