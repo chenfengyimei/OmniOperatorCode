@@ -206,10 +206,12 @@ if (process.argv[2] === 'cancel') {
 } else if (process.argv[2] === 'read') {
   try { fs.writeFileSync('out/denied','bad',{flag:'wx'}); process.exitCode=73; }
   catch (err) { if(!['EACCES','EPERM'].includes(err.code)) throw err; }
-  for (const stdio of ['ignore','pipe']) {
-    const result=spawnSync(process.execPath,['--version'],{windowsHide:true,stdio,timeout:5000});
-    if(result.status!==0) process.stderr.write('OMNI_GUEST_'+stdio+'_'+(result.error?.code??result.status)+' ');
-  }
+  const input=fs.openSync('candidate.json','r');
+  const output=fs.openSync(process.env.TEMP+'/log','wx+');
+  const result=spawnSync(process.execPath,['--version'],{windowsHide:true,detached:true,stdio:[input,output,output],timeout:5000});
+  fs.closeSync(input);
+  fs.closeSync(output);
+  if(result.status!==0) process.stderr.write('OMNI_GUEST_file_'+(result.error?.code??result.status)+' ');
 } else {
   fs.writeFileSync('out/result.txt', 'appcontainer-ok', {flag:'wx'});
 }

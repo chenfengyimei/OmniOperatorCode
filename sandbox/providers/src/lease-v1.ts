@@ -104,7 +104,13 @@ process.stdin.on('end',stop).on('error',stop).on('data',chunk=>{
   if(!job){
    // With inherited descriptors libuv skips CREATE_NO_WINDOW. Detach from
    // the console only. The enclosing Windows Job still owns every process.
-   job=spawn(process.execPath,['--',...args],{windowsHide:true,detached:process.platform==='win32',stdio:['ignore','inherit','inherit']});
+   // A pre-opened empty file keeps the signature channel private without
+   // requiring the package token to open a Windows console device.
+   const win=process.platform==='win32';
+   const input=win?require('node:fs').openSync(require('node:path').join(__dirname,'stdin'),'r'):'ignore';
+   try {
+    job=spawn(process.execPath,['--',...args],{windowsHide:true,detached:win,stdio:[input,'inherit','inherit']});
+   } finally { if(win)require('node:fs').closeSync(input); }
    job.on('error',stop).on('exit',code=>process.exit(now()>=end?124:(code??1)));
   }
  }

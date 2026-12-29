@@ -40,6 +40,7 @@ export function stageArguments(dir: string, args: string[], supervision?: Contro
   if (supervision) {
     const [watchdog, ...pins] = supervision.args;
     if (!watchdog || pins.length !== 3) throw Error('lease');
+    write('stdin', '');
     write(
       'watch.cjs',
       'process.argv = [process.execPath,...' +
