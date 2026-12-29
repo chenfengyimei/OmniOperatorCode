@@ -528,3 +528,11 @@
 - 该拆分没有增加新的状态机、公开入口或恢复策略。超时、未知效果、迟到回执、取消、分配租期续接和检查点写回仍沿用 O10-B 的单一判定。
 - `pnpm --filter @omnioperator/rt-loop... run typecheck`、构建、`node scripts/check-runtime.mjs`、架构检查和 `tests/runtime/loop.test.ts`、`tests/runtime/recovery.test.ts`、`tests/runtime/managed.test.ts`、`tests/runtime/continuation.test.ts` 共 96 项通过。
 - 本节点只验证本机回环模型、合成工具端口和持久化替身。真实供应商、三平台原生组合和整日持续运行仍未取证。
+
+## O10-B 基础 Worker 失败重试与释放
+
+在 O10-B 的长程复核中，基础 `WorkerHost` 的异步启动失败会把一次拒绝永久留在句柄上，重试同一任务只能继续收到旧错误。已结案句柄关闭后，宿主还保留本地 Worker ID 和 claim，跨关闭恢复时会误报冲突。观察端异常也不能被当成空闲，否则会和未核对的运行重叠。
+
+- 启动或首次提交尚未产生 `runId` 时，失败路径关闭临时 Session 并清理瞬时分配，原 Worker 可使用相同分配号重试。已经产生运行号的失败保持原 claim，等待按原键核查。
+- `busy()` 对缺少运行号、会话缺失或 `report()` 观察异常保持占用。显式关闭已结案 Worker 后才释放句柄和本地 claim，新建句柄仍经原配置、工作区和持久记录核对。
+- `tests/runtime/worker.test.ts` 的六项回归通过。`pnpm run test:worker` 同时完成运行时 Worker 构建和测试。本节点仅验证回环 Session，真实模型、隔离后端、整日运行和三平台桌面组合仍未取证。

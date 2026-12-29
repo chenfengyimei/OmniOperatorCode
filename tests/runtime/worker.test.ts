@@ -91,3 +91,95 @@ test('the default host capacity matches the product budget center', async () => 
   await Promise.all(starts.map((p) => p.catch(() => undefined)));
   await Promise.all(workers.map((worker) => worker.cancel()));
 });
+
+test('a transient startup failure releases the reservation and can retry the same assignment', async () => {
+  const host = new WorkerHost(() => 1, 1);
+  let starts = 0;
+  const worker = host.createWorker({
+    ...base,
+    async start() {
+      starts++;
+      if (starts === 1) throw Error('temporary setup failure');
+      return {
+        id: 'session-retry',
+        submit: () => 'run-retry',
+        getRun: () => ({
+          state: 'completed',
+          answer: 'ok',
+          usage: { tokens: 3, costMicros: 0, unknown: false },
+        }),
+        inspect: async () => ({
+          state: 'completed',
+          answer: 'ok',
+          usage: { tokens: 3, costMicros: 0, unknown: false },
+        }),
+        cancel() {},
+        close: async () => {},
+      } as unknown as SessionClient;
+    },
+  });
+  await expect(worker.assign(assignment)).rejects.toThrow('temporary setup failure');
+  expect(await worker.assign(assignment)).toBe('run-retry');
+  expect(worker.report()).toMatchObject({ state: 'completed', output: 'ok' });
+});
+
+test('closing a settled Worker releases its id and assignment claim for recovery', async () => {
+  const host = new WorkerHost(() => 1, 1);
+  let starts = 0;
+  const start = async () => {
+    starts++;
+    return {
+      id: 'session-reopen',
+      submit: () => 'run-reopen',
+      getRun: () => ({
+        state: 'completed',
+        usage: { tokens: 1, costMicros: 0, unknown: false },
+      }),
+      inspect: async () => ({
+        state: 'completed',
+        usage: { tokens: 1, costMicros: 0, unknown: false },
+      }),
+      cancel() {},
+      close: async () => {},
+    } as unknown as SessionClient;
+  };
+  const first = host.createWorker({ ...base, start });
+  await first.assign(assignment);
+  await first.close();
+  const second = host.createWorker({ ...base, start });
+  await second.assign(assignment);
+  expect(starts).toBe(2);
+});
+
+test('an unobservable run conservatively keeps its Worker slot occupied', async () => {
+  const host = new WorkerHost(() => 1, 1);
+  const broken = host.createWorker({
+    ...base,
+    async start() {
+      return {
+        id: 'session-broken',
+        submit: () => 'run-broken',
+        getRun: () => {
+          throw Error('observation unavailable');
+        },
+        inspect: async () => {
+          throw Error('observation unavailable');
+        },
+        cancel() {},
+        close: async () => {},
+      } as unknown as SessionClient;
+    },
+  });
+  await broken.assign(assignment);
+  const other = host.createWorker({
+    ...base,
+    id: 'w2',
+    workspace: 'other',
+    start: async () => {
+      throw Error('must not start');
+    },
+  });
+  expect(() => other.assign({ ...assignment, assignmentId: 'other', workspaceBinding: 'other' })).toThrow(
+    'LIMIT',
+  );
+});

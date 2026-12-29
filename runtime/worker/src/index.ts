@@ -43,6 +43,7 @@ export class WorkerHost {
   }
   createWorker(setup: WorkerSetup): Worker {
     ensure(!this.#closed, 'CLOSED');
+    const host = this;
     const { id, workspace, start } = setup,
       config = structuredClone(setup.config);
     check('Id', id);
@@ -77,7 +78,19 @@ export class WorkerHost {
       check('WorkerReport', out);
       return out;
     };
-    const busy = () => !!allocation && !failed && !closed && (!runId || !terminal(report().state));
+    // Admission must remain conservative when an in-flight session cannot be
+    // observed. A broken report is still an occupied slot until the owner
+    // explicitly closes it, otherwise another Worker could overlap the same
+    // workspace while the original run is unresolved.
+    const busy = () => {
+      if (!allocation || failed || closed) return false;
+      if (!runId || !session) return true;
+      try {
+        return !terminal(report().state);
+      } catch {
+        return true;
+      }
+    };
     const assign = (input: Assignment) => {
       ensure(!closed && !this.#closed && !cancelled, 'CLOSED');
       const a = validate('rt14', input);
@@ -130,7 +143,19 @@ export class WorkerHost {
         .catch(async (error) => {
           failed = true;
           if (!runId) this.#claims.delete(a.assignmentId);
-          await session?.close();
+          try {
+            await session?.close();
+          } finally {
+            // No run was admitted when startup or the initial submit failed.
+            // Clear the transient reservation so the same Worker session can
+            // retry the original assignment without changing its identity.
+            if (!runId) {
+              allocation = undefined;
+              assigned = undefined;
+              session = undefined;
+              failed = false;
+            }
+          }
           throw error;
         });
       return allocation;
@@ -156,6 +181,9 @@ export class WorkerHost {
         if (session && runId) ensure(terminal((await session.inspect(runId)).state), 'CONFLICT');
         await session?.close();
         closed = true;
+        if (assigned && host.#claims.get(assigned.assignmentId) === id)
+          host.#claims.delete(assigned.assignmentId);
+        if (host.#slots.get(id)?.worker === worker) host.#slots.delete(id);
       },
     };
     this.#slots.set(id, { worker, busy, workspace });
