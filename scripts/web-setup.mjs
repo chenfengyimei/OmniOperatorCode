@@ -16,6 +16,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { connect } from '@omnioperator/product-sdk';
+import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { startWeb } from '@omnioperator/web-gateway';
 import { chromium } from 'playwright-core';
 import { launchDocument } from '../services/web/dist/desktop.js';
@@ -38,6 +39,7 @@ const save = (path, value) => writeFileSync(path, value, { mode: 0o600 });
 const shot = process.env.OMNI_WEB_SETUP_SHOTS;
 const empty = process.argv.includes('--empty');
 const errors = [],
+  requestLimits = [],
   writes = [];
 let daemon, web, client, browser, page;
 let stage = 'start';
@@ -121,6 +123,12 @@ try {
     cost: 1000000,
     rate: 1000000,
   });
+  // A policy saved by another client must survive both form saves and resets.
+  const scope = { project: a.id, trust: a.trust };
+  const { generation } = await workbench({ ...scope, generation: 0, body: { action: 'open' } }, root);
+  const call = (body) => workbench({ ...scope, generation, body }, root);
+  const { policy, maxTeamSize } = await call({ action: 'budgetCenter' });
+  await call({ action: 'setBudgetPolicy', key: randomUUID(), ...policy, requests: 20 });
   const executablePath = process.env.OMNI_WEB_EXECUTABLE;
   browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
   page = await browser.newPage({
@@ -138,6 +146,7 @@ try {
     if (!r.url().endsWith('/workbench/v1')) return;
     const { body } = r.postDataJSON();
     if ('key' in body) writes.push(body.action);
+    if (body.action === 'setBudgetPolicy') requestLimits.push(body.requests);
     if (
       ['confirm', 'prepare'].includes(body.action) ||
       (body.action === 'submit' && (!empty || body.mode !== 'build')) ||
@@ -225,14 +234,14 @@ try {
   await limit('workers').waitFor();
   assert.equal(await limit('workers').inputValue(), '5');
   assert.equal(await limit('subagents').inputValue(), '5');
-  assert.equal(await limit('requests').inputValue(), '12');
+  assert.equal(await limit('requests').count(), 0);
   assert(await limit('ask').isChecked());
   await capture('budget-center');
-  await limit('workers').fill('9');
+  assert.equal(await limit('workers').getAttribute('max'), String(maxTeamSize));
+  await limit('workers').fill(String(maxTeamSize + 1));
   assert.equal(await limit('workers').evaluate((el) => el.checkValidity()), false);
   await limit('workers').fill('2');
   await limit('subagents').fill('0');
-  await limit('requests').fill('20');
   await limit('ask').uncheck();
   await button('保存调度预算').click();
   await dialog.getByText('已保存调度预算').waitFor();
@@ -240,15 +249,16 @@ try {
   await button('调整预算').click();
   assert.equal(await limit('workers').inputValue(), '2');
   assert.equal(await limit('subagents').inputValue(), '0');
-  assert.equal(await limit('requests').inputValue(), '20');
+  assert.deepEqual(requestLimits, [20]);
   assert(!(await limit('ask').isChecked()));
   await button('恢复默认值').click();
   assert.equal(await limit('workers').inputValue(), '5');
   assert.equal(await limit('subagents').inputValue(), '5');
-  assert.equal(await limit('requests').inputValue(), '12');
+  assert.equal(await limit('requests').count(), 0);
   assert(await limit('ask').isChecked());
   await button('保存调度预算').click();
   await dialog.getByText('已保存调度预算').waitFor();
+  assert.deepEqual(requestLimits, [20, 20]);
   await dialog.locator('input[name=cost]').fill('2.75');
   // Lose both the write reply and all automatic lookups. Changing sections must
   // preserve the receipt without dispatching the budget command a second time.
@@ -288,7 +298,7 @@ try {
   await dialog.locator('select').last().selectOption('compact');
   await page.locator('.compact').first().waitFor();
   await section('预算中心');
-  await limit('requests').waitFor();
+  await limit('workers').waitFor();
   for (const width of [1280, 820, 390, 320]) {
     await page.setViewportSize({ width, height: width === 1280 ? 860 : 690 });
     assert(
@@ -507,12 +517,22 @@ try {
   assert.equal(topPane.x, left.x);
   await capture('left-up');
   await page.setViewportSize({ width: 320, height: 820 });
-  await page.waitForFunction(
-    () => document.querySelectorAll('.inspector-divider[aria-orientation="horizontal"]').length === 3,
-  );
+  // Four full panes cannot fit here. The switcher must keep each reachable
+  // and restore the original split tree when the frame has room again.
+  const selector = page.getByRole('navigation', { name: '切换分屏' });
+  await selector.waitFor();
+  const choices = selector.getByRole('button');
+  assert.equal(await choices.count(), 4);
+  assert.equal(await page.locator('.inspector-divider').count(), 0);
+  for (let i = 0; i < 4; ++i) {
+    await choices.nth(i).click();
+    assert.equal(await choices.nth(i).getAttribute('aria-pressed'), 'true');
+    assert.equal(await panes.count(), 1);
+  }
   assert(await page.locator('.workspace-frame').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
   await capture('nested-narrow');
   await page.setViewportSize({ width: 1120, height: 820 });
+  await selector.waitFor({ state: 'hidden' });
   await page.waitForFunction(
     () => document.querySelectorAll('.inspector-divider[aria-orientation="vertical"]').length === 2,
   );

@@ -650,3 +650,7 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 [e0ac049 短诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52629509849) 编译和配置文件创建成功，`CreateProcess` 失败，日志返回 203。调整为在访问控制台前先捕获错误码。补齐固定系统环境，作业与工具的应用数据和用户目录均指向专用临时目录，增加宿主变量不透传检查。本机重建、参数传输、Sandbox 契约和架构检查通过。
 
 [e208f23 短诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52630085919) 在 Windows 成功创建 AppContainer、核实令牌、加入 Job 并启动 Node。首个只读入口加载遇到 EPERM。为已检查无链接的临时树固定 Node 的入口和模块路径解析选项，保留宿主目录的访问限制。选项仅注入作业，宿主 pnpm 依赖树需保留原解析方式。本机重建、作业传输、契约和架构通过，补充错误分类。
+
+### O08 设置回执和窄屏分屏
+
+`web:setup` 原脚本依赖已从界面移除的请求次数输入框，且假设 320 × 820 必定纵向展示四个面板。更新为从 WB 读取并发上限，预置非默认请求参数并断言两次保存均保留 20，验证四分屏空间不足时的每一项切换和拉宽后的分屏恢复。macOS Chromium 149.0.7827.55，构建 `e6cc875ef0c8ee2a4e89ec40decdfb90382fe153995cb3fcde8e38d883b1958f`，`node scripts/web-setup.mjs` 和 `--empty` 均通过。设置写回复和三次查询均丢失时，跨页面核查只读原键，费用设置只提交一次。模拟目录选择，真实网关，空项目只到拒绝审批，未调用模型或启动隔离工作。
