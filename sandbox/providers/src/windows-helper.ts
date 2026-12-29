@@ -1,20 +1,6 @@
-/**
- * Fixed Windows launcher used by the native provider.
- *
- * The host writes this script to a private temporary directory and invokes
- * the inbox Windows PowerShell with a hidden window. The script compiles the
- * fixed helper in memory. The helper launches the pinned Node runtime inside
- * an AppContainer and a kill-on-close Job Object. It grants the AppContainer
- * access only to the disposable job directory, then removes that grant before
- * returning. No project supplied text is compiled or interpolated into this
- * source.
- */
-export const windowsHelperScript = String.raw`
-$ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
-$trace = [IO.Path]::Combine($args[3], 'stages')
-[IO.File]::WriteAllText($trace, "compile ")
-$source = @'
+// Only this fixed program is compiled by the inbox .NET Framework compiler.
+// The workspace, command text and launch arguments never enter its source.
+export const windowsHelperSource = String.raw`
 using System;
 using System.IO;
 using System.Text;
@@ -122,7 +108,14 @@ public static class OmniWindowsIsolation {
   static void Close(IntPtr handle) { if (handle != IntPtr.Zero) CloseHandle(handle); }
 
   [DllImport("kernel32.dll")] static extern uint SetErrorMode(uint mode);
-  public static int Run(string[] args) {
+  public static int Main(string[] args) {
+    try { return Run(args); }
+    catch (Exception error) {
+      Console.Error.WriteLine("OMNI_HELPER_" + error.GetType().Name + "_" + error.HResult);
+      return 15;
+    }
+  }
+  static int Run(string[] args) {
     if (args.Length != 11 || (args[0] != "run" && args[0] != "watch" && args[0] != "probe")) return 87;
     var node = args[1]; var cwd = args[2]; var control = args[3];
     SetErrorMode(0x0001 | 0x0002 | 0x8000);
@@ -254,15 +247,5 @@ public static class OmniWindowsIsolation {
   [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateProcess(IntPtr process, uint code);
   [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int nStdHandle);
   [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
-}
-'@
-try {
-  Add-Type -TypeDefinition $source -Language CSharp -ReferencedAssemblies 'System.dll','System.Core.dll','System.Security.dll'
-  exit [OmniWindowsIsolation]::Run([string[]]$args)
-} catch {
-  $cause = $_.Exception.GetBaseException()
-  [Console]::Error.WriteLine('OMNI_HELPER_' + $cause.GetType().Name + '_' + $cause.HResult)
-  if ($_.Exception.Message -match 'CS[0-9]{4}') { [Console]::Error.WriteLine($Matches[0]) }
-  exit 15
 }
 `;

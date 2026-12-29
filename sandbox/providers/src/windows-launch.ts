@@ -1,11 +1,11 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fail, ok, type Code, type Result, type Signal } from '@omnioperator/protocols';
 import type { Policy } from '@omnioperator/sb-contracts';
 import { createHash } from 'node:crypto';
-import { windowsHelperScript } from './windows-helper.js';
+import { windowsHelperSource } from './windows-helper.js';
 import { compilerDirectory, digest } from './windows-input.js';
 import type { Controller } from './lease-v1.js';
 import { developmentResources } from './input-limits.js';
@@ -21,7 +21,7 @@ if(args[0] !== 'start.mjs') process.exit(125);
 process.argv = [process.execPath, require('node:path').resolve(args[0]), ...args.slice(1)];
 require('node:module').runMain();
 `;
-export const launcherIdentity = digest(windowsHelperScript + loader);
+export const launcherIdentity = digest(windowsHelperSource + loader);
 
 export function stageArguments(dir: string, args: string[], supervision?: Controller) {
   const task = join(dir, 'task');
@@ -54,6 +54,44 @@ export type Launch = {
 };
 type Outcome = { code: number | null; reason?: Code; bytes: number; resultDigest: string; stopped: boolean };
 
+// Build once per private project host, without a PowerShell startup profile,
+// ambient compiler response files, or a machine-wide executable cache.
+let helperBytes: Buffer | undefined;
+function stageHelper(control: string, system: string, env: NodeJS.ProcessEnv, deadline: number) {
+  const helper = join(control, 'run.exe');
+  if (helperBytes) {
+    writeFileSync(helper, helperBytes, { flag: 'wx' });
+    return helper;
+  }
+  const framework = join(system, 'Microsoft.NET', 'Framework64', 'v4.0.30319');
+  writeFileSync(join(control, 'run.cs'), windowsHelperSource, { flag: 'wx' });
+  const built = spawnSync(
+    join(framework, 'csc.exe'),
+    [
+      '/nologo',
+      '/noconfig',
+      '/target:exe',
+      '/platform:x64',
+      '/optimize+',
+      '/reference:System.dll',
+      '/reference:System.Core.dll',
+      '/reference:System.Security.dll',
+      '/out:run.exe',
+      'run.cs',
+    ],
+    {
+      cwd: control,
+      env,
+      windowsHide: true,
+      timeout: Math.max(1, Math.min(10000, deadline - Date.now())),
+      maxBuffer: 16384,
+    },
+  );
+  if (built.status !== 0 || built.error) throw Error('UNAVAILABLE');
+  helperBytes = readFileSync(helper);
+  return helper;
+}
+
 export function launch(input: Launch, signal?: Signal) {
   const system = process.env['SystemRoot'];
   if (!system || !/^[a-z]:\\Windows$/i.test(system)) throw Error('UNAVAILABLE');
@@ -62,8 +100,18 @@ export function launch(input: Launch, signal?: Signal) {
   const control = mkdtempSync(join(tmpdir(), 'omni-win-'));
   const clean = () => rmSync(control, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
   try {
-    const helper = join(control, 'run.ps1');
-    writeFileSync(helper, windowsHelperScript, { flag: 'wx', mode: 0o600 });
+    const env = {
+      SystemRoot: system,
+      WINDIR: system,
+      SystemDrive: system.slice(0, 2),
+      TEMP: tmpdir(),
+      TMP: tmpdir(),
+      USERPROFILE: process.env['USERPROFILE'] ?? tmpdir(),
+      LOCALAPPDATA: process.env['LOCALAPPDATA'],
+      APPDATA: process.env['APPDATA'],
+      PATH: join(system, 'System32'),
+    };
+    const helper = stageHelper(control, system, env, deadline);
     if (policy) stageArguments(control, policy.program.args, supervision);
     const compiler =
       policy &&
@@ -73,13 +121,6 @@ export function launch(input: Launch, signal?: Signal) {
         ? compilerDirectory(input.nodePath)
         : undefined;
     const args = [
-      '-NoLogo',
-      '-NoProfile',
-      '-NonInteractive',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-File',
-      helper,
       policy ? (supervision ? 'watch' : 'run') : 'probe',
       input.nodePath,
       input.root,
@@ -92,19 +133,10 @@ export function launch(input: Launch, signal?: Signal) {
       compiler ?? 'none',
       policy?.program.environment.join(',') || 'none',
     ];
-    const child = spawn(join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args, {
-      cwd: input.root,
-      env: {
-        SystemRoot: system,
-        WINDIR: system,
-        SystemDrive: system.slice(0, 2),
-        TEMP: tmpdir(),
-        TMP: tmpdir(),
-        USERPROFILE: process.env['USERPROFILE'] ?? tmpdir(),
-        LOCALAPPDATA: process.env['LOCALAPPDATA'],
-        APPDATA: process.env['APPDATA'],
-        PATH: join(system, 'System32'),
-      },
+    const child = spawn(helper, args, {
+      cwd: control,
+      env,
+      detached: true,
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -113,7 +145,7 @@ export function launch(input: Launch, signal?: Signal) {
       if (reason) return;
       reason = cause;
       if (child.exitCode !== null || child.signalCode !== null) return;
-      // Keep PowerShell alive for Job accounting and ACL removal. A crash or a
+      // Keep the helper alive for Job accounting and ACL removal. A crash or a
       // forced stop cannot supply the independent completion marker.
       try {
         writeFileSync(join(control, 'cancel'), '1', { flag: 'wx' });

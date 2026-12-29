@@ -28,6 +28,7 @@ import { offer } from '../sandbox/providers/dist/lease-v1.js';
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const signal = { aborted: false, onCancel: () => () => {} };
 const original = childProcess.spawn;
+const originalSync = childProcess.spawnSync;
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'omni native 测试-')));
 const nodePath = join(base, 'bin', 'node.exe');
 const executableDigest = digest(readFileSync(process.execPath));
@@ -150,10 +151,21 @@ async function fixture(root) {
 try {
   // Report only the fixed launch stage and exit status. Never echo commands,
   // script bodies, arguments, paths or provider output.
+  childProcess.spawnSync = (file, args, options) => {
+    assert(options.windowsHide);
+    const result = originalSync(file, args, options);
+    console.log(
+      'Windows launcher build',
+      result.status,
+      result.error?.code,
+      String(result.stdout).match(/CS[0-9]{4}/g),
+    );
+    return result;
+  };
   childProcess.spawn = (file, args, options) => {
     assert(options.windowsHide);
     const child = original(file, args, options);
-    const stage = args[args.indexOf('-File') + 2];
+    const stage = args[0];
     let diagnostic = '';
     child.stderr.on('data', (chunk) => {
       diagnostic = (diagnostic + chunk.toString()).slice(-4096);
@@ -162,7 +174,7 @@ try {
       const tags = diagnostic.match(
         /OMNI_(?:PROCESS|PROFILE|HELPER)_[A-Za-z0-9_-]+|CS[0-9]{4}|EACCES|EPERM|MODULE_NOT_FOUND|ENOENT/g,
       );
-      const trace = join(args[args.indexOf('-File') + 5], 'stages');
+      const trace = join(args[3], 'stages');
       const steps = existsSync(trace) ? readFileSync(trace, 'utf8').trim() : 'not-started';
       console.log(
         'Windows helper',
@@ -303,6 +315,7 @@ if (process.argv[2] === 'cancel') {
   console.log('Windows AppContainer: read, edit, long create, Node, TypeScript and PowerShell passed');
 } finally {
   childProcess.spawn = original;
+  childProcess.spawnSync = originalSync;
   syncBuiltinESMExports();
   rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
