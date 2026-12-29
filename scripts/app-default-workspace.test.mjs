@@ -19,7 +19,7 @@ try {
   child = fork('services/web/dist/app-entry.js', [], {
     env: { ...process.env, OMNICODE_HOME: root, CI: '1', OMNICODE_AUTO_BUILD: '0' },
     windowsHide: true,
-    detached: true,
+    detached: false,
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
   });
   const stderr = [];

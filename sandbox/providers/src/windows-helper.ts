@@ -69,7 +69,7 @@ public static class OmniWindowsIsolation {
   [DllImport("kernel32.dll", SetLastError = true)] static extern uint ResumeThread(IntPtr thread);
   [DllImport("kernel32.dll", SetLastError = true)] static extern uint WaitForSingleObject(IntPtr handle, uint ms);
   [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetExitCodeProcess(IntPtr process, out uint code);
-  [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetTokenInformation(IntPtr token, int klass, out int value, int size, out int returned);
+  [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetTokenInformation(IntPtr token, int klass, out int value, int size, out int returned);
   [DllImport("kernel32.dll", SetLastError = true)] static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, int flags, ref IntPtr size);
   [DllImport("kernel32.dll", SetLastError = true)] static extern bool UpdateProcThreadAttribute(IntPtr list, uint flags, IntPtr attribute, IntPtr value, IntPtr size, IntPtr previous, IntPtr returnSize);
   [DllImport("kernel32.dll", SetLastError = true)] static extern void DeleteProcThreadAttributeList(IntPtr list);
@@ -87,7 +87,7 @@ public static class OmniWindowsIsolation {
     }
     b.Append('\\', slashes * 2); b.Append('"'); return b.ToString();
   }
-  static string Decode(string value) => Encoding.UTF8.GetString(Convert.FromBase64String(value));
+  static string Decode(string value) { return Encoding.UTF8.GetString(Convert.FromBase64String(value)); }
   static void Grant(string path, SecurityIdentifier sid, FileSystemRights rights, bool remove) {
     var info = Directory.GetAccessControl(path);
     var rule = new FileSystemAccessRule(sid, rights, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow);
@@ -105,6 +105,7 @@ public static class OmniWindowsIsolation {
     IntPtr sidPtr = IntPtr.Zero, attrs = IntPtr.Zero, value = IntPtr.Zero, job = IntPtr.Zero, environment = IntPtr.Zero;
     PROCESS_INFORMATION pi = new PROCESS_INFORMATION(); SecurityIdentifier sid = null;
     bool profileCreated = false;
+    bool processExited = false;
     string tempPath = null;
     try {
       var profileResult = CreateAppContainerProfile(name, "OmniOperatorCode", "Disposable OmniOperatorCode task", IntPtr.Zero, 0, out sidPtr);
@@ -154,9 +155,12 @@ public static class OmniWindowsIsolation {
       if (!AssignProcessToJobObject(job, pi.hProcess)) return 11;
       if (ResumeThread(pi.hThread) == 0xffffffff) return 12;
       WaitForSingleObject(pi.hProcess, INFINITE);
-      if (!GetExitCodeProcess(pi.hProcess, out var exit)) return 13;
+      uint exit;
+      if (!GetExitCodeProcess(pi.hProcess, out exit)) return 13;
+      processExited = true;
       return (int)Math.Min(exit, 255);
     } finally {
+      if (pi.hProcess != IntPtr.Zero && !processExited) { try { TerminateProcess(pi.hProcess, 1); } catch {} }
       Close(pi.hThread); Close(pi.hProcess);
       if (attrs != IntPtr.Zero) { DeleteProcThreadAttributeList(attrs); Marshal.FreeHGlobal(attrs); }
       if (value != IntPtr.Zero) Marshal.FreeHGlobal(value);
@@ -168,6 +172,7 @@ public static class OmniWindowsIsolation {
       if (profileCreated) { try { DeleteAppContainerProfile(name); } catch {} }
     }
   }
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateProcess(IntPtr process, uint code);
   [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int nStdHandle);
   [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
 }

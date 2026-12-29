@@ -68,10 +68,9 @@ function launch(root: string) {
   );
   const child = spawn(process.execPath, [file], {
     env,
-    // The daemon must not inherit a caller's console. `windowsHide` hides the
-    // detached Windows process, while the Unix branch keeps the existing
-    // independent lifecycle used by the local socket transport.
-    detached: true,
+    // Keep the daemon independent on Unix. Windows detached processes get a
+    // console of their own, so the GUI path must stay attached but hidden.
+    detached: process.platform !== 'win32',
     stdio: 'ignore',
     cwd: root,
     windowsHide: true,
