@@ -8,15 +8,6 @@ import { parse } from 'yaml';
 import { protocolCatalogues } from '../product/web/src/schema.ts';
 
 const sha = (data) => createHash('sha256').update(data).digest('hex');
-export function includeRuntimeFile(file) {
-  // Discard development-only material while preserving distributable code,
-  // metadata, type declarations and complete upstream licenses.
-  return (
-    !file.startsWith('.') &&
-    !file.endsWith('.map') &&
-    !/^(?:node_modules|test|tests|__tests__|benchmark|spec|tsconfig\.json|eslint\.config\.js)$/.test(file)
-  );
-}
 function revision() {
   try {
     const git = (...args) =>
@@ -125,6 +116,7 @@ export function inventory({ base, platform, packages, edges, web }) {
   const sources = [
     'scripts/web-build.mjs',
     'scripts/product-package.mjs',
+    'scripts/product-runtime-files.mjs',
     'scripts/product-package-guides.mjs',
     'docs/specifications/PRODUCT.md',
     'docs/specifications/WEB.md',

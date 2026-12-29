@@ -18,7 +18,8 @@ import {
 } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
-import { includeRuntimeFile, inventory } from './product-inventory.mjs';
+import { inventory } from './product-inventory.mjs';
+import { visitRuntime } from './product-runtime-files.mjs';
 import { packageGuides } from './product-package-guides.mjs';
 
 assert.equal(process.versions.node, '24.16.0');
@@ -37,7 +38,6 @@ const guides = packageGuides(
 const target = resolve(process.env.OMNI_PRODUCT_OUT || 'dist');
 mkdirSync(target, { recursive: true });
 const path = mkdtempSync(join(target, 'omnicode-' + platform + '-'));
-const lib = join(path, 'lib', 'node_modules');
 const bin = join(path, 'bin');
 mkdirSync(bin, { recursive: true });
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -80,50 +80,11 @@ else {
 }
 assert.equal(hash(readFileSync(runtime)), pinned[platform], 'Node digest mismatch');
 chmodSync(runtime, 0o755);
-const installed = new Map();
-const edges = new Map();
-function dependency(name, parent) {
-  let root = parent;
-  while (!existsSync(join(root, 'node_modules', name, 'package.json'))) {
-    assert.notEqual(dirname(root), root, 'Missing ' + name);
-    root = dirname(root);
-  }
-  const dir = realpathSync(join(root, 'node_modules', name)),
-    at = join(lib, name);
-  const pkg = JSON.parse(readFileSync(join(dir, 'package.json')));
-  if (installed.has(name)) {
-    assert.equal(installed.get(name), pkg.version);
-    return;
-  }
-  installed.set(name, pkg.version);
-  edges.set(name, Object.keys(pkg.dependencies ?? {}).sort());
-  mkdirSync(at, { recursive: true });
-  if (name.startsWith('@omnioperator/')) {
-    cpSync(join(dir, 'dist'), join(at, 'dist'), {
-      recursive: true,
-      filter: (file) => !file.endsWith('.map'),
-    });
-    const exports = Object.fromEntries(
-      Object.entries(pkg.exports).map(([k, v]) => [
-        k,
-        { types: v.types.replace('./src/', './dist/').replace(/\.ts$/, '.d.ts'), import: v.import },
-      ]),
-    );
-    writeFileSync(
-      join(at, 'package.json'),
-      JSON.stringify({ name, type: 'module', version: pkg.version, exports }),
-    );
-  } else {
-    cpSync(dir, at, {
-      recursive: true,
-      dereference: true,
-      filter: (file) => includeRuntimeFile(basename(file)),
-    });
-  }
-  for (const k of Object.keys(pkg.dependencies ?? {})) dependency(k, dir);
-}
-for (const n of ['omnicode', 'product-daemon', 'product-delivery'])
-  dependency('@omnioperator/' + n, process.cwd());
+const { packages: installed, edges } = visitRuntime(process.cwd(), (name, read) => {
+  const destination = join(path, name);
+  mkdirSync(dirname(destination), { recursive: true });
+  writeFileSync(destination, read(), { flag: 'wx' });
+});
 const cli = 'lib/node_modules/@omnioperator/omnicode/dist/index.js';
 writeFileSync(
   join(bin, 'omnicode'),

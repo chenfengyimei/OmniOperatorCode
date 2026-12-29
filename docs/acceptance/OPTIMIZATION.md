@@ -578,3 +578,15 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 
 模型均为本地脚本。专用客机有真实的文件、进程和隔离执行，合成执行端不计入隔离结果。未覆盖实网供应商、Windows 和 Linux 原生桌面、安装包、系统剪贴板写入或整日运行。
 - 另测 `OMNI_MODULE_LARGE=wide`，1,600 个文件、39.60 MiB 填充通过。改为 `many` 时，4,608 个文件（含目标文件）两次出现 `MODEL_INVALID` 和 `bridge-lost`，未观察到目标写入。该组合保持开放。
+
+## O05 三端检查复验
+
+[首次排队的旧提交](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52446469132)最终三端均报告首页缺少 CODING_MATRIX 入口，已由 `72e3f1b` 修正。[复验矩阵](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52452741698)使用 `2d5661a14aa49461c186ab806d16b39137b1b2ed`。Windows x64 通过 1,717 项、跳过 71 项，OWA 重启用例 3,027 ms，协调 7 项通过。Ubuntu x64 通过 1,723 项、跳过 65 项。两端独立内核 Mock 效果各一次，无残留。macOS 首次及第一次补跑因托管 ARM64 容量不足，均未分配运行机。相同提交在本机 macOS ARM64 完整 `verify` 通过 1,747 项、跳过 41 项，独立内核通过。本机记录与 Actions 分列。
+
+## O10-C 客机同步与构建清单
+
+2026-12-29，基于 `2d5661a`，macOS ARM64、Node 24.16.0、pnpm 11.25.0。专用 Linux ARM64 客机新清单 SHA-256 为 `989435072d93c9e609f3ee4ef0262e2fa22fbe20455da3aa0e2eadd93052f79f`。
+
+- 旧实现逐一替换清单副本中的摘要时，仅能识别 rt-loop 入口。storage 协调器、rt-loop 批次、rt-budget 接续、工程容量、rt-worker、rt-composition 入口和 RT01 JSON 共七项漏报。修改后同一组 8 项均触发更新。
+- `test:product-integrity` 改前通过 34 项拒绝，改后保留原结果并增加依赖闭包、导出、文件增删、第三方、声明、浏览器资源和残留输出测试。与干净导出对照，旧包 76 个依赖中有 6 个已改名模块的残留输出。重打包只去掉这 3 对 JS 和类型声明，保留文件仅 BUILD.json 因输入指纹变化。未删除工作区文件。
+- 源码模式 `product-pair.mjs --resume … --sync-runtime` 实测更新一次，重复检查未生成新配对。Chromium 经 `OMNI_MODULE_ROUTING=1` 在新配对上运行三个模块，共用测试失败后原 API Worker 修复、复验并写回。模型为回环脚本。未验证已安装应用升级、WSL2 和外部供应商。

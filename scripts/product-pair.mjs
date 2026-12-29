@@ -144,135 +144,6 @@ function manifest(pair) {
   assert.equal(m.platform, 'linux-arm64');
   return m;
 }
-function stale(m) {
-  const source = dirname(import.meta.dirname);
-  return [
-    ['infrastructure/execution', 'execution', 'index'],
-    ['infrastructure/execution', 'execution', 'qualification-v1'],
-    ['kernel/composition', 'composition', 'qualification-v1'],
-    ['kernel/composition', 'composition', 'development-v1'],
-    ['runtime/contracts', 'rt-contracts', 'tool-policy-v1'],
-    ['runtime/contracts', 'rt-contracts', 'rejection-v1'],
-    ['runtime/contracts', 'rt-contracts', 'observation-v1'],
-    ['runtime/context', 'rt-context', 'index'],
-    ['runtime/loop', 'rt-loop', 'attempt'],
-    ['runtime/providers', 'rt-providers', 'failures'],
-    ['runtime/providers', 'rt-providers', 'transport'],
-    ['runtime/providers', 'rt-providers', 'replay'],
-    ['runtime/gateway', 'rt-gateway', 'observation-v1'],
-    ['runtime/core', 'rt-core', 'index'],
-    ['runtime/loop', 'rt-loop', 'index'],
-    ['runtime/composition', 'rt-composition', 'managed-v1'],
-    ['runtime/composition', 'rt-composition', 'worker-slots'],
-    ['runtime/composition', 'rt-composition', 'dispatch-v1'],
-    ['runtime/composition', 'rt-composition', 'dispatch-binding'],
-    ['runtime/recovery', 'rt-recovery', 'index'],
-    ['owa/adapters', 'owa-adapters', 'dispatch-v1'],
-    ['owa/adapters', 'owa-adapters', 'capacity'],
-    ['owa/adapters', 'owa-adapters', 'channel-binding'],
-    ['owa/adapters', 'owa-adapters', 'facts-v1'],
-    ['arcs/sdk', 'arcs-sdk', 'index'],
-    ['arcs/sdk', 'arcs-sdk', 'dependencies'],
-    ['arcs/sdk', 'arcs-sdk', 'governance'],
-    ['owa/composition', 'owa-composition', 'relationships'],
-    ['owa/composition', 'owa-composition', 'notice-state'],
-    ['owa/composition', 'owa-composition', 'delivery'],
-    ['owa/core', 'owa-core', 'main'],
-    ['owa/adapters', 'owa-adapters', 'index'],
-    ['owa/composition', 'owa-composition', 'index'],
-    ['owa/composition', 'owa-composition', 'reporting'],
-    ['owa/composition', 'owa-composition', 'summary-prompt'],
-    ['owa/composition', 'owa-composition', 'intervention'],
-    ['owa/composition', 'owa-composition', 'handoff'],
-    ['runtime/tools', 'rt-tools', 'projection-v2'],
-    ['runtime/tools', 'rt-tools', 'parameters'],
-    ['runtime/tools', 'rt-tools', 'index'],
-    ['coding/core', 'cp-core', 'development-limits'],
-    ['coding/core', 'cp-core', 'operations'],
-    ['coding/host', 'engineering-host', 'result'],
-    ['product/composition', 'product-host', 'turn-approval'],
-    ['coding/core', 'cp-core', 'tree'],
-    ['coding/core', 'cp-core', 'scope'],
-    ['coding/core', 'cp-core', 'path-matcher'],
-    ['coding/host', 'engineering-host', 'candidate-scope'],
-    ['coding/host', 'engineering-host', 'workspace-v1'],
-    ['coding/host', 'engineering-host', 'ledger'],
-    ['product/persistence', 'product-store', 'sqlite'],
-    ['coding/host', 'engineering-host', 'snapshot-v1'],
-    ['infrastructure/project-store', 'project-store', 'vault'],
-    ['infrastructure/project-store', 'project-store', 'sqlite'],
-    ['sandbox/providers', 'sb-providers', 'input-limits'],
-    ['runtime/budget', 'rt-budget', 'index'],
-    ['runtime/budget', 'rt-budget', 'input-v1'],
-    ['runtime/providers', 'rt-providers', 'catalogue-v1'],
-    ['runtime/providers', 'rt-providers', 'catalogue'],
-    ...['definition', 'official', 'china', 'aggregators', 'cloud', 'compatible'].map((section) => [
-      'runtime/providers',
-      'rt-providers',
-      'catalogue/' + section,
-    ]),
-    ['sandbox/providers', 'sb-providers', 'container'],
-    ['owa/composition', 'owa-composition', 'module-progress'],
-    ['owa/composition', 'owa-composition', 'progress'],
-    ['owa/composition', 'owa-composition', 'work-store'],
-    ['owa/composition', 'owa-composition', 'receipt-pages'],
-    ['sandbox/providers', 'sb-providers', 'engine'],
-    ['coding/host', 'engineering-host', 'diagnostics'],
-    ['coding/host', 'engineering-host', 'index'],
-    ['sandbox/providers', 'sb-providers', 'development-guest'],
-    ['product/composition', 'product-host', 'diagnostics'],
-    ['owa/core', 'owa-core', 'scheduler'],
-    ['owa/core', 'owa-core', 'index'],
-    ['owa/contracts', 'ow-contracts', 'record-v1'],
-    ['owa/core', 'owa-core', 'registry'],
-    ['owa/core', 'owa-core', 'graph'],
-    ['owa/core', 'owa-core', 'policy'],
-    ['owa/composition', 'owa-composition', 'evidence'],
-    ['owa/composition', 'owa-composition', 'communication'],
-    ['protocols', 'protocols', 'json'],
-    ['protocols', 'protocols', 'record-v1'],
-    ['owa/core', 'owa-core', 'proposals'],
-    ['owa/core', 'owa-core', 'repair'],
-    ['owa/core', 'owa-core', 'capacity'],
-    ['owa/core', 'owa-core', 'watchdog'],
-    ['owa/core', 'owa-core', 'intervention-request'],
-    ['owa/composition', 'owa-composition', 'control-store'],
-    ['product/web', 'wb-contracts', 'schema'],
-    ['product/composition', 'product-host', 'bridge'],
-    ['product/composition', 'product-host', 'candidate-transfer'],
-    ['product/composition', 'product-host', 'guest'],
-    ['product/composition', 'product-host', 'link'],
-    ['product/composition', 'product-host', 'turn-budget'],
-    ['product/composition', 'product-host', 'model-context'],
-    ['product/composition', 'product-host', 'verification'],
-    ['product/composition', 'product-host', 'engineering'],
-    ['product/composition', 'product-host', 'build-files'],
-    ['product/composition', 'product-host', 'build-target'],
-    ['product/composition', 'product-host', 'worker-steps'],
-    ['product/composition', 'product-host', 'worker-receipts'],
-    ['product/composition', 'product-host', 'worker-directory'],
-    ['product/composition', 'product-host', 'worker-repair'],
-    ['product/composition', 'product-host', 'worker-model'],
-    ['product/composition', 'product-host', 'worker-progress'],
-    ['product/composition', 'product-host', 'subagent'],
-    ['product/composition', 'product-host', 'development-team'],
-    ['product/composition', 'product-host', 'module-read'],
-    ['product/composition', 'product-host', 'module-tools'],
-    ['product/composition', 'product-host', 'module-view'],
-    ['product/composition', 'product-host', 'module-search'],
-    ['product/composition', 'product-host', 'module-proposal'],
-    ['product/composition', 'product-host', 'dispatch-budget'],
-    ['product/composition', 'product-host', 'module-progress'],
-    ['product/composition', 'product-host', 'harness-prompts'],
-    ['product/composition', 'product-host', 'team-tasks'],
-    ['product/composition', 'product-host', 'main'],
-    ['product/composition', 'product-host', 'review'],
-  ].some(
-    ([src, name, file]) =>
-      hash(readFileSync(join(source, src, 'dist', file + '.js'))) !==
-      m.files['lib/node_modules/@omnioperator/' + name + '/dist/' + file + '.js'],
-  );
-}
 function upgrade() {
   const source = dirname(import.meta.dirname);
   assert.equal(import.meta.dirname, join(source, 'scripts'));
@@ -332,7 +203,6 @@ CHECK
 `,
     archive,
   );
-  assert(!stale(manifest(pair)));
   return pair;
 }
 let pairing = { ...old, boot };
@@ -349,9 +219,17 @@ if (resume) {
   assert.deepEqual({ ...pairing, boot: current.boot }, current);
   if (current.versioned || sync) {
     const existing = manifest(current);
-    if (sync && stale(existing)) {
-      pairing = upgrade();
-      updated = true;
+    if (sync) {
+      // Installed applications ship the pairing script without repository
+      // build tools. Only a source installation can request this comparison.
+      const root = dirname(import.meta.dirname);
+      assert.equal(import.meta.dirname, join(root, 'scripts'));
+      const { guestRuntimeChanged } = await import('./product-runtime-files.mjs');
+      if (guestRuntimeChanged(root, existing.files)) {
+        pairing = upgrade();
+        assert(!guestRuntimeChanged(root, manifest(pairing).files));
+        updated = true;
+      }
     }
   }
   if (current.boot === boot && !updated) {
