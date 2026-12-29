@@ -69,7 +69,8 @@ function reply(body, actions) {
 
 export async function exerciseSuper({ first, call, workspace }) {
   const actions = [],
-    writes = [];
+    writes = [],
+    preparations = [];
   let failure, browser;
   const server = createServer(async (req, res) => {
     try {
@@ -117,6 +118,7 @@ export async function exerciseSuper({ first, call, workspace }) {
       if (!r.url().endsWith('/workbench/v1')) return;
       const { body } = r.postDataJSON();
       if (body.key) writes.push(body.action);
+      if (body.action === 'prepareBuild') preparations.push(body);
     });
     const send = async (action, click) => {
       const [response] = await Promise.all([
@@ -161,8 +163,30 @@ export async function exerciseSuper({ first, call, workspace }) {
     const trace = await call({ action: 'toolTrace', run: data.id });
     assert(trace.operations.length >= 3 && trace.operations.every((item) => item.result && item.stop));
     assert.deepEqual(actions, ['plan', 'read', 'edit', 'test', 'report', 'summary']);
-    for (const name of ['prepareBuild', 'submit', 'decide'])
+    for (const name of ['create', 'submit', 'decide'])
       assert.equal(writes.filter((x) => x === name).length, 1);
+    // The first save replaces the empty starter with a real indexed file.
+    // Each scope must have one distinct binding and one accepted write.
+    for (
+      let n = 0;
+      n < 100 && (preparations.length < 2 || (await call({ action: 'buildDefaults' })).state !== 'ready');
+      n++
+    )
+      await wait(100);
+    assert.equal((await call({ action: 'buildDefaults' })).state, 'ready');
+    assert.deepEqual(
+      writes.filter((name) => ['prepareBuild', 'submit', 'decide'].includes(name)),
+      ['prepareBuild', 'submit', 'decide', 'prepareBuild'],
+    );
+    assert.notEqual(preparations[0].stamp, preparations[1].stamp);
+    assert.notEqual(preparations[0].key, preparations[1].key);
+    for (const change of preparations) {
+      const { intent } = await call({ action: 'lookup', intent: change.key });
+      assert.equal(intent.state, 'accepted');
+    }
+    const view = await call({ action: 'buildOptions' });
+    assert.deepEqual(view.writable, [0]);
+    assert.equal((await call({ action: 'files', index: view.index, after: 0 })).items[0].file, file);
     assert(!writes.includes('configureBuild'));
     if (failure) throw failure;
     console.log(

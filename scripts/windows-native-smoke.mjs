@@ -180,7 +180,7 @@ try {
         'Windows helper',
         stage,
         code,
-        tags?.slice(0, 5) ?? [],
+        tags?.slice(0, 12) ?? [],
         /^[a-z0-9 -]{1,180}$/.test(steps) ? steps : 'invalid',
       );
     });
@@ -212,6 +212,22 @@ if (process.argv[2] === 'cancel') {
   fs.closeSync(input);
   fs.closeSync(output);
   if(result.status!==0 || !fs.readFileSync(process.env.TEMP+'/log','utf8').startsWith(process.version)) process.exit(74);
+  const system=process.env.SystemRoot+'/System32/';
+  const shell=system+'WindowsPowerShell/v1.0/powershell.exe';
+  const ps="[IO.File]::WriteAllText($env:OMNI_MARK,'ok'); Write-Output 'sample'; exit 7";
+  for (const [kind, exe, argv, detached] of [
+    ['cmd',system+'cmd.exe',['/d','/c','echo sample'],true],
+    ['ps',shell,['-NoLogo','-NoProfile','-NonInteractive','-Command',ps],true],
+    ['encoded',shell,['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(ps,'utf16le').toString('base64')],true],
+    ['hidden',shell,['-NoLogo','-NoProfile','-NonInteractive','-Command',ps],false],
+  ]) {
+    const path=process.env.TEMP+'/'+kind;
+    const from=fs.openSync('candidate.json','r'), to=fs.openSync(path,'wx+');
+    const r=spawnSync(exe,argv,{env:{...process.env,OMNI_MARK:path+'.ok'},windowsHide:true,detached,stdio:[from,to,to],timeout:4500});
+    fs.closeSync(from);
+    fs.closeSync(to);
+    process.stderr.write('OMNI_GUEST_'+kind+'_'+(r.error?.code??r.status)+'_'+Number(fs.existsSync(path+'.ok'))+'_'+fs.statSync(path).size+' ');
+  }
 } else {
   fs.writeFileSync('out/result.txt', 'appcontainer-ok', {flag:'wx'});
 }

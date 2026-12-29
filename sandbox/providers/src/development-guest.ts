@@ -43,6 +43,11 @@ function windowsEnvironment() {
     SystemDrive: systemRoot.slice(0, 2),
     ComSpec: join(systemRoot, 'System32', 'cmd.exe'),
     PROCESSOR_ARCHITECTURE: 'AMD64',
+    OS: 'Windows_NT',
+    PATHEXT: '.COM;.EXE;.BAT;.CMD',
+    ProgramFiles: join(systemRoot.slice(0, 3), 'Program Files'),
+    ProgramData: join(systemRoot.slice(0, 3), 'ProgramData'),
+    PSModulePath: join(dirname(systemPowerShell), 'Modules'),
     LOCALAPPDATA: temp,
     APPDATA: temp,
     NODE_OPTIONS: '--preserve-symlinks-main --preserve-symlinks',
@@ -372,20 +377,22 @@ async function runWindowsCheck(
     log = fd;
     // Windows PowerShell otherwise chooses its console encoding and may
     // append serialized progress records to the redirected output.
-    const command =
-      program === systemPowerShell
-        ? [
-            ...args.slice(0, -2),
-            '-OutputFormat',
-            'Text',
-            '-Command',
-            "$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);\n" +
-              args.at(-1),
-          ]
-        : args;
+    const shell = program === systemPowerShell;
+    const started = join(dir, 'started');
+    const command = shell
+      ? [
+          ...args.slice(0, -2),
+          '-OutputFormat',
+          'Text',
+          '-Command',
+          "[IO.File]::WriteAllText($env:OMNI_START,'1'); $ProgressPreference='SilentlyContinue'; " +
+            '[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);\n' +
+            args.at(-1),
+        ]
+      : args;
     const child = spawn(program, command, {
       cwd,
-      env,
+      env: shell ? { ...env, OMNI_START: started } : env,
       stdio: [input, fd, fd],
       windowsHide: true,
       detached: true,
@@ -405,6 +412,9 @@ async function runWindowsCheck(
     const code = await new Promise<number | null>((resolve) => child.once('close', resolve));
     clearTimeout(timer);
     clearInterval(guard);
+    // An exit from the console host before it dispatches the command
+    // cannot certify success, even if the OS returned zero.
+    if (shell && code === 0 && !existsSync(started)) reason ??= 'ENOEXEC';
     const size = fstatSync(fd).size;
     if (size > inputLimits.total) reason ??= 'EFBIG';
     const buffer = Buffer.alloc(65536);
