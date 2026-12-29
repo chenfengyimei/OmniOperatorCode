@@ -375,7 +375,11 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         ['owa-composition', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/owa-composition/module-v1' &&
         local(target) === 'owa/composition/src/module-v1.ts' &&
-        (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
+        (layer.name === 'tests' ||
+          [
+            'product/composition/src/engineering.ts',
+            'product/composition/src/engineering-capacity.ts',
+          ].includes(local(file)))) ||
       (spec === '@omnioperator/owa-composition/work-v2' &&
         local(target) === 'owa/composition/src/work-v2.ts' &&
         (layer.name === 'tests' || local(file) === 'product/composition/src/development-team.ts')) ||

@@ -21,12 +21,7 @@ import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
 import { type Options, openProject } from '@omnioperator/owa-composition';
 import { control } from '@omnioperator/owa-composition/control-v1';
-import {
-  assessWork,
-  type WorkScope,
-  withWorkScope,
-  workResult,
-} from '@omnioperator/owa-composition/module-v1';
+import { withWorkScope, workResult } from '@omnioperator/owa-composition/module-v1';
 import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { validate as checkRecord } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
@@ -49,16 +44,13 @@ import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { developerCriteria, engineeringLimits, fitsInstruction } from './build-budget.js';
 import {
   additionalChecks,
-  checkable,
   checkSuite,
   creationRoots,
   creationTargets,
   extendedRegression,
   fixedSuite,
-  groupSuite,
   insideDirectories,
   starterFile,
-  testEntry,
   timedSuite,
 } from './build-files.js';
 import {
@@ -73,7 +65,7 @@ import { plainName, requestBody, requestedTarget, TargetError, targetFiles } fro
 import { summarizeCases } from './cases.js';
 import { teamDriver } from './development-team.js';
 import { diagnosticOutput, diagnostics } from './diagnostics.js';
-import { parentRequests, sequential } from './dispatch-budget.js';
+import { sequential } from './dispatch-budget.js';
 import {
   boundEngine,
   declaration,
@@ -95,11 +87,19 @@ import { recordReview } from './review.js';
 import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
 import { developmentWindow, diagnosticWallMs, engineeringLeaseMs } from './turn-budget.js';
 import { type FailedTest, suiteController, policy as verificationPolicy } from './verification.js';
+import { BuildStopped, buildCapacity, pinnedEntries } from './engineering-capacity.js';
 import { taskGroups } from './worker-planning.js';
 import { matchOperations } from './worker-receipts.js';
 import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
 
 export { fitsInstruction } from './build-budget.js';
+export {
+  BuildStopped,
+  buildCapacity,
+  pinnedEntries,
+  requireCapacity,
+  requiredRequests,
+} from './engineering-capacity.js';
 
 // Creation roots are a separate candidate-only grant. Original files use
 // the exact read and write lists, including during restoration.
@@ -369,121 +369,6 @@ export type Instrument = {
   usage: (n: number) => void;
   valid: () => boolean;
 };
-
-export function requiredRequests(spec: Plan['spec'], groups: number) {
-  return (groups > 1 ? groups : 0) + parentRequests(spec, groups) + Number(!spec.direct);
-}
-
-// A fixed syntax check has a specific input. A project suite is not line or per-file coverage.
-export function buildCapacity(
-  spec: Plan['spec'],
-  model: Pick<ModelSettings, 'provider' | 'rate'>,
-  approval: string,
-) {
-  const segment = engineeringLimits(model, spec.context?.window);
-  const unit = spec.suite;
-  const selected = spec.checkBase
-    ? undefined
-    : spec.files.find((file) => {
-        if (!checkable.test(file) || testEntry.test(file)) return false;
-        try {
-          return (
-            hash(timedSuite(checkSuite(file, true, spec.target?.lines), spec.regression)) === hash(unit) ||
-            (unit.program === 'node' &&
-              ['--check', '-c'].includes(unit.args[0] ?? '') &&
-              unit.args.length === 2 &&
-              unit.args[1]?.replace(/^\.\//, '') === file)
-          );
-        } catch {
-          return false;
-        }
-      });
-  const required = spec.target
-    ? targetFiles(spec.target)
-    : creationTargets(spec).length
-      ? creationTargets(spec)
-      : spec.writable.length === 1
-        ? spec.writable.slice()
-        : [];
-  const scope: WorkScope = {
-    mode: 'change',
-    primary: 'developer',
-    advisors: spec.independentReview ? ['reviewer'] : [],
-    environment: 'linux-container',
-    approval,
-    targets: spec.files,
-    required: spec.units ? [] : required,
-    checks: [{ id: 'unit', covers: selected ? [selected] : spec.files }],
-    tools: {
-      read: 'read',
-      edit: 'edit',
-      ...(spec.createRoots?.length ? { create: 'create' } : {}),
-      test: 'test',
-      auxiliary: [...spec.extras, ...diagnostics(spec)],
-    },
-    createRoots: spec.createRoots,
-    minimum: { tokens: 1, costMicros: 0, durationMs: 1000 },
-    optionalRequests: spec.mainReport ? 1 : 0,
-  };
-  const access = {
-    remainingMs: Math.max(0, spec.expires - Date.now()),
-    planning: !spec.direct,
-    authorized: true,
-    environment: scope.environment,
-    capabilities: [
-      'read',
-      'edit',
-      ...(spec.createRoots?.length ? ['create'] : []),
-      'test',
-      ...spec.extras,
-      ...diagnostics(spec),
-    ],
-  };
-  // A batch may validate one complete module and hand the remaining ones
-  // back to Main. Forecast all requested targets even when progress may be
-  // partial. OWA still checks the actual scope and ledger at dispatch.
-  const forecast = (capacity: typeof segment) =>
-    assessWork(spec.units ? { ...scope, required } : scope, {
-      ...access,
-      ...capacity.perRun,
-      requests: capacity.requests,
-    });
-  const initial = forecast(segment);
-  const reservation = initial.fits ? segment : engineeringLimits(model, spec.context?.window, initial.need);
-  const assessment = initial.fits ? initial : forecast(reservation);
-  const groupCheck = groupSuite(spec.files);
-  const covered = selected
-    ? [selected]
-    : spec.checkBase || (groupCheck && hash(timedSuite(groupCheck, spec.regression)) === hash(unit))
-      ? spec.files
-      : [];
-  return { scope, assessment, ...reservation, selected, covered };
-}
-export function requireCapacity(spec: Plan['spec'], model: Pick<ModelSettings, 'provider' | 'rate'>) {
-  const { assessment } = buildCapacity(spec, model, spec.base);
-  if (assessment.issues.includes('coverage')) throw new TargetError('TARGET_COVERAGE');
-  if (!assessment.fits) throw new TargetError('TARGET_BUDGET');
-}
-
-// Only issued after the developer has settled, including all tool receipts.
-// Interruptions, unknown effects and lost replies never use this path.
-export class BuildStopped extends Error {
-  readonly reason: 'PLAN_REJECTED' | 'NO_CHANGE' | 'NO_PROGRESS' | 'TARGET_MISMATCH' | 'TARGET_CONTENT';
-  constructor(reason: BuildStopped['reason']) {
-    super(reason);
-    this.reason = reason;
-  }
-}
-export function pinnedEntries({ spec, content, chunks }: Plan): FileEntry[] {
-  const entries: FileEntry[] = content.map((file, i) => {
-    const name = spec.files[i],
-      bytes = chunks.get(file.name);
-    requireThat(name && bytes && hash(['content', name]) === file.name, 'CONFLICT');
-    return [name, new TextDecoder('utf8', { fatal: true, ignoreBOM: true }).decode(bytes)];
-  });
-  requireThat(treeDigest(entries) === spec.base, 'CONFLICT');
-  return entries;
-}
 
 export async function build(
   directory: string,
