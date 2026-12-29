@@ -210,15 +210,24 @@ async function exercise(name, creating = true) {
     const mixed = name.startsWith('mixed');
     const dynamic = mixed || name === 'starter';
     const starter = ['frontend/index.html', 'backend/server.js', 'visualization/chart.js'];
-    const final = mixed
-      ? [...edit, ['lib/chart.js', 'export const version=2;'], ['lib/colors/data.json', '[1,2]']]
-      : dynamic
-        ? [...starter.map((file, i) => [file, web[i][1]]), ['frontend/assets/colors.css', 'body{color:red}']]
-        : legacy
-          ? web.slice(0, 1)
-          : creating
-            ? web
-            : edit;
+    const bulk = name === 'bulk';
+    const final = bulk
+      ? Array.from({ length: process.argv.includes('--bulk-256') ? 256 : 64 }, (_, i) => [
+          'src/part' + i + '.js',
+          'export const n=' + i + ';',
+        ])
+      : mixed
+        ? [...edit, ['lib/chart.js', 'export const version=2;'], ['lib/colors/data.json', '[1,2]']]
+        : dynamic
+          ? [
+              ...starter.map((file, i) => [file, web[i][1]]),
+              ['frontend/assets/colors.css', 'body{color:red}'],
+            ]
+          : legacy
+            ? web.slice(0, 1)
+            : creating
+              ? web
+              : edit;
     const base = mixed
       ? [web[2], ['lib/chart.js', starterContent('lib/chart.js')]]
       : dynamic
@@ -227,7 +236,8 @@ async function exercise(name, creating = true) {
           ? final.map(([f]) => [f, starterContent(f)])
           : [web[2]];
     scenario = { base, final, reads: mixed ? 520 : 0 };
-    change('README.md', 'keep this intact');
+    const readme = bulk ? 'X'.repeat(1024 * 1024) : 'keep this intact';
+    change('README.md', readme);
     // Inventory visits the entire lib/ directory before its sibling lib.md.
     // Flat path sorting would put lib.md first and lose the applied receipt.
     if (name === 'mixed-sibling') change('lib.md', 'intact sibling');
@@ -278,15 +288,17 @@ async function exercise(name, creating = true) {
       const result = await wait(job);
       assert.equal(result.state, 'completed', JSON.stringify(result));
     }
-    const text = mixed
-      ? '修改 app.js 并新建 lib/chart.js'
-      : dynamic
-        ? '从零开发前后端和可视化项目'
-        : legacy
-          ? '创建 index.html'
-          : creating
-            ? '创建 index.html、style.css 和 app.js'
-            : '修改 app.js';
+    const text = bulk
+      ? '创建 ' + final.map(([file]) => file).join('、')
+      : mixed
+        ? '修改 app.js 并新建 lib/chart.js'
+        : dynamic
+          ? '从零开发前后端和可视化项目'
+          : legacy
+            ? '创建 index.html'
+            : creating
+              ? '创建 index.html、style.css 和 app.js'
+              : '修改 app.js';
     const job = db.atomic(() =>
       host.submit(
         { project: id, session, key: randomUUID(), mode: 'build', text },
@@ -331,6 +343,62 @@ async function exercise(name, creating = true) {
     const command = { action: 'approve', key: randomUUID(), ticket: ticket.id, digest: ticket.digest };
     const resolve = { ...command, action: 'resolve', key: randomUUID() };
     const apply = () => action(command);
+    const measure = (run) => {
+      const marker = fs.statSync(target('README.md'), { bigint: true });
+      let observed = 0;
+      const result = cut(
+        'readSync',
+        (original, args) => {
+          const n = original(...args);
+          if (fs.fstatSync(args[0], { bigint: true }).ino === marker.ino) observed += n;
+          return n;
+        },
+        run,
+      );
+      // Two snapshots, the final admission baseline and the settlement
+      // scan. Per-file identity checks must not stream this file again.
+      assert.equal(observed, 4 * Buffer.byteLength(readme));
+      return result;
+    };
+    if (name === 'expired-scan') {
+      const journal = db;
+      let expired = false;
+      db = { ...journal, now: () => (expired ? ticket.expires : journal.now()) };
+      const result = cut(
+        'readSync',
+        (original, args) => {
+          const n = original(...args);
+          if (fs.existsSync(target('index.html'))) expired = true;
+          return n;
+        },
+        apply,
+      );
+      assert(expired);
+      assert.equal(result.state, 'review');
+      assert.equal(disk('index.html'), web[0][1]);
+      assert(!fs.existsSync(target('style.css')));
+      assert(!fs.existsSync(target('app.js')));
+      assert.equal(apply().state, 'review');
+      return;
+    }
+    if (name === 'changed-sibling' || name === 'changed-first') {
+      const result = cut(
+        'fsyncSync',
+        (original, args) => {
+          original(...args);
+          if (name === 'changed-sibling') replace('README.md');
+          else change('index.html', 'changed in place');
+        },
+        apply,
+      );
+      assert.equal(result.state, 'review');
+      assert.equal(disk('index.html'), name === 'changed-first' ? 'changed in place' : web[0][1]);
+      assert(!fs.existsSync(target('style.css')));
+      assert(!fs.existsSync(target('app.js')));
+      assert.equal(apply().state, 'review');
+      assert.throws(() => action(resolve), /REVIEW/);
+      return;
+    }
     let result;
     if (name === 'mixed-directory') {
       fs.mkdirSync(target('Lib'));
@@ -360,7 +428,8 @@ async function exercise(name, creating = true) {
       );
       assert.equal(disk('index.html'), web[0][1]);
       assert(!fs.existsSync(target('style.css')));
-    } else if (creating && name !== 'normal') {
+    } else if (bulk) result = measure(apply);
+    else if (creating && name !== 'normal') {
       let count = 0;
       result = cut(
         'fsyncSync',
@@ -398,7 +467,7 @@ async function exercise(name, creating = true) {
       );
       assert.equal(disk('app.js'), edit[0][1]);
     } else result = apply();
-    if ((!dynamic && name !== 'normal') || name === 'mixed-restart') {
+    if ((!dynamic && name !== 'normal' && !bulk) || name === 'mixed-restart') {
       assert.equal(result.state, 'review', name);
       if (legacy) {
         const prior = db.need('delivery-intent', ticket.id);
@@ -500,7 +569,7 @@ async function exercise(name, creating = true) {
       );
     const undo = prepare('undo');
     const revert = { action: 'approve', key: randomUUID(), ticket: undo.id, digest: undo.digest };
-    const restored = action(revert);
+    const restored = bulk ? measure(() => action(revert)) : action(revert);
     assert.equal(restored.state, 'restored', JSON.stringify(restored));
     if (name === 'normal') {
       assert.equal(overview('attention').pending, 0);
@@ -518,7 +587,13 @@ async function exercise(name, creating = true) {
       if (mixed) assert(!fs.existsSync(target('lib')));
       if (name === 'mixed-sibling') assert.equal(disk('lib.md'), 'intact sibling');
     }
-    assert.equal(disk('README.md'), 'keep this intact');
+    assert.equal(disk('README.md'), readme);
+    if (bulk)
+      console.log(
+        'Created and undid',
+        final.length,
+        'files. Unchanged 1 MiB sibling read 4 times per ticket.',
+      );
   } finally {
     await host?.close();
     db?.close();
@@ -530,6 +605,10 @@ try {
     'starter',
     'legacy',
     'normal',
+    'changed-sibling',
+    'changed-first',
+    'expired-scan',
+    'bulk',
     'second-create',
     'complete-create',
     'foreign-file',

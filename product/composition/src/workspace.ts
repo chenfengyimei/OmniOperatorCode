@@ -41,7 +41,12 @@ export function verifyRoot(p: ProductProject, root: string) {
 }
 export const stamp = (v: import('node:fs').BigIntStats) =>
   digest([v.dev, v.ino, v.ctimeNs, v.birthtimeNs, v.mtimeNs, v.size, v.nlink].map(String));
-function read(root: string, file: string, collect: boolean, available: number) {
+function checkedFile<T>(
+  root: string,
+  file: string,
+  available: number,
+  observe: (fd: number, size: number) => T,
+) {
   requireThat(publicPath(file), 'DENIED');
   const full = join(root, file);
   requireThat(realpathSync(full) === full && !outside(root, full), 'DENIED');
@@ -64,31 +69,43 @@ function read(root: string, file: string, collect: boolean, available: number) {
       );
     };
     same();
-    const size = Number(before.size);
-    const chunk = Buffer.alloc(Math.min(size, caps.chunk)),
-      hash = createHash('sha256'),
-      parts: Buffer[] = [],
-      blocks: string[] = [];
-    let pos = 0;
-    while (pos < size) {
-      const n = Math.min(chunk.length, size - pos);
-      let read = 0;
-      while (read < n) {
-        const count = readSync(fd, chunk, read, n - read, pos + read);
-        requireThat(count > 0, 'CONFLICT');
-        read += count;
-      }
-      if (!collect) blocks.push(createHash('sha256').update(chunk.subarray(0, n)).digest('hex'));
-      pos += n;
-      hash.update(chunk.subarray(0, n));
-      if (collect) parts.push(Buffer.from(chunk.subarray(0, n)));
-    }
+    const value = observe(fd, Number(before.size));
     same();
-    const item = validate('pd15', { file, size, digest: hash.digest('hex') });
-    return { item, parts, identity, blocks };
+    return { value, identity };
   } finally {
     closeSync(fd);
   }
+}
+
+function readBytes(fd: number, size: number, mode: 'source' | 'inventory' | 'digest') {
+  const chunk = Buffer.alloc(Math.min(size, caps.chunk)),
+    hash = createHash('sha256'),
+    parts: Buffer[] = [],
+    blocks: string[] = [];
+  let pos = 0;
+  while (pos < size) {
+    const n = Math.min(chunk.length, size - pos);
+    let read = 0;
+    while (read < n) {
+      const count = readSync(fd, chunk, read, n - read, pos + read);
+      requireThat(count > 0, 'CONFLICT');
+      read += count;
+    }
+    if (mode === 'inventory') blocks.push(createHash('sha256').update(chunk.subarray(0, n)).digest('hex'));
+    pos += n;
+    hash.update(chunk.subarray(0, n));
+    if (mode === 'source') parts.push(Buffer.from(chunk.subarray(0, n)));
+  }
+  return { size, digest: hash.digest('hex'), parts, blocks };
+}
+
+function read(root: string, file: string, collect: boolean, available: number) {
+  const { value, identity } = checkedFile(root, file, available, (fd, size) =>
+    readBytes(fd, size, collect ? 'source' : 'inventory'),
+  );
+  const { size, digest, parts, blocks } = value;
+  const item = validate('pd15', { file, size, digest });
+  return { item, parts, identity, blocks };
 }
 // Normalize only source I/O that occurs before publishing an index or reading
 // a preview. An unrelated write failure keeps its original recovery semantics.
@@ -103,11 +120,9 @@ function sourceIO<T>(readSource: () => T) {
     throw e;
   }
 }
-export function inventory(path: string) {
-  const entries: WorkspaceItem[] = [],
-    identities: string[] = [],
-    chunks: string[][] = [],
-    occupied = new PathClaims();
+function walkWorkspace(path: string, visit: (file: string, available: number) => number) {
+  const occupied = new PathClaims();
+  let count = 0;
   let bytes = 0,
     skipped = 0,
     visited = 0;
@@ -128,16 +143,26 @@ export function inventory(path: string) {
       occupied.claim(file, d.isDirectory());
       if (d.isDirectory()) walk(file, depth + 1);
       else {
-        requireThat(entries.length < caps.files, 'BUDGET');
-        const { item, identity, blocks } = read(path, file, false, caps.bytes - bytes);
-        bytes += item.size;
-        entries.push(item);
-        identities.push(identity);
-        chunks.push(blocks);
+        requireThat(++count <= caps.files, 'BUDGET');
+        bytes += visit(file, caps.bytes - bytes);
       }
     }
   }
   sourceIO(() => walk('', 0));
+  return { occupied, visited, bytes, skipped };
+}
+
+export function inventory(path: string) {
+  const entries: WorkspaceItem[] = [],
+    identities: string[] = [],
+    chunks: string[][] = [];
+  const { occupied, visited, bytes, skipped } = walkWorkspace(path, (file, available) => {
+    const { item, identity, blocks } = read(path, file, false, available);
+    entries.push(item);
+    identities.push(identity);
+    chunks.push(blocks);
+    return item.size;
+  });
   return {
     entries,
     identities,
@@ -146,6 +171,23 @@ export function inventory(path: string) {
     visited,
     summary: { files: entries.length, bytes, skipped, digest: digest(entries) },
   };
+}
+
+// Only the per-create gate consumes this view. It compares stamps for
+// original files and exact bytes for each visible creation. Missing digests
+// must never enter an index, ticket, full baseline or settlement.
+export function creationInventory(path: string, created: ReadonlySet<string>) {
+  const entries: { file: string; size: number; digest?: string }[] = [];
+  const identities: string[] = [];
+  const { occupied } = walkWorkspace(path, (file, available) => {
+    const { value, identity } = checkedFile(path, file, available, (fd, size) =>
+      created.has(file) ? { file, size, digest: readBytes(fd, size, 'digest').digest } : { file, size },
+    );
+    entries.push(value);
+    identities.push(identity);
+    return value.size;
+  });
+  return { entries, identities, occupied };
 }
 // Only a checked write to existing files can carry its exact declaration
 // forward. A scan or change of file set always requires a fresh binding.

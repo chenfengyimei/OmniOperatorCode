@@ -82,12 +82,14 @@ export function syntheticExecutor(options) {
     const expected = options.delivery?.(spec, db, id);
     if (expected) {
       assert.equal(treeDigest(spec.verification ? expected.final : expected.base), spec.base);
+      const initial = new Map(expected.base);
+      const primary = expected.base.slice(0, 128).map(([file]) => file);
       assert.deepEqual(spec.files, [
         ...expected.base.map(([file]) => file),
         ...(spec.verification
           ? expected.final
               .map(([file]) => file)
-              .filter((file) => !new Map(expected.base).has(file))
+              .filter((file) => !initial.has(file))
               .sort()
           : []),
       ]);
@@ -95,16 +97,21 @@ export function syntheticExecutor(options) {
       assert.deepEqual(
         spec.suite,
         timedSuite(
-          expected.base.length > 1
-            ? groupSuite(expected.base.map(([file]) => file))
-            : checkSuite(expected.base[0][0], true),
+          expected.base.length > 1 ? groupSuite(primary) : checkSuite(expected.base[0][0], true),
           spec.regression,
         ),
       );
+      if (expected.base.length > primary.length) {
+        assert.deepEqual(spec.checkBase, primary);
+        assert.deepEqual(
+          additionalChecks(spec.files, primary, spec.regression).covers,
+          spec.files.slice(primary.length),
+        );
+      }
       let actions;
       if (spec.verification) {
         assert.deepEqual(spec.createRoots, []);
-        if (expected.final.length > expected.base.length) {
+        if (expected.final.length > expected.base.length && expected.base.length === primary.length) {
           assert.deepEqual(
             spec.checkBase,
             expected.base.map(([file]) => file),
