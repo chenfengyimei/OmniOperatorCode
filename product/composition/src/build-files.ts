@@ -2,10 +2,11 @@ import { lstatSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { validate as command } from '@omnioperator/cp-contracts';
 import { developmentLimits, type FileEntry, pathMatcher } from '@omnioperator/cp-core';
-import { candidateFileLimit, candidateLimits } from '@omnioperator/wb-contracts';
 import type { WorkspaceItem } from '@omnioperator/pd-contracts';
 import { publicPath, requireThat } from '@omnioperator/product-core';
+import { candidateFileLimit, candidateLimits } from '@omnioperator/wb-contracts';
 import { type BuildTarget, checkable, newTargets, plainName } from './build-target.js';
+import type { PathClaims } from './workspace-paths.js';
 
 export const maxBuildFileBytes = candidateLimits.fileBytes;
 const extendedSuiteTimeoutMs = developmentLimits.checkMs;
@@ -512,13 +513,8 @@ export function starterContent(file: string) {
   throw Error('DENIED');
 }
 
-export function occupiedPaths(index: readonly WorkspaceItem[]) {
-  return new Set(index.map((item) => item.file.toUpperCase()));
-}
-
-export function absentFile(root: string, file: string, index: WorkspaceItem[] | ReadonlySet<string>) {
-  const occupied = Array.isArray(index) ? occupiedPaths(index) : index;
-  requireThat(publicPath(file) && !occupied.has(file.toUpperCase()), 'CONFLICT');
+export function absentFile(root: string, file: string, occupied: PathClaims) {
+  requireThat(publicPath(file) && occupied.available(file), 'CONFLICT');
   let parent = root;
   const parts = file.split('/');
   for (const [i, part] of parts.entries()) {
@@ -528,13 +524,9 @@ export function absentFile(root: string, file: string, index: WorkspaceItem[] | 
     requireThat(i + 1 < parts.length && stat.isDirectory() && realpathSync(parent) === parent, 'CONFLICT');
   }
 }
-export function starterBase(
-  root: string,
-  file: string,
-  index: WorkspaceItem[] | ReadonlySet<string>,
-): FileEntry {
+export function starterBase(root: string, file: string, occupied: PathClaims): FileEntry {
   const text = starterContent(file);
-  absentFile(root, file, index);
+  absentFile(root, file, occupied);
   return [file, text];
 }
 
@@ -634,13 +626,14 @@ export function additionalChecks(files: string[], initial: string[], regression?
 // Keep a single unit action. The guest runs the fixed checks for other
 // languages before its primary command and returns one final receipt.
 export function moduleChecks(files: string[], newTests: string[] = []) {
+  const additions = new Set(newTests);
   if (
     !files.length ||
     files.length > candidateFileLimit ||
     files.some(
       (f) =>
         !publicPath(f) ||
-        (testEntry.test(f) && !(behaviorTest(f, 'behavior-v3') && newTests.includes(f))) ||
+        (testEntry.test(f) && !(behaviorTest(f, 'behavior-v3') && additions.has(f))) ||
         !checkable.test(f) ||
         /\.txt$/i.test(f),
     )

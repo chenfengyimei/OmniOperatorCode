@@ -10,6 +10,7 @@ import { changedRange, recentReviews } from './review.js';
 import { readSteps, reportedMembers } from './team-records.js';
 import { roster } from './worker-directory.js';
 import { readSource } from './workspace.js';
+import { occupiedPaths } from './workspace-paths.js';
 
 // Resolve a browser selection against both original inputs and the sealed, verified output.
 // Never use a browser path to open a file, or recover text by parsing the displayed patch.
@@ -40,9 +41,10 @@ export function diffReference(
   const identities = db.need<string[]>('workspace', 'identities');
   const starters = new Set(creationTargets(spec));
   const positions = new Map(items.map((item, i) => [item.file, i]));
+  const occupied = occupiedPaths(items);
   const source: FileEntry[] = spec.files.map((name) => {
     if (starters.has(name))
-      return originals ? [name, starterContent(name)] : starterBase(p.path, name, items);
+      return originals ? [name, starterContent(name)] : starterBase(p.path, name, occupied);
     if (originals) {
       const original = originals.get(name) ?? output.get(name);
       requireThat(original !== undefined, 'REVIEW');

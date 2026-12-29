@@ -11,13 +11,14 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setImmediate as yieldThread } from 'node:timers/promises';
+import { type ProductProject, validate, type WorkspaceItem } from '@omnioperator/pd-contracts';
 import { caps, publicPath, requireThat } from '@omnioperator/product-core';
-import { validate, type WorkspaceItem, type ProductProject } from '@omnioperator/pd-contracts';
 import { digest, type Journal } from '@omnioperator/product-store';
+import { type channel, checksum, restricted } from './link.js';
 import { observeBlock } from './workspace.js';
-import { restricted, checksum, type channel } from './link.js';
+import { PathClaims } from './workspace-paths.js';
 
 type Wire = Awaited<ReturnType<typeof channel>>;
 interface Entry {
@@ -41,15 +42,11 @@ export function scope(inventory: unknown, index: WorkspaceItem[], chunks: string
 }
 function sizes(entries: Entry[]) {
   const map = new Map<string, number>(),
-    names = new Set<string>();
+    paths = new PathClaims();
   for (const { item, parts } of entries) {
     validate('pd15', item);
-    const name = item.file.normalize('NFC').toUpperCase();
-    requireThat(
-      publicPath(item.file) && !names.has(name) && parts.length === Math.ceil(item.size / caps.chunk),
-      'CONFLICT',
-    );
-    names.add(name);
+    requireThat(publicPath(item.file) && parts.length === Math.ceil(item.size / caps.chunk), 'CONFLICT');
+    paths.claim(item.file);
     for (const [i, hash] of parts.entries()) {
       const size = Math.min(caps.chunk, item.size - i * caps.chunk);
       requireThat(isHash(hash) && (!map.has(hash) || map.get(hash) === size), 'CONFLICT');

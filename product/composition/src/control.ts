@@ -29,11 +29,10 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import {
   absentFile,
   creationTargets,
+  insideDirectories,
   maxBuildFileBytes,
   starterBase,
   starterContent,
-  occupiedPaths,
-  insideDirectories,
 } from './build-files.js';
 import { buildIsBusy } from './build-recovery.js';
 import type { Plan } from './engineering.js';
@@ -54,6 +53,7 @@ import {
   sourceText,
   stamp,
 } from './workspace.js';
+import { checkProjection, inventoryOrder } from './workspace-paths.js';
 
 type Params = OperatorRequest['params'];
 type Kind = 'apply' | 'undo' | 'commit';
@@ -246,7 +246,7 @@ function matchesUndoInventory(
 export function reviewFilesCurrent(db: Journal, p: ProductProject, run: string, candidate: string) {
   try {
     const last = db.get<Applied>('applied', run);
-    const { entries, identities } = inventory(p.path);
+    const { entries, identities, occupied } = inventory(p.path);
     if (last?.state === 'applied') {
       const undo = db.get<Undo>('undo', run);
       return (
@@ -257,7 +257,6 @@ export function reviewFilesCurrent(db: Journal, p: ProductProject, run: string, 
     const saved = db.get<{ payload?: { creates?: string[]; create?: string } }>('review', run)?.payload;
     const creates = saved?.creates ?? (saved?.create ? [saved.create] : creationTargets(spec));
     const starters = new Set(creationTargets(spec));
-    const occupied = occupiedPaths(entries);
     if (!last) {
       for (const create of creates) {
         if (starters.has(create)) starterBase(p.path, create, occupied);
@@ -368,7 +367,7 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
   const writer = kind === 'commit' ? repo?.writer() : undefined;
   if (kind === 'commit') requireThat(writer, 'DENIED');
   const git = digest(repo?.initial ?? null);
-  const { entries, identities, summary } = inventory(p.path);
+  const { entries, identities, summary, occupied, visited } = inventory(p.path);
   if (kind !== 'apply')
     requireThat(
       undo && git === undo.repository && matchesUndoInventory(db, run, p.revision, undo, entries, identities),
@@ -386,7 +385,6 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     );
   }
   const positions = new Map(entries.map((item, i) => [item.file, i]));
-  const occupied = occupiedPaths(entries);
   if (kind === 'apply') for (const file of creates) absentFile(p.path, file, occupied);
   if (kind === 'undo' && creates.length) {
     // Older undo records have only the sealed inventory. Verify that stamp
@@ -482,13 +480,14 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
           }),
         ),
       );
-      projected.sort((a, b) => a.file.localeCompare(b.file, 'en'));
+      projected.sort((a, b) => inventoryOrder(a.file, b.file));
     } else {
       const remaining = projected.filter((e) => !created.has(e.file));
       requireThat(remaining.length + created.size === projected.length, 'CONFLICT');
       projected = remaining;
     }
   }
+  if (kind === 'apply') checkProjection(projected, creates, { occupied, visited });
   const scope = digest([
     ...(recheck ? [recheck.digest] : []),
     p,
@@ -550,7 +549,7 @@ function apply(db: Journal, p: ProductProject, directory: string, t: Ticket, s: 
     for (const [i, file] of files.entries()) {
       const found = current.get(file);
       if (t.kind === 'apply' ? i >= position : i < position) {
-        requireThat(!found, 'CONFLICT');
+        requireThat(!found && (t.kind !== 'apply' || inv.occupied.available(file)), 'CONFLICT');
         continue;
       }
       const change = changesByPath.get(file);
@@ -774,7 +773,7 @@ function settle(db: Journal, p: ProductProject, directory: string, t: Ticket, ex
   const byFile = new Map(actual.entries.map((entry, i) => [entry.file, i]));
   if (createdFiles.length) {
     const ticketFiles = new Set(t.files);
-    const occupied = occupiedPaths(actual.entries);
+    const { occupied } = actual;
     requireThat(
       t.files.length >= createdFiles.length &&
         t.kind !== 'commit' &&

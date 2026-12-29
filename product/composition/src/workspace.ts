@@ -1,21 +1,22 @@
 import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import {
-  constants,
   closeSync,
-  openSync,
-  readSync,
+  constants,
   fstatSync,
   lstatSync,
-  realpathSync,
+  openSync,
   readdirSync,
+  readSync,
+  realpathSync,
 } from 'node:fs';
-import { join, isAbsolute, relative, sep } from 'node:path';
-import { validate, type ProductProject, type WorkspaceItem } from '@omnioperator/pd-contracts';
+import { isAbsolute, join, relative, sep } from 'node:path';
+import { textDigest } from '@omnioperator/cp-core';
+import { type ProductProject, validate, type WorkspaceItem } from '@omnioperator/pd-contracts';
 import { caps, cleanText, publicPath, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { checkNtfs } from './ntfs.js';
-import { textDigest } from '@omnioperator/cp-core';
+import { inventoryDepth, inventoryOrder, inventoryVisits, PathClaims } from './workspace-paths.js';
 
 function outside(root: string, path: string) {
   const r = relative(root, path);
@@ -106,27 +107,25 @@ export function inventory(path: string) {
   const entries: WorkspaceItem[] = [],
     identities: string[] = [],
     chunks: string[][] = [],
-    seen = new Set<string>();
+    occupied = new PathClaims();
   let bytes = 0,
     skipped = 0,
     visited = 0;
   function walk(dir: string, depth: number) {
-    requireThat(depth <= 64, 'BUDGET');
+    requireThat(depth <= inventoryDepth, 'BUDGET');
     const full = join(path, dir);
     requireThat(realpathSync(full) === full, 'CONFLICT');
     checkNtfs(full, 'directory');
     for (const d of readdirSync(full, { withFileTypes: true }).sort((a, b) =>
-      a.name.localeCompare(b.name, 'en'),
+      inventoryOrder(a.name, b.name),
     )) {
-      requireThat(++visited <= caps.files * 3, 'BUDGET');
+      requireThat(++visited <= inventoryVisits, 'BUDGET');
       const file = dir ? dir + '/' + d.name : d.name;
       if (!publicPath(file) || (!d.isFile() && !d.isDirectory())) {
         skipped++;
         continue;
       }
-      const key = file.toUpperCase().normalize('NFC');
-      requireThat(!seen.has(key), 'CONFLICT');
-      seen.add(key);
+      occupied.claim(file, d.isDirectory());
       if (d.isDirectory()) walk(file, depth + 1);
       else {
         requireThat(entries.length < caps.files, 'BUDGET');
@@ -143,6 +142,8 @@ export function inventory(path: string) {
     entries,
     identities,
     chunks,
+    occupied,
+    visited,
     summary: { files: entries.length, bytes, skipped, digest: digest(entries) },
   };
 }

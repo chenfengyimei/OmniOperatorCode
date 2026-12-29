@@ -17,6 +17,7 @@ import {
 } from './build-files.js';
 import { requestBody } from './build-target.js';
 import { dispatchLimits, sequential } from './dispatch-budget.js';
+import { mainCoordinatePrompt, moduleDeveloperPrompt, moduleProposalPrompt } from './harness-prompts.js';
 import { fileOutline } from './model-context.js';
 import { batchProgress, type ModuleUnit, precedingBatches } from './module-progress.js';
 import {
@@ -51,7 +52,7 @@ import {
 import { engineeringTimeouts } from './turn-budget.js';
 import { type Member, moduleName, moduleSelector, ownsNewPath, roster } from './worker-directory.js';
 import { checkKey, checkReceipt, type Failure, moduleFailures, repairRead } from './worker-repair.js';
-import { mainCoordinatePrompt, moduleDeveloperPrompt, moduleProposalPrompt } from './harness-prompts.js';
+import { PathClaims } from './workspace-paths.js';
 
 type Join = (
   snapshots: { base: FileEntry[]; current: FileEntry[]; incoming: FileEntry[] },
@@ -529,7 +530,8 @@ export function teamDriver(
   let waitingOwner: string | undefined;
   const goals = new Map<string, string>();
   const originalFiles = new Map(members.map((member) => [member.workerId, member.files.slice()]));
-  const claims = new Set(spec.files.map((file) => file.toUpperCase()));
+  const claims = new PathClaims();
+  for (const file of spec.files) claims.claim(file);
   const inbox = new Map<string, string[]>();
   let active: { workerId: string; motion: Motion; callId: string; selected?: SearchRead } | undefined;
   let verifying: { motion: Motion; callId: string } | undefined;
@@ -909,7 +911,7 @@ export function teamDriver(
           if (command.name === 'create') {
             const file = String(command.args['file']);
             requireThat(
-              roots.length && ownsNewPath(file, member, members, spec) && !claims.has(file.toUpperCase()),
+              roots.length && ownsNewPath(file, member, members, spec) && claims.available(file),
               'DENIED',
             );
           }
@@ -1376,7 +1378,7 @@ export function teamDriver(
       }
       if (motion.name === 'create') {
         const file = String(motion.args['file']);
-        if (claims.has(file.toUpperCase())) {
+        if (!claims.available(file)) {
           remember(
             workerId,
             'Main: path already assigned. Choose another file or coordinate with its owner.',
@@ -1384,7 +1386,7 @@ export function teamDriver(
           await develop(ctx, signal, request, touched, { workerId, last: 'path conflict' });
           continue;
         }
-        claims.add(file.toUpperCase());
+        claims.claim(file);
       }
       steered.delete(workerId);
       // Window compaction can reuse a message count. Bind each dispatched

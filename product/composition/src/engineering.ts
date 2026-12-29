@@ -9,8 +9,8 @@ import { openTaskWorkbench } from '@omnioperator/coding-pack/workbench-v1';
 import { createQualifiedDevelopmentKernel } from '@omnioperator/composition/qualification-v1';
 import type { Command } from '@omnioperator/cp-contracts';
 import {
-  developmentLimits,
   bindScope,
+  developmentLimits,
   type FileEntry,
   hash,
   pathOf,
@@ -32,8 +32,8 @@ import {
 import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { validate as checkRecord } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
-import { digest as storedDigest, type Journal } from '@omnioperator/product-store';
-import { digest as frameDigest, fail, ok, type Result } from '@omnioperator/protocols';
+import { type Journal, digest as storedDigest } from '@omnioperator/product-store';
+import { fail, digest as frameDigest, ok, type Result } from '@omnioperator/protocols';
 import {
   bindingOf,
   describeContent,
@@ -51,15 +51,14 @@ import { candidateFileLimit, type ModelBinding as ModelSettings } from '@omniope
 import {
   absentFile,
   additionalChecks,
-  checkable,
   candidateBytes,
+  checkable,
   checkSuite,
   companionTests,
-  declaredTest,
-  extendedRegression,
-  timedSuite,
   creationRoots,
   creationTargets,
+  declaredTest,
+  extendedRegression,
   fitsCandidate,
   fixedSuite,
   groupSuite,
@@ -70,6 +69,7 @@ import {
   starterFile,
   starterModules,
   testEntry,
+  timedSuite,
   withinRoots,
 } from './build-files.js';
 import { ownsDefault } from './build-setup.js';
@@ -97,6 +97,7 @@ import {
   validForModel,
   validity,
 } from './environment.js';
+import { workerPrompt } from './harness-prompts.js';
 import { checksum } from './link.js';
 import { engineeringOutputLimit, engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
@@ -110,7 +111,6 @@ import {
 } from './module-progress.js';
 import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview } from './review.js';
-import { matchOperations } from './worker-receipts.js';
 import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
 import {
   changeTokens,
@@ -125,9 +125,10 @@ import {
   suiteController,
   policy as verificationPolicy,
 } from './verification.js';
+import { matchOperations } from './worker-receipts.js';
 import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
 import { readSource } from './workspace.js';
-import { workerPrompt } from './harness-prompts.js';
+import { occupiedPaths } from './workspace-paths.js';
 
 // Creation roots are a separate candidate-only grant. Original files use
 // the exact read and write lists, including during restoration.
@@ -232,10 +233,10 @@ export function prepareBuild(
         : config.starter
           ? starterModules(requestBody(message), target)
           : [];
+  const occupied = occupiedPaths(index);
   const scopedText = namedText && (fresh || !config.writable.includes(namedText.file));
   if (!recheck && requested && !namedText) {
-    if (creationFiles.some((file) => index.some((row) => row.file.toUpperCase() === file.toUpperCase())))
-      throw new TargetError('TARGET_EXISTS');
+    if (creationFiles.some((file) => !occupied.available(file))) throw new TargetError('TARGET_EXISTS');
     if (
       (!link && config.starter && creationFiles.length !== targetFiles(requested).length) ||
       (!config.starter && creationFiles.length && !automatic)
@@ -341,11 +342,7 @@ export function prepareBuild(
     throw new TargetError('TARGET_SCOPE');
   if (!recheck && requested && !targetFiles(requested).every((file) => writable.includes(file)))
     throw new TargetError('TARGET_SCOPE');
-  if (
-    !recheck &&
-    requested?.create &&
-    index.some((item) => item.file.toUpperCase() === requested.file.toUpperCase())
-  )
+  if (!recheck && requested?.create && !occupied.available(requested.file))
     throw new TargetError('TARGET_EXISTS');
   if (config.starter && namedText && !fresh) throw new TargetError('TARGET_SCOPE');
   const starters = original ? creationTargets(original) : creationFiles;
@@ -356,7 +353,7 @@ export function prepareBuild(
   const entries: FileEntry[] = files.map((f) => {
     if (starterPaths.has(f)) {
       try {
-        return starterBase(p.path, f, index);
+        return starterBase(p.path, f, occupied);
       } catch {
         throw new TargetError('TARGET_EXISTS');
       }
@@ -411,7 +408,7 @@ export function prepareBuild(
       );
       if (!originalFiles.has(file)) {
         requireThat(withinRoots(file, original?.createRoots), 'DENIED');
-        absentFile(p.path, file, index);
+        absentFile(p.path, file, occupied);
         entries.push([file, text]);
       }
     }

@@ -9,16 +9,63 @@ import { join } from 'node:path';
 import { mock } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { treeDigest } from '@omnioperator/cp-core';
+import { caps } from '@omnioperator/product-core';
 import { openJournal } from '@omnioperator/product-store';
 import { board } from '../product/composition/dist/board.js';
-import { starterContent } from '../product/composition/dist/build-files.js';
+import { absentFile, starterContent } from '../product/composition/dist/build-files.js';
 import { defaultsView, prepareDefaults } from '../product/composition/dist/build-setup.js';
 import { operate } from '../product/composition/dist/control.js';
 import { buildAnswer } from '../product/composition/dist/main-report.js';
 import { saveResult } from '../product/composition/dist/project-save.js';
 import { proofSnapshot, verifyCandidate } from '../product/composition/dist/verification.js';
 import { inventory, publishIndex } from '../product/composition/dist/workspace.js';
+import {
+  checkProjection,
+  inventoryDepth,
+  inventoryOrder,
+  inventoryVisits,
+  occupiedPaths,
+} from '../product/composition/dist/workspace-paths.js';
 import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
+
+// Simulate a case-sensitive index even on a normal macOS volume. Missing
+// host paths cannot mask clashes with approved, out-of-candidate files.
+{
+  const root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'workspace-paths-')));
+  try {
+    const paths = occupiedPaths(
+      ['cafe\u0301.js', 'Lib/file.js', 'source/index.js', 'Back'].map((file) => ({ file })),
+    );
+    for (const file of ['café.js', 'lib/other.js', 'SOURCE', 'back/app.js', 'Lib/FILE.js'])
+      assert.throws(() => absentFile(root, file, paths), /CONFLICT/, file);
+    absentFile(root, 'Lib/other.js', paths);
+    paths.claim('Lib/other.js');
+    assert.throws(() => paths.claim('Lib/OTHER.js'), /CONFLICT/);
+    assert.throws(() => paths.claim('Lib/other.js/helper.js'), /CONFLICT/);
+    // A live file appearing after indexing still wins.
+    fs.writeFileSync(join(root, 'late.js'), 'external');
+    assert.throws(() => absentFile(root, 'late.js', paths), /CONFLICT/);
+    const names = ['lib/sub.js', 'lib.md', 'lib/sub/z.js', 'lib/a.js', 'lib-x.js', 'late.js'];
+    const scan = (remaining) => ({
+      occupied: occupiedPaths([{ file: 'src/a.js' }]),
+      visited: inventoryVisits - remaining,
+    });
+    const creates = ['src/util/b.js', 'src/util/c.js'];
+    checkProjection([{ size: caps.bytes }], creates, scan(3));
+    assert.throws(() => checkProjection([], creates, scan(2)), /BUDGET/);
+    assert.throws(() => checkProjection([{ size: caps.bytes + 1 }], [], scan(0)), /BUDGET/);
+    assert.throws(() => checkProjection(Array(caps.files + 1).fill({ size: 0 }), [], scan(0)), /BUDGET/);
+    assert.throws(() => checkProjection([], ['x/'.repeat(inventoryDepth + 1) + 'a.js'], scan(100)), /BUDGET/);
+    fs.mkdirSync(join(root, 'lib/sub'), { recursive: true });
+    for (const file of names) fs.writeFileSync(join(root, file), 'external');
+    assert.deepEqual(
+      names.toSorted(inventoryOrder),
+      inventory(root).entries.map((item) => item.file),
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
 
 const web = [
   ['index.html', '<html><body>Test</body></html>'],
@@ -90,6 +137,9 @@ async function exercise(name, creating = true) {
           : [web[2]];
     scenario = { base, final, reads: mixed ? 520 : 0 };
     change('README.md', 'keep this intact');
+    // Inventory visits the entire lib/ directory before its sibling lib.md.
+    // Flat path sorting would put lib.md first and lose the applied receipt.
+    if (name === 'mixed-sibling') change('lib.md', 'intact sibling');
     if (!creating) change(...base[0]);
     db = open();
     db.atomic(() => {
@@ -191,6 +241,14 @@ async function exercise(name, creating = true) {
     const resolve = { ...command, action: 'resolve', key: randomUUID() };
     const apply = () => action(command);
     let result;
+    if (name === 'mixed-directory') {
+      fs.mkdirSync(target('Lib'));
+      assert.throws(apply, /CONFLICT/);
+      assert.deepEqual(fs.readdirSync(target('Lib')), []);
+      assert(!db.get('delivery-intent', ticket.id));
+      assert.equal(disk('app.js'), base[0][1]);
+      return;
+    }
     if (name === 'mixed-conflict') {
       fs.mkdirSync(target('lib/colors'), { recursive: true });
       change('lib/colors/data.json', 'keep');
@@ -278,7 +336,7 @@ async function exercise(name, creating = true) {
       result = action(resolve);
       assert.deepEqual(action(resolve), result);
     }
-    assert.equal(result.state, 'applied');
+    assert.equal(result.state, 'applied', name);
     assert.deepEqual(apply(), result);
     for (const [file, value] of final) assert.equal(disk(file), value);
     const overview = (scope) => board(db, p, { action: 'overview', after: 0, watermark: 0, run: job, scope });
@@ -367,6 +425,7 @@ async function exercise(name, creating = true) {
     else {
       assert.equal(disk('app.js'), base[0][1]);
       if (mixed) assert(!fs.existsSync(target('lib')));
+      if (name === 'mixed-sibling') assert.equal(disk('lib.md'), 'intact sibling');
     }
     assert.equal(disk('README.md'), 'keep this intact');
   } finally {
@@ -387,6 +446,8 @@ try {
   ])
     await exercise(name);
   for (const name of [
+    'mixed-directory',
+    'mixed-sibling',
     'mixed',
     'mixed-conflict',
     'mixed-restart',
