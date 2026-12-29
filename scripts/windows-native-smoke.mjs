@@ -196,6 +196,8 @@ try {
     join(root, 'start.mjs'),
     `
 import fs from 'node:fs';
+if (!process.env.TEMP || ['USERPROFILE','APPDATA','LOCALAPPDATA','HOME'].some(k=>process.env[k]!==process.env.TEMP) ||
+    process.env.OMNI_HOST_SENTINEL) throw Error('Environment');
 if (process.argv[2] === 'cancel') {
   fs.writeFileSync('out/started','1',{flag:'wx'});
   setInterval(()=>{},1000);
@@ -209,6 +211,7 @@ if (process.argv[2] === 'cancel') {
     { flag: 'wx' },
   );
   writeFileSync(join(root, 'candidate.json'), '{}', { flag: 'wx' });
+  process.env.OMNI_HOST_SENTINEL = 'host-only';
   const check = await fixture(root);
   const { policy } = check;
   for (const extra of [{ scratchBytes: 4096 }, { cpuMs: 20 }]) {

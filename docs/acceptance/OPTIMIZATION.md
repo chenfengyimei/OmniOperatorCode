@@ -646,3 +646,5 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 [5c80345 短诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52628766728) 的 Windows 长参数、受监督启动、篡改和目录边界通过，原生探测超时。为后台进程禁用系统错误弹窗，记录固定启动阶段，诊断不打印路径、项目参数或命令输出。本机重建提供方、参数传递和 Sandbox 兼容检查通过。此前 9c00b1a 的 macOS 和 Linux 作业均已通过。
 
 [0d1c3d4 短诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52629128795) 超时止于 PowerShell 的编译阶段，未进入创建配置文件的步骤。改用系统 .NET Framework x64 编译器，在私有控制目录只编译固定源程序，宿主进程只在内存复用该二进制。PowerShell 仍是用户的原生命令环境。未安装编译器时拒绝执行。本机重建、长参数、沙盒契约及架构通过。
+
+[e0ac049 短诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52629509849) 编译和配置文件创建成功，`CreateProcess` 失败，日志返回 203。调整为在访问控制台前先捕获错误码。补齐固定系统环境，作业与工具的应用数据和用户目录均指向专用临时目录，增加宿主变量不透传检查。本机重建、参数传输、Sandbox 契约和架构检查通过。

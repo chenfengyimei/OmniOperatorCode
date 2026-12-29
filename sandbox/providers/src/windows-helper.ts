@@ -172,8 +172,12 @@ public static class OmniWindowsIsolation {
       value = Marshal.AllocHGlobal(Marshal.SizeOf(caps)); Marshal.StructureToPtr(caps, value, false);
       if (!UpdateProcThreadAttribute(attrs, 0, (IntPtr)PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, value, (IntPtr)Marshal.SizeOf(caps), IntPtr.Zero, IntPtr.Zero)) return 8;
       var systemRoot = Environment.GetEnvironmentVariable("SystemRoot") ?? "C:\\Windows";
+      // Build an explicit Windows environment. App data and profile paths
+      // must stay in the per-job scratch directory, including for child tools.
       var env = new System.Collections.Generic.List<string> {
         "SystemRoot=" + systemRoot, "SystemDrive=" + systemRoot.Substring(0,2), "WINDIR=" + systemRoot,
+        "ComSpec=" + Path.Combine(systemRoot, "System32", "cmd.exe"), "PROCESSOR_ARCHITECTURE=AMD64",
+        "APPDATA=" + tempPath, "LOCALAPPDATA=" + tempPath,
         "PATH=" + nodeDir + ";" + Path.Combine(systemRoot, "System32"),
         "TEMP=" + tempPath, "TMP=" + tempPath, "USERPROFILE=" + tempPath, "HOME=" + tempPath
       };
@@ -196,7 +200,8 @@ public static class OmniWindowsIsolation {
       if (expired()) return 124;
       stage("create");
       if (!CreateProcess(node, command, IntPtr.Zero, IntPtr.Zero, true, CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT, environment, cwd, ref si, out pi)) {
-        Console.Error.WriteLine("OMNI_PROCESS_" + Marshal.GetLastWin32Error()); return 9;
+        var lastError = Marshal.GetLastWin32Error();
+        Console.Error.WriteLine("OMNI_PROCESS_" + lastError); return 9;
       }
       IntPtr token = IntPtr.Zero; int app = 0, returned = 0;
       stage("token");
