@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { activateCodingPack, codingManifest } from '@omnioperator/coding-pack';
@@ -401,7 +401,7 @@ export async function build(
   const engineRegistration = process.platform === 'win32' ? registeredEngine(directory) : undefined;
   const windowsNodePath =
     engineRegistration?.kind === 'windows-powershell-v1'
-      ? join(engineRegistration.path, 'bin', 'node.exe')
+      ? realpathSync.native(join(engineRegistration.path, 'bin', 'node.exe'))
       : undefined;
   const nativeWindows = windowsNodePath !== undefined;
   requireThat(process.platform === 'linux' || nativeWindows, 'UNAVAILABLE');
@@ -444,14 +444,18 @@ export async function build(
     src.verify();
     db.atomic(() => db.put('materialized', id, { ...summary, run: id, trust }));
   }
-  const dir = join(directory, 'jobs', id),
+  // NTFS can give the profile an 8.3 alias (notably under TEMP). Resolve
+  // the already verified parent before creating children so the workspace,
+  // journal and ledger all bind the same physical path.
+  const parent = nativeWindows ? realpathSync.native(directory) : directory;
+  const dir = join(parent, 'jobs', id),
     pool = join(dir, 'pool'),
     root = join(pool, 'work'),
     scratch = join(dir, 'scratch'),
     storage = join(dir, 'kernel'),
     database = join(dir, 'isolation'),
     output = join(root, 'out');
-  mkdirSync(join(directory, 'jobs'), { recursive: true, mode: 0o700 });
+  mkdirSync(join(parent, 'jobs'), { recursive: true, mode: 0o700 });
   for (const path of [dir, pool, root, output, scratch, storage, database]) mkdirSync(path, { mode: 0o700 });
   // The fixed guest is loaded as data for the container and never executed by the host.
   const guest = readFileSync(

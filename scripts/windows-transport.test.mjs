@@ -15,7 +15,7 @@ import {
 } from '../sandbox/providers/dist/windows-input.js';
 import { stageArguments } from '../sandbox/providers/dist/windows-launch.js';
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), 'omni 参数-')));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'omni 参数-')));
 try {
   const root = join(base, 'sample');
   mkdirSync(root);

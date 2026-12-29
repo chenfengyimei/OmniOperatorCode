@@ -640,3 +640,5 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 - 拆分 Windows 输入检查与启动器。加入长参数文件、受监督运行、只读输出、Job 总预算、取消和清理检查。工程检查复用内置 TypeScript，工具明细使用通用终端名称。验收脚本只在一次性运行时副本和临时工程中工作，单独报告固定阶段和错误类别。
 - macOS ARM64，Node 24.16.0、pnpm 11.25.0。`verify` 1,760 通过、42 跳过。独立检查长参数、签名续租、参数变更、硬链接和非专用运行目录。`test:integration` 52 通过、4 跳过，`test:recovery` 17 通过、1 跳过，`sandbox:smoke` 一轮 macOS Seatbelt 零残留。`check:web` 和 `test:web-modules` 通过。后者用真实浏览器、本地脚本模型和合成客机回执复核同一 Super 恢复丢失回复、三次写回、复用 Worker、单次 Main 汇报、HTTP/DOM/SVG 12 → 76 以及多模块恢复和逆序撤销。
 - 增补短诊断后单独重建 sb-providers 并复验跨平台参数传递。Windows 原生开发客机、自动安装后的可见桌面和供应商模型另行取证。
+
+[Windows 短诊断 52628396594](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52628396594) 在 `020dbb3` 遇到目录身份错误 Bad root。临时目录原路径与 Windows 返回的原生路径不同。工程装配在创建私有作业前解析已核对的父目录和 Node 的原生路径，保留 Sandbox 的严格身份比较。两种 Windows 测试装配也从原生临时根目录开始。本机重建 product-host、长参数与租约传输通过，Sandbox、Web 配置和提示词回归 90 通过、1 Windows 用例跳过。

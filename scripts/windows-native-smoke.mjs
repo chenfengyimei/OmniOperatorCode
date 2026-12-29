@@ -28,7 +28,7 @@ import { offer } from '../sandbox/providers/dist/lease-v1.js';
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const signal = { aborted: false, onCancel: () => () => {} };
 const original = childProcess.spawn;
-const base = realpathSync(mkdtempSync(join(tmpdir(), 'omni native 测试-')));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'omni native 测试-')));
 const nodePath = join(base, 'bin', 'node.exe');
 const executableDigest = digest(readFileSync(process.execPath));
 const bootId = randomUUID(),
