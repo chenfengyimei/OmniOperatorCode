@@ -27,3 +27,11 @@ export function status(d: Journal, id: string): RunStatus {
     })),
   };
 }
+
+// The last closing runner can still read or commit to the shared journal.
+// Preserve the failure only after every sibling has finished draining.
+export async function drainAll(pending: Promise<void>[]) {
+  const results = await Promise.allSettled(pending);
+  const failure = results.find((result) => result.status === 'rejected');
+  if (failure) throw failure.reason;
+}

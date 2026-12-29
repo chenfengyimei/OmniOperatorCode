@@ -3,6 +3,8 @@ import {
   type WorkerReport,
   type AgentConfig,
   ensure,
+  codeOf,
+  RuntimeFault,
   screen,
   validate,
   hash,
@@ -30,6 +32,16 @@ interface Slot {
   busy(): boolean;
   workspace: string;
 }
+function originalRun(session: SessionClient, assignment: Assignment) {
+  const key = hash([session.id, assignment.assignmentId]);
+  const run = session.getRun(key);
+  ensure(
+    run.id === key && run.sessionId === session.id && run.turnId === assignment.assignmentId,
+    'CONFLICT',
+  );
+  return key;
+}
+
 export class WorkerHost {
   readonly #slots = new Map<string, Slot>();
   readonly #claims = new Map<string, string>();
@@ -55,14 +67,13 @@ export class WorkerHost {
       runId: string | undefined,
       closed = false,
       cancelled = false,
-      failed = false,
-      submitAttempted = false;
+      closing: Promise<void> | undefined,
+      cancelSent = false,
+      mayOwnRun = false;
     const recoverRun = () => {
-      if (runId || !submitAttempted || !session || !assigned) return runId;
+      if (runId || !mayOwnRun || !session || !assigned) return runId;
       try {
-        const old = session.getRun(hash([session.id, assigned.assignmentId]));
-        ensure(old.turnId === assigned.assignmentId, 'CONFLICT');
-        runId = old.id;
+        runId = originalRun(session, assigned);
       } catch {
         // A submit error without a durable run is still an unknown result.
         // Keep the claim until the caller or a restarted host can reconcile it.
@@ -97,7 +108,7 @@ export class WorkerHost {
     // explicitly closes it, otherwise another Worker could overlap the same
     // workspace while the original run is unresolved.
     const busy = () => {
-      if (!allocation || failed || closed) return false;
+      if (!allocation || closed) return false;
       recoverRun();
       if (!runId || !session) return true;
       try {
@@ -139,11 +150,19 @@ export class WorkerHost {
         .then(async () => {
           ensure(!cancelled && !this.#closed, 'ABORTED');
           session = await start(structuredClone(a));
-          if (a.deadline <= this.#now()) {
-            const old = session.getRun(hash([session.id, a.assignmentId]));
-            ensure(old.turnId === a.assignmentId, 'CONFLICT');
-            runId = old.id;
-            return runId;
+          // Startup may have adopted a durable run. A stop racing startup
+          // can cancel that exact run but must never admit a new turn.
+          if (cancelled || this.#closed || a.deadline <= this.#now()) {
+            try {
+              runId = originalRun(session, a);
+              return runId;
+            } catch (error) {
+              // An unavailable lookup is not evidence that an adopted run
+              // never existed. Keep its claim until the original key resolves.
+              mayOwnRun = codeOf(error) !== 'NOT_FOUND';
+              if (!mayOwnRun && (cancelled || this.#closed)) throw new RuntimeFault('ABORTED');
+              throw error;
+            }
           }
           const text = JSON.stringify({
             objective: a.objective,
@@ -151,16 +170,13 @@ export class WorkerHost {
             criteria: a.acceptanceCriteria,
             format: a.outputContract,
           });
-          submitAttempted = true;
+          mayOwnRun = true;
           runId = session.submit(text, a.assignmentId);
-          if (cancelled || this.#closed) session.cancel(runId);
           return runId;
         })
         .catch(async (error) => {
           recoverRun();
-          const transient = !runId && !submitAttempted;
-          failed = transient;
-          if (transient) this.#claims.delete(a.assignmentId);
+          const transient = !runId && !mayOwnRun;
           // No run was admitted when startup failed. Clear only that
           // transient reservation. A submit error remains unknown even when
           // the SDK did not return a run id, so the claim stays occupied.
@@ -171,10 +187,12 @@ export class WorkerHost {
               // The startup session is already unusable. Preserve the
               // original startup error while still releasing the reservation.
             }
+            // Retain both the workspace and the assignment until the
+            // startup session has finished draining.
+            this.#claims.delete(a.assignmentId);
             allocation = undefined;
             assigned = undefined;
             session = undefined;
-            failed = false;
           }
           throw error;
         });
@@ -183,7 +201,23 @@ export class WorkerHost {
     const cancel = async () => {
       cancelled = true;
       await allocation?.catch(() => undefined);
-      if (runId) session?.cancel(runId);
+      if (closed || cancelSent) return;
+      recoverRun();
+      if (session && runId) {
+        session.cancel(runId);
+        cancelSent = true;
+      }
+    };
+    const release = async () => {
+      await cancel();
+      recoverRun();
+      ensure(!mayOwnRun || runId, 'CONFLICT');
+      if (session && runId) ensure(terminal((await session.inspect(runId)).state), 'CONFLICT');
+      await session?.close();
+      closed = true;
+      if (assigned && host.#claims.get(assigned.assignmentId) === id)
+        host.#claims.delete(assigned.assignmentId);
+      if (host.#slots.get(id)?.worker === worker) host.#slots.delete(id);
     };
     const worker: Worker = {
       id,
@@ -196,17 +230,13 @@ export class WorkerHost {
         return report();
       },
       cancel,
-      async close() {
-        if (closed) return;
-        await cancel();
-        recoverRun();
-        ensure(!submitAttempted || runId, 'CONFLICT');
-        if (session && runId) ensure(terminal((await session.inspect(runId)).state), 'CONFLICT');
-        await session?.close();
-        closed = true;
-        if (assigned && host.#claims.get(assigned.assignmentId) === id)
-          host.#claims.delete(assigned.assignmentId);
-        if (host.#slots.get(id)?.worker === worker) host.#slots.delete(id);
+      close() {
+        closing ??= release().catch((error) => {
+          // The original run may still need evidence before it can close.
+          closing = undefined;
+          throw error;
+        });
+        return closing;
       },
     };
     this.#slots.set(id, { worker, busy, workspace });

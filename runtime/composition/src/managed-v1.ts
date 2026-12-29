@@ -21,7 +21,7 @@ import { Runner } from '@omnioperator/rt-loop';
 import { Catalog } from '@omnioperator/rt-tools';
 import { adopt, reconstruct, interruptConsultation } from '@omnioperator/rt-recovery';
 import type { HostConfig, RuntimeConfig } from './index.js';
-import { mark, status, wall } from './shared.js';
+import { drainAll, mark, status, wall } from './shared.js';
 
 /** Only activate may adopt an older generation. Opening a handle has no external effects. */
 export function createManagedRuntime(options: RuntimeConfig) {
@@ -269,9 +269,7 @@ export function createManagedRuntime(options: RuntimeConfig) {
   const api = Object.freeze({
     openDormant,
     close() {
-      closing ??= Promise.all([...handles.values()].map((h) => h.drain()))
-        .then(() => {})
-        .finally(() => store.close());
+      closing ??= drainAll([...handles.values()].map((h) => h.drain())).finally(() => store.close());
       return closing;
     },
   });

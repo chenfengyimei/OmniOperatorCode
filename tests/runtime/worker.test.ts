@@ -234,10 +234,10 @@ test('a cleanup error after startup failure cannot strand the transient reservat
           id: 'session-broken-close',
           submit: () => 'unreachable',
           getRun: () => {
-            throw Error('none');
+            throw Error('NOT_FOUND');
           },
           inspect: async () => {
-            throw Error('none');
+            throw Error('NOT_FOUND');
           },
           cancel() {},
           close: async () => {
@@ -247,7 +247,7 @@ test('a cleanup error after startup failure cannot strand the transient reservat
       throw Error('retry setup');
     },
   });
-  await expect(worker.assign({ ...assignment, deadline: 1 })).rejects.toThrow('none');
+  await expect(worker.assign({ ...assignment, deadline: 1 })).rejects.toThrow('NOT_FOUND');
   await expect(worker.assign(assignment)).rejects.toThrow('retry setup');
 });
 
@@ -286,4 +286,157 @@ test('a lost submit reply can recover a durable run by its deterministic assignm
   await expect(worker.assign(assignment)).rejects.toThrow('reply lost');
   expect(worker.report()).toMatchObject({ runId, state: 'completed', output: 'recovered' });
   await worker.close();
+});
+
+test('cancelling during startup never submits, keeps capacity through cleanup and closes once', async () => {
+  const host = new WorkerHost(() => 1, 1);
+  const open = Promise.withResolvers<SessionClient>();
+  const closing = Promise.withResolvers<void>();
+  const drain = Promise.withResolvers<void>();
+  let submissions = 0,
+    cancellations = 0,
+    closes = 0;
+  const worker = host.createWorker({ ...base, start: () => open.promise });
+  const other = host.createWorker({
+    ...base,
+    id: 'w2',
+    workspace: 'other',
+    async start() {
+      throw Error('second start');
+    },
+  });
+  const next = () => other.assign({ ...assignment, assignmentId: 'other', workspaceBinding: 'other' });
+  const admission = worker.assign(assignment);
+  const rejected = expect(admission).rejects.toThrow('ABORTED');
+  await Promise.resolve();
+  const pending = Promise.all([worker.cancel(), worker.close(), worker.close()]);
+  open.resolve({
+    id: 'startup',
+    submit() {
+      submissions++;
+      return 'wrong';
+    },
+    getRun() {
+      throw Error('NOT_FOUND');
+    },
+    cancel() {
+      cancellations++;
+    },
+    inspect: async () => ({ state: 'cancelled' }),
+    async close() {
+      closes++;
+      closing.resolve();
+      await drain.promise;
+    },
+  } as unknown as SessionClient);
+  await closing.promise;
+  try {
+    expect(() => next()).toThrow('LIMIT');
+  } finally {
+    drain.resolve();
+    await pending;
+    await rejected;
+  }
+  expect({ submissions, cancellations, closes }).toEqual({ submissions: 0, cancellations: 0, closes: 1 });
+  await expect(next()).rejects.toThrow('second start');
+});
+
+test('cancellation during adoption targets the original run once and a failed close is retryable', async () => {
+  const host = new WorkerHost(() => 1);
+  const open = Promise.withResolvers<SessionClient>();
+  const worker = host.createWorker({ ...base, start: () => open.promise });
+  const admission = worker.assign(assignment);
+  await Promise.resolve();
+  const stop = Promise.all([worker.cancel(), worker.cancel()]);
+  const sessionId = 'adopted';
+  const runId = hash([sessionId, assignment.assignmentId]);
+  const cancelled: string[] = [];
+  let closed = 0;
+  const run = { id: runId, sessionId, turnId: assignment.assignmentId, state: 'running' };
+  open.resolve({
+    id: sessionId,
+    submit() {
+      throw Error('must not send');
+    },
+    getRun: (id: string) => {
+      expect(id).toBe(runId);
+      return run;
+    },
+    cancel: (id: string) => cancelled.push(id),
+    inspect: async () => run,
+    close: async () => {
+      closed++;
+    },
+  } as unknown as SessionClient);
+  await stop;
+  await expect(admission).resolves.toBe(runId);
+  await expect(worker.close()).rejects.toThrow('CONFLICT');
+  run.state = 'cancelled';
+  await Promise.all([worker.close(), worker.close(), worker.cancel()]);
+  expect(cancelled).toEqual([runId]);
+  expect(closed).toBe(1);
+});
+
+test.each(['sessionId', 'id', 'turnId'])('lost submission refuses a different %s', async (field) => {
+  const host = new WorkerHost(() => 1);
+  const sessionId = 'unknown';
+  const run = {
+    id: hash([sessionId, assignment.assignmentId]),
+    sessionId,
+    turnId: assignment.assignmentId,
+    [field]: 'unrelated',
+    state: 'completed',
+    usage: { tokens: 0, costMicros: 0, unknown: false },
+  };
+  const worker = host.createWorker({
+    ...base,
+    async start() {
+      return {
+        id: sessionId,
+        submit() {
+          throw Error('reply lost');
+        },
+        getRun: () => run,
+        inspect: async () => run,
+        cancel() {
+          throw Error('foreign cancellation');
+        },
+        async close() {},
+      } as unknown as SessionClient;
+    },
+  });
+  await expect(worker.assign(assignment)).rejects.toThrow('reply lost');
+  expect(() => worker.report()).toThrow('NOT_FOUND');
+  await expect(worker.close()).rejects.toThrow('CONFLICT');
+});
+
+test('a failed lookup during cancelled adoption must not release an unobserved workspace', async () => {
+  const host = new WorkerHost(() => 1, 1);
+  const open = Promise.withResolvers<SessionClient>();
+  const worker = host.createWorker({ ...base, start: () => open.promise });
+  const admission = worker.assign(assignment);
+  await Promise.resolve();
+  const stop = worker.cancel();
+  let visible = false;
+  const sessionId = 'retry-adoption';
+  const runId = hash([sessionId, assignment.assignmentId]);
+  const cancelled: string[] = [];
+  open.resolve({
+    id: sessionId,
+    getRun() {
+      if (!visible) throw Error('UNAVAILABLE');
+      return { id: runId, sessionId, turnId: assignment.assignmentId, state: 'running' };
+    },
+    cancel: (id: string) => cancelled.push(id),
+    inspect: async () => ({ state: 'cancelled' }),
+    async close() {},
+  } as unknown as SessionClient);
+  await expect(admission).rejects.toThrow('UNAVAILABLE');
+  await stop;
+  await expect(worker.close()).rejects.toThrow('CONFLICT');
+  const other = host.createWorker({ ...base, id: 'other', start: () => open.promise });
+  expect(() => other.assign({ ...assignment, assignmentId: 'other' })).toThrow('LIMIT');
+  visible = true;
+  await worker.close();
+  expect(cancelled).toEqual([runId]);
 });

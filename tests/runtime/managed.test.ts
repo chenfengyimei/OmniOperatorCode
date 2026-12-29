@@ -7,6 +7,7 @@ import { goSession } from '@omnioperator/rt-providers/go-v1';
 import { chat, go } from '@omnioperator/rt-providers';
 import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
 import { gateway } from '@omnioperator/rt-gateway';
+import { Runner } from '@omnioperator/rt-loop';
 import {
   request,
   owner,
@@ -293,5 +294,56 @@ it('a drained dormant handle cannot release a later owner under the same assignm
     expect(() => other.activate()).toThrow('CONFLICT');
   } finally {
     await host.close();
+  }
+});
+
+it('a failed drain cannot close the journal under a second Worker', async () => {
+  const host = createManagedRuntime({ memory: true });
+  const start = (id: string) => {
+    const handle = host.openDormant(
+      {
+        id,
+        identity: owner,
+        config: { definition, price, limits },
+        bindings: [],
+        gateway: gateway(mock(), { binding: id, allow: () => true }),
+      },
+      { ...assignment, assignmentId: id, workspaceBinding: id, deadline: Date.now() + 60000 },
+    );
+    handle.activate();
+    return handle;
+  };
+  const first = start('first'),
+    other = start('second');
+  await Promise.all([first.idle(), other.idle()]);
+  const pause = Promise.withResolvers<void>();
+  const close = Runner.prototype.close;
+  const hook = vi
+    .spyOn(Runner.prototype, 'close')
+    .mockImplementationOnce(async function (this: Runner) {
+      await close.call(this);
+      throw Error('first drain failed');
+    })
+    .mockImplementationOnce(async function (this: Runner) {
+      await pause.promise;
+      await close.call(this);
+    });
+  let finished = false;
+  const closing = host.close().catch((error: unknown) => {
+    finished = true;
+    return error;
+  });
+  try {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(hook).toHaveBeenCalledTimes(2);
+    expect(finished).toBe(false);
+    pause.resolve();
+    expect(await closing).toMatchObject({ message: 'first drain failed' });
+    await expect(other.release()).resolves.toBeUndefined();
+  } finally {
+    pause.resolve();
+    await closing;
+    await other.drain().catch(() => {});
+    hook.mockRestore();
   }
 });

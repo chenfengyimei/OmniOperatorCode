@@ -598,3 +598,11 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 - 两次 4,608 文件测试均停在派工后。临时诊断只采集异常栈，确认首次失败在宿主 `checkTurnMessages` 的 RT06 校验。12 个长路径产生 923 个字符的文件清单，加上说明超过 RT08 的 1,024 字符。Worker 模型尚未收到请求。1,600 文件和 4,096 文件短路径对照成功。桥接中断记录不足以判断供应商是否已执行。
 - `node scripts/web-worker-provider.test.mjs` 新增 12、65、4,608 路径用例。改前首例抛 INVALID，改后 12 个路径完整保留，较大的样本标明不完整且未成为可读路径枚举。构建、格式、lint 及 `pnpm run test:web-main` 通过。
 - 新配对实跑 `OMNI_MODULE_LARGE=many node scripts/web-modules.test.mjs --dedicated-guest <配对目录>`。Chromium Super 读取跨页中文目标、修改、运行检查、汇总并保存，4,608 文件、7.52 MiB 填充逐项核对通过。模型为脚本，未接入外部供应商。
+
+## O10-B Worker 取消与原会话恢复
+
+2026-12-29，基于 `3219c14`，Worker 对象 `0b726a8`、组合入口 `6044740`。macOS ARM64、Node 24.16.0、pnpm 11.25.0。
+
+- 改前 Worker、SDK、受管组合增加回归后 7 失败、27 通过。再现异步启动取消后仍提交、旧实例未释放和并发关闭未排空。补测接管时查询不可用，修正前错误释放独占工作区，修正后仅明确 NOT_FOUND 才按未接管处理。
+- 重建 rt-worker 与 rt-composition 后，`pnpm exec vitest run tests/runtime tests/owa` 481 通过、两个平台集成项跳过。check:runtime、check:arch、根 tsc 和格式通过。测试子进程在工具提交后以 73 退出，后续两个进程从 SQLite 恢复同一运行号。一次提交、一次原键核查、一次总结。工具与模型为本地测试装配，未覆盖外部供应商。
+- [2d5661a 的第三次 macOS 调度](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52452741698/job/162292402431)也因托管 ARM64 容量不足取消，未进入任何测试步骤。Windows 和 Ubuntu 结果见 O05 三端检查复验。

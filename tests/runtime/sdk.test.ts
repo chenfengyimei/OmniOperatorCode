@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { test, expect } from 'vitest';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -322,3 +323,92 @@ test('clear removes the body but retains a tombstone for completed keys', async 
     await rt.close();
   }
 });
+
+test('same-id Agent creation racing close waits for that instance only', async () => {
+  const runtime = createRuntime({ memory: true });
+  const config = host('racing');
+  try {
+    const old = await runtime.createAgent(config);
+    const opening = runtime.createAgent(config);
+    await old.close();
+    const next = await opening;
+    expect(next).not.toBe(old);
+    expect(next.view().state).toBe('active');
+    const closing = next.close();
+    await old.close();
+    const last = await runtime.createAgent(config);
+    await closing;
+    expect(last).not.toBe(next);
+    expect(last.view().state).toBe('active');
+    await expect(runtime.createAgent({ ...config, identity: owner })).rejects.toThrow('CONFLICT');
+    const shutdown = runtime.close();
+    await expect(runtime.createAgent(config)).rejects.toThrow('CLOSED');
+    await shutdown;
+  } finally {
+    await runtime.close();
+  }
+});
+
+test('a released Worker may start another assignment without forgetting earlier ownership', async () => {
+  const rt = createRuntime({ memory: true });
+  let sends = 0;
+  const config = host(
+    'reusable',
+    mock(() => answer('done' + ++sends)),
+  );
+  const token = { ...assignment, deadline: Date.now() + 60000 };
+  const open = (key: string) => rt.createWorker({ ...config, id: key }, token.workspaceBinding);
+  try {
+    const one = open(config.id);
+    await one.assign(token);
+    expect((await one.inspect()).output).toBe('done1');
+    await one.close();
+    const foreign = open('foreign');
+    await expect(foreign.assign(token)).rejects.toThrow('DENIED');
+    await foreign.close();
+    const wrong = open(config.id);
+    await expect(wrong.assign({ ...token, objective: 'different' })).rejects.toThrow('DENIED');
+    await wrong.close();
+    const two = open(config.id);
+    await two.assign({ ...token, assignmentId: 'another' });
+    expect((await two.inspect()).output).toBe('done2');
+    await two.close();
+    const replay = open(config.id);
+    await replay.assign(token);
+    expect((await replay.inspect()).output).toBe('done1');
+    await replay.close();
+    expect(sends).toBe(2);
+  } finally {
+    await rt.close();
+  }
+});
+
+test('a crashed Worker recovers an exclusive effect once across two new processes', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'worker-crash-'));
+  const deadline = String(Date.now() + 60000);
+  const run = () =>
+    spawnSync(process.execPath, ['tests/runtime/worker-crash.mjs', directory, deadline], {
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+  try {
+    const first = run();
+    expect(first.status, first.stderr).toBe(73);
+    const recovered = [];
+    for (let i = 0; i < 2; i++) {
+      const next = run();
+      expect(next.status, next.stderr).toBe(0);
+      const report = JSON.parse(next.stdout);
+      expect(report).toMatchObject({ state: 'completed', output: 'verified' });
+      recovered.push(report.runId);
+    }
+    expect(recovered[0]).toMatch(/^[a-f0-9]{64}$/);
+    expect(recovered[1]).toBe(recovered[0]);
+    const trace = readFileSync(join(directory, 'trace'), 'utf8').trimEnd().split('\n');
+    const key = trace[1]?.slice('submit '.length);
+    expect(key).toMatch(/^[a-f0-9]{64}$/);
+    expect(trace).toEqual(['initial', 'submit ' + key, 'inspect ' + key, 'summary']);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}, 35000);

@@ -1,5 +1,5 @@
 import { readers } from './fact-binding.js';
-import { wall, mark, status } from './shared.js';
+import { wall, mark, status, drainAll } from './shared.js';
 import { randomUUID } from 'node:crypto';
 import {
   type Clock,
@@ -183,41 +183,43 @@ export function createRuntime(options: RuntimeConfig): RuntimeHost {
       return { run: get(book.read(), run), storage: options.memory ? 'memory' : 'persistent' };
     });
     sessions.set(id, { agent: host.id, client });
-    runner.wake();
+    // Worker admission calls submit (or inspects the existing run). Do
+    // not wake an adopted Worker while cancellation can still win startup.
+    if (!assignment) runner.wake();
     return client;
   }
-  async function build(host: ReturnType<typeof prepare>, assignment?: Assignment) {
+  function build(host: ReturnType<typeof prepare>, assignment?: Assignment) {
     const { id, identity, catalog, gateway, config, summarize } = host;
-    const instance = await instances.create(
+    return instances.create(
       id,
       identity,
       config,
       hash([gateway.binding, catalog.fingerprint, summarize, assignment?.assignmentId ?? null]),
       {
         async stop() {
-          await Promise.all(
-            [...sessions.values()].filter((s) => s.agent === id).map((s) => s.client.close()),
-          );
+          await drainAll([...sessions.values()].filter((s) => s.agent === id).map((s) => s.client.close()));
         },
       },
     );
-    open();
-    instance.active();
-    return instance;
   }
   const api: RuntimeHost = {
     async createAgent(input) {
-      const host = prepare(input),
-        pending = agentClosings.get(host.id);
-      if (pending) await pending;
-      let inst = await build(host);
-      // A close can begin between the first pending check and build(). Do not
-      // hand the caller an instance that is already being disposed.
-      const raced = agentClosings.get(host.id);
-      if (raced) {
-        await raced;
+      const host = prepare(input);
+      let inst: Instance;
+      for (;;) {
+        open();
+        const pending = agentClosings.get(host.id);
+        if (pending) {
+          await pending;
+          continue;
+        }
         inst = await build(host);
+        open();
+        // Only a close of this Agent can be retried. Runtime shutdown,
+        // binding conflicts and setup errors must propagate.
+        if (!agentClosings.has(host.id)) break;
       }
+      inst.active();
       const existing = agents.get(host.id);
       if (existing) return existing;
       let closing: Promise<void> | undefined;
@@ -225,7 +227,8 @@ export function createRuntime(options: RuntimeConfig): RuntimeHost {
         view: () => inst.view(),
         openSession: (id: string = randomUUID()) => connect(inst, host, id),
         close: () => {
-          closing ??= inst.dispose().finally(() => {
+          if (closing) return closing;
+          closing = inst.dispose().finally(() => {
             if (agents.get(host.id) === agent) agents.delete(host.id);
             if (agentClosings.get(host.id) === closing) agentClosings.delete(host.id);
           });
@@ -252,7 +255,6 @@ export function createRuntime(options: RuntimeConfig): RuntimeHost {
             ensure(owner === host.id && store.read(sessionId)?.runs.length, 'TIMEOUT');
           const hold = domains.get(workspace);
           ensure(!hold || hold === a.assignmentId, 'CONFLICT');
-          owned.set(a.assignmentId, host.id);
           const spec = {
             ...host,
             config: {
@@ -262,9 +264,17 @@ export function createRuntime(options: RuntimeConfig): RuntimeHost {
             },
           };
           const instance = await build(spec, a);
-          const client = connect(instance, spec, sessionId, a);
-          domains.delete(workspace);
-          return client;
+          try {
+            const client = connect(instance, spec, sessionId, a);
+            owned.set(a.assignmentId, host.id);
+            domains.delete(workspace);
+            // The registry holds the inner session. Dispose only this
+            // assignment's instance, whose stop hook drains that session.
+            return bindSession({ ...client, close: () => instance.dispose() });
+          } catch (error) {
+            await instance.dispose();
+            throw error;
+          }
         },
       });
     },
