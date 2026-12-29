@@ -366,7 +366,7 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/engineering-host/workspace-v1' &&
         local(target) === 'coding/host/src/workspace-v1.ts' &&
         (['coding-pack', 'tests'].includes(layer.name) ||
-          local(file) === 'product/composition/src/engineering.ts')) ||
+          local(file) === 'product/composition/src/engineering-runtime.ts')) ||
       (spec === '@omnioperator/owa-adapters/facts-v1' &&
         local(target) === 'owa/adapters/src/facts-v1.ts' &&
         ['owa-composition', 'tests'].includes(layer.name)) ||
@@ -536,7 +536,7 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         (layer.name === 'tests' || local(file) === 'kernel/composition/src/qualification-v1.ts')) ||
       (spec === '@omnioperator/composition/qualification-v1' &&
         local(target) === 'kernel/composition/src/qualification-v1.ts' &&
-        (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
+        (layer.name === 'tests' || local(file) === 'product/composition/src/engineering-runtime.ts')) ||
       (spec === '@omnioperator/execution/development-v1' &&
         local(target) === 'infrastructure/execution/src/development-v1.ts' &&
         layer.name === 'composition') ||

@@ -2,11 +2,13 @@
 
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Transform } from 'node:stream';
 import { mock } from 'node:test';
+import { openJournal as openSandboxJournal } from '@omnioperator/sb-providers';
+import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
 import { candidateDelta, sendDelta, receiveDelta } from '../product/composition/dist/candidate-transfer.js';
 import { readCases, summarizeCases } from '../product/composition/dist/cases.js';
 import {
@@ -30,6 +32,7 @@ import {
 import { account } from './product-account.mjs';
 import { matchOperations } from '../product/composition/dist/worker-receipts.js';
 import { prepareJob, sandboxPolicy } from '../product/composition/dist/engineering-isolation.js';
+import { acquireJobRuntime } from '../product/composition/dist/engineering-runtime.js';
 
 {
   const spec = { executableDigest: 'a'.repeat(64), image: 'sha256:' + 'b'.repeat(64) };
@@ -57,6 +60,45 @@ import { prepareJob, sandboxPolicy } from '../product/composition/dist/engineeri
   );
   const directory = realpathSync.native(mkdtempSync(join(tmpdir(), 'job-parent-')));
   try {
+    const id = 'job-one';
+    const pool = join(directory, 'pool');
+    const scratch = join(directory, 'scratch');
+    const database = join(directory, 'journal');
+    const storage = join(directory, 'kernel');
+    for (const path of [pool, join(pool, 'work'), join(pool, 'work', 'out'), scratch, storage, database])
+      mkdirSync(path, { mode: 0o700 });
+    const resources = new AsyncDisposableStack();
+    // A malformed identity reaches qualification after both stores open.
+    // No backend is started. Even a later cleanup error must not strand them.
+    const job = {
+      pool,
+      scratch,
+      database,
+      storage,
+      workspace,
+      source: { kind: 'linux-container', options: { spaceId: id, targetId: 'root', inputs: [] } },
+      identity: 'invalid',
+      inputDigest: 'a'.repeat(64),
+    };
+    const scope = {
+      id,
+      expires: Date.now() + 60000,
+      baseTools: ['read', 'edit', 'test'],
+      live: () => true,
+      current: () => ({ active: '', assigned: '', generation: 1 }),
+    };
+    assert.throws(() => acquireJobRuntime(resources, job, spec, scope), /REVIEW/);
+    assert.equal(openSandboxJournal(database).error.code, 'BUSY');
+    assert.throws(() => openCandidateWorkspace(id, 'owner', scratch, { now: Date.now, allow: () => false }));
+    resources.defer(async () => {
+      throw Error('workbench close failed');
+    });
+    await assert.rejects(resources.disposeAsync(), /workbench close failed/);
+    await resources.disposeAsync();
+    const reopened = openSandboxJournal(database);
+    assert(reopened.ok);
+    reopened.value.close();
+    openCandidateWorkspace(id, 'owner', scratch, { now: Date.now, allow: () => false }).close();
     for (const id of ['..', '../other', 'a/b', 'a\\b', 'file:stream']) {
       await assert.rejects(
         prepareJob(

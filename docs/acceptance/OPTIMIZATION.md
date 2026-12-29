@@ -684,3 +684,9 @@ Windows 上两个目标、两次重启和证据失效用例前后两轮耗时分
 [f99e1d4 原生短测](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52633916434) 已在 Windows 2025 通过 AppContainer 监督、Node、TypeScript、Edge 首条 Super 提交至 Main 总结、保存后重新索引及占用目录启动恢复。PowerShell 首条文件检查退出 1，失败反例返回 7，仍需确认命令是否正确执行。移除不同环境下的超时对照，改为失败时用相同工具路径分辨目录、内置命令、模块和编码问题，日志筛选固定标签。本机传输、Sandbox 和工作流 72 项通过。
 
 [e2c7a8e Windows 诊断](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52634957296) 中候选文件存在，编码可以设置，读取和输出命令却触发 UnauthorizedAccessException。模块缓存绑定任务临时目录，补充失败时的系统组件分类。在 Edge 首条消息实测中要求 Worker 收到明确的 PowerShell 工具说明、实际读取修改后的文件、返回中文结果、单独运行测试并核对会话内的命令详情。本机重建提供方、传输、契约、架构、Worker、团队与宿主短测通过，Sandbox 和工作流 72 项通过，Windows 结果单列。
+
+## O07 工程装配和异常释放
+
+基线 `69449eb`。旧逻辑在日志、扩展、候选账本与 K16 都打开之后才进入清理区间，且工作台关闭异常会跳过后续步骤。按 [ADR-383](../decisions/README.md#adr-383-工程作业装配与资源释放) 拆出运行时，逐项登记清理。首次架构检查拒绝新文件使用两个私有入口，已将产品侧唯一消费点迁移并增加原位置、其他宿主文件和内核反例。公开协议和授权模型未变。
+
+macOS ARM64、Node 24.16.0、pnpm 11.25.0。在独立目录构造无效执行身份，确认 K16 拒绝后两个实际存储仍持锁，注入另一个关闭错误，验证错误上报且两库均能重新打开，重复清理无副作用。未启动外部引擎。前后 `pnpm run test:web-modules` 与产品、工程、架构测试通过，后者各 351 通过、28 跳过。脚本模型和合成客机同一 Super 完成 HTTP、DOM、SVG 12→76、三次保存、回执丢失、原 Worker 续接、两次重启及逆序撤销。`test:integration` 52 通过、4 跳过。宿主构建、接口、架构、文档检查和 `audit:scope` 均通过，82 层、81 包、711 源文件、163 Schema、66 锁。两份无入链 Wiki 入口保留。未测进程强杀和真实供应商。

@@ -384,10 +384,12 @@ test('P15 V3 sealing, execution and K16 entries stay restricted', async () => {
 test('only the trusted engineering assembly can prepare a container qualification', async () => {
   const adapter = "import '@omnioperator/execution/qualification-v1';";
   const host = "import '@omnioperator/composition/qualification-v1';";
+  const workspace = "import '@omnioperator/engineering-host/workspace-v1';";
   const tree = {
+    'coding/host/src/workspace-v1.ts': 'export {};',
     'infrastructure/execution/src/qualification-v1.ts': 'export {};',
     'kernel/composition/src/qualification-v1.ts': adapter,
-    'product/composition/src/engineering.ts': host,
+    'product/composition/src/engineering-runtime.ts': host + workspace,
     'tests/real.ts': host + adapter,
   };
   const good = await check(tree);
@@ -396,11 +398,16 @@ test('only the trusted engineering assembly can prepare a container qualificatio
     ...tree,
     'kernel/composition/src/index.ts': adapter,
     'product/composition/src/main.ts': host,
+    'product/composition/src/engineering.ts': host + workspace,
+    'product/composition/src/engineering-isolation.ts': workspace,
     'coding/host/src/index.ts': host,
   });
+  expect(bad.stderr.match(/\[private\] product\/composition\/src\/engineering\.ts:/g)).toHaveLength(2);
   for (const file of [
     'kernel/composition/src/index',
     'product/composition/src/main',
+    'product/composition/src/engineering.ts',
+    'product/composition/src/engineering-isolation.ts',
     'coding/host/src/index',
   ])
     expect(bad.stderr).toContain('[private] ' + file);

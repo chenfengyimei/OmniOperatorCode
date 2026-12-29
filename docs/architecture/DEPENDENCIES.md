@@ -136,11 +136,11 @@ N00 检查这张声明表的标识、允许边、可达性和循环。N02 建立
 
 N03 对静态 JSON 数据启用同层读取。仅允许组件引用本组件 `src/` 内的 JSON，跨层访问必须经公开代码端口，禁止直接读取其他组件的内部数据文件。允许和拒绝样例见 [源码依赖测试](../../tests/architecture/dependencies.test.ts)。工程生成脚本在运行图之外读取源文件。仅凭声明图无环不能证明未来源码合规。
 
-第七阶段按 [ADR-308](../decisions/README.md#adr-308-大工程传输与任务授权) 增加容器预检。仅 `kernel/composition/src/qualification-v1.ts` 和测试可导入 `execution/qualification-v1`。仅 `product/composition/src/engineering.ts` 和测试可导入 `composition/qualification-v1`。预检不会签发探测证明、许可或可执行句柄。原开发入口和默认装配不变。
+第七阶段按 [ADR-308](../decisions/README.md#adr-308-大工程传输与任务授权) 增加容器预检。仅 `kernel/composition/src/qualification-v1.ts` 和测试可导入 `execution/qualification-v1`。仅 `product/composition/src/engineering-runtime.ts` 和测试可导入 `composition/qualification-v1`。预检不会签发探测证明、许可或可执行句柄。原开发入口和默认装配不变。
 
 第五阶段增量入口限定在原有依赖方向内。execution/lease-v1 只由 K16 的 development-v1 绑定，sb-providers/lease-v1 只由 execution 接入。工程宿主的受信增量端口只提供给 coding-pack 及测试，coding-pack 增量装配只对测试与显式受信入口开放。普通 SDK、模型和领域包不能获得底层写端口。
 
-第六阶段允许 product-host 通过 go-v1 装配受信模型。第七阶段另允许 product-host 经 rt-providers/catalogue-v1 选择固定供应商和发现模型。该子入口的其他消费者仅限测试，网页与 SDK 不直接依赖它。product-sdk/model-v1 仅允许 omnicode 和测试读取当前配置，终端不直接取得 workbench-v1。仅 product/composition/src/engineering.ts 增加 protocols/isolation-v4、development-v1 与 engineering-host/workspace-v1 的组合权限。engineering-host/snapshot-v1 只允许 product/composition/src/engineering.ts 和测试使用，按已审批文件绑定不可变输入，候选状态只在隔离工作目录传递。Bridge V2 的受信客户机、宿主和快照组件均为 product-host 私有模块，外部组件只用身份绑定后的业务接口。产品层数据库驱动只允许 product/persistence/src/sqlite.ts 使用。项目子进程是宿主，不向 SDK、API、TUI 或 CLI 转交装配权限。产品自检、发布和恢复脚本不得被生产工作区包导入。
+第六阶段允许 product-host 通过 go-v1 装配受信模型。第七阶段另允许 product-host 经 rt-providers/catalogue-v1 选择固定供应商和发现模型。该子入口的其他消费者仅限测试，网页与 SDK 不直接依赖它。product-sdk/model-v1 仅允许 omnicode 和测试读取当前配置，终端不直接取得 workbench-v1。产品宿主中仅 product/composition/src/engineering.ts 使用 protocols/isolation-v4 与 development-v1 的组合权限。仅 product/composition/src/engineering-runtime.ts 可装配 engineering-host/workspace-v1 和 composition/qualification-v1，见 [ADR-383](../decisions/README.md#adr-383-工程作业装配与资源释放)。engineering-host/snapshot-v1 只允许 product/composition/src/engineering.ts 和测试使用，按已审批文件绑定不可变输入，候选状态只在隔离工作目录传递。Bridge V2 的受信客户机、宿主和快照组件均为 product-host 私有模块，外部组件只用身份绑定后的业务接口。产品层数据库驱动只允许 product/persistence/src/sqlite.ts 使用。项目子进程是宿主，不向 SDK、API、TUI 或 CLI 转交装配权限。产品自检、发布和恢复脚本不得被生产工作区包导入。
 
 第七阶段按 [ADR-182](../decisions/README.md#adr-182--复验凭据的复读与缺证保护) 允许 `product/composition/src/verification.ts` 从 `protocols/isolation-v4` 静态具名导入 `bindingOf` 及只读类型 `ExecutionRef`，按历史执行引用重算绑定。该处不得打开内容通道或取得装配能力。工程执行装配继续归 `engineering.ts`。
 

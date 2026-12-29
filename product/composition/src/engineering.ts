@@ -1,15 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { activateCodingPack, codingManifest } from '@omnioperator/coding-pack';
 import { discoverSuites, proposeIntegration } from '@omnioperator/coding-pack/governance-v1';
 import { observedActions } from '@omnioperator/coding-pack/project-v2';
 import { openTaskWorkbench } from '@omnioperator/coding-pack/workbench-v1';
-import { createQualifiedDevelopmentKernel } from '@omnioperator/composition/qualification-v1';
 import { bindScope, type FileEntry, hash, type Scope, treeDigest } from '@omnioperator/cp-core';
 import { createCodingHost } from '@omnioperator/engineering-host';
 import { snapshotInput } from '@omnioperator/engineering-host/snapshot-v1';
-import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
 import { type Options, openProject } from '@omnioperator/owa-composition';
 import { control } from '@omnioperator/owa-composition/control-v1';
@@ -18,7 +15,7 @@ import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { validate as checkRecord } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
-import { fail, ok, type Result } from '@omnioperator/protocols';
+import { fail, type Result } from '@omnioperator/protocols';
 import {
   bindingOf,
   describeContent,
@@ -28,8 +25,6 @@ import {
 } from '@omnioperator/protocols/isolation-v4';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
-import { directoryPort, openJournal } from '@omnioperator/sb-providers';
-import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { developerCriteria, engineeringLimits, fitsInstruction } from './build-budget.js';
 import {
@@ -51,7 +46,8 @@ import {
   selectInputs,
 } from './build-inputs.js';
 import { ownsDefault } from './build-setup.js';
-import { jobPlatform, prepareJob, sandboxPolicy } from './engineering-isolation.js';
+import { jobPlatform, prepareJob } from './engineering-isolation.js';
+import { acquireJobRuntime } from './engineering-runtime.js';
 import { plainName, requestBody, requestedTarget, TargetError, targetFiles } from './build-target.js';
 import { summarizeCases } from './cases.js';
 import { teamDriver } from './development-team.js';
@@ -431,7 +427,7 @@ export async function build(
     (size) => snapshotInput(initialEntries, size),
     signal,
   );
-  const { pool, scratch, storage, database, output, source, identity, inputDigest } = job;
+  const { output, source, identity } = job;
   const ref: ExecutionRef = {
     version: '4.0.0',
     project: db.project,
@@ -493,26 +489,8 @@ export async function build(
     channel.close();
   }
   const prior = new Map(entries);
-  const registry = new WorkspaceRegistry(
-    take(directoryPort({ pool, scratch, protectedPaths: [storage, database] })),
-  );
-  const registration = take(
-    registry.register('work', {
-      targetId: 'root',
-      revision: 1,
-      readable: ['.'],
-      writable: ['out'],
-      denied: [],
-    }),
-  );
   const backendId = source.kind;
-  const policy = sandboxPolicy(backendId, spec, job.workspace);
-  const journal = take(openJournal(database));
   const subject = { spaceId: id, principalId: 'worker' };
-  const principals = (['identity', 'approval', 'audit', 'grants', 'review'] as const).map((role) => ({
-    role,
-    actor: { spaceId: id, principalId: 'owner' },
-  }));
   let primary: ReturnType<typeof createCodingHost> | undefined;
   let workbench: ReturnType<typeof openTaskWorkbench> | undefined;
   const auxKeys = new Set<string>();
@@ -523,44 +501,21 @@ export async function build(
   const tools = spec.verification
     ? ['test']
     : [...baseTools, ...(spec.createRoots?.length ? ['create'] : []), ...spec.extras, ...diagnostics(spec)];
-  const pack = activateCodingPack(
-    { project: id, revision: 1, expires, packages: ['coding'], permissions: baseTools },
-    Date.now,
-    (h) => live() && h === hash(codingManifest()),
-    async () => {},
-  );
-  const candidate = openCandidateWorkspace(id, 'owner', scratch, {
-    allow: (d) => d === active && live(),
-    now: Date.now,
-  });
-  const kernel = take(
-    createQualifiedDevelopmentKernel(
-      {
-        principals,
-        storage: { kind: 'sqlite', directory: storage },
-        host: { maxTimeoutMs: Math.max(60000, policy.budget.wallMs + 10000) },
-      },
-      {
-        version: '2.0.0',
-        source,
-        policy,
-        inputDigest,
-        identity,
-        journal,
-        registry,
-        capacity: policy.budget,
-        limits: () =>
-          ok({
-            host: structuredClone(policy),
-            grant: structuredClone(policy),
-            registration,
-            validUntil: expires,
-          }),
-      },
-      (r) => live() && r.scope === active && r.assignment === assigned && r.generation === db.generation,
-    ),
-  );
+  const resources = new AsyncDisposableStack();
   try {
+    const { journal, pack, candidate, kernel } = acquireJobRuntime(resources, job, spec, {
+      id,
+      expires,
+      baseTools,
+      live,
+      current: () => ({ active, assigned, generation: db.generation }),
+    });
+    resources.defer(async () => {
+      await workbench?.close();
+    });
+    resources.defer(async () => {
+      await kernel.kernel.close();
+    });
     take(await kernel.kernel.start());
     const api = take(kernel.kernel.management()),
       admin = take(api.admin('approval', id));
@@ -1462,13 +1417,6 @@ export async function build(
       await host.close();
     }
   } finally {
-    try {
-      await kernel.kernel.close();
-    } finally {
-      await workbench?.close();
-      journal.close();
-      candidate.close();
-      await pack.close();
-    }
+    await resources.disposeAsync();
   }
 }
