@@ -211,3 +211,15 @@ node scripts/web-sessions.mjs --desktop <独立 App>            通过，折叠�
 2026-12-29 针对工作台顶部视图导航的蓝色矩形焦点框完成专项修正。鼠标或触控点击工作台视图、协作和核查导航时会主动释放按钮焦点，避免选中标签出现重复矩形边框。键盘 Tab、Enter 和辅助技术路径仍保留全局可见焦点提示，当前页继续使用蓝色文字与底部指示线表达选中状态。
 
 验证 `pnpm run web:build`、`pnpm run web:board`、`pnpm run check:web`、`pnpm exec vitest run tests/web/contrast.test.ts tests/web/board.test.ts --maxWorkers=1`、lint、共享 UI 类型检查和架构检查均通过。Web 构建为 `cd1d049685e81bfe2821e86b4522479a15109e38e56568bdb5b97ac044f10220`。包含本修复的独立 App 位于 `dist/OmniOperatorCode-darwin-arm64-ZI0DTn/mac-arm64/OmniOperatorCode.app`，App 冒烟和 Electron 会话回归通过。本节点只改变焦点呈现，不改变导航、会话或调度状态。
+
+## v1.0.1 · OWA 结案竞态修复与小版本发行
+
+2026-12-29。基于提交 `727771eb450a37b5625ec4eddecd35696a5b3807` 收口当前优化断点后制作小版本。此次版本包含 Worker 结算后释放异常的终态门禁、OWA 有序关闭等待在途协调 tick、对应回归和全链路验收记录。版本号只更新桌面发行来源 `interfaces/app/package.json`，没有修改协议版本、微内核版本或历史快照。
+
+发行前验证在 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、Electron 45.8.2 上完成。
+
+- `pnpm run verify` 通过，168 个测试文件、1,745 项通过、41 项按环境跳过。
+- `pnpm run check:web`、`pnpm run web:smoke`、`pnpm run test:web-arcs`、`pnpm run test:web-main`、`pnpm run test:web-modules`、`pnpm run app:smoke` 和 `pnpm run app:journey --background` 通过。
+- 三端安装器均使用同一 Web 构建、内置 Node 24.16.0 和 Electron 45.8.2。每份安装器、`candidate.json`、`candidate.pub` 和 `SHA256SUMS.txt` 均通过平台、版本、摘要和 Ed25519 清单校验。
+- 本地构建使用 `local-test` 清单签名。该版本没有 Apple 公证、Windows Authenticode 或 Linux 发行签名，Windows/Linux 为交叉打包校验，未将其描述为原生真机安装验收。
+- 未调用付费模型，离线和桌面旅程使用本机回环模型、临时项目和合成执行端。真实供应商、专用隔离、跨进程接管、整日持续运行和三平台原生安装仍按 O10-C 的未测范围单列。

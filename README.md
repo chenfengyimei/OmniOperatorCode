@@ -7,7 +7,7 @@
   <a href="package.json"><img alt="Node.js 24.16.0" src="https://img.shields.io/badge/Node.js-24.16.0-38833d"></a>
   <a href="docs/roadmap/phase7/PLATFORMS.md"><img alt="Target platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0078D6"></a>
   <a href="docs/architecture/OWA.md"><img alt="Architecture: OWA + ARCS" src="https://img.shields.io/badge/architecture-OWA%20%2B%20ARCS-8250df"></a>
-  <a href="https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.0"><img alt="Release: v1.0.0" src="https://img.shields.io/badge/release-v1.0.0-brightgreen"></a>
+  <a href="https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.1"><img alt="Release: v1.0.1" src="https://img.shields.io/badge/release-v1.0.1-brightgreen"></a>
 </p>
 
 <p align="center">
@@ -93,17 +93,17 @@
 
 ## 快速开始
 
-当前提供源码和桌面安装包。桌面用户可以从 [GitHub Releases](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.0) 下载 `v1.0.0` 的 macOS Apple Silicon、Windows x64 或 Linux x64 安装包。源码开发者准备 Git、[Node.js 24.16.0](.node-version) 和 [pnpm 11.25.0](package.json)。以下命令会在仓库旁边创建一个空目录，方便第一次试用。
+当前提供源码和桌面安装包。桌面用户可以从 [GitHub Releases](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.1) 下载 `v1.0.1` 的 macOS Apple Silicon、Windows x64 或 Linux x64 安装包。源码开发者准备 Git、[Node.js 24.16.0](.node-version) 和 [pnpm 11.25.0](package.json)。以下命令会在仓库旁边创建一个空目录，方便第一次试用。
 
-### v1.0.0 桌面版
+### v1.0.1 桌面版
 
 三个安装包使用同一份工作台和产品后台构建。下载后请先核对 Release 中的 `SHA256SUMS.txt`，再运行对应平台的安装包。当前 Release 工件由本机候选构建产生，清单签名用于工件完整性校验，尚未接入 Apple 公证、Windows Authenticode 或发行级 Linux 签名。正式平台签名和公证完成后会在后续版本更新发布说明。
 
 | 平台 | 工件 |
 | --- | --- |
-| macOS Apple Silicon | `OmniOperatorCode-1.0.0-darwin-arm64.dmg` |
-| Windows x64 | `OmniOperatorCode-1.0.0-win32-x64.exe` |
-| Linux x64 | `OmniOperatorCode-1.0.0-linux-x64.AppImage` |
+| macOS Apple Silicon | `OmniOperatorCode-1.0.1-darwin-arm64.dmg` |
+| Windows x64 | `OmniOperatorCode-1.0.1-win32-x64.exe` |
+| Linux x64 | `OmniOperatorCode-1.0.1-linux-x64.AppImage` |
 
 ```sh
 git clone https://github.com/chenfengyimei/OmniOperatorCode.git
