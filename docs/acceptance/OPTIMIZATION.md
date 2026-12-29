@@ -721,3 +721,12 @@ macOS ARM64、Node 24.16.0、pnpm 11.25.0。在独立目录构造无效执行身
 本机 macOS ARM64 在 `80af613` 运行全仓 `verify`，1,761 通过、42 跳过。后续在 `389b9f1` 的生产代码上重建 Web 和桌面，`test:web` 406 通过、1 跳过，`test:web-arcs` 目标 1 项通过、4 项未选中。设置和空目录、配对、断连、撤权、权限和原键恢复验证通过。Chromium 149.0.7827.55 三轮冻结与恢复，9 次前台事件样本 p50 281 ms、p95 284 ms。Electron 45.8.2 未打包窗口实测离线、重连、重启、跨端续聊。脚本模型和合成客机在 `test:web-main`、`test:web-modules` 中复验预算 5→6、六路并行、同一主会话三次写回、原 Worker 续改和逆序撤销。
 
 Windows x64 测试包使用 `389b9f1` 的源代码构建，和 `d794f6f` 仅有测试脚本与记录差异。沿用仓库 1.0.1 版本，未发布。NSIS 安装器 196,306,315 字节，SHA-256 `4bdbac68a2738db4c9c04eb700d419472c384ee76aa8d19a88d80364ad802d66`。`app:verify` 核对本轮本地测试公钥、签名和摘要，另用 `verifyPackagedKit` 核对产品清单 `9b0b71ca10eea53e73b650cffe7e179cc14972eb48457c4c50d1ef4ba07d441e` 及 11 个编译入口和产物逐字节一致。未使用 Windows Authenticode 发行签名。回退需停止在途作业并按 ADR-381、382 一起还原启动器、客机和产品宿主，保留待核查记录。
+
+## O09 与 O10-C 原生路径调整后复验
+
+2026-12-30。运行代码为 `d794f6feb133b92267f635c903911c1e23326f4b`，后续 `961c488` 只改文档。macOS ARM64、Node 24.16.0、pnpm 11.25.0。使用原专用 Linux ARM64 客机，`product-pair.mjs --resume … --sync-runtime` 生成独立配对，客机包清单 SHA-256 为 `e09e033f132f12a99de18ac68c6907aba8d9ed79fa38d59993a087d4aa69dd2e`。保留旧配对，结束后正常停机并核实 Stopped。浏览器均为 Chromium，使用回环脚本模型，未访问用户引擎或外部供应商。
+
+- `OMNI_MODULE_PARALLEL=1 node scripts/web-modules.test.mjs --dedicated-guest <配对目录>` 从空目录完成前端、API、图表，在同一 Super 复用原三个 Worker 并行续改。实测 HTTP、DOM 和 SVG 从 12 变为 76，Node 测试从 1 变为 0，Bash 从 7 变为 0，62 秒构建和子代理命令成功。Main 纠正重复操作、查恢复记录并总结，只接续失败模块，子任务未重复。核对三次编辑纠正和十次桥接回执。
+- 同一入口串行运行 `OMNI_MODULE_ROUTING=1`，共享检查失败时由原 API Worker 修复，复验后保存。分别设置 `OMNI_MODULE_LANGUAGE=node|python|go|rust|java|cpp|c`，七组均实际失败、修正、复验并保存，配套文件未改动。
+- `OMNI_MODULE_LARGE=many|wide` 两组分别完成 4,608 文件、7.52 MiB 填充和 1,600 文件、39.60 MiB 填充，保存后逐文件核对通过。设置 `OMNI_MODULE_LARGE=1 OMNI_MODULE_REJECT_PLAN=role`，未批准角色在派工前被拒绝，有停止证据，文件不变。Python 的 `OMNI_MODULE_EARLY_REPORT=stop|recover` 分别验证反复提前报告按 NO_PROGRESS 停止且未落盘，以及一次提前报告后修复、复验和保存。
+- `pnpm run app:journey` 单独在 macOS 前台未打包 Electron 上通过。覆盖丢回执仅写一次、拒绝与批准增额、六路执行中继续与 Main 交谈、界面重载、队列与引导、批量反馈、子代理恢复、变更和最终回复。此项使用合成执行端与隔离剪贴板。未验证系统剪贴板写入、原生 Linux 图形桌面、实网模型、整日运行和安装向导。
