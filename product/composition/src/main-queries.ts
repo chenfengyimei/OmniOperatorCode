@@ -1,6 +1,7 @@
 import type { Conversation, ProductApproval, ProductRun } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
+import { type MainQueryToolName, mainQueryToolNames } from './agent-capabilities.js';
 import { buildReviewRequiresInspection } from './build-recovery.js';
 import { pendingBudget } from './dispatch-budget.js';
 import type { ExternalRecords } from './external-records.js';
@@ -264,7 +265,7 @@ export function superRecords(db: Journal, trust: number, runs: ProductRun[], cur
 }
 export type SuperRecords = ReturnType<typeof superRecords>;
 
-const queries = {
+const queries: Record<MainQueryToolName, string> = {
   list_external_sources:
     'List external event sources, configuration, subscriptions and revisions from the approved snapshot. Use full IDs and next as offset.',
   list_external_events:
@@ -287,7 +288,7 @@ const queries = {
     'Page through one assignment’s checks, newest first, using full workerId and run. Shared checks belong to the run, not that Worker. resolvedBy is the later matching successful ordinal. Missing, unavailable and null are not passes.',
 };
 // Never turn an arbitrary model-supplied tool name into a journal event.
-const events: Record<keyof typeof queries, string> = {
+const events: Record<MainQueryToolName, string> = {
   list_external_events: 'main.external-events',
   list_external_sources: 'main.external-sources',
   manage_external_source: 'main.external-manage',
@@ -307,7 +308,8 @@ export function queryEvent(name: string) {
   requireThat(Object.hasOwn(events, name), 'DENIED');
   return events[name as keyof typeof events];
 }
-export const queryTools = Object.entries(queries).map(([name, description]) => {
+const queryTools = mainQueryToolNames.map((name) => {
+  const description = queries[name];
   const assignment = name === 'get_worker_checks' || name === 'get_worker_activity';
   const detail = assignment || name === 'get_worker_records';
   const id = { type: 'string', minLength: 1, maxLength: 128 };

@@ -11,6 +11,7 @@ import {
   manifestDigest,
 } from '@omnioperator/protocols/isolation-v4';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
+import { executionRequestKind, supportsDevelopmentProgram } from './agent-capabilities.js';
 import { fitsInstruction } from './build-budget.js';
 import {
   additionalChecks,
@@ -20,7 +21,6 @@ import {
   starterFile,
   timedSuite,
 } from './build-files.js';
-import { executionRequestKind, supportsDevelopmentProgram } from './agent-capabilities.js';
 import {
   type ApprovedInputs,
   type CandidateCheck,
@@ -138,15 +138,7 @@ export function prepareBuild(
     process.platform === 'linux' || diagnostic === 'powershell-v1'
       ? undefined
       : projectPins(directory, config, p.revision).environment;
-  const diagnosticEligible =
-    terminal &&
-    !recheck &&
-    !term &&
-    !namedText &&
-    !extensions.length &&
-    cfg['language'] !== 'clangd' &&
-    !mandate &&
-    !cfg['independentReview'];
+  const diagnosticEligible = terminal && !recheck && !namedText && !mandate;
   // An explicit shell request must never silently become a writable job when
   // the user has not granted the terminal. Fixed unit checks are read-only and
   // remain available without that grant. Both paths still use the authenticated

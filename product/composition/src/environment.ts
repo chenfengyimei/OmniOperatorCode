@@ -6,8 +6,8 @@ import { requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { candidateFileLimit, type Readiness, readiness } from '@omnioperator/wb-contracts';
+import { type AgentExecutionKind, executionKind, supportsLanguageService } from './agent-capabilities.js';
 import { checkSuite, fixedSuite, starterContent } from './build-files.js';
-import { executionKind, type AgentExecutionKind, supportsLanguageService } from './agent-capabilities.js';
 import type { DiagnosticShell } from './diagnostics.js';
 import { checksum, pins, restricted } from './link.js';
 import { httpsSettings } from './mcp.js';
@@ -200,7 +200,19 @@ export function developmentEngine(directory: string, d: Declaration, trust: numb
     typeof d.cfg['bridge'] === 'string' &&
     /^[a-f0-9]{64}$/.test(d.cfg['bridge']);
   const execution = executionKind(process.platform, engine, bridge);
-  return { automatic, diagnostic, terminal, execution, language: supportsLanguageService(execution) };
+  const eligible =
+    terminal &&
+    !d.term &&
+    !d.extensions.length &&
+    d.cfg['language'] !== 'clangd' &&
+    !d.cfg['independentReview'];
+  return {
+    automatic,
+    diagnostic,
+    terminal: eligible,
+    execution,
+    language: supportsLanguageService(execution),
+  };
 }
 export function projectPins(directory: string, d: Declaration, trust: number) {
   const cfg = pins(boundEngine(directory, d, trust)?.path ?? directory);

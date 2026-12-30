@@ -1,12 +1,12 @@
 import { requireThat } from '@omnioperator/product-core';
 import type { ModelSource } from '@omnioperator/rt-gateway';
-import { queryTools } from './main-queries.js';
+import { mainQueryToolNames } from './agent-capabilities.js';
 import { promptParts } from './model-context.js';
 
 type QueryRequest = Parameters<ModelSource['stream']>[0];
 type Message = QueryRequest['messages'][number];
 type QueryCall = NonNullable<Message['calls']>[number];
-const names = new Set(queryTools.map(({ name }) => name));
+const names: Set<string> = new Set(mainQueryToolNames);
 const omissionReason = 'context_window';
 const marker = JSON.stringify({ omitted: true, omissionReason });
 

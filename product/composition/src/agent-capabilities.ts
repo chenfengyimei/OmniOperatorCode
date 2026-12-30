@@ -1,4 +1,4 @@
-import { fixedPrograms, isFixedProgram, type FixedProgram } from '@omnioperator/cp-core';
+import { developmentLimits, type FixedProgram, fixedPrograms, isFixedProgram } from '@omnioperator/cp-core';
 import { requestBody } from './build-target.js';
 
 /**
@@ -9,7 +9,44 @@ import { requestBody } from './build-target.js';
  */
 export type AgentExecutionKind = 'linux-bash' | 'windows-powershell' | 'unavailable';
 export type ExecutionRequestKind = 'command' | 'test';
-export const maxCommandTimeoutMs = 55 * 60_000;
+export const maxCommandTimeoutMs = developmentLimits.bashMs;
+
+export const mainQueryToolNames = Object.freeze([
+  'list_external_sources',
+  'list_external_events',
+  'manage_external_source',
+  'list_super_sessions',
+  'get_super_records',
+  'list_worker_sessions',
+  'get_worker_records',
+  'get_worker_activity',
+  'list_worker_attention',
+  'get_worker_checks',
+] as const);
+export type MainQueryToolName = (typeof mainQueryToolNames)[number];
+
+export type AgentRole = 'main' | 'worker' | 'subagent';
+export type AgentToolName =
+  | 'read'
+  | 'edit'
+  | 'create'
+  | 'test'
+  | 'bash'
+  | 'search'
+  | 'symbols'
+  | 'definition'
+  | 'skill'
+  | 'mcp_query'
+  | 'coordinate'
+  | 'delegate'
+  | MainQueryToolName;
+
+export type AgentToolDescriptor = {
+  name: AgentToolName;
+  category: 'workspace' | 'execution' | 'analysis' | 'coordination' | 'integration' | 'main-query';
+  effect: 'candidate' | 'none' | 'journal';
+  availability: 'available' | 'conditional';
+};
 
 /**
  * The command adapter is deliberately non-interactive, but it still accepts
@@ -20,10 +57,12 @@ export const maxCommandTimeoutMs = 55 * 60_000;
 export type AgentShellCapability = {
   interpreter: 'bash' | 'powershell' | undefined;
   aliases: readonly string[];
+  discovery: 'command -v' | 'Get-Command' | 'none';
   stdin: 'utf8' | 'none';
   cwd: 'project-relative' | 'none';
   timeoutMs: number;
   interactive: false;
+  pty: false;
   network: 'offline';
   writes: 'candidate-discarded' | 'none';
 };
@@ -108,17 +147,23 @@ export function agentCapabilities(
   kind: AgentExecutionKind,
   options?: { create?: boolean; extras?: string[]; terminal?: boolean; observation?: ExecutionRequestKind },
 ) {
-  const tools = kind === 'unavailable' ? [] : ['read', 'edit', 'test'];
-  if (kind !== 'unavailable' && options?.create) tools.push('create');
-  if (kind !== 'unavailable') {
-    if (options?.extras?.length) tools.push(...options.extras);
-    if (options?.terminal) tools.push('bash');
-    if (options?.observation) {
-      const tool = executionTool(options.observation);
-      return snapshot(kind, tools.includes(tool) ? [tool] : []);
-    }
+  const extras = options?.extras ?? [];
+  const tools = agentToolSurface(kind, 'worker', {
+    create: !!options?.create,
+    terminal: !!options?.terminal,
+    language: extras.includes('symbols') || extras.includes('definition'),
+    skill: extras.includes('skill'),
+    mcp: extras.includes('mcp_query'),
+  }).map(({ name }) => name);
+  // CP registers optional tools in declaration order. An arbitrary extra
+  // cannot add an undeclared write, shell or coordination capability.
+  const allowed = new Set(tools);
+  if (options?.observation) {
+    const tool = executionTool(options.observation);
+    return snapshot(kind, allowed.has(tool) ? [tool] : []);
   }
-  return snapshot(kind, tools);
+  const eligible = (name: string) => allowed.has(name as AgentToolName);
+  return snapshot(kind, [...new Set(['read', 'edit', 'test', 'create', ...extras, 'bash'].filter(eligible))]);
 }
 function snapshot(kind: AgentExecutionKind, tools: string[]) {
   const shell = kind === 'linux-bash' ? 'bash' : kind === 'windows-powershell' ? 'powershell' : undefined;
@@ -139,10 +184,13 @@ function snapshot(kind: AgentExecutionKind, tools: string[]) {
           : kind === 'windows-powershell'
             ? Object.freeze(['powershell', 'cmd.exe'] as const)
             : Object.freeze([] as const),
+      discovery:
+        kind === 'linux-bash' ? 'command -v' : kind === 'windows-powershell' ? 'Get-Command' : 'none',
       stdin: kind === 'unavailable' ? 'none' : 'utf8',
       cwd: kind === 'unavailable' ? 'none' : 'project-relative',
       timeoutMs: kind === 'unavailable' ? 0 : maxCommandTimeoutMs,
       interactive: false as const,
+      pty: false as const,
       network: 'offline' as const,
       writes: kind === 'unavailable' ? 'none' : ('candidate-discarded' as const),
     }),
@@ -159,6 +207,66 @@ function snapshot(kind: AgentExecutionKind, tools: string[]) {
     interactive: false as const,
     persistence: 'candidate-only' as const,
   }) satisfies AgentCapabilitySnapshot;
+}
+
+/**
+ * Return the host-owned tool surface for a role. This is an inventory, not an
+ * authorization. The actual tool schemas are still attached per assignment
+ * and every call is checked by the kernel and coding host.
+ */
+export function agentToolSurface(
+  kind: AgentExecutionKind,
+  role: AgentRole,
+  options: {
+    create?: boolean;
+    terminal?: boolean;
+    search?: boolean;
+    coordination?: boolean;
+    delegation?: boolean;
+    test?: boolean;
+    language?: boolean;
+    skill?: boolean;
+    mcp?: boolean;
+  } = {},
+): readonly AgentToolDescriptor[] {
+  const tools: AgentToolDescriptor[] = [];
+  function add(
+    name: AgentToolName,
+    category: AgentToolDescriptor['category'],
+    effect: AgentToolDescriptor['effect'] = 'none',
+    availability: AgentToolDescriptor['availability'] = 'conditional',
+  ) {
+    tools.push(Object.freeze({ name, category, effect, availability }));
+  }
+  if (role === 'main') {
+    for (const name of mainQueryToolNames)
+      add(
+        name,
+        name.includes('external') ? 'integration' : 'main-query',
+        name === 'manage_external_source' ? 'journal' : 'none',
+      );
+  } else if (kind !== 'unavailable') {
+    if (role === 'worker') {
+      add('read', 'workspace', 'none', 'available');
+      add('edit', 'workspace', 'candidate', 'available');
+      add('test', 'execution', 'none', 'available');
+      if (options.create) add('create', 'workspace', 'candidate');
+      if (options.search) add('search', 'analysis');
+      if (options.coordination) add('coordinate', 'coordination', 'journal');
+      if (options.delegation) add('delegate', 'coordination', 'journal');
+    } else if (options.test) add('test', 'execution');
+    if (options.terminal) add('bash', 'execution');
+    // A leaf can request one search through its host, not an RT search tool.
+    if (role === 'worker') {
+      if (options.language && supportsLanguageService(kind)) {
+        add('symbols', 'analysis');
+        add('definition', 'analysis');
+      }
+      if (options.skill) add('skill', 'integration');
+      if (options.mcp) add('mcp_query', 'integration');
+    }
+  }
+  return Object.freeze(tools);
 }
 
 function programNames(programs: readonly FixedProgram[]) {
@@ -179,9 +287,10 @@ export function capabilityPrompt(kind: AgentExecutionKind) {
     `Supported fixed checks: ${fixed}. Expected commands (probe first on older images): ${commands}. ` +
     `Image language services (only if offered): ${language}. ` +
     `Shell aliases: ${shellCapability.aliases.join(', ')}. ` +
+    `Discovery uses ${shellCapability.discovery}. ` +
     `UTF-8 stdin is supported, cwd is project-relative and timeoutMs is at most ${shellCapability.timeoutMs}. ` +
-    'Commands are non-interactive, offline and their writes disappear with the disposable candidate. ' +
-    'Only read/edit/create tool calls persist candidate changes. Inspect the exit code and screened output. ' +
+    'Commands are non-interactive, have no PTY, run offline and their writes disappear with the disposable candidate. ' +
+    'Only edit/create change the candidate. Inspect the exit code and screened output. ' +
     'Probe package managers and optional binaries before using them. Do not infer availability from a runtime.'
   );
 }

@@ -1272,3 +1272,10 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - **开发回归**　`OMNI_MODULE_PARALLEL=1 node --experimental-test-module-mocks scripts/web-modules.test.mjs --dedicated-guest <配对目录>` 通过。同一 Super 空目录三模块、原三个 Worker 并发续改、CSS 补充、Node 测试 1 → 0、Bash 7 → 0、62 秒构建、子代理命令、Main 查询与纠偏、10 次桥接和页面 HTTP/DOM/SVG 12 → 76。两组使用本地回环脚本模型、真实网关和专用 VZ Linux ARM64 客机。
 - **本机回归**　`pnpm run verify` 通过，171 个测试文件通过、7 个跳过，1,824 项通过、42 项跳过。工程声明和架构检查无锁变动。`pnpm run test:integration` 52 项通过、4 项跳过。`check:web`、`web:smoke`、`test:web-main`、`test:web-modules` 和 `test:web-arcs` 通过，含脚本执行端和合成回执。平台专用或按用例过滤的测试未计入通过数。
 - **证据边界**　已扩展 Windows 原生 Super 专项，待目标提交在 Windows 运行。实际 WSL2、Linux 图形桌面、消费版 Windows、新安装包、付费供应商自主决策、离线安装额外依赖和跨日运行均未由本节点验证。专用隔离客机无法直接使用宿主 Xcode、用户终端配置或常驻交互会话。
+
+## O10-D 角色工具清单
+
+2026-12-31，基于 `86e95e9`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0，受测树为本记录所在提交。沿用 ADR-409 和 CP、RT、WB 原有协议。产品宿主用同一份角色清单约束运行时工具选择、Main 的能力答复和查询描述。排除未登记的扩展、缺失执行端、过期声明、模型不匹配、解释器冲突、无终端授权以及子代理误报。查询工具名称与事件逐一比对，不导出可改写的注册表。无需迁移，回退时恢复上版产品宿主。
+
+- `pnpm --filter @omnioperator/product-host run build` 和定向 Vitest（agent-capabilities、harness-prompts、product/integration）19 项通过。首次 `test:web-main` 发现脚本仍在导入内部查询表，改为检查实际提供的工具后整组通过，含 26 项 Node 测试、浏览器合成执行、调度、恢复与写回。另通过 `check:engineering`、`check:web`（含架构）、`typecheck`、`lint`。
+- 本节点只证明角色选择和授权投影。未在新系统安装、WSL2、外部供应商或真实客机上验证命令，不据此保证镜像内的任意工具可以运行。

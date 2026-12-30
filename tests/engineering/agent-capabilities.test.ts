@@ -1,15 +1,17 @@
 import { validate } from '@omnioperator/cp-contracts';
 import { isFixedProgram } from '@omnioperator/cp-core';
-import { expect, test } from 'vitest';
 import {
   agentCapabilities,
+  agentToolSurface,
   capabilityPrompt,
   developmentProgramDescription,
   executionKind,
   executionRequestKind,
+  mainQueryToolNames,
   supportsDevelopmentProgram,
   supportsLanguageService,
 } from '@omnioperator/product-host';
+import { expect, test } from 'vitest';
 
 test('execution projection distinguishes native Windows, WSL2 and Linux guests', () => {
   expect(executionKind('win32', { kind: 'windows-powershell-v1' })).toBe('windows-powershell');
@@ -35,12 +37,19 @@ test('the capability projection is shared by prompts and platform admission', ()
     interactive: false,
     network: 'offline',
     writes: 'candidate-discarded',
+    discovery: 'command -v',
+    pty: false,
   });
   expect(linux.shellCapability.timeoutMs).toBe(55 * 60_000);
   expect(capabilityPrompt('windows-powershell')).toContain('Windows PowerShell');
   expect(capabilityPrompt('windows-powershell')).toContain('non-interactive');
   expect(capabilityPrompt('windows-powershell')).toContain('UTF-8 stdin');
   expect(capabilityPrompt('windows-powershell')).toContain('cmd.exe');
+  expect(capabilityPrompt('windows-powershell')).toContain('Get-Command');
+  expect(capabilityPrompt('windows-powershell')).toContain('no PTY');
+  expect(capabilityPrompt('windows-powershell')).toContain('The bash tool');
+  expect(capabilityPrompt('linux-bash')).toContain('command -v');
+  expect(capabilityPrompt('linux-bash')).not.toContain('Only read/edit');
   expect(capabilityPrompt('unavailable')).toContain('Do not claim');
 });
 
@@ -83,6 +92,8 @@ test('only authorized observations are offered, with the same CP12 vocabulary as
     cwd: 'none',
     timeoutMs: 0,
     writes: 'none',
+    discovery: 'none',
+    pty: false,
   });
   expect(executionKind('win32', { kind: undefined }, false)).toBe('unavailable');
   expect(executionKind('win32', { kind: 'other' }, true)).toBe('unavailable');
@@ -101,6 +112,63 @@ test('only authorized observations are offered, with the same CP12 vocabulary as
       }).program,
     ).toBe(program);
   }
+});
+
+test('the role inventory exposes the complete surface without granting subagents writes', () => {
+  const worker = agentToolSurface('linux-bash', 'worker', {
+    create: true,
+    terminal: true,
+    search: true,
+    coordination: true,
+    delegation: true,
+    language: true,
+    skill: true,
+    mcp: true,
+  });
+  expect(worker.map((tool) => tool.name)).toEqual([
+    'read',
+    'edit',
+    'test',
+    'create',
+    'search',
+    'coordinate',
+    'delegate',
+    'bash',
+    'symbols',
+    'definition',
+    'skill',
+    'mcp_query',
+  ]);
+  const child = agentToolSurface('linux-bash', 'subagent', {
+    test: true,
+    create: true,
+    language: true,
+    coordination: true,
+    delegation: true,
+    skill: true,
+    mcp: true,
+    terminal: true,
+    search: true,
+  });
+  expect(child.map((tool) => tool.name)).toEqual(['test', 'bash']);
+  expect(
+    child.some((tool) => ['edit', 'create', 'coordinate', 'delegate', 'search'].includes(tool.name)),
+  ).toBe(false);
+  expect(
+    agentToolSurface('windows-powershell', 'worker', { language: true }).some(
+      (tool) => tool.name === 'symbols',
+    ),
+  ).toBe(false);
+  expect(agentToolSurface('unavailable', 'worker')).toEqual([]);
+  expect(agentToolSurface('linux-bash', 'main').map((tool) => tool.name)).toContain('get_worker_activity');
+  expect(agentToolSurface('unavailable', 'main').map((t) => t.name)).toEqual(mainQueryToolNames);
+  expect(worker.filter((t) => t.effect === 'candidate').map((t) => t.name)).toEqual(['edit', 'create']);
+  expect(agentToolSurface('linux-bash', 'subagent', { language: true, mcp: true, skill: true })).toEqual([]);
+  expect(
+    agentCapabilities('windows-powershell', {
+      extras: ['symbols', 'definition', 'create', 'bash', 'coordinate', 'unknown', 'skill', 'skill'],
+    }).tools,
+  ).toEqual(['read', 'edit', 'test', 'skill']);
 });
 test('explicit shell requests, negation and quoted source are independent from development goals', () => {
   for (const input of [

@@ -1,13 +1,13 @@
-import { requireThat, fault } from '@omnioperator/product-core';
+import { fault, requireThat } from '@omnioperator/product-core';
 import { defaults } from '@omnioperator/rt-budget';
 import type { Gateway } from '@omnioperator/rt-gateway';
-import { InvalidExternalArguments, type ExternalRecords } from './external-records.js';
-import { agentCapabilities, developmentProgramDescription } from './agent-capabilities.js';
+import { agentCapabilities, agentToolSurface, developmentProgramDescription } from './agent-capabilities.js';
 import type { EnvironmentSnapshot } from './environment.js';
+import { type ExternalRecords, InvalidExternalArguments } from './external-records.js';
 import { mainReportPrompt, markdownReply } from './harness-prompts.js';
 import {
-  offeredQueries,
   type MainRecords,
+  offeredQueries,
   queryEvent,
   queryRecords,
   type SuperRecords,
@@ -100,37 +100,48 @@ export function workerCapabilityContext({
   diagnostic,
   execution,
 }: EnvironmentSnapshot): string {
-  const tools = ['read', 'edit', 'test'];
-  let status: string;
-  let availability: string;
-  if (readiness.state !== 'declared') {
-    status = readiness.state;
-    availability =
-      'Build is currently unavailable until the project execution environment is declared and valid.';
-  } else {
-    if (readiness.skill) tools.push('skill');
-    if (readiness.mcp !== 'none') tools.push('mcp_query');
-    if (readiness.language) tools.push('symbols', 'definition');
-    status = `declared, model=${readiness.model}, suite=${readiness.suite}`;
-    availability =
-      readiness.model === 'matched'
-        ? 'Build may be admitted after the normal project, model, budget, and approval checks.'
-        : 'Build is blocked until the selected model matches the declared environment.';
-  }
-  const programKind = execution ?? 'unavailable';
-  const programDescription = developmentProgramDescription(programKind);
-  const capability = agentCapabilities(programKind);
+  const declared = readiness.state === 'declared' ? readiness : undefined;
+  const matches =
+    diagnostic === undefined ||
+    (execution === 'windows-powershell' && diagnostic === 'powershell-v1') ||
+    (execution === 'linux-bash' && diagnostic === 'bash-v1');
+  const kind = declared?.model === 'matched' && matches && execution ? execution : 'unavailable';
+  const admitted = kind !== 'unavailable';
+  const status = declared ? `declared, model=${declared.model}, suite=${declared.suite}` : readiness.state;
+  const availability = admitted
+    ? 'Build still requires scope, budget and approval checks.'
+    : declared && declared.model !== 'matched'
+      ? 'Build is blocked until the selected model matches the declared environment.'
+      : 'No verified execution environment. Do not claim tools are available.';
+  const roleTools = agentToolSurface(kind, 'worker', {
+    create: true,
+    terminal: !!diagnostic,
+    search: true,
+    coordination: true,
+    delegation: true,
+    language: !!declared?.language,
+    skill: !!declared?.skill,
+    mcp: declared?.mcp === 'stdio' || declared?.mcp === 'https',
+  });
+  const capability = agentCapabilities(kind);
+  const tools = roleTools
+    .map((item) => item.name + (item.availability === 'conditional' ? '*' : ''))
+    .join(', ');
   return [
     'WORKER CAPABILITY INVENTORY (trusted host data)',
     '- Chat tools: none. Super coordinates Workers. Work runs one developer directly.',
-    `- Worker assignment tools when build is admitted: ${tools.join(', ')}. Create needs approved roots. Module search, coordination and investigation delegation depend on the assignment.`,
-    ...(diagnostic && readiness.state === 'declared' && readiness.model === 'matched'
+    `- Worker assignment tools when build is admitted: ${tools || 'none until admission'}.`,
+    ...(admitted
       ? [
-          `- Eligible Workers may get offline ${diagnostic === 'powershell-v1' ? 'Windows PowerShell' : 'Bash'} in a temporary copy. No persistent terminal or host tools. Verify availability in this environment before claiming a command is installed or ran.`,
-          `- Supported fixed checks and command families: ${programDescription}.`,
-          `- Expected shell tools, subject to an in-guest check: ${capability.commandPrograms.join(', ')}. Network is offline, commands are non-interactive and shell writes are discarded.`,
-          `- Shell contract: aliases=${capability.shellCapability.aliases.join(', ')}, UTF-8 stdin=${capability.shellCapability.stdin === 'utf8' ? 'yes' : 'no'}, project-relative cwd=${capability.shellCapability.cwd === 'project-relative' ? 'yes' : 'no'}, timeoutMs<=${capability.shellCapability.timeoutMs}.`,
-          ...(programKind === 'windows-powershell'
+          '- * depends on assignment and grants. Create needs approved roots. A subagent can request one host search or an assigned check or command. No writes, coordination, extensions or further delegation.',
+        ]
+      : []),
+    ...(roleTools.some((t) => t.name === 'bash')
+      ? [
+          `- Eligible Workers may get offline ${diagnostic === 'powershell-v1' ? 'Windows PowerShell' : 'Bash'} in a temporary copy. No persistent terminal or host tools. Check installed commands before claiming availability.`,
+          `- Supported fixed checks and command families: ${developmentProgramDescription(kind)}.`,
+          `- Shell: ${capability.shellCapability.discovery}, UTF-8 stdin, project-relative cwd, timeoutMs<=${capability.shellCapability.timeoutMs}, no PTY. Command writes are discarded.`,
+          ...(kind === 'windows-powershell'
             ? ['- Select a paired WSL2 · Bash environment for Python, Go, Rust or C/C++ work on Windows.']
             : []),
         ]

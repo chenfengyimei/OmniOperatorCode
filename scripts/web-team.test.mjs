@@ -29,7 +29,7 @@ import {
   mainRecords,
   queryEvent,
   queryRecords,
-  queryTools,
+  offeredQueries,
   superRecords,
 } from '../product/composition/dist/main-queries.js';
 import { existingModules, independentUnits } from '../product/composition/dist/module-progress.js';
@@ -144,7 +144,8 @@ function round(text, files, from = session, trust = 1) {
 try {
   const declared = { state: 'declared', model: 'matched', suite: 'fixed', mcp: 'none' };
   for (const diagnostic of ['powershell-v1', 'bash-v1']) {
-    const capabilities = workerCapabilityContext({ view: declared, diagnostic });
+    const execution = diagnostic === 'powershell-v1' ? 'windows-powershell' : 'linux-bash';
+    const capabilities = workerCapabilityContext({ view: declared, diagnostic, execution });
     assert.match(capabilities, /Create needs approved roots/);
     assert.match(capabilities, /No persistent terminal or host tools/);
     assert.doesNotMatch(capabilities, /read, edit, create/);
@@ -157,12 +158,28 @@ try {
       { state: 'absent' },
       { state: 'invalid' },
       { state: 'expired' },
+      { ...declared, model: 'missing' },
       { ...declared, model: 'incompatible' },
     ]) {
-      assert.doesNotMatch(workerCapabilityContext({ view, diagnostic }), /offline Bash|PowerShell/i);
+      const blocked = workerCapabilityContext({ view, diagnostic, execution });
+      assert.match(blocked, /none until admission/);
+      assert.doesNotMatch(blocked, /offline Bash|PowerShell|read, edit|mcp_query|symbols/i);
     }
+    const other = execution === 'linux-bash' ? 'windows-powershell' : 'linux-bash';
+    for (const missing of [undefined, 'unavailable', other]) {
+      const blocked = workerCapabilityContext({ view: declared, diagnostic, execution: missing });
+      assert.match(blocked, /none until admission/);
+      assert.doesNotMatch(blocked, /offline Bash|PowerShell|read, edit/i);
+    }
+    const files = workerCapabilityContext({
+      view: { ...declared, language: true, skill: true, mcp: 'stdio' },
+      execution,
+    });
+    assert.match(files, /read, edit, test/);
+    assert.match(files, /skill.*mcp_query/);
+    assert.equal(files.includes('symbols'), execution === 'linux-bash');
+    assert.doesNotMatch(files, /bash|PowerShell|Get-Command|command -v/i);
   }
-  assert.doesNotMatch(workerCapabilityContext({ view: declared }), /offline Bash|PowerShell/i);
   assert.deepEqual(diagnostics({}), []);
   assert.deepEqual(diagnostics({ diagnostic: 'unknown' }), []);
   assert.deepEqual(diagnostics({ diagnostic: 'powershell-v1' }), ['bash']);
@@ -773,7 +790,7 @@ function setup(files, text, direct = false, policy, available, writable = Object
   assert.equal(history.at(-1).exit, 7);
   assert.equal(history.at(-1).resolvedBy, undefined);
   const activityTool = 'get_worker_activity';
-  const schema = JSON.parse(queryTools.find((t) => t.name === activityTool).parameters);
+  const schema = JSON.parse(offeredQueries(false, false).find((t) => t.name === activityTool).parameters);
   assert.deepEqual(schema.required, ['workerId', 'run']);
   assert.deepEqual(Object.keys(schema.properties), ['workerId', 'run', 'offset']);
   assert.equal(schema.additionalProperties, false);

@@ -3,8 +3,25 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { mainQueryToolNames } from '../product/composition/dist/agent-capabilities.js';
 import { consult } from '../product/composition/dist/main.js';
+import { offeredQueries, queryEvent } from '../product/composition/dist/main-queries.js';
 import { promptParts } from '../product/composition/dist/model-context.js';
+
+test('Main inventory agrees with actual descriptions, events and role filters', () => {
+  const tools = offeredQueries(true, false, true);
+  assert.deepEqual(
+    tools.map((t) => t.name),
+    mainQueryToolNames,
+  );
+  assert.equal(new Set(tools.map((t) => queryEvent(t.name))).size, tools.length);
+  assert.deepEqual(
+    offeredQueries(true, true, true).map((t) => t.name),
+    ['list_external_sources', 'list_external_events'],
+  );
+  assert(!offeredQueries(false, false).some((t) => t.name.includes('external')));
+  assert.throws(() => queryEvent('bash'), /DENIED/);
+});
 
 const query = (id, name, args) => ({
   id,

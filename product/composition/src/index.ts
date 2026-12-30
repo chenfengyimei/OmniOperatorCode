@@ -18,6 +18,8 @@ import { digest, openJournal } from '@omnioperator/product-store';
 import { buildReviewRequiresInspection, checkpointFilter, checkpointHasRecovery } from './build-recovery.js';
 import { connections, type Vault } from './connections.js';
 import { ensureSettled, operate } from './control.js';
+import { deliverEvent, type Enqueue, managedRoute } from './external-delivery.js';
+import { type ExternalPort, externalRuntime } from './external-runtime.js';
 import { globalModels } from './global-models.js';
 import { createConversation, saveBranch } from './history.js';
 import { interventions } from './interventions.js';
@@ -25,12 +27,36 @@ import { closeNtfs } from './ntfs.js';
 import { recentReviews } from './review.js';
 import { coordinator } from './runs.js';
 import { clearProofs } from './verification.js';
-import { deliverEvent, managedRoute, type Enqueue } from './external-delivery.js';
-import { externalRuntime, type ExternalPort } from './external-runtime.js';
+
 export type { ExternalPort } from './external-runtime.js';
+
 import { projectWebhooks, webhookRequestKey } from './webhook.js';
 import { inventory, publishIndex, readItem, verifyRoot } from './workspace.js';
 
+export type {
+  AgentCapabilitySnapshot,
+  AgentExecutionKind,
+  AgentRole,
+  AgentShellCapability,
+  AgentToolDescriptor,
+  AgentToolName,
+  MainQueryToolName,
+} from './agent-capabilities.js';
+export {
+  agentCapabilities,
+  agentToolSurface,
+  capabilityPrompt,
+  developmentProgramDescription,
+  executionKind,
+  executionRequestKind,
+  linuxCommandPrograms,
+  linuxDevelopmentPrograms,
+  mainQueryToolNames,
+  maxCommandTimeoutMs,
+  supportsDevelopmentProgram,
+  supportsLanguageService,
+  windowsCommandPrograms,
+} from './agent-capabilities.js';
 export { globalModels, importLegacyModels } from './global-models.js';
 export {
   mainCoordinatePrompt,
@@ -53,19 +79,6 @@ export {
   teamNote,
 } from './team-observation.js';
 export { bridgeWindow, developmentWindow, engineeringExpiry, engineeringLeaseMs } from './turn-budget.js';
-export {
-  agentCapabilities,
-  capabilityPrompt,
-  developmentProgramDescription,
-  executionKind,
-  executionRequestKind,
-  linuxCommandPrograms,
-  linuxDevelopmentPrograms,
-  supportsDevelopmentProgram,
-  supportsLanguageService,
-  windowsCommandPrograms,
-} from './agent-capabilities.js';
-export type { AgentCapabilitySnapshot, AgentExecutionKind } from './agent-capabilities.js';
 export { disjointRoots, identify, verifyRoot } from './workspace.js';
 export function projectHost(
   root: string,
