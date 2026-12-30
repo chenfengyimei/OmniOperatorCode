@@ -1114,5 +1114,5 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 
 - 本机环境为 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。协议、兼容性、沙盒、运行时、OWA、ARCS、工程、格式、lint、架构、全仓 typecheck/build 及产品、Web、桌面冒烟均通过。
 - Vitest 结果为 170 个测试文件通过、7 个跳过，1,794 项通过、42 项跳过。另有产品报告、完整性、安装候选和 Web 目录检查通过。
-- 复跑 `node scripts/app-default-workspace.test.mjs`、`node scripts/windows-transport.test.mjs` 和 `node scripts/windows-native-smoke.mjs`。默认工作区恢复、Windows 传输长参数/租约/篡改拒绝/边界以及原生路径专项均通过。
+- 复跑 `node scripts/app-default-workspace.test.mjs`、`node scripts/windows-transport.test.mjs` 和 `node scripts/windows-native-smoke.mjs`。默认工作区恢复和 Windows 传输长参数/租约/篡改拒绝/边界通过。最后一个脚本在 macOS 上按平台门禁安全跳过，Windows AppContainer、无控制台和 PowerShell 真机路径未在本机执行。
 - 该记录仍不新增真实供应商自主规划、消费版 Windows 真机、原生 Linux 图形桌面、物理断电、整日长程运行或签名发行证据。全仓 verify 和本机 Windows 路径模拟只说明列出的覆盖范围，不能宣称 O10 全量完成。
