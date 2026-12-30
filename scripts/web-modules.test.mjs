@@ -451,7 +451,9 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     'tsc --version',
   ].join('; ');
   const probeReport = '发现前端初始页面，已检查 Bash。';
-  let probing = 0,
+  let childCorrection = false,
+    moduleCorrection = false,
+    probing = 0,
     probeOwner;
   let companionReads = 0,
     failures = 0,
@@ -803,6 +805,14 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         const task = JSON.parse(JSON.parse(body.messages[1].content).objective);
         assert(task.question.includes('Check the initial frontend'));
         if (body.tools?.length) {
+          if (parallel && !childCorrection) {
+            childCorrection = true;
+            return motion('bash', { command: 'exit 44', timeoutMs: 0 });
+          }
+          if (parallel) {
+            assert.match(instruction, /Correct the timeoutMs field/);
+            assert(!content.includes('exit 44'));
+          }
           assert.equal(++probing, 1);
           assert.deepEqual(
             body.tools.map((t) => t.function.name),
@@ -938,7 +948,17 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           return motion('bash', { command: shell });
       }
       if (dedicated && batch === 2 && file === back) {
-        if (!task.progress) return motion('bash', longCheck);
+        if (!task.progress) {
+          if (parallel && !moduleCorrection) {
+            moduleCorrection = true;
+            return motion('bash', { stdin: 'never forwarded' });
+          }
+          if (parallel) {
+            assert.match(instruction, /Correct the command field/);
+            assert(!content.includes('never forwarded'));
+          }
+          return motion('bash', longCheck);
+        }
         if (task.progress.last === 'bash') {
           const result = task.progress.diagnostic;
           assert.equal(result.status, 'passed');
@@ -1654,6 +1674,8 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(moduleCorrections, 4);
       assert.equal(repairs, 1);
       assert.equal(longBuildResults, 1);
+      assert.equal(moduleCorrection, parallel);
+      assert.equal(childCorrection, parallel);
       const timed = rows[1];
       const longBuildTrace = await call({ action: 'workerThread', session: timed.session, run: timed.id });
       const timedIndex = longBuildTrace.calls.findIndex((c) => c.name === 'other' && c.file === back);
@@ -1880,7 +1902,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         (desktop ? 'Packaged Electron' : 'Chromium') +
           ' Super, dedicated Linux guest, loopback model: Node test 1 → 0, live CSS correction, Bash 7 → 0, 62s Bash build, module delegate and automatic subagent Bash exit 0, Main redirected repeats and queried recovery, same 3 Worker IDs, read-only companion, HTTP/DOM/SVG 12 → 76.',
         parallel
-          ? 'Parallel continuation: no repeated child, solo recovery, 1 command and 3 edit corrections, 10 bridges verified.'
+          ? 'Parallel continuation: no repeated child, solo recovery, 3 command and 3 edit corrections, 10 bridges verified.'
           : 'Merged candidate rechecked, 8 bridges verified.',
       );
       return;

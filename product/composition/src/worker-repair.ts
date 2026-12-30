@@ -3,7 +3,7 @@ import { diagnosticArguments } from '@omnioperator/cp-core';
 import { requireThat } from '@omnioperator/product-core';
 import { digest } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
-import { validCheck } from './diagnostics.js';
+import { checkArguments, validCheck } from './diagnostics.js';
 import { workerRepairPrompt } from './harness-prompts.js';
 import { developerContext, fitTeamObjective, type Motion, runTeam, type TeamRuntime } from './team-tasks.js';
 
@@ -66,15 +66,11 @@ export function proposedCheck(calls: { index?: number; id?: string; name?: strin
   if (!id || calls.some((c) => c.id && c.id !== id)) return;
   try {
     const raw = calls.map((c) => c.arguments ?? '').join('');
-    // Only flat scalar calls qualify. Count original keys before accepting
-    // the parsed object so duplicate keys cannot redirect a failed check.
-    const args = JSON.parse(raw);
-    const count = Array.from(raw.matchAll(/"(?:[^"\\]|\\.)*"\s*(:)?/g)).filter((m) => m[1]).length;
-    if (!args || count !== Object.keys(args).length) return;
+    const args = checkArguments(raw);
     if (name === 'test') {
-      if (count !== 1 || args.suite !== 'unit') return;
-    } else diagnosticArguments(args);
-    const motion: Motion = { name, args };
+      if (Object.keys(args).length !== 1 || args['suite'] !== 'unit') return;
+    }
+    const motion: Motion = { name, args: name === 'test' ? { suite: 'unit' } : diagnosticArguments(args) };
     return { id, motion };
   } catch {
     return;

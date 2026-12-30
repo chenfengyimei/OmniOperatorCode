@@ -1814,6 +1814,106 @@ for (const scenario of [
 console.log(
   'Module CP limits, isolated metered corrections, Unicode, size after binding and no replay passed.',
 );
+for (const child of [false, true]) {
+  for (const scenario of [
+    'timeout',
+    'missing',
+    'repeated',
+    'private',
+    'path',
+    'selector',
+    'duplicate',
+    'unknown',
+  ]) {
+    const files = child ? { 'app.js': '//ok' } : { 'frontend/app.js': '//ok', 'backend/api.js': '//sibling' };
+    const { job, plan, roster } = setup(
+      files,
+      child ? '让子代理运行 PowerShell 调查' : '更新前后端，不使用子代理。',
+      child,
+      undefined,
+      undefined,
+      undefined,
+      child ? 'powershell-v1' : 'bash-v1',
+    );
+    const charges = new Map(),
+      holds = new Set();
+    const driver = prepareTeam(
+      db,
+      job.id,
+      plan,
+      {
+        reserve(key) {
+          assert(!holds.has(key));
+          holds.add(key);
+          return {
+            settle(n) {
+              assert(!charges.has(key));
+              charges.set(key, n);
+            },
+          };
+        },
+      },
+      { rate: 1, model: 'fixture' },
+      () => true,
+    );
+    const correct = { command: 'node --version', timeoutMs: 10000 };
+    const bad = { command: 'NOT-STORED', timeoutMs: 0 };
+    if (scenario === 'missing') delete bad.command;
+    if (scenario === 'path') bad.cwd = '../other';
+    if (scenario === 'selector') bad.env = 'HOME';
+    if (scenario === 'private') bad.stdin = 'password=NOT-STORED';
+    const tools = [
+      ...(child ? [] : fileTools()),
+      {
+        name: 'bash',
+        description: 'Run an isolated command.',
+        parameters: JSON.stringify(diagnosticParameters()),
+      },
+    ];
+    const views = [];
+    let peers = 0;
+    const source = (id) => ({
+      model: 'fixture',
+      async *stream(req) {
+        if (!child && id !== roster.members[0].workerId) {
+          peers++;
+          yield { kind: 'text', text: '{"summary":"pending","edits":[]}' };
+          yield { kind: 'end', finish: 'stop' };
+        } else {
+          views.push(req);
+          const raw =
+            scenario === 'duplicate'
+              ? '{"command":"NOT-STORED","command":"node --version"}'
+              : JSON.stringify(views.length === 1 || scenario === 'repeated' ? bad : correct);
+          yield { kind: 'call', index: 0, id: 'probe' + views.length, name: 'bash', arguments: raw };
+          yield { kind: 'end', finish: 'tool_calls' };
+        }
+        if (scenario !== 'unknown' || (!child && id !== roster.members[0].workerId))
+          yield { kind: 'usage', usage: { input: 10, output: 10, cached: 0, reasoning: 0 } };
+        yield { kind: 'done' };
+      },
+    });
+    const result = await driver({ ...decision, source, request: { messages: [], tools } });
+    const success = ['timeout', 'missing'].includes(scenario);
+    assert.equal(peers, child ? 0 : 1);
+    assert.equal(views.length, success ? 2 : scenario === 'repeated' ? 3 : 1, scenario);
+    assert.equal(holds.size, views.length + peers);
+    // The assembler rejects private responses before usage can be authenticated.
+    assert.equal(charges.size, holds.size - Number(['unknown', 'private'].includes(scenario)), scenario);
+    assert([...charges.values()].every((n) => n === 20));
+    if (success) {
+      assert.deepEqual(result.motion, { name: 'bash', args: correct });
+      assert.match(
+        views[1].messages[0].content,
+        scenario === 'timeout' ? /timeoutMs field/ : /command field/,
+      );
+      assert.equal(views[1].messages[1].content, views[0].messages[1].content);
+    } else assert.equal(result.motion, undefined);
+    assert(!JSON.stringify([views, readSteps(db, job.id)]).includes('NOT-STORED'));
+    db.close();
+  }
+}
+console.log('Module and subagent shell corrections: metered, bounded, private and isolated from peers.');
 
 // A large module must keep its read/create tools available. The file enum is
 // only a model hint. Host-side moduleAction still checks the authoritative

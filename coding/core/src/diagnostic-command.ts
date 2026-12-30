@@ -20,22 +20,43 @@ export function diagnosticParameters(extended = true) {
   };
 }
 
+// Only scalar errors that a model can correct before admission. Unknown
+// selectors, malformed text and path violations remain hard refusals.
+export class DiagnosticArgumentFault extends Error {
+  readonly field: 'command' | 'stdin' | 'timeoutMs';
+  constructor(field: DiagnosticArgumentFault['field']) {
+    super('INVALID');
+    this.field = field;
+  }
+}
+
 export function diagnosticArguments(args: Readonly<Record<string, unknown>>, extended = true) {
   const { command, cwd, timeoutMs, stdin } = args;
   const keys = diagnosticParameters(extended).properties;
-  const valid = (s: unknown, max: number): s is string =>
-    typeof s === 'string' && s.isWellFormed() && !s.includes('\0') && Array.from(s).length <= max;
-  must(Object.hasOwn(args, 'command') && Object.keys(args).every((key) => Object.hasOwn(keys, key)));
-  must(valid(command, 4096) && command.trim());
-  must(cwd === undefined || (valid(cwd, 4096) && (cwd === '.' || pathOf(cwd) === cwd)));
   must(
-    timeoutMs === undefined ||
-      (typeof timeoutMs === 'number' &&
-        Number.isSafeInteger(timeoutMs) &&
-        timeoutMs > 0 &&
-        timeoutMs <= developmentLimits.bashMs),
+    (Object.getPrototypeOf(args) === Object.prototype || Object.getPrototypeOf(args) === null) &&
+      Object.keys(args).every((key) => Object.hasOwn(keys, key)),
   );
-  must(stdin === undefined || valid(stdin, 12000));
+  for (const value of Object.values(args))
+    if (typeof value === 'string') must(value.isWellFormed() && !value.includes('\0'));
+  must(cwd === undefined || (typeof cwd === 'string' && (cwd === '.' || pathOf(cwd) === cwd)));
+  if (
+    !Object.hasOwn(args, 'command') ||
+    typeof command !== 'string' ||
+    !command.trim() ||
+    Array.from(command).length > keys.command.maxLength
+  )
+    throw new DiagnosticArgumentFault('command');
+  if (
+    timeoutMs !== undefined &&
+    (typeof timeoutMs !== 'number' ||
+      !Number.isSafeInteger(timeoutMs) ||
+      timeoutMs < 1 ||
+      timeoutMs > developmentLimits.bashMs)
+  )
+    throw new DiagnosticArgumentFault('timeoutMs');
+  if (stdin !== undefined && (typeof stdin !== 'string' || Array.from(stdin).length > 12000))
+    throw new DiagnosticArgumentFault('stdin');
   return {
     command,
     ...(cwd !== undefined && { cwd }),

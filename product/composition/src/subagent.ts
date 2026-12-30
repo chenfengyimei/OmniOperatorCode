@@ -6,15 +6,21 @@ import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
-import { commandInput, commandSchema, type DiagnosticShell, validCheck } from './diagnostics.js';
+import {
+  checkArguments,
+  commandInput,
+  commandSchema,
+  type DiagnosticShell,
+  validCheck,
+} from './diagnostics.js';
 import { subagentPrompt } from './harness-prompts.js';
+import { runProposals } from './team-proposals.js';
 import { type RecordStep, readSteps, writeStep } from './team-records.js';
 import {
   type Assignment,
   fitTeamObjective,
   modelFailureSummary,
   prefix,
-  runTeam,
   type TeamRuntime,
 } from './team-tasks.js';
 import type { Member } from './worker-directory.js';
@@ -253,7 +259,7 @@ export function subagents(
         // would let a malformed model response request a second command.
         ...(leaf.tools && !leaf.checkpoint ? { tools: leaf.tools } : {}),
         acceptCall(name, raw) {
-          const args = JSON.parse(raw);
+          const args = checkArguments(raw);
           if (name === 'bash') {
             const tool = leaf.tools?.find((tool) => usableTool(tool, 'bash'));
             requireThat(leaf.kind === 'command' && tool, 'DENIED');
@@ -267,7 +273,7 @@ export function subagents(
               leaf.tools?.some((tool) => usableTool(tool, 'test')) &&
               args &&
               Object.keys(args).length === 1 &&
-              args.suite === 'unit',
+              args['suite'] === 'unit',
             'DENIED',
           );
           leaf.kind = 'test';
@@ -299,7 +305,7 @@ export function subagents(
     if (!tasks.length) return;
     // Investigations may not consume the calls reserved for module proposals.
     const protectedCalls = members.length > 1 ? members.length : 0;
-    const { answers, rejected, interrupted, failures } = await runTeam(
+    const { answers, rejected, interrupted, failures } = await runProposals(
       tasks,
       {
         ...ctx,

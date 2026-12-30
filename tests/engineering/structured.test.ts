@@ -1,4 +1,4 @@
-import { diagnosticArguments, diagnosticParameters } from '@omnioperator/cp-core';
+import { DiagnosticArgumentFault, diagnosticArguments, diagnosticParameters } from '@omnioperator/cp-core';
 import { type Binding, Catalog } from '@omnioperator/rt-tools';
 import { attach } from '@omnioperator/rt-tools/projection-v2';
 import { expect, test } from 'vitest';
@@ -12,6 +12,25 @@ const object = (properties: object) => ({
 });
 const item = object({ file: { type: 'string', maxLength: 100 }, line: { type: 'integer', minimum: 1 } });
 const array = { type: 'array', minItems: 1, maxItems: 2, items: item };
+
+test('diagnostic correction reports only a field and cannot hide a denied selector or path', () => {
+  for (const [args, field] of [
+    [{}, 'command'],
+    [{ command: 'a'.repeat(4097) }, 'command'],
+    [{ command: 'probe', stdin: 'a'.repeat(12001) }, 'stdin'],
+    [{ command: 'probe', timeoutMs: 0 }, 'timeoutMs'],
+  ] as const) {
+    expect(() => diagnosticArguments(args)).toThrow(DiagnosticArgumentFault);
+    expect(() => diagnosticArguments(args)).toThrow(expect.objectContaining({ field }));
+  }
+  for (const args of [
+    { cwd: '..', timeoutMs: 0 },
+    { command: '', env: 'HOME' },
+    { command: 'probe', stdin: 'a\0', timeoutMs: 0 },
+    Object.create({ command: 'inherited' }),
+  ])
+    expect(() => diagnosticArguments(args)).toThrow('DENIED');
+});
 const bind = (items: object, structured: boolean, submit: Binding['port']['submit'] = port.submit) => {
   const backend = { ...port, submit };
   if (structured) attach(backend, () => undefined);

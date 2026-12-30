@@ -1222,3 +1222,13 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 [三平台 52780043190](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52780043190) 对应 `3634e5b`，Windows x64、Linux x64、macOS ARM64 的常规验证均通过。其后本机 `ffe783e` 的源码和测试通过 `pnpm run verify`，1816 项通过，42 项条件跳过。
 
 [专项 52783010050](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52783010050) 对应 `ffe783e`，固定 Node 和 TypeScript 检查、PowerShell 以及 Node 版本命令均通过，终端查询编译器及 cmd 的组合用例返回 1。启动器原来只给固定测试开放内置编译器目录。改为同时允许已核对入口和诊断类型的 PowerShell 任务，沿用原目录身份检查、只读和结束撤权。探测、未核验入口、非诊断工具、错误解释器、错误程序、硬链接仍拒绝。macOS 上 SB 构建、传输测试、`check:sandbox`、定向 lint 与集成 52 项通过，4 项条件跳过。Windows 新增对写句柄、无效编译器选项和 cmd 子命令的验证。
+
+[Windows 原生与安装复验 52783913568](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52783913568) 在 `d953c22` 通过。PowerShell 中 `Get-Command tsc`、`tsc --version` 6.0.3 和 `cmd.exe /d /c echo cmd-ok` 通过。尝试取得写入编译器的句柄被拒绝，错误选项返回非零和 TS5023。并发运行后恢复目录 ACL，Edge 与已安装 Electron 均完成 Super 默认工作区开发并回复，卸载后工作区仍在。
+
+## O06 与 O07 模块和子代理命令纠正
+
+2026-12-30，基于 `d953c22`，暂存源码及测试指纹 `e8a692550a6c2c295623e3cc67213d1a8ebfee8f`。macOS ARM64，Node 24.16.0、pnpm 11.25.0。CP 区分可纠正的标量错误与拒绝。模块与子代理共享原有的最多两次额外决策，重新结算模型请求，只让原成员重做尚未提交的选择。命令和单测参数在解析为对象前后比对字段数，重复键不得改变执行或故障识别。无需迁移已保存的投影、工具协议或意图。
+
+- `check:engineering`、结构化参数 5 项、`test:web-main`、`test:web-modules` 通过。团队脚本新增 16 个场景，核对漏填、错误期限、反复错误、敏感内容、越界目录、未知字段、重复键和未知用量。没有重放其他成员的工作，原提案不进入纠正提示，未知用量没有结算为零。
+- 使用 `OMNI_MODULE_PARALLEL=1`、Chromium、专属 VZ Linux ARM64 客机和脚本模型再次实跑。子代理在探测工具前提供错误时限，后端模块在 62 秒构建前漏填命令，随后续改的独立 Worker 再传错误时限。各自纠正后仍为一次调查、一次长构建和一次独立版本检查。同三个 Worker、三次编辑参数纠正、失败修复、10 次桥接、独立核验、写回与 Main 总结通过。未用真实模型衡量自主修正率。
+- 本机全仓 `verify` 通过，170 个文件通过、7 个跳过，1817 项通过、42 项条件跳过。

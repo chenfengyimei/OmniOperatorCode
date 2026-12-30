@@ -8,7 +8,7 @@ import type { ModelSource } from '@omnioperator/rt-gateway';
 import type { ModelBinding } from '@omnioperator/wb-contracts';
 import { fitsCandidate, type Regression } from './build-files.js';
 import { requestBody } from './build-target.js';
-import type { DiagnosticShell } from './diagnostics.js';
+import { checkArguments, type DiagnosticShell } from './diagnostics.js';
 import { dispatchLimits, sequential } from './dispatch-budget.js';
 import { mainCoordinatePrompt, moduleProposalPrompt } from './harness-prompts.js';
 import { batchProgress, type ModuleUnit, precedingBatches } from './module-progress.js';
@@ -26,6 +26,7 @@ import {
   usableTool,
 } from './subagent.js';
 import { admitAssignments, newWorkerStep, reportedWorkerStep, teamNote } from './team-observation.js';
+import { runProposals } from './team-proposals.js';
 import { type RecordStep, readSteps, writeStep } from './team-records.js';
 import {
   type Assignment,
@@ -355,7 +356,7 @@ export function teamDriver(
         },
         onCallLimit: (name, length) => revise(name, 'JSON length was ' + length),
         acceptCall(name, raw) {
-          const args = JSON.parse(raw);
+          const args = name === 'bash' || name === 'test' ? checkArguments(raw) : JSON.parse(raw);
           const offered = tools.find((t) => t.name === name);
           requireThat(offered, 'DENIED');
           if (name === 'search') {
@@ -498,28 +499,13 @@ export function teamDriver(
         },
       };
     });
-    const first = await runTeam(initial, developers, signal);
-    const { answers } = first;
-    const modelFailures = new Map(first.failures);
-    // A correction is a fresh, separately metered decision. Only an
-    // explicit tool request or pre-submission rejection qualifies. Keep the exact view
-    // and the same owner, without rerunning peers or the original operation.
-    for (let attempt = 0; attempt < 2 && revisions.size; attempt++) {
-      const retry: Assignment[] = [];
-      for (const task of runnable) {
-        const reason = revisions.get(task.id);
-        if (!reason || !answers.delete(task.id)) continue;
-        revisions.delete(task.id);
-        const system = task.system + '\n' + reason;
-        if (fitTeamObjective(developers, system, () => task.objective, task.tools))
-          retry.push({ ...task, system, requires: [] });
-      }
-      if (!retry.length) break;
-      const correction = await runTeam(retry, developers, signal);
-      for (const [id, answer] of correction.answers) answers.set(id, answer);
-      for (const [id, reason] of correction.failures) modelFailures.set(id, reason);
-    }
-    for (const id of revisions.keys()) answers.delete(id);
+    const { answers, failures: modelFailures } = await runProposals(
+      runnable,
+      developers,
+      signal,
+      revisions,
+      initial,
+    );
     let combined = base;
     for (const m of batch) {
       const command = commands.get(m.workerId);

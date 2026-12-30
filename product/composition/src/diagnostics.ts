@@ -1,6 +1,6 @@
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { diagnosticArguments, diagnosticParameters } from '@omnioperator/cp-core';
-import { privateText, safeText } from '@omnioperator/product-core';
+import { privateText, requireThat, safeText } from '@omnioperator/product-core';
 
 export type DiagnosticShell = 'bash-v1' | 'powershell-v1';
 
@@ -24,17 +24,30 @@ export function commandSchema(schema: unknown) {
   return undefined;
 }
 
+// Command and unit check requests are flat. Count the original keys before
+// accepting the parsed object so a duplicate cannot change the operation.
+export function checkArguments(raw: string): Record<string, unknown> {
+  const args = JSON.parse(raw);
+  requireThat(args && typeof args === 'object' && !Array.isArray(args), 'DENIED');
+  const keys = Array.from(raw.matchAll(/"(?:[^"\\]|\\.)*"\s*(:)?/g)).filter((m) => m[1]).length;
+  requireThat(
+    keys === Object.keys(args).length &&
+      Object.values(args).every((v) => typeof v === 'string' || typeof v === 'number'),
+    'DENIED',
+  );
+  return args;
+}
+
 export function commandInput(args: Record<string, unknown>, parameters: string) {
   const version = commandSchema(JSON.parse(parameters));
   if (!version) throw Error('DENIED');
-  const parsed = diagnosticArguments(args, version === 'extended');
-  for (const value of [parsed.command, parsed.cwd, parsed.stdin])
+  for (const value of Object.values(args))
     if (
-      value &&
+      typeof value === 'string' &&
       (privateText(value) || safeText(value.replaceAll('\r\n', '\n')) !== value.replaceAll('\r\n', '\n'))
     )
       throw Error('DENIED');
-  return parsed;
+  return diagnosticArguments(args, version === 'extended');
 }
 
 export function diagnosticOutput(input: string) {
