@@ -129,6 +129,7 @@ export function workerCapabilityContext({
           `- Eligible Workers may get offline ${diagnostic === 'powershell-v1' ? 'Windows PowerShell' : 'Bash'} in a temporary copy. No persistent terminal or host tools. Verify availability in this environment before claiming a command is installed or ran.`,
           `- Supported fixed checks and command families: ${programDescription}.`,
           `- Expected shell tools, subject to an in-guest check: ${capability.commandPrograms.join(', ')}. Network is offline, commands are non-interactive and shell writes are discarded.`,
+          `- Shell contract: aliases=${capability.shellCapability.aliases.join(', ')}, UTF-8 stdin=${capability.shellCapability.stdin === 'utf8' ? 'yes' : 'no'}, project-relative cwd=${capability.shellCapability.cwd === 'project-relative' ? 'yes' : 'no'}, timeoutMs<=${capability.shellCapability.timeoutMs}.`,
           ...(programKind === 'windows-powershell'
             ? ['- Select a paired WSL2 · Bash environment for Python, Go, Rust or C/C++ work on Windows.']
             : []),

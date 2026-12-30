@@ -9,6 +9,24 @@ import { requestBody } from './build-target.js';
  */
 export type AgentExecutionKind = 'linux-bash' | 'windows-powershell' | 'unavailable';
 export type ExecutionRequestKind = 'command' | 'test';
+export const maxCommandTimeoutMs = 55 * 60_000;
+
+/**
+ * The command adapter is deliberately non-interactive, but it still accepts
+ * UTF-8 stdin and a project-relative working directory. Keeping those facts
+ * in the capability projection prevents a prompt from implying that an agent
+ * must encode scripts into one enormous command string.
+ */
+export type AgentShellCapability = {
+  interpreter: 'bash' | 'powershell' | undefined;
+  aliases: readonly string[];
+  stdin: 'utf8' | 'none';
+  cwd: 'project-relative' | 'none';
+  timeoutMs: number;
+  interactive: false;
+  network: 'offline';
+  writes: 'candidate-discarded' | 'none';
+};
 
 type Engine = { kind: string | undefined } | undefined;
 
@@ -76,6 +94,7 @@ export const windowsCommandPrograms = Object.freeze([
 export type AgentCapabilitySnapshot = {
   execution: AgentExecutionKind;
   shell: 'bash' | 'powershell' | undefined;
+  shellCapability: AgentShellCapability;
   tools: readonly string[];
   fixedPrograms: readonly FixedProgram[];
   commandPrograms: readonly string[];
@@ -102,6 +121,7 @@ export function agentCapabilities(
   return snapshot(kind, tools);
 }
 function snapshot(kind: AgentExecutionKind, tools: string[]) {
+  const shell = kind === 'linux-bash' ? 'bash' : kind === 'windows-powershell' ? 'powershell' : undefined;
   const fixed: readonly FixedProgram[] =
     kind === 'linux-bash'
       ? linuxDevelopmentPrograms
@@ -110,7 +130,22 @@ function snapshot(kind: AgentExecutionKind, tools: string[]) {
         : [];
   return Object.freeze({
     execution: kind,
-    shell: kind === 'linux-bash' ? 'bash' : kind === 'windows-powershell' ? 'powershell' : undefined,
+    shell,
+    shellCapability: Object.freeze({
+      interpreter: shell,
+      aliases:
+        kind === 'linux-bash'
+          ? Object.freeze(['bash', 'sh'] as const)
+          : kind === 'windows-powershell'
+            ? Object.freeze(['powershell', 'cmd.exe'] as const)
+            : Object.freeze([] as const),
+      stdin: kind === 'unavailable' ? 'none' : 'utf8',
+      cwd: kind === 'unavailable' ? 'none' : 'project-relative',
+      timeoutMs: kind === 'unavailable' ? 0 : maxCommandTimeoutMs,
+      interactive: false as const,
+      network: 'offline' as const,
+      writes: kind === 'unavailable' ? 'none' : ('candidate-discarded' as const),
+    }),
     tools: Object.freeze(tools),
     fixedPrograms: fixed,
     commandPrograms:
@@ -138,11 +173,16 @@ export function capabilityPrompt(kind: AgentExecutionKind) {
   const commands = snapshot.commandPrograms.join(', ');
   const fixed = programNames(snapshot.fixedPrograms);
   const language = snapshot.languageServices.length ? snapshot.languageServices.join(', ') : 'none';
+  const shellCapability = snapshot.shellCapability;
   return (
     `Execution peer: ${shell}. The bash tool is the approved ${shell} adapter. ` +
     `Supported fixed checks: ${fixed}. Expected commands (probe first on older images): ${commands}. ` +
-    `Image language services (only if offered): ${language}. Network is offline, commands are non-interactive, ` +
-    'and shell writes disappear with the disposable candidate. Inspect the exit code. Do not infer package managers from a runtime.'
+    `Image language services (only if offered): ${language}. ` +
+    `Shell aliases: ${shellCapability.aliases.join(', ')}. ` +
+    `UTF-8 stdin is supported, cwd is project-relative and timeoutMs is at most ${shellCapability.timeoutMs}. ` +
+    'Commands are non-interactive, offline and their writes disappear with the disposable candidate. ' +
+    'Only read/edit/create tool calls persist candidate changes. Inspect the exit code and screened output. ' +
+    'Probe package managers and optional binaries before using them. Do not infer availability from a runtime.'
   );
 }
 

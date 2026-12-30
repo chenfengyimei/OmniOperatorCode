@@ -27,8 +27,20 @@ test('the capability projection is shared by prompts and platform admission', ()
   expect(linux.commandPrograms).toContain('rg');
   expect(linux.network).toBe('offline');
   expect(linux.persistence).toBe('candidate-only');
+  expect(linux.shellCapability).toMatchObject({
+    interpreter: 'bash',
+    aliases: ['bash', 'sh'],
+    stdin: 'utf8',
+    cwd: 'project-relative',
+    interactive: false,
+    network: 'offline',
+    writes: 'candidate-discarded',
+  });
+  expect(linux.shellCapability.timeoutMs).toBe(55 * 60_000);
   expect(capabilityPrompt('windows-powershell')).toContain('Windows PowerShell');
   expect(capabilityPrompt('windows-powershell')).toContain('non-interactive');
+  expect(capabilityPrompt('windows-powershell')).toContain('UTF-8 stdin');
+  expect(capabilityPrompt('windows-powershell')).toContain('cmd.exe');
   expect(capabilityPrompt('unavailable')).toContain('Do not claim');
 });
 
@@ -64,6 +76,14 @@ test('only authorized observations are offered, with the same CP12 vocabulary as
   expect(agentCapabilities('linux-bash', { terminal: false, observation: 'command' }).tools).toEqual([]);
   expect(agentCapabilities('linux-bash', { terminal: false, observation: 'test' }).tools).toEqual(['test']);
   expect(agentCapabilities('unavailable', { terminal: true, create: true }).tools).toEqual([]);
+  expect(agentCapabilities('unavailable').shellCapability).toMatchObject({
+    interpreter: undefined,
+    aliases: [],
+    stdin: 'none',
+    cwd: 'none',
+    timeoutMs: 0,
+    writes: 'none',
+  });
   expect(executionKind('win32', { kind: undefined }, false)).toBe('unavailable');
   expect(executionKind('win32', { kind: 'other' }, true)).toBe('unavailable');
   expect(isFixedProgram('g++')).toBe(false);
