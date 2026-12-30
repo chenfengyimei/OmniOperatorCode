@@ -2123,3 +2123,12 @@ CP12 固定参数按文件路径运行 `node --test`。客机先执行原有检�
 - **边界**　静态架构检查将 `engineering-plan.ts` 作为原工程装配的受信计划拆分，但只允许具名的 `discoverSuites`、`bindingOf`、`describeContent`、`manifestDigest` 和类型 `ExecutionRef`。`openContent`、`proposeIntegration`、命名空间导入、默认导入及其他治理或执行入口均拒绝。执行装配、宿主资源和写回仍归 `engineering.ts`。
 - **兼容与回退**　调用方继续使用原模块导出，公开 Schema、存储格式、审批、预算、隔离证明和历史记录不变。回退时同步恢复计划文件、依赖检查、测试和依赖表，不能只删除拆分模块而保留新的允许边。
 - **验证**　`check:arch`、架构正反例、产品架构、产品完整性、宿主故障、product-host typecheck/build、工程/产品/OWA/Web 局部回归和 Web smoke 均通过。真实供应商、三平台原生桌面和整日运行不由本 ADR 代替。
+
+## ADR-397 工程验证器职责拆分与回执完整性
+
+2026-12-30。`product/composition/src/engineering.ts` 在计划拆分后仍同时持有 Worker 装配、候选恢复、回执匹配、停止证明、变更审核和失败结案。继续在同一入口修改会让候选恢复入口与验证逻辑耦合，增加重复写入或错误释放执行句柄的风险。
+
+- **决定**　将工程验证器提取到 `product/composition/src/engineering-validator.ts`。模块只负责 `Validator.verify` 的回执匹配、停止证明、候选恢复完整性、干预条件、`recordReview` 审核事实以及无进展和失败结果。所有运行状态通过显式窄回调注入，原入口继续创建任务、分配 Worker、装配隔离、持有候选库和维护授权。
+- **边界**　验证器只能接收只读主机查询、已授权候选恢复回调、已发行操作和停止证明回调。它不得导入 `engineering-host/workspace-v1`，不得创建 OWA 调度器、K16 句柄、审批票据或新的持久化状态机。任何回执缺失、顺序错误、未知效果、候选摘要不一致或目标无进展仍抛出原有 `REVIEW`/`DENIED` 结果。
+- **兼容与回退**　不新增公开协议，不改变 PD、OW、SB、WB、候选格式、审批、预算或历史回执。回退时需同时恢复 `engineering.ts` 的内联验证器、依赖检查和对应测试，不得单独删除新模块或将其保留为旁路入口。
+- **验证**　`pnpm run test:engineering`、`pnpm run check:product-architecture`、产品完整性、宿主故障、产品测试、产品宿主 typecheck/build、Biome 和范围审计通过。真实供应商、真实隔离、整日运行、物理断电和三平台原生证据仍按 O10-C 单列。

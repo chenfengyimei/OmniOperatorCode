@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { proposeIntegration } from '@omnioperator/coding-pack/governance-v1';
 import { observedActions } from '@omnioperator/coding-pack/project-v2';
 import { openTaskWorkbench } from '@omnioperator/coding-pack/workbench-v1';
-import { bindScope, type FileEntry, hash, type Scope, treeDigest } from '@omnioperator/cp-core';
+import { bindScope, type FileEntry, hash, type Scope } from '@omnioperator/cp-core';
 import { createCodingHost } from '@omnioperator/engineering-host';
 import { snapshotInput } from '@omnioperator/engineering-host/snapshot-v1';
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
@@ -20,9 +20,8 @@ import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { developerCriteria, engineeringLimits } from './build-budget.js';
-import { additionalChecks, creationTargets, extendedRegression, insideDirectories } from './build-files.js';
+import { additionalChecks, extendedRegression, insideDirectories } from './build-files.js';
 import { manifestBinding } from './build-inputs.js';
-import { targetFiles } from './build-target.js';
 import { summarizeCases } from './cases.js';
 import { teamDriver } from './development-team.js';
 import { diagnosticOutput, diagnostics } from './diagnostics.js';
@@ -30,16 +29,16 @@ import { BuildStopped, buildCapacity, pinnedEntries } from './engineering-capaci
 import { jobPlatform, prepareJob } from './engineering-isolation.js';
 import { inputBinding, outputBinding, type Plan } from './engineering-plan.js';
 import { acquireJobRuntime } from './engineering-runtime.js';
+import { engineeringValidator } from './engineering-validator.js';
 import { workerPrompt } from './harness-prompts.js';
 import { engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
 import { scopeSuffix } from './model-context.js';
 import { observeTask, observeWorker } from './observed-work.js';
-import { recordReview } from './review.js';
 import { materialize, openSource } from './snapshot.js';
 import { engineeringLeaseMs } from './turn-budget.js';
 import { type FailedTest, suiteController } from './verification.js';
-import { type Issued, matchOperations, type Proof } from './worker-receipts.js';
+import type { Issued, Proof } from './worker-receipts.js';
 import { workerStops } from './worker-stops.js';
 import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
 
@@ -602,178 +601,38 @@ export async function build(
             },
           }
         : {}),
-      validator: {
-        id: 'receipts',
-        author: 'validator',
-        environment: backendId,
-        version: '1.0.0',
-        verify: ({ operations, allocation, task, output: result }) => {
-          try {
-            if (spec.independentReview && task.profile === 'reviewer') {
-              requireThat(
-                allocation.id === reviewerId &&
-                  operations.length === 0 &&
-                  result.summary.trim().length >= 12 &&
-                  !result.remaining.length &&
-                  !result.requests.length,
-                'REVIEW',
-              );
-              return { content: hash(['advisory', result.summary]), valid: true, ttl: 60000, visibility: [] };
-            }
-            requireThat(primary, 'REVIEW');
-            const head = primary.candidate();
-            const report = { candidate: head.digest, revision: head.revision, operations: primary.facts() };
-            const extraProofs = operations.flatMap((op) => {
-              const key = op.key;
-              if (!auxKeys.has(key)) return [];
-              requireThat(op.state === 'settled' && op.operationId && op.result?.digest, 'REVIEW');
-              return [{ key, operationId: op.operationId, digest: op.result.digest }];
-            });
-            const last = report.operations.at(-1),
-              edit = report.operations.findLast((o) => o.kind === 'edit');
-            const refusal = matchOperations(operations, [...extraProofs, ...report.operations]);
-            requireThat(scope && allocation.id === assigned, 'REVIEW');
-            const proofs = stops(issued(), report.operations, extraProofs, 'report');
-            if (refusal) {
-              requireThat(
-                !spec.verification && !spec.independentReview && !spec.extras.length && !spec.https,
-                'REVIEW',
-              );
-              // No arguments, paths or model text in the guest's fault record.
-              db.atomic(() => db.put('execution-refusal', id, refusal));
-              incomplete = edit ? 'NO_PROGRESS' : 'NO_CHANGE';
-              return { content: hash([incomplete, refusal]), valid: false, ttl: 60000, visibility: [] };
-            }
-            // A single stopped, nonzero unit test is a conclusive *negative*
-            // observation only on the fixed, read-only verification path.
-            const testFailed =
-              last?.kind === 'test' &&
-              last.test?.status === 'failed' &&
-              last.test.exit !== null &&
-              Number.isSafeInteger(last.test.exit) &&
-              last.test.exit > 0 &&
-              last.test.exit <= 255;
-            const rejected =
-              testFailed &&
-              spec.verification &&
-              !spec.writable.length &&
-              !requests.length &&
-              proofs.length === 1;
-            if (testFailed && !spec.verification) {
-              incomplete = edit ? 'NO_PROGRESS' : 'NO_CHANGE';
-              return { content: hash([incomplete, last.digest]), valid: false, ttl: 60000, visibility: [] };
-            }
-            requireThat(
-              last?.test &&
-                (rejected || (last.test.status === 'passed' && last.test.exit === 0)) &&
-                last.test.candidate === report.candidate,
-              'REVIEW',
-            );
-            const restored = edit ? candidate.restore(edit.key, scope) : undefined;
-            if (edit)
-              requireThat(
-                restored?.digest === report.candidate &&
-                  restored.operation === edit.operationId &&
-                  restored.receipt === edit.digest,
-                'REVIEW',
-              );
-            else requireThat(report.candidate === spec.base, 'REVIEW');
-            // Each requested intervention has a separate admission predicate.
-            // An unchanged passing suite is not proof of repair or integration.
-            if (requests.includes('arbitration')) {
-              const failed = report.operations.find(
-                (o) => o.test?.status === 'failed' && o.test.candidate === spec.base,
-              );
-              requireThat(
-                failed && last.operationId !== failed.operationId && last.test.candidate !== spec.base,
-                'REVIEW',
-              );
-              confirm('arbitration', [failed.digest, last.digest, report.candidate]);
-            }
-            if (requests.includes('recovery')) {
-              requireThat(edit && restored && treeDigest(restored.files) === report.candidate, 'REVIEW');
-              confirm('recovery', [restored.operation, restored.digest, restored.receipt]);
-            }
-            if (requests.includes('integration')) {
-              requireThat(restored, 'REVIEW');
-              const output = new Map(restored.files);
-              const merged = entries.map(([file, original]): FileEntry => {
-                const next = output.get(file);
-                requireThat(next !== undefined && (next === original || writablePaths.has(file)), 'DENIED');
-                return [file, next];
-              });
-              for (const entry of restored.files) {
-                if (prior.has(entry[0])) continue;
-                requireThat(creatable(entry[0]), 'DENIED');
-                merged.push(entry);
-              }
-              requireThat(
-                report.candidate !== spec.base && treeDigest(merged) === report.candidate,
-                'REVIEW',
-              );
-              confirm('integration', [spec.base, report.candidate, last.digest]);
-            }
-            let unchanged = false;
-            db.atomic(() => {
-              const files = restored?.files ?? entries;
-              db.put('candidate', id, { report, files, base: spec.base });
-              db.put('execution-evidence', id, { binding, proofs });
-              if (!rejected) {
-                const changes = recordReview(
-                  db,
-                  id,
-                  entries,
-                  files,
-                  spec.writable,
-                  report.candidate,
-                  proofs.map((o) => o.operation),
-                  report.operations.flatMap((o) =>
-                    o.test ? [{ operation: o.operationId, status: o.test.status, exit: o.test.exit }] : [],
-                  ),
-                  creationTargets(spec),
-                  spec.createRoots,
-                );
-                unchanged = !spec.verification && changes === 0;
-              }
-            });
-            if (rejected) {
-              requireThat(last.test.exit !== null, 'REVIEW');
-              failed = { operation: last.operationId, status: 'failed', exit: last.test.exit };
-              return { content: hash(failed), valid: false, ttl: 60000, visibility: [] };
-            }
-            if (!spec.verification && !spec.units && spec.target && !unchanged) {
-              const onHead = new Map(head.files);
-              if (
-                targetFiles(spec.target).some(
-                  (file) => prior.has(file) && onHead.get(file) === prior.get(file),
-                )
-              ) {
-                incomplete = 'NO_PROGRESS';
-                return {
-                  content: hash(['partial', report.candidate]),
-                  valid: false,
-                  ttl: 60000,
-                  visibility: [],
-                };
-              }
-            }
-            if (unchanged) {
-              incomplete = 'NO_CHANGE';
-              return {
-                content: hash(['no-change', report.candidate]),
-                valid: false,
-                ttl: 60000,
-                visibility: [],
-              };
-            }
-            verified = report.candidate;
-            return { content: verified, valid: true, ttl: 60000, visibility: [] };
-          } catch (error) {
-            validationFailed = true;
-            throw error;
-          }
+      validator: engineeringValidator({
+        id,
+        spec,
+        backendId,
+        binding,
+        entries,
+        prior,
+        writablePaths,
+        creatable,
+        journal: db,
+        primary: () => primary,
+        scope: () => scope,
+        restore: (key, workerScope) => candidate.restore(key, workerScope),
+        issued,
+        stopProofs: stops,
+        auxiliaryKeys: auxKeys,
+        requests,
+        confirm,
+        reviewerId: () => reviewerId,
+        setVerified: (value) => {
+          verified = value;
         },
-      },
+        setFailed: (value) => {
+          failed = value;
+        },
+        setIncomplete: (value) => {
+          incomplete = value;
+        },
+        markValidationFailed: () => {
+          validationFailed = true;
+        },
+      }),
     };
     // A recheck uses the existing fixed, zero-model controller. Its negative exit is an independent result.
     const scoped = capacity !== undefined;

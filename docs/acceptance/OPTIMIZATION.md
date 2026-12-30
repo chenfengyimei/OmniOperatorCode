@@ -1047,7 +1047,7 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 
 ### O10-D 文档入链复查
 
-基线上 `pnpm run audit:scope` 核对 82 个组件、81 个包、715 个源码和资源文件、163 个 JSON Schema、67 个锁和基线文件、258 份 Markdown。根据 `node scripts/optimization-audit.mjs --json` 的 references 从中英文 README、AGENTS 和 Wiki 的 README、_Sidebar 逐层遍历至不再增加，覆盖 258 份。仅两个 Wiki 入口没有其他 Markdown 入链，均保留。未发现同时过时、无引用且无历史价值的可移动项。`git check-ignore -v temp/` 命中根忽略规则。引用检查不代表文档中的每个历史结论仍适用于当前分支。
+基线上 `pnpm run audit:scope` 核对 82 个组件、81 个包、716 个源码和资源文件、163 个 JSON Schema、67 个锁和基线文件、258 份 Markdown。根据 `node scripts/optimization-audit.mjs --json` 的 references 从中英文 README、AGENTS 和 Wiki 的 README、_Sidebar 逐层遍历至不再增加，覆盖 258 份。仅两个 Wiki 入口没有其他 Markdown 入链，均保留。未发现同时过时、无引用且无历史价值的可移动项。`git check-ignore -v temp/` 命中根忽略规则。引用检查不代表文档中的每个历史结论仍适用于当前分支。
 
 ## O08 Windows 冷启动恢复收尾
 
@@ -1064,9 +1064,20 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 
 2026-12-30，基于 `3e72becbef21c2e3e4abad4021afb9d35e0daae5`。见 [ADR-396](../decisions/README.md#adr-396-工程计划职责拆分与受信入口复验)。本节点只在 `optimize` 上整理 `product/composition/src/engineering.ts` 的计划构造职责，没有改变公开协议、审批、预算、隔离、候选或写回语义。
 
-- 将计划目标选择、输入恢复、测试套件选择、候选摘要绑定和 `Plan` 类型提取到 `product/composition/src/engineering-plan.ts`。工程执行入口继续从 `engineering.ts` 导出原有函数，调用者无需迁移。原文件由 1,409 行降至 1,164 行，新增模块约 259 行，未复制状态机或持久化事实。
+- 将计划目标选择、输入恢复、测试套件选择、候选摘要绑定和 `Plan` 类型提取到 `product/composition/src/engineering-plan.ts`。工程执行入口继续从 `engineering.ts` 导出原有函数，调用者无需迁移。原文件由 1,409 行降至 1,163 行，新增模块约 259 行，未复制状态机或持久化事实。
 - 受信导入边界同步到架构检查和依赖表。计划模块只能按具名方式使用 `discoverSuites`、`bindingOf`、`describeContent`、`manifestDigest` 及类型 `ExecutionRef`，明确拒绝 `proposeIntegration`、`openContent` 和其他非计划入口。正反例纳入 `tests/architecture/dependencies.test.ts`。
 - `pnpm run check:arch` 通过，架构覆盖 82 层、81 个包、748 个文件。`pnpm run check:product-architecture`、`node scripts/check-product.mjs`、`node scripts/product-integrity.test.mjs`、`node scripts/product-host-fault.mjs` 通过。产品宿主 typecheck/build、工程/产品/OWA/Web 7 个回归文件共 142 项通过、3 项按环境跳过。
 - `pnpm run test:web-main`、`pnpm run test:web-modules`、`pnpm run check:web`、`pnpm run web:smoke` 和 `pnpm run test:web-arcs` 通过。Web 模块恢复、契约、工具链、Worker 路由和协作检查均未发现计划拆分引入的断链。验证使用本机回环模型、合成执行端和临时工程，未把它们计为真实供应商或三平台原生证据。
 
 本节点未宣称 O10 全量完成。真实外部供应商自主规划、整日运行、物理断电、原生 Linux 图形桌面、消费版 Windows 安全软件组合和正式签名发行仍按 O10-C/O10-D 风险登记保留。
+
+## O10-A 工程验证器职责拆分与回执完整性
+
+2026-12-30，基于 `a9f48ac3015ec0b899222b0603958464e6ead105` 之后的 `optimize` 工作树，见 [ADR-397](../decisions/README.md#adr-397-工程验证器职责拆分与回执完整性)。本节点继续降低 `product/composition/src/engineering.ts` 的职责耦合，不改变公开协议、审批、预算、隔离、候选和写回语义。
+
+- 将工程 Worker 的回执匹配、停止证明、候选恢复完整性、干预核对、变更审核事实和失败/无进展结案提取到 `product/composition/src/engineering-validator.ts`。执行入口只注入窄回调，候选私有存储、隔离句柄、调度和授权仍由 `engineering.ts` 持有。
+- 验证器不能直接导入私有 `workspace-v1`，不能创建第二个调度器或重新签发授权。所有结果仍按原运行号、分配、操作键、候选摘要和停止证据核对。拒绝、未知效果和缺证路径保持原语义。
+- `engineering.ts` 从 1,163 行降至 1,022 行，新增验证器 270 行。`pnpm run audit:scope` 实测为 82 层、81 个包、716 个源码、116,951 行、163 个 Schema、67 个锁文件和 258 份 Markdown。
+- `pnpm run test:engineering` 通过构建及 32 个工程/模型测试文件，219 项通过、19 项按环境或专项跳过。`pnpm run check:product-architecture` 通过 53 项架构检查。`node scripts/check-product.mjs`、`node scripts/product-integrity.test.mjs`、`node scripts/product-host-fault.mjs` 和 `pnpm run test:product` 通过，产品测试为 14 个文件通过、1 个按平台跳过，104 项通过、9 项跳过。产品宿主 TypeScript 检查、Biome 检查和 `git diff --check` 通过。
+
+本节点只完成本机短回归和静态边界复核。未重新取得真实供应商自主规划、消费版 Windows、原生 Linux 图形桌面、物理断电、整日运行和签名发行证据。O10 全量完成仍未宣称。
