@@ -2,7 +2,7 @@ import type { ProductUsage } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelBinding } from '@omnioperator/wb-contracts';
-import { auxiliaryTokens, availableInput, changeTokens, extendHold } from './turn-budget.js';
+import { auxiliaryTokens, changeTokens, extendHold, turnCost } from './turn-budget.js';
 
 type Charge = {
   id: string;
@@ -49,9 +49,11 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
   let inFlight = false;
   let outstanding = 0;
   let spent = 0;
+  let exhausted = false;
 
   const balance = () => charge.tokens - spent - outstanding;
   function remaining(room = kind === 'query' ? Math.min(options.tokens, window) : window) {
+    if (exhausted) return 0;
     const free = balance();
     if (free >= room || !(kind === 'change' || (kind === 'query' && requests)) || !valid()) return free;
     // Re-read other conversations' reservations before every extension.
@@ -69,16 +71,32 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
     charge.requests = next.requests;
   }
   function record(n: number, release: number) {
-    requireThat(Number.isSafeInteger(n) && n >= 0 && Number.isSafeInteger(spent + n), 'DENIED');
+    requireThat(
+      Number.isSafeInteger(n) && n >= 0 && Number.isSafeInteger(spent + n + (outstanding - release)),
+      'DENIED',
+    );
     spent += n;
     outstanding -= release;
+  }
+  function checkBalance() {
+    if (balance() >= 0) return;
+    exhausted = true;
+    // Commit the actual exposure before returning the failure. Recovery
+    // may see this hold before finish() runs. This is never new credit.
+    const tokens = spent + outstanding;
+    db.atomic(() => {
+      const current = db.need<Charge>('charge', id);
+      if (current.state === 'reserved' && tokens > current.tokens)
+        db.put('charge', id, { ...current, tokens, cost: turnCost(tokens, model.rate) });
+    });
+    throw Error('BUDGET');
   }
   function usage(n: number) {
     requireThat(inFlight, 'DENIED');
     record(n, 0);
     inFlight = false;
     // A real overrun stops the turn but must still be billed at its actual size.
-    requireThat(balance() >= 0, 'BUDGET');
+    checkBalance();
   }
   function reserve(key: string, protect = 0, amount = auxiliaryTokens) {
     if (kind !== 'change' || !valid() || auxiliary.has(key)) return;
@@ -102,7 +120,7 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
         requireThat(!settled, 'DENIED');
         record(n, amount);
         settled = true;
-        requireThat(balance() >= 0, 'BUDGET');
+        checkBalance();
       },
     };
   }
@@ -112,8 +130,9 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
     reserve,
     available() {
       // A quote must never extend the persistent reservation.
-      if (kind !== 'change' || !valid()) return 0;
-      const free = balance() + availableInput(model, projectUsage(db), model.tokens);
+      if (kind !== 'change' || !valid() || exhausted) return 0;
+      const quote = extendHold(model, projectUsage(db), charge, model.tokens);
+      const free = (quote?.tokens ?? charge.tokens) - spent - outstanding;
       return Math.max(0, Math.floor((free - protectedTokens) / auxiliaryTokens));
     },
     started() {
@@ -146,7 +165,7 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
         ...charge,
         state: unknown ? 'unknown' : 'settled',
         tokens,
-        cost: Math.ceil((tokens * model.rate) / 1000000),
+        cost: turnCost(tokens, model.rate),
       });
     },
   };

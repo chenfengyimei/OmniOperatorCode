@@ -133,7 +133,7 @@ test('insufficient remaining hold reports BUDGET without sending or billing anot
   const failures = [];
   await assert.rejects(
     ask(records, [[query('low', 'get_worker_checks', owner)]], 16380, (...args) => failures.push(args)),
-    /MODEL/,
+    { message: 'BUDGET' },
   );
   assert.deepEqual(failures, [['BUDGET', false]]);
 });

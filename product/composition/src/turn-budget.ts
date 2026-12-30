@@ -42,6 +42,10 @@ export const engineeringTimeouts = { stepMs: diagnosticWallMs + 210_000, request
 export const auxiliaryTokens = 20480;
 export const changeTokens = 262144;
 
+export function turnCost(tokens: number, rate: number) {
+  return Number((BigInt(tokens) * BigInt(rate) + 999999n) / 1000000n);
+}
+
 // Product reservations include outstanding and unknown charges. The OWA
 // lower bound for completing a plan is a separate constraint.
 export function turnBudget(
@@ -59,7 +63,7 @@ export function turnBudget(
   const initial = availableInput(model, usage, kind === 'change' ? window : changeTokens);
   const tokens =
     kind === 'verify' ? 0 : kind === 'change' ? Math.max(16384, initial) : Math.max(16384, consultation);
-  const cost = Math.ceil((tokens * model.rate) / 1000000);
+  const cost = turnCost(tokens, model.rate);
   const fits =
     usage.tokens + usage.unknown + usage.reserved + tokens <= model.tokens && usage.cost + cost <= model.cost;
   return { tokens, cost, fits };
@@ -84,10 +88,13 @@ export function extendHold(
   held: { tokens: number; cost: number },
   increment: number,
 ) {
-  const extra = availableInput(model, usage, increment);
-  if (!extra) return;
-  const tokens = held.tokens + extra;
-  const cost = Math.ceil((tokens * model.rate) / 1000000);
-  if (usage.cost - held.cost + cost > model.cost) return;
+  if (usage.reserved < held.tokens || usage.cost < held.cost) return;
+  // Price the replacement as a whole. The final rounded unit of this
+  // hold may still cover more tokens, even if no new unit can be bought.
+  const others = { ...usage, reserved: usage.reserved - held.tokens, cost: usage.cost - held.cost };
+  const tokens = availableInput(model, others, held.tokens + increment);
+  if (tokens <= held.tokens) return;
+  const cost = turnCost(tokens, model.rate);
+  if (others.cost + cost > model.cost) return;
   return { tokens, cost };
 }

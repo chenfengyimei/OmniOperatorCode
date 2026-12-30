@@ -909,3 +909,11 @@ macOS ARM64、Node 24.16.0。工作流 7 项和候选及更新 14 项通过。�
 - 本机 `pnpm run verify` 通过 1,783 项，跳过 42 项。之后增加两条分配一致性反例并精简 Main 命令回执，再跑 `pnpm exec vitest run tests/owa tests/runtime tests/web/setup.test.ts tests/web/board.test.ts tests/web/build-recovery.test.ts --maxWorkers=3` 通过 535 项，跳过两个专用隔离崩溃用例与 Windows 专用设置用例。运行时及 OWA 协议、第四阶段公开声明、架构、类型、格式、lint、`node scripts/web-worker-provider.test.mjs` 和 29 项聊天投影检查通过。
 - `pnpm run test:web-modules` 使用本地脚本模型与模拟执行端。浏览器完成首次提交丢回执后的恢复、三次保存、原 Worker 续改、Main 总结和重新打开。HTTP、DOM、SVG 的运行结果从 12 变为 76。另验 12 模块、8 个执行者、两处重启、反向撤销及模拟时钟交接。`check:web`、`web:smoke` 和 `test:web-arcs` 通过，协作用例按选项运行 1 项、过滤 4 项。`app:journey --background` 验证 Electron 中的消息、队列、并发上调与拒绝、Worker 接续、总结和写回，焦点和剪贴板使用测试替身。
 - 范围清单覆盖 82 个组件、163 份 Schema 和 66 份锁文件。仅 Wiki 入口和侧栏没有 Markdown 入链，均保留。该清单只说明归属。此处未测付费模型、整日运行、物理断电或新安装包。
+
+## O07 与 O10-B 整轮计价和超支恢复
+
+2026-12-30，基于 `f18a4fd`，源码和测试差异指纹 `82e0681c5348c20ab7fea1b904c454721e6b0e7b`，取法同上一节。macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。见 [ADR-388](../decisions/README.md#adr-388-整轮预留续订与超支落盘)。
+
+- 修复前预留 100,000，实际收到 120,000，下一请求仍能把预留增至 362,144。另有 25,000 未决子请求时，未执行结束事务即关闭 SQLite 并重开，只保留了 100,000。低费率下仅能使用最初的 100,000，已经为整轮付出的一个计费单位实际可覆盖 500,000。三条新增反例均失败。
+- 修复后主请求和子请求超支均阻止新调用，其他在途请求正常结算。上述中断在连续两次重开后保留 145,000 的未知总额。低费率用例可续订到 500,000，其他会话的未知额度不变。Main 记录查询达到余额边界时只发一次请求，原专项仍期待泛化的 MODEL，已改为断言实际 BUDGET，保留调用次数和费用断言。
+- `node --test scripts/web-turn-meter.test.mjs scripts/web-main-queries.test.mjs` 通过 13 项。`pnpm run test:web-main`、`pnpm run test:web-modules`、产品公开声明、架构和根类型通过。存储、产品集成、工作台设置和恢复 49 项通过，跳过 1 项 Windows 专用设置。使用临时 SQLite、进程内响应和合成执行端，未测物理断电或外部账单。

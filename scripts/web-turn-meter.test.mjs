@@ -1,5 +1,8 @@
 // Exercise the host's real journal and provider decoding without any network I/O.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { openJournal } from '@omnioperator/product-store';
@@ -192,4 +195,104 @@ test('the engineering provider distinguishes pre-stream 429 from unavailable or 
     assert.equal(charge.tokens, status === 429 ? 0 : 100000);
   }
   assert.equal(fetch.mock.callCount(), 3);
+});
+
+test('a known overrun cannot buy another window, even after a sibling settles below its hold', (t) => {
+  for (const lane of ['main', 'child']) {
+    const { meter, usage, finish, id } = host(t);
+    const later = meter.reserve('pending', 0, 25000);
+    assert(later);
+    if (lane === 'main') {
+      meter.started();
+      assert.throws(() => meter.usage(80000), /BUDGET/);
+    } else {
+      const child = meter.reserve('over', 0, 25000);
+      assert(child);
+      assert.throws(() => child.settle(80000), /BUDGET/);
+      assert.throws(() => child.settle(0), /DENIED/);
+    }
+    assert.equal(usage().reserved, 105000);
+    assert.equal(meter.available(), 0);
+    assert.equal(meter.remaining(), 0);
+    assert.equal(meter.reserve('extra'), undefined);
+    assert.throws(() => meter.started(), /BUDGET/);
+    later.settle(100);
+    assert.throws(() => meter.started(), /BUDGET/);
+    assert.equal(meter.reserve('extra'), undefined);
+    assert.equal(usage().requests, 2);
+    assert.deepEqual(finish(), { id, state: 'settled', requests: 2, tokens: 80100, cost: 81 });
+  }
+});
+
+test('a crash before final settlement preserves the actual excess plus the unknown sibling', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'product-overrun-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const path = join(directory, 'product.sqlite');
+  const project = randomUUID(),
+    id = randomUUID();
+  const db = openJournal(path, project);
+  try {
+    const meter = turnMeter(db, id, model, {
+      kind: 'change',
+      tokens: 100000,
+      cost: 100,
+      window: 32768,
+      valid: () => true,
+    });
+    db.atomic(meter.begin);
+    assert(meter.reserve('lost', 0, 25000));
+    meter.started();
+    assert.throws(() => meter.usage(120000), /BUDGET/);
+  } finally {
+    db.close();
+  }
+  for (let n = 0; n < 2; n++) {
+    const next = openJournal(path, project);
+    try {
+      next.atomic(() => interruptCharge(next, id));
+      assert.deepEqual(projectUsage(next), {
+        project,
+        requests: 2,
+        unknown: 145000,
+        tokens: 0,
+        reserved: 0,
+        cost: 145,
+      });
+    } finally {
+      next.close();
+    }
+  }
+});
+
+test('a hold may use its own rounding remainder without borrowing another conversation’s money', (t) => {
+  const db = openJournal(':memory:', randomUUID());
+  t.after(() => db.close());
+  const id = randomUUID();
+  const meter = turnMeter(
+    db,
+    id,
+    { ...model, tokens: 1000000, rate: 2, cost: 2 },
+    {
+      kind: 'change',
+      window: 32768,
+      tokens: 100000,
+      cost: 1,
+      valid: () => true,
+    },
+  );
+  db.atomic(() => {
+    meter.begin();
+    db.put('charge', 'other', { id: 'other', requests: 1, tokens: 50000, cost: 1, state: 'unknown' });
+  });
+  const before = projectUsage(db);
+  assert.equal(meter.available(), Math.floor((500000 - 40960) / 20480));
+  assert.deepEqual(projectUsage(db), before);
+  assert.equal(meter.remaining(800000), 500000);
+  assert.equal(projectUsage(db).cost, 2);
+  assert.equal(projectUsage(db).unknown, 50000);
+  meter.started();
+  meter.usage(500000);
+  assert.throws(() => meter.started(), /BUDGET/);
+  db.atomic(meter.finish);
+  assert.equal(projectUsage(db).cost, 2);
 });
