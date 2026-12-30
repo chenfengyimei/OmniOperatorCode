@@ -47,6 +47,7 @@ async function resume(scenario: string, steps = 4, elapsed = 0) {
           id: randomUUID,
           config: { definition, limits: { ...limits, output: 128, window: 1200, steps }, price },
           catalog,
+          ...(steps === 1 && { allocation: { steps: 1, tools: 0 } }),
           summarize: scenario.startsWith('summary'),
           checkpoint: (d, r, emit) => checkpoint(d, r, randomUUID(), emit),
         });

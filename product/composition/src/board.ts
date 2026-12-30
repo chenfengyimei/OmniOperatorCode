@@ -308,6 +308,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
             'PLAN_REJECTED',
             'NO_CHANGE',
             'NO_PROGRESS',
+            'BUDGET',
             'REQUEST_LIMIT',
             'TARGET_MISMATCH',
             'TARGET_CONTENT',

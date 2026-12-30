@@ -175,7 +175,8 @@ for (const [provider, output] of [
   const { perRun, limits } = engineeringLimits({ provider, rate: 1000000 });
   assert.deepEqual(validate('ow24', perRun), perRun);
   assert.equal(perRun.tokens, 262144);
-  assert.equal(perRun.costMicros, 262144 + limits.steps);
+  assert.equal(perRun.costMicros, perRun.tokens);
+  assert.equal(perRun.steps, perRun.tokens);
   assert(perRun.tools >= maxRequests + maxTeamSize + 3 * maxTeamSize);
   assert.equal(perRun.steps, perRun.tools);
   assert.equal(limits.steps, 512);
@@ -184,6 +185,20 @@ for (const [provider, output] of [
   assert.equal(selected.limits.window, 55501);
   assert.deepEqual(selected.perRun, perRun);
   assert.throws(() => validate('ow24', { ...perRun, output }), /INVALID/);
+}
+
+// A small task may still require exploration across many segments. Low
+// prices round up per call in RT, independently of product accounting.
+for (const rate of [0, 1, 1000001, 1000000000]) {
+  const tokens = 1000000000;
+  const { perRun, limits } = engineeringLimits({ provider: 'local', tokens, rate });
+  assert.equal(perRun.steps, tokens);
+  assert.equal(perRun.tools, tokens);
+  assert.equal(perRun.costMicros, Math.max(1, tokens * Math.ceil(rate / 1000000)));
+  assert(Number.isSafeInteger(4 * perRun.costMicros));
+  assert.equal(limits.tools, 512);
+  assert.equal(limits.steps, 512);
+  assert.equal(limits.batch, 1);
 }
 
 // The forecast and assignment cover every explicit target without

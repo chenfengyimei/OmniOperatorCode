@@ -143,6 +143,7 @@ export function sealStopped(db: Journal, run: ProductRun, trust: number) {
         'PLAN_REJECTED',
         'NO_CHANGE',
         'NO_PROGRESS',
+        'BUDGET',
         'REQUEST_LIMIT',
         'TARGET_MISMATCH',
         'TARGET_CONTENT',

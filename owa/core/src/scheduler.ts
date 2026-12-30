@@ -13,6 +13,8 @@ import type {
 } from '@omnioperator/ow-contracts';
 import { strictJson, ensure, move } from './graph.js';
 import { registry, type Unit } from './registry.js';
+import { dimensions, ledger } from './meter.js';
+export { ledger, type Meter } from './meter.js';
 import { canAttempt, resolveCapacity, type OwaCapacity } from './capacity.js';
 export function fingerprint(input: unknown) {
   const d = recordDigest('owa.v1', input);
@@ -79,42 +81,6 @@ export function order(items: Task[], goals: Goal[], now: number, last?: string) 
         a.createdAt - b.createdAt ||
         a.id.localeCompare(b.id),
     );
-}
-export interface Meter {
-  id: string;
-  goalId: string;
-  cap: Budget;
-  used?: Budget;
-  unknown?: boolean;
-}
-const dimensions = ['tokens', 'tools', 'costMicros', 'steps'] as const;
-export function ledger(db: Unit, budget: Budget) {
-  validate('ow24', budget);
-  function usage(goalId?: string) {
-    const total = { tokens: 0, costMicros: 0, tools: 0, steps: 0 };
-    for (const m of db.list<Meter>('meter'))
-      if (!goalId || m.goalId === goalId)
-        for (const k of dimensions)
-          total[k] += m.used && !m.unknown ? m.used[k] : Math.max(m.cap[k], m.used?.[k] ?? 0);
-    return total;
-  }
-  function permits(cap: Budget, g?: Goal) {
-    const total = usage(),
-      goalUse = g && usage(g.id);
-    return dimensions.every(
-      (k) => total[k] + cap[k] <= budget[k] && (!g || !goalUse || goalUse[k] + cap[k] <= g.budget[k]),
-    );
-  }
-  function hold(id: string, cap: Budget, g?: Goal) {
-    ensure(!db.get('meter', id) && permits(cap, g), 'BUDGET');
-    db.put('meter', id, { id, goalId: g?.id ?? 'main', cap: validate('ow24', cap) });
-  }
-  function settle(id: string, used: Budget, unknown: boolean) {
-    const m = db.need<Meter>('meter', id);
-    ensure(!m.used && dimensions.every((k) => Number.isSafeInteger(used[k]) && used[k] >= 0), 'METER');
-    db.put('meter', id, { ...m, used, unknown });
-  }
-  return { usage, permits, hold, settle };
 }
 export interface Gate {
   reasons: string[];
@@ -343,7 +309,7 @@ export function scheduler(
       }
       if (done && !unknown) {
         publish?.();
-        accounts.settle(
+        const within = accounts.settle(
           key,
           {
             tokens: r.usage.tokens,
@@ -358,6 +324,8 @@ export function scheduler(
         if (t.state === 'cancelling' || r.state === 'cancelled' || reg.reasons(t).includes('stale')) {
           if (next.state !== 'waiting-review') change('cancelling');
           change('cancelled');
+        } else if (!within || r.reason === 'BUDGET') {
+          change('failed', 'budget-exhausted');
         } else if (r.state !== 'completed') {
           // Copy only this known terminal outcome before releasing the worker.
           // Ambiguous operations took the waiting-review branch above.

@@ -897,3 +897,15 @@ macOS ARM64、Node 24.16.0。工作流 7 项和候选及更新 14 项通过。�
 - `61b8311` 在本机 macOS ARM64 的 `pnpm run verify` 通过 1,772 项，跳过 42 项。[52664188672](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52664188672) 的 macOS 和 Linux 分别通过 1,772 和 1,748 项，跳过 42 和 66 项。Windows 通过 1,742 项，跳过 71 项。接管用例都已通过，唯一失败出现在超长工具参数的 SSE 回环。执行状态为 failed，日志没有原因码，后续 Windows 原生工作台未运行。
 - Windows 上该回环耗时从 447 增至 17,743 毫秒，同组另一个持久化用例耗时 13,556 毫秒，两者均与 42,912 毫秒的终端协作用例重叠。为隔离竞争，常规检查完成后单独运行协作文件，再串行执行现有固定负载。失败诊断增加原因码、步骤、请求与提交次数及状态，不打印参数。保留 10 秒请求时限、调用次数、持久化、拒绝和重开断言。
 - 本机改动前后运行 `pnpm exec vitest run tests/runtime/facts.test.ts tests/runtime/loop.test.ts tests/product/collaboration.test.ts tests/owa/intervention.test.ts tests/performance --maxWorkers=2` 均为 6 个文件 112 项通过。根类型、格式与 lint 通过。未修改生产代码。
+- [52666940593](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52666940593) 在 `43db976` 的 Linux x64 通过 1,748 项、跳过 66 项，Windows 2025 x64 通过 1,743 项、跳过 71 项。Windows 回环耗时 635 毫秒，两个接管切点耗时 1,650 和 1,775 毫秒。AppContainer 执行 PowerShell 通过，Edge 159 首次 Super 在默认工作区完成读、改、命令、测试、写回和 Main 回复。macOS 托管机未分配成功，GitHub 提示 ARM64 容量不足并取消该作业，整轮未通过。
+
+## O10-B 受管任务总额度
+
+2026-12-30，基于 `43db976`，源码与测试差异指纹 `c01de463078008476652fd54147a43133ace4636`（暂存区 `git diff --cached --binary -- . ':!docs' | git hash-object --stdin`）。macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。见 [ADR-387](../decisions/README.md#adr-387-受管-worker-的跨段总额度)。
+
+- 修复前，给项目 512 步和 512 个工具的空间，单个 Worker 仅分配 6 步时仍发出 7 次决策，工具总额 5 时实际执行 6 次，总额 10 时以每批 8 个的方式执行 262 次。三条反例在原生产代码上均失败。
+- 修复后，三例的决策数和工具数分别为 6 和 6、6 和 5、2 和 8。拒绝的调用不产生工具键。运行时终态与 OWA 结算之间关闭项目，连续重开两次，原分配仅结算一次，无重发或重复验收。另以精确的 34 步和 263 个工具完成多段开发和验收。
+- 预算账目从调度器提取至 `owa/core/src/meter.ts`。覆盖零工具、已知费用或 Token 超支、原键迟到、历史批次部分未发、摘要后重启、合同或账目不一致、暂停后变更额度、Main 同键重复请求。已知预算失败返回 `BUDGET`，产品只在原有停止证据成立时结束执行。缺少停止证明和未知副作用继续隔离。
+- 本机 `pnpm run verify` 通过 1,783 项，跳过 42 项。之后增加两条分配一致性反例并精简 Main 命令回执，再跑 `pnpm exec vitest run tests/owa tests/runtime tests/web/setup.test.ts tests/web/board.test.ts tests/web/build-recovery.test.ts --maxWorkers=3` 通过 535 项，跳过两个专用隔离崩溃用例与 Windows 专用设置用例。运行时及 OWA 协议、第四阶段公开声明、架构、类型、格式、lint、`node scripts/web-worker-provider.test.mjs` 和 29 项聊天投影检查通过。
+- `pnpm run test:web-modules` 使用本地脚本模型与模拟执行端。浏览器完成首次提交丢回执后的恢复、三次保存、原 Worker 续改、Main 总结和重新打开。HTTP、DOM、SVG 的运行结果从 12 变为 76。另验 12 模块、8 个执行者、两处重启、反向撤销及模拟时钟交接。`check:web`、`web:smoke` 和 `test:web-arcs` 通过，协作用例按选项运行 1 项、过滤 4 项。`app:journey --background` 验证 Electron 中的消息、队列、并发上调与拒绝、Worker 接续、总结和写回，焦点和剪贴板使用测试替身。
+- 范围清单覆盖 82 个组件、163 份 Schema 和 66 份锁文件。仅 Wiki 入口和侧栏没有 Markdown 入链，均保留。该清单只说明归属。此处未测付费模型、整日运行、物理断电或新安装包。

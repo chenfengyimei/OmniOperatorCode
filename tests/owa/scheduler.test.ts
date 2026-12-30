@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { openStore } from '@omnioperator/project-store';
 import { scheduler, mainAgent, order, route, select } from '@omnioperator/owa-core';
-import { agents, cap, profiles } from './agents.js';
+import { agents, cap, output, profiles } from './agents.js';
 import { budget, project, proposal, spec } from './common.js';
 const gate = () => ({ budget: cap, policies: [], contracts: [], relations: [], reasons: [] });
 it('Main uses one isolated run to plan two actual RT14 assignments, both must still be verified', async () => {
@@ -104,7 +104,7 @@ it.each([
   (unknown, ambiguous, state, reason) => {
     const db = openStore(project);
     try {
-      const s = scheduler(db, profiles, budget, gate);
+      const s = scheduler(db, profiles, budget, () => ({ ...gate(), budget: { ...cap, tools: 1 } }));
       const goal = s.reg.createGoal('goal', spec);
       s.reg.commitPlan('plan', goal.id, 1, 0, [proposal('a')]);
       const a = s.reserve();
@@ -126,3 +126,74 @@ it.each([
     }
   },
 );
+
+it.each(['tokens', 'costMicros', 'steps', 'tools'] as const)(
+  'a terminal %s overrun pays the real charge, releases its hold and cannot publish output',
+  (dimension) => {
+    const db = openStore(project);
+    try {
+      const s = scheduler(db, profiles, budget, gate);
+      const g = s.reg.createGoal('goal', spec);
+      s.reg.commitPlan('plan', g.id, 1, 0, [proposal('a')]);
+      const a = s.reserve();
+      if (!a) throw Error('allocation');
+      s.start(a.id, 'worker');
+      const used = { tokens: 1, costMicros: 1, steps: 1, tools: 0 };
+      used[dimension] = cap[dimension] + 1;
+      const report = {
+        runId: 'worker',
+        state: 'completed',
+        step: used.steps,
+        answer: JSON.stringify(output),
+        usage: { tokens: used.tokens, costMicros: used.costMicros, unknown: false },
+        operations: used.tools
+          ? [{ key: 'excess', state: 'settled', result: { status: 'ok', effect: 'applied' } }]
+          : [],
+      };
+      let published = 0;
+      const publish = () => {
+        published++;
+      };
+      if (used.tools) {
+        const unknown = { ...report, operations: [{ key: 'excess', state: 'sent' }] };
+        expect(s.report(a.id, unknown, publish).state).toBe('waiting-review');
+        expect(s.accounts.usage()).toEqual(cap);
+        expect(published).toBe(0);
+      }
+      expect(s.report(a.id, report, publish)).toMatchObject({ state: 'failed', reason: 'budget-exhausted' });
+      expect(() => s.report(a.id, report, publish)).toThrow('STALE');
+      expect(published).toBe(1);
+      expect(s.pending()).toEqual([]);
+      expect(db.get('output', a.id)).toBeUndefined();
+      expect(db.get('receipts', a.id)).toEqual(report.operations);
+      expect(s.accounts.usage()).toEqual(used);
+    } finally {
+      db.close();
+    }
+  },
+);
+
+it('an over-budget Main reply is charged once and cannot be read as a successful plan', async () => {
+  const db = openStore(project);
+  try {
+    const s = scheduler(db, profiles, budget, gate);
+    let sent = 0;
+    const main = mainAgent(db, s, profiles, cap, async () => {
+      sent++;
+      return {
+        state: 'completed',
+        step: 1,
+        answer: 'ignored',
+        operations: [],
+        usage: { tokens: cap.tokens + 1, costMicros: 1, unknown: false },
+      };
+    });
+    for (let i = 0; i < 2; i++) {
+      await expect(main.ask('same', 'hello', spec.deadline)).rejects.toThrow('BUDGET');
+      expect(s.accounts.usage()).toEqual({ tokens: cap.tokens + 1, costMicros: 1, steps: 1, tools: 0 });
+    }
+    expect(sent).toBe(1);
+  } finally {
+    db.close();
+  }
+});

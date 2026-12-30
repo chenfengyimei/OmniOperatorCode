@@ -325,7 +325,7 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
   const receipts = indexReceipts(id, operations, evidence.proofs);
   for (const { key } of receipts.values()) requireThat(!db.get('operation', key), 'REVIEW');
   if ('failure' in result) {
-    if (result.failure === 'PLAN_REJECTED') {
+    if (result.failure === 'PLAN_REJECTED' || (result.failure === 'BUDGET' && !tasks.length)) {
       requireThat(
         !spec.verification &&
           !spec.independentReview &&
@@ -344,7 +344,9 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
     const [task] = tasks;
     const [worker] = workers;
     requireThat(
-      (result.failure === 'NO_CHANGE' || result.failure === 'NO_PROGRESS') &&
+      (result.failure === 'NO_CHANGE' ||
+        result.failure === 'NO_PROGRESS' ||
+        (result.failure === 'BUDGET' && task?.state === 'failed')) &&
         !spec.verification &&
         !spec.independentReview &&
         !spec.extras.length &&

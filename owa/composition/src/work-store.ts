@@ -417,6 +417,9 @@ export function workStore(
         p?.uncovered.length ? '检查未覆盖 ' + p.uncovered.join('、') + '。' : '',
         v.rows.some((r) => r.reason === 'invalid-report') ? 'Worker 的回报格式无效。' : '',
         v.rows.some((r) => r.reason === 'worker-budget') ? 'Worker 实际可用额度不足，未启动执行。' : '',
+        v.rows.some((r) => r.reason === 'budget-exhausted')
+          ? 'Worker 已达到本次任务的额度，未通过验收。'
+          : '',
         v.rows.some((r) => r.receipt?.facts.calls.some((c) => c.state === 'not-submitted'))
           ? '部分工具请求未通过提交前检查。'
           : '',

@@ -19,14 +19,17 @@ export function engineeringLimits(
   need?: { steps: number; tools: number; requests: number },
 ) {
   const tokens = model.tokens ?? changeTokens;
-  const steps = Math.max(executionSlots, need?.steps ?? 0);
+  // Each advancing model decision costs at least one token in normal
+  // provider usage and the developer issues one tool per decision. Cover
+  // the entire funded run, including exploration beyond the forecast.
+  const steps = Math.max(executionSlots, tokens, need?.steps ?? 0);
   const perRun: Options['perRun'] = {
     tokens,
-    // RT rounds individual requests up. PD independently enforces the
-    // user's actual cumulative spend on every reservation.
-    costMicros: Math.ceil((tokens * model.rate) / 1000000) + steps,
+    // A sum of per-request ceilings is bounded by the sum of per-token
+    // ceilings. PD enforces actual aggregate spend, including other Workers.
+    costMicros: Math.max(1, tokens * Math.ceil(model.rate / 1000000)),
     steps,
-    tools: Math.max(executionSlots, need?.tools ?? 0),
+    tools: Math.max(steps, need?.tools ?? 0),
   };
   const limits = {
     ...defaults,

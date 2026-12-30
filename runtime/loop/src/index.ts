@@ -32,6 +32,8 @@ export interface Options extends Dependencies {
   catalog: Catalog;
   feed: Feed;
   checkpoint: (d: Journal, r: RunRecord, emit: Emit) => Checkpoint;
+  /** Cumulative reservation, independent of the renewable RT10 segment. */
+  allocation?: Readonly<{ steps: number; tools: number }>;
   summarize?: boolean;
   slot?: {
     take(wake: () => void): boolean;
@@ -41,6 +43,10 @@ export interface Options extends Dependencies {
 function awaitingDecision(r: RunRecord) {
   const last = r.attempts.at(-1);
   return last?.kind === 'summary' && last.step === r.view.step;
+}
+
+function fits(r: RunRecord, total: Options['allocation'], steps: number, tools: number) {
+  return !total || (r.view.step + steps <= total.steps && r.intents.length + tools <= total.tools);
 }
 
 export class Runner {
@@ -142,8 +148,9 @@ export class Runner {
     ensure(!this.#fault, 'CORRUPT');
   }
   #waitForSlot(d: Journal, r: RunRecord) {
-    const { slot, clock, config } = this.#o;
+    const { slot, clock, config, allocation } = this.#o;
     if (!slot || r.cancel || (r.pause && !r.pending)) return false;
+    if (!fits(r, allocation, r.pending || awaitingDecision(r) ? 0 : 1, 0)) return false;
     const now = clock.now();
     // Expired work may inspect the original key without occupying a slot.
     // A settled continuation can start a new decision, so wait up to the
@@ -222,6 +229,7 @@ export class Runner {
       clock: this.#o.clock,
       catalog: this.#o.catalog,
       config: this.#o.config,
+      overBudget: !fits(current, this.#o.allocation, 0, 0),
       closed: () => this.#closed,
       setActive: (controller) => {
         this.#active = controller;
@@ -230,12 +238,13 @@ export class Runner {
     });
   }
   async #step(id: string, signal: AbortSignal) {
-    const { book, clock, config, catalog, feed } = this.#o;
+    const { book, clock, config, catalog, feed, allocation } = this.#o;
     const { d, afterSummary } = book.change((d, emit) => {
       const r = get(d, id);
       // A summary and the subsequent decision belong to one step. On
       // adoption neither restart that step's clock nor send the note again.
       const afterSummary = awaitingDecision(r);
+      ensure(fits(r, allocation, afterSummary ? 0 : 1, 0), 'BUDGET');
       move(r, 'running');
       claim(d, r);
       if (afterSummary) remaining(r, clock.now());
@@ -256,11 +265,12 @@ export class Runner {
       const decisions =
         Math.ceil(requiredTools.length / Math.min(limits.batch, Math.max(1, limits.tools))) + 1;
       const rolling = config.continueOnLimit && limits.tools > 0;
+      const steps = allocation?.steps ?? (rolling ? Math.max(decisions, limits.steps) : limits.steps);
       const minimum = assessBudget(
         {
-          tools: rolling ? Math.max(requiredTools.length, limits.tools) : limits.tools,
-          steps: rolling ? Math.max(decisions, limits.steps) : limits.steps,
-          requests: rolling ? Math.max(decisions, limits.steps) : limits.steps,
+          tools: allocation?.tools ?? (rolling ? Math.max(requiredTools.length, limits.tools) : limits.tools),
+          steps,
+          requests: steps,
           tokens: limits.tokens,
           costMicros: limits.costMicros,
           remainingMs: Math.max(0, r.deadline - clock.now()),
@@ -407,6 +417,7 @@ export class Runner {
         let intents: ToolIntent[] | undefined;
         try {
           intents = catalog.plan(message.calls, definition.tools, id, run.view.step);
+          ensure(fits(run, allocation, 0, intents.length), 'BUDGET');
           admitBatch(run, intents.length, this.#renew(data, run, intents.length));
         } catch (error) {
           const code = codeOf(error);
@@ -430,6 +441,7 @@ export class Runner {
             requiredTools.length &&
             run.limits.batch === 1 &&
             intents.length > 1 &&
+            fits(run, allocation, 1, 1) &&
             !totals(run.charges).unknown
           ) {
             remind(

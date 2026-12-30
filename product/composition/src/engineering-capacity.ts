@@ -150,7 +150,13 @@ export function requireCapacity(spec: CapacitySpec, model: Pick<ModelSettings, '
 
 /** Only issued after the developer has settled, including all tool receipts. */
 export class BuildStopped extends Error {
-  readonly reason: 'PLAN_REJECTED' | 'NO_CHANGE' | 'NO_PROGRESS' | 'TARGET_MISMATCH' | 'TARGET_CONTENT';
+  readonly reason:
+    | 'BUDGET'
+    | 'PLAN_REJECTED'
+    | 'NO_CHANGE'
+    | 'NO_PROGRESS'
+    | 'TARGET_MISMATCH'
+    | 'TARGET_CONTENT';
   constructor(reason: BuildStopped['reason']) {
     super(reason);
     this.reason = reason;

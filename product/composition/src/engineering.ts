@@ -1117,7 +1117,7 @@ export async function build(
         : await host.plan(randomUUID(), goal.id).catch((error: unknown) => {
             if (
               !(error instanceof Error) ||
-              !['PLAN_REJECTED', 'DENIED', 'MODEL'].includes(error.message) ||
+              !['PLAN_REJECTED', 'DENIED', 'MODEL', 'BUDGET'].includes(error.message) ||
               spec.verification ||
               spec.independentReview ||
               !live() ||
@@ -1133,7 +1133,7 @@ export async function build(
             // apart from losing the execution bridge mid-operation.
             requireThat(!candidate.ledger.pending('candidate').length, 'REVIEW');
             db.atomic(() => db.put('execution-evidence', id, { binding, proofs: [] }));
-            throw new BuildStopped('PLAN_REJECTED');
+            throw new BuildStopped(error.message === 'BUDGET' ? 'BUDGET' : 'PLAN_REJECTED');
           });
       // The Web conversation uses this durable event to show the Main → Work
       // handoff in the original chat. The task projection remains the source
@@ -1289,7 +1289,10 @@ export async function build(
             );
             return { operation: f.operationId, result: f.digest, stop: hash(stop) };
           });
-          const reason = incomplete ?? (facts.some((f) => f.kind === 'edit') ? 'NO_PROGRESS' : 'NO_CHANGE');
+          const reason =
+            developer.reason === 'budget-exhausted'
+              ? 'BUDGET'
+              : (incomplete ?? (facts.some((f) => f.kind === 'edit') ? 'NO_PROGRESS' : 'NO_CHANGE'));
           db.atomic(() => {
             db.put('execution-evidence', id, { binding, proofs });
             db.remove('review', id);

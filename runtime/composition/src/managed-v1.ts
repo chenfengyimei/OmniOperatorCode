@@ -1,6 +1,6 @@
 import { assignedObjective } from '@omnioperator/rt-gateway/turn-v1';
 import { readers } from './fact-binding.js';
-import { limits, mainInputs } from './dispatch-binding.js';
+import { limits, mainInputs, workerTotals } from './dispatch-binding.js';
 import { WorkerSlots } from './worker-slots.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -53,6 +53,8 @@ export function createManagedRuntime(options: RuntimeConfig) {
   function openDormant(input: HostConfig, raw: Assignment) {
     ensure(!closing, 'CLOSED');
     const main = mainInputs.delete(input);
+    const allocation = workerTotals.get(input);
+    workerTotals.delete(input);
     const a = validate('rt14', raw),
       { assignmentId: key, workspaceBinding: workspace } = a;
     const { id: agentId, gateway } = input,
@@ -110,7 +112,7 @@ export function createManagedRuntime(options: RuntimeConfig) {
     catalog.describe(config.definition.tools, workspace);
     const id = hash(['worker', agentId, key]),
       run = hash([id, key]);
-    const binding = hash([
+    const identity = hash([
       agentId,
       owner,
       config,
@@ -124,6 +126,13 @@ export function createManagedRuntime(options: RuntimeConfig) {
     ]);
     ensure(!handles.has(key) && (!owners.has(key) || owners.get(key) === id), 'CONFLICT');
     const found = store.read(id);
+    // Existing journals have immutable identities. Their original allocation
+    // is recovered by the coordinator from the OW13 contract and meter.
+    // New rolling runs also pin the total here, even when it equals RT10.
+    const binding =
+      allocation && config.continueOnLimit && found?.binding !== identity
+        ? hash(['worker.total.v1', identity, allocation])
+        : identity;
     if (found) {
       ensure(found.binding === binding && found.assignment && hash(found.assignment) === hash(a), 'DENIED');
       reconstruct(found);
@@ -183,6 +192,7 @@ export function createManagedRuntime(options: RuntimeConfig) {
           id: randomUUID,
           checkpoint: mark,
           ...(slot && { slot }),
+          ...(allocation && { allocation }),
           summarize,
         });
         if (old) runner.wake();

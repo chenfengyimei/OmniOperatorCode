@@ -150,7 +150,7 @@ N03 对静态 JSON 数据启用同层读取。仅允许组件引用本组件 `sr
 
 [ADR-242](../decisions/README.md#adr-242-runtime-工具投影版本与原调用事实) 的 `rt-contracts/facts-v1` 是内部会话诊断资料，仅供 rt-loop、rt-tools、rt-adapters、rt-persistence、rt-composition 和测试。受信只读入口 `rt-composition/facts-v1` 仅供 owa-adapters 和测试，须使用仍有效的原会话或受管 Worker 句柄。普通 SDK、供应商和模型都不能按任意 ID 读取。
 
-[ADR-326](../decisions/README.md#adr-326-main-响应与-worker-并发) 的 `rt-composition/dispatch-v1` 仅向 owa/adapters/src/index.ts 和测试提供本机受管实例的配置和 Main 入口。`owa-adapters/dispatch-v1` 只供 owa/composition/src/index.ts 在打开项目时绑定一次 Worker 并发数、同包 reporting.ts 绑定当次总结节选以及测试使用。按 [ADR-327](../decisions/README.md#adr-327-main-断电后的新请求) 同时核对原项目未获答复的单步 Main 记录，不对外提供历史或重发接口。
+[ADR-326](../decisions/README.md#adr-326-main-响应与-worker-并发) 的 `rt-composition/dispatch-v1` 仅向 owa/adapters/src/index.ts 和测试提供本机受管实例的配置和 Main 入口。[ADR-387](../decisions/README.md#adr-387-受管-worker-的跨段总额度) 在同一受限入口绑定 Worker 的整笔步数和工具数，预检与运行使用同一份额度。`owa-adapters/dispatch-v1` 只供 owa/composition/src/index.ts 在打开项目时绑定一次 Worker 并发数、同包 reporting.ts 绑定当次总结节选以及测试使用。按 [ADR-327](../decisions/README.md#adr-327-main-断电后的新请求) 同时核对原项目未获答复的单步 Main 记录，不对外提供历史或重发接口。
 
 [ADR-328](../decisions/README.md#adr-328-模型工具批次的私有回传) 的 `rt-contracts/observation-v1` 只由 rt-context、rt-gateway/observation-v1 和测试复用压缩参数格式，不提供记录或元数据读取。
 

@@ -9,7 +9,7 @@ export type Think = (req: {
   objective: string;
   budget: Budget;
 }) => Promise<Omit<Report, 'runId'>>;
-type Reply = { id: string; state: 'sent' | 'done' | 'failed'; text?: string };
+type Reply = { id: string; state: 'sent' | 'done' | 'failed'; text?: string; reason?: 'BUDGET' | 'MODEL' };
 export function unansweredMain(db: Unit, id: string) {
   const row = db.get<Reply>('main', id);
   return row?.id === id && row.state === 'sent' && db.get('contacted', id) === true;
@@ -63,19 +63,34 @@ export function mainAgent(
       );
       const prior = db.need<Reply>('main', id);
       if (prior.state === 'done') return prior.text ?? '';
+      if (prior.state === 'failed') throw Error(prior.reason ?? 'MODEL');
       ensure(prior.state === 'sent' && intent === db.generation && !db.get('contacted', id), 'REVIEW');
       db.command(db.owner, db.id(), ['send', id], (emit) => {
         db.put('contacted', id, true);
         emit('ModelStarted', id);
       });
       const r = await think(request);
-      const valid = r.state === 'completed' && !!r.answer && !r.operations.length;
-      db.command(db.owner, db.id(), ['result', id], (emit) => {
-        s.accounts.settle(id, { ...r.usage, tools: 0, steps: r.step }, r.usage.unknown);
-        db.put('main', id, { id, state: valid ? 'done' : 'failed', ...(valid ? { text: r.answer } : {}) });
+      const outcome = db.command(db.owner, db.id(), ['result', id], (emit) => {
+        const within = s.accounts.settle(
+          id,
+          {
+            tokens: r.usage.tokens,
+            costMicros: r.usage.costMicros,
+            tools: r.operations.length,
+            steps: r.step,
+          },
+          r.usage.unknown,
+        );
+        const exhausted = !within || r.reason === 'BUDGET';
+        const reply: Reply =
+          !exhausted && r.state === 'completed' && r.answer && !r.operations.length
+            ? { id, state: 'done', text: r.answer }
+            : { id, state: 'failed', reason: exhausted ? 'BUDGET' : 'MODEL' };
+        db.put('main', id, reply);
         emit('MainAnswered', id);
+        return reply.reason ?? 'done';
       });
-      ensure(valid && r.answer, 'MODEL');
+      ensure(outcome === 'done' && r.answer, outcome);
       return r.answer;
     }
     const result = tail.then(query);

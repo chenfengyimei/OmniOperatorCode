@@ -21,6 +21,7 @@ export interface BatchOptions {
   clock: Clock;
   catalog: Catalog;
   config: ExecutionConfig;
+  overBudget: boolean;
   closed: () => boolean;
   setActive: (controller: AbortController | undefined) => void;
   checkpoint: (d: Journal, r: RunRecord, emit: Emit) => Checkpoint;
@@ -38,7 +39,10 @@ export async function runBatch(
   const intents = current.intents.slice(-n);
   const expired = () => clock.now() >= Math.min(current.deadline, current.stepDeadline);
   const boundary = new AbortController();
-  const cancelling = () => boundary.signal.aborted || get(book.read(), id).cancel || expired();
+  // A pre-upgrade journal may contain an over-budget batch. Cancel the
+  // unsent suffix locally and reconcile sent keys without submitting again.
+  const cancelling = () =>
+    options.overBudget || boundary.signal.aborted || get(book.read(), id).cancel || expired();
   const transient = (code?: FaultCode) =>
     code === 'TIMEOUT' || code === 'UNAVAILABLE' || code === 'INTERRUPTED';
   let canInspect = !lookup && current.view.state !== 'waiting-review';
@@ -166,6 +170,9 @@ export async function runBatch(
     if (r.cancel) {
       if (r.view.state !== 'cancelling') move(r, 'cancelling');
       move(r, 'cancelled');
+      discard(d, r);
+    } else if (options.overBudget) {
+      move(r, 'failed', 'BUDGET');
       discard(d, r);
     } else if (expired() && !continuationReady(d, r, config, clock.now(), callFacts(r))) {
       move(r, 'failed', 'TIMEOUT');

@@ -178,6 +178,8 @@ function trial(
     drift?: boolean;
     dynamic?: 'covered' | 'uncovered' | 'stale' | 'replaced';
     longBatch?: boolean;
+    budget?: typeof budget;
+    allocation?: Pick<typeof budget, 'tools' | 'steps'>;
     goal?: ReturnType<typeof bindObjective>;
     rejection?: 'CONFLICT' | 'INVALID' | 'LIMIT' | 'DENIED' | 'issued' | 'applied' | 'late';
   } = {},
@@ -205,6 +207,7 @@ function trial(
     else sequence.splice(1, 0, ['edit', 'a.js'], ['read', 'a.js']);
   }
   const actions: modules.WorkAction[] = [];
+  const projectBudget = config.budget ?? budget;
   let rejected = false;
   const validated: number[] = [];
   const count = { main: 0, worker: 0, summary: 0 };
@@ -341,7 +344,14 @@ function trial(
         canPropose: false,
         capabilities: p.id === 'a' ? assignedTools : [],
       })),
-      perRun: { tools: 8, steps: 10, tokens: config.goal ? 24576 : 20000, costMicros: 1000 },
+      perRun: {
+        tools: 8,
+        steps: 10,
+        tokens: config.goal ? 24576 : 20000,
+        costMicros: 1000,
+        ...config.allocation,
+      },
+      budget: projectBudget,
     });
     if (config.rejection) {
       const verify = cfg.validator.verify;
@@ -386,7 +396,7 @@ function trial(
       }),
     );
   };
-  return { open, views, plans, count, access, actions, validated };
+  return { open, views, plans, count, access, actions, validated, budget: projectBudget };
 }
 
 test('minimum effort checks the real target set and includes mandatory planning, advice and reporting', () => {
@@ -545,12 +555,66 @@ test.each(['covered', 'uncovered', 'stale', 'replaced'] as const)(
   },
 );
 
+test.each([
+  { boundary: 'steps', steps: 6, tools: 8, decisions: 6, actions: 6, rejected: 0 },
+  { boundary: 'tools', steps: 10, tools: 5, decisions: 6, actions: 5, rejected: 1 },
+  { boundary: 'batch', steps: 40, tools: 10, decisions: 2, actions: 8, rejected: 8 },
+])('rolling Worker respects its cumulative $boundary allocation across recovery', async (limit) => {
+  const { steps, tools, decisions, actions, rejected } = limit;
+  const f = trial(scopeOf(), {
+    ...disk(),
+    budget: { ...budget, tools: 512, steps: 512 },
+    allocation: { steps, tools },
+    ...(limit.boundary === 'batch' ? { longBatch: true, toolCap: 8 } : { low: true, rolling: true }),
+  });
+  let h = f.open();
+  try {
+    await h.ready;
+    const id = h.connect().createGoal('bound', { ...spec, budget: f.budget }).id;
+    h.commitPlan('direct', id, 1, 0, [proposal('a')]);
+    await h.tick();
+    const [a] = h.allocations();
+    if (!a) throw Error('missing allocation');
+    expect(a.contract.budget).toMatchObject({ steps, tools });
+    await until(() => ['failed', 'completed'].includes(h.observe(a.id)?.state ?? ''));
+    expect([f.count.worker, f.actions.length]).toEqual([decisions, actions]);
+    expect(h.observe(a.id)).toMatchObject({ state: 'failed', reason: 'BUDGET' });
+    // Lose the coordinator between the terminal RT transaction and report.
+    for (let i = 0; i < 2; i++) {
+      await h.close();
+      h = f.open();
+      await h.ready;
+      await h.tick();
+      const result = workResult(h, id);
+      expect(result.rows).toMatchObject([
+        { state: 'failed', reason: 'budget-exhausted', assignment: a.id, accepted: false },
+      ]);
+      expect(result.answer).toContain('额度');
+      const facts = result.rows[0]?.receipt?.facts;
+      expect(facts?.calls.filter((c) => c.key).map((c) => c.key)).toEqual(f.actions.map((a) => a.key));
+      const denied = facts?.calls.filter((c) => c.state === 'not-submitted');
+      expect(denied).toHaveLength(rejected);
+      expect(denied?.every((c) => !c.key)).toBe(true);
+      expect(h.allocations()).toMatchObject([{ id: a.id, state: 'settled' }]);
+      expect(h.usage()).toMatchObject({ steps: decisions, tools: actions, tokens: decisions * 12 });
+      expect([f.count.worker, f.actions.length]).toEqual([decisions, actions]);
+    }
+  } finally {
+    await h.close();
+  }
+});
+
 test('a managed Worker can settle and verify its complete history across the 256th tool', async () => {
-  const f = trial(scopeOf(['a.js']), { dynamic: 'covered', longBatch: true });
+  const f = trial(scopeOf(['a.js']), {
+    dynamic: 'covered',
+    longBatch: true,
+    budget: { ...budget, tools: 512, steps: 512 },
+    allocation: { tools: 263, steps: 34 },
+  });
   const h = f.open();
   try {
     await h.ready;
-    const id = h.connect().createGoal('continuous', spec).id;
+    const id = h.connect().createGoal('continuous', { ...spec, budget: f.budget }).id;
     h.commitPlan('direct', id, 1, 0, [proposal('a')]);
     await completedWorker(h, id);
     await h.tick();

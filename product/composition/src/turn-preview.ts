@@ -65,7 +65,7 @@ export function previewTurn(
         direct,
         { journal: db, mainReport: !direct, tuning },
       );
-      const { scope, assessment, perRun, selected, covered } = buildCapacity(spec, model, spec.base);
+      const { scope, assessment, limits, selected, covered } = buildCapacity(spec, model, spec.base);
       Object.assign(view, {
         files: spec.files,
         writable: spec.writable,
@@ -75,7 +75,7 @@ export function previewTurn(
         environment: spec.bridge ? 'bridge' : 'container',
         tools: assessment.need.tools,
         requests: requiredRequests(spec, groups.length),
-        available: perRun.tools,
+        available: Math.max(limits.tools, assessment.need.tools),
       });
       if (!assessment.fits) view.issue = assessment.issues.includes('coverage') ? 'coverage' : 'budget';
     }

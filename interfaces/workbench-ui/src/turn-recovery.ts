@@ -122,6 +122,7 @@ export function recoverableTurn(run: Pick<Run, 'mode' | 'state' | 'reason'>) {
         'PLAN_REJECTED',
         'NO_CHANGE',
         'NO_PROGRESS',
+        'BUDGET',
         'REQUEST_LIMIT',
         'SUPER_REQUIRED',
         'TARGET_BUDGET',

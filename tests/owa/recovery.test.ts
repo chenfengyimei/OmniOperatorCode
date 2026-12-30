@@ -168,7 +168,7 @@ it('F07 does not settle a missing operation result even after the Worker reports
 it('a late Worker release failure cannot reopen a settled result', () => {
   const db = openStore(disk());
   try {
-    const s = scheduler(db, profiles, budget, gate),
+    const s = scheduler(db, profiles, budget, () => ({ ...gate(), budget: { ...cap, tools: 1 } })),
       g = s.reg.createGoal('late-release', spec);
     s.reg.commitPlan('late-release-plan', g.id, 1, 0, [proposal('a')]);
     const a = s.reserve();
@@ -195,3 +195,51 @@ it('a late Worker release failure cannot reopen a settled result', () => {
     db.close();
   }
 });
+
+it.each(['digest', 'hold'] as const)(
+  'a reservation with a mismatched %s cannot attach or contact the model on reopen',
+  async (mismatch) => {
+    const home = disk();
+    const db = openStore(home);
+    const s = scheduler(db, profiles, budget, gate);
+    const g = s.reg.createGoal('g', spec);
+    s.reg.commitPlan('plan', g.id, 1, 0, [proposal('a')]);
+    const a = s.reserve();
+    if (!a) throw Error('no reservation');
+    db.command(db.owner, 'changed', ['changed', a.id], (emit) => {
+      if (mismatch === 'digest')
+        db.put('allocation', a.id, { ...a, contract: { ...a.contract, criteria: 'different' } });
+      else db.put('meter', a.id, { id: a.id, goalId: g.id, cap: { ...cap, steps: cap.steps - 1 } });
+      emit('Altered', a.id);
+    });
+    db.close();
+    let attached = 0;
+    let requests = 0;
+    const runtime = agents(() => {
+      requests++;
+      return JSON.stringify(output);
+    });
+    const p = openProject(
+      options({
+        ...home,
+        autonomous: false,
+        runtime: {
+          ...runtime,
+          open(contract, profile) {
+            ++attached;
+            return runtime.open(contract, profile);
+          },
+        },
+      }),
+    );
+    try {
+      await p.ready;
+      await p.tick();
+      expect(p.connect().getTask(a.taskId).state).toBe('waiting-review');
+      expect([attached, requests]).toEqual([0, 0]);
+      expect(p.allocations()).toMatchObject([{ id: a.id, state: 'review' }]);
+    } finally {
+      await p.close();
+    }
+  },
+);

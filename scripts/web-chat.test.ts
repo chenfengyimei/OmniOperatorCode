@@ -117,7 +117,15 @@ test('a retry only restores a settled, incomplete build to the composer', () => 
   assert(!engineeringMode(activeMode('plan')));
   assert.match(reasonText('REQUEST_LIMIT', false), /旧版请求上限.*继续/);
   assert.match(reasonText('MODEL_CONTEXT', false), /调大上下文.*没有调用模型/);
-  for (const reason of ['NO_CHANGE', 'NO_PROGRESS', 'BRIDGE_LOST', 'REQUEST_LIMIT', 'MODEL_CONTEXT']) {
+  assert.match(reasonText('BUDGET', false), /预算不足/);
+  for (const reason of [
+    'NO_CHANGE',
+    'NO_PROGRESS',
+    'BUDGET',
+    'BRIDGE_LOST',
+    'REQUEST_LIMIT',
+    'MODEL_CONTEXT',
+  ]) {
     assert(recoverableTurn({ ...base, mode: 'work', state: 'failed', reason }));
     assert(!recoverableTurn({ ...base, mode: 'work', state: 'review', reason }));
     assert(recoverableTurn({ ...base, mode: 'build', state: 'failed', reason }));

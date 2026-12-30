@@ -36,6 +36,7 @@ import {
   fingerprint,
   ensure,
   type Gate,
+  type Meter,
 } from '@omnioperator/owa-core';
 import type { RuntimeAdapter, Handle, Observation } from '@omnioperator/owa-adapters';
 import { evidence, type Validator } from './evidence.js';
@@ -314,6 +315,21 @@ export function openProject(options: Options, detach = () => {}) {
       });
     }
     function attach(a: Allocation) {
+      // The assignment owns the hold, including when the RT journal
+      // predates binding the cumulative reservation to its identity.
+      const { digest, ...contract } = a.contract;
+      const meter = db.need<Meter>('meter', a.id);
+      ensure(
+        contract.assignmentId === a.id &&
+          contract.taskId === a.taskId &&
+          contract.generation === a.generation &&
+          digest === fingerprint(contract) &&
+          meter.id === a.id &&
+          meter.goalId === contract.goalId &&
+          !meter.used &&
+          fingerprint(meter.cap) === fingerprint(contract.budget),
+        'STALE',
+      );
       const h = rt.open(a.contract, reg.getTask(a.taskId).profile);
       workers.set(a.id, h);
       h.subscribe(() => schedule());

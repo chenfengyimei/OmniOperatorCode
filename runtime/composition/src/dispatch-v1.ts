@@ -3,13 +3,35 @@ import { inputRoom } from '@omnioperator/rt-budget/input-v1';
 import { assignedObjective, bindObjective } from '@omnioperator/rt-gateway/turn-v1';
 import type { HostConfig } from './index.js';
 import type { createManagedRuntime } from './managed-v1.js';
-import { limits, mainInputs } from './dispatch-binding.js';
+import { limits, mainInputs, workerTotals, type WorkerTotal } from './dispatch-binding.js';
 
 export function dispatchFor(runtime: ReturnType<typeof createManagedRuntime>) {
   const bindWorkers = limits.get(runtime);
   ensure(bindWorkers, 'DENIED');
   return Object.freeze({
     bindWorkers,
+    openWorker(input: HostConfig, assignment: Assignment, reserved: WorkerTotal) {
+      const scoped = { ...input };
+      const { budget, allowedCapabilities } = assignment;
+      const { steps, tools } = reserved;
+      ensure(
+        Number.isSafeInteger(steps) &&
+          steps >= budget.steps &&
+          Number.isSafeInteger(tools) &&
+          tools >= budget.tools,
+        'DENIED',
+      );
+      // Only a tool-capable managed Worker can roll RT10 segments. The
+      // preflight and the runner must see the very same effective ceiling.
+      const rolling =
+        'continueOnLimit' in input.config &&
+        input.config.continueOnLimit === true &&
+        budget.tools > 0 &&
+        allowedCapabilities.length > 0;
+      const total = Object.freeze(rolling ? { steps, tools } : { steps: budget.steps, tools: budget.tools });
+      workerTotals.set(scoped, total);
+      return { handle: runtime.openDormant(scoped, assignment), total };
+    },
     openMain(input: HostConfig, assignment: Assignment, project?: (room: number) => string) {
       const scoped = { ...input };
       let request = assignment;
