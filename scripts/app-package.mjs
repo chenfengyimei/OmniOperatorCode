@@ -14,7 +14,7 @@ import {
   existsSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join, resolve, basename } from 'node:path';
+import { join, resolve, basename, dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { build as bundle } from 'vite';
 import {
@@ -61,6 +61,23 @@ const publicKey = createPublicKey(key).export({ format: 'pem', type: 'spki' });
 const shell = resolve('interfaces/app');
 const require = createRequire(join(shell, 'package.json'));
 const { build, Platform, Arch } = require('electron-builder');
+const nsis = '1.2.1';
+
+// On Windows the 3.12 bundle's .cmd wrapper passes quoted version keys
+// through cmd.exe twice. Use the very same verified compiler directly via
+// electron-builder's directory option. Leave the shared tool cache untouched.
+async function nativeInstallerTools(directory) {
+  if (!win || !local || values.dir || process.env.ELECTRON_BUILDER_NSIS_DIR) return;
+  const fromBuilder = createRequire(require.resolve('electron-builder'));
+  const { getMakeNsisPath, getNsisElevatePath } = fromBuilder('app-builder-lib/out/toolsets/windows');
+  const bundle = dirname((await getMakeNsisPath(nsis)).path);
+  const source = join(bundle, 'windows');
+  const tools = join(directory, 'nsis');
+  cpSync(source, tools, { recursive: true, errorOnExist: true, force: false });
+  copyFileSync(await getNsisElevatePath(nsis), join(tools, 'elevate.exe'));
+  process.env.ELECTRON_BUILDER_NSIS_DIR = tools;
+  assert.equal((await getMakeNsisPath(nsis)).path, join(tools, 'Bin', 'makensis.exe'));
+}
 const { version, devDependencies } = require('./package.json');
 const electron = devDependencies.electron;
 if (local && !existsSync(join(shell, 'node_modules/electron/dist/version')))
@@ -172,7 +189,7 @@ try {
     publish: null,
     forceCodeSigning: signed && (win || mac),
     directories: { output },
-    toolsets: { appimage: '1.0.3', nsis: '1.2.1' },
+    toolsets: { appimage: '1.0.3', nsis },
     appImage: { executableArgs: [] },
     ...(local && { electronDist: join(shell, 'node_modules/electron/dist') }),
     files: ['**/*', '!pnpm-lock.yaml'],
@@ -227,6 +244,7 @@ try {
       verifyPackagedKit(includedKit(ctx), pin, target);
     },
   };
+  await nativeInstallerTools(work);
   const artifacts = await build({ targets, projectDir: app, config, publish: 'never' });
   const candidates = artifacts.filter((f) => /\.(?:exe|dmg|AppImage)$/.test(f));
   if (values.dir) {

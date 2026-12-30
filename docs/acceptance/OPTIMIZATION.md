@@ -770,3 +770,9 @@ macOS ARM64 在 `5123fb1` 上全仓 `verify` 通过 1,762，按环境跳过 42�
 macOS ARM64 另对 `d53d805` 的 `node scripts/app-package.mjs --dir` 输出做本机实测，产品清单 SHA-256 `1ecddb64c206c245bc38bf5498c79cc254eb6e7f836f92f72bc783dec081d251`，Electron 45.8.2。应用通过 `codesign --verify --deep --strict` 本地检查。显式传入包内程序运行 `scripts/app-smoke.mjs`，App 发起、浏览器续聊，共两次回环模型调用。Markdown、重载、共用网关、旧页面版本、离线与重连通过。另取独立空目录用 `launchDesktop` 启动两次，核对打包标记、工作台构建、唯一已授信的默认工程、原项目编号和重启后保留的中文文件。关闭后确认网关登记已清理，临时守护进程已停止。此次关闭了 macOS 客机自动安装，未执行 DMG 拖拽、公证、系统剪贴板写入或实网模型。
 
 核对 GitHub v1.0.1 上的原始 Windows 资产摘要 `17084323d8009ef05bf7baeb684f7d904619b365228ee20f2e832ecf616a3b84`，与本地测试候选不同。中英文首页标注差异，`check:wiki` 15 份文件和 175 个本地链接通过。未修改发布、标签或资产。
+
+## O08 Windows 原生安装器编译
+
+[d53d805 Windows 专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52642755802)在 AppContainer、源码、随包 Edge 旅程和重启检查后，首次进入 Windows 本机 NSIS 制作。工具集 1.2.1 经 `makensis.cmd` 转传带引号的版本和路径参数，NSIS 报命令行第 40 行引号不闭合。安装尚未发生。仅在 Windows 本机生成安装器且未指定自定义工具目录时，使用同一锁定工具集的 `windows/Bin/makensis.exe`。将编译器和附属资源复制到构建临时目录，通过构建器的目录选项查找，保留校验，不修改共享缓存。未改安装器界面、应用或跨平台打包路径。
+
+macOS ARM64 核对 3.12 缓存包，临时副本包含编译器、Include、插件和提升助手，候选与更新 14 项通过。Windows 本机编译和安装需在修正后的托管作业另验。
