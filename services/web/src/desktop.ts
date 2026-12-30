@@ -8,6 +8,21 @@ import { pathToFileURL } from 'node:url';
 type Env = Readonly<Record<string, string | undefined>>;
 type Target = { file: string; app: boolean };
 
+/**
+ * Browser launch is a GUI handoff. Keep the child detached from the CLI and
+ * explicitly hide a Windows console when the selected browser is started from
+ * a terminal-backed launcher. The packaged Electron shell does not use this
+ * path, but the source launcher must have the same no-console behavior.
+ */
+export function desktopSpawnOptions(platform = process.platform) {
+  return {
+    stdio: 'ignore' as const,
+    detached: true,
+    shell: false as const,
+    windowsHide: platform === 'win32',
+  };
+}
+
 export function desktopTarget(
   platform: string,
   interactive: boolean,
@@ -131,9 +146,7 @@ export async function openWindow(target: Target | undefined, path: string) {
     const child = spawn(target.file, [target.app ? '--app=' + pathToFileURL(path).href : path], {
       env,
       cwd: process.platform === 'win32' ? (env['SystemRoot'] ?? '/') : '/',
-      stdio: 'ignore',
-      detached: true,
-      shell: false,
+      ...desktopSpawnOptions(),
     });
     child.once('error', () => resolve(false));
     child.once('spawn', () => {

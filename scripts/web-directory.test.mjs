@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inbox, requestWindow, windowRequests } from '../services/web/dist/reopen.js';
-import { desktopTarget, launchDocument } from '../services/web/src/desktop.ts';
+import { desktopSpawnOptions, desktopTarget, launchDocument } from '../services/web/src/desktop.ts';
 import {
   backend,
   decodeSelection,
@@ -45,6 +45,13 @@ for (const platform of ['win32', 'darwin', 'linux']) {
 }
 assert(!desktopTarget('linux', true, true, {}, () => true));
 assert(!desktopTarget('win32', true, true, { SystemRoot: 'C:\\temp' }, () => true));
+assert.deepEqual(desktopSpawnOptions('win32'), {
+  stdio: 'ignore',
+  detached: true,
+  shell: false,
+  windowsHide: true,
+});
+assert.equal(desktopSpawnOptions('darwin').windowsHide, false);
 const token = 'a'.repeat(64);
 assert.throws(() => launchDocument('https://other.invalid', token));
 assert.throws(() => launchDocument('http://127.0.0.1:12345/', token));
