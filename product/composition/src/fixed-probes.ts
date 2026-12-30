@@ -20,13 +20,19 @@ const versions = [
   ['javac --version', /^javac ([.\d]+)$/],
 ] as const;
 
+// Slash aliases select the same approved interpreter. Only a complete
+// single-line match can enter a fixed Worker turn.
+function invocation(input: string) {
+  return /^\/(?:run|shell|bash|powershell)[ \t]+([^\r\n]+)$/i.exec(requestBody(input))?.[1];
+}
+
 export function versionProbe(input: string) {
-  const text = requestBody(input);
-  return versions.find(([command]) => text === '/run ' + command);
+  const text = invocation(input);
+  return versions.find(([command]) => text === command);
 }
 
 export function nodeTestRequest(input: string) {
-  return requestBody(input) === '/run node --test';
+  return invocation(input) === 'node --test';
 }
 
 // Node 24 reports a footer in the spec or TAP format. The child can

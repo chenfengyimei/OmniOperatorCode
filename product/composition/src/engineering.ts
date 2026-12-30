@@ -510,7 +510,7 @@ export async function build(
           emptyDiagnostic: spec.emptyDiagnostic === true,
         }),
         additionalChecks: (files: string[]) =>
-          additionalChecks(files, spec.checkBase ?? spec.files, spec.regression, execution),
+          additionalChecks(files, spec.checkBase ?? spec.files, spec.regression, execution, spec),
       };
       const base =
         !pack ||

@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N177、N182、N189 补验[项目脚本与终端回执](../acceptance/OPTIMIZATION.md#o10-p-项目脚本与终端回执)。分别记录脚本模型失败恢复和真实本地模型打包桌面实测。
+
 N177、N182、N189 补验[无效编辑与独立恢复](../acceptance/OPTIMIZATION.md#o10-o-无效编辑与独立恢复)。区分真实模型自主复跑与脚本模型主动触发拒绝。
 
 N177、N182、N189 记录[同版三平台与安装专项](../acceptance/OPTIMIZATION.md#o10-m-同版平台验收)，追加[多行提案与跨模块行为检查](../acceptance/OPTIMIZATION.md#o10-n-多行提案与跨模块行为检查)。

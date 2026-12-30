@@ -292,12 +292,25 @@ test('version requests select one fixed invocation, reject extra arguments and e
   for (const request of [
     '/run node --version && echo other',
     '/run node --version\nwhoami',
+    '/shell node --version && echo other',
+    '/bash node --test\nwhoami',
+    '/powershell node --test; dir',
     '/run .\\node.exe --version',
     '/run git -c x=y --version',
     '/run node -e "foo()"',
     '说明\n\n[Source reference {}]\n/run node --version',
   ])
     assert.throws(() => toolchainTurn('bash-v1', base, request), /DENIED/);
+  for (const alias of ['/run', '/shell', '/bash', '/powershell']) {
+    for (const shell of ['bash-v1', 'powershell-v1']) {
+      for (const command of ['node --version', 'node --test']) {
+        const turn = toolchainTurn(shell, base, alias + ' ' + command);
+        const [call] = turn({ tools, messages: [] });
+        assert.equal(JSON.parse(call.arguments).command, command);
+        assert.throws(() => turn({ tools, messages: [] }), /REVIEW/);
+      }
+    }
+  }
   function result(shell, command, output, truncated = false, exit = 0) {
     const turn = toolchainTurn(shell, base, '/run ' + command);
     const [call] = turn({ messages: [], tools });

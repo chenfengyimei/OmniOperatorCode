@@ -32,6 +32,7 @@ import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
 import { observeMessages, readWorkerThread } from '../product/composition/dist/worker-thread.js';
 import { fileTools, fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
 import { api, areas, companion, seedModules, verifyModules } from './web-module-orders.mjs';
+import { scriptScenario } from './web-module-script.mjs';
 import { loseSetupReply } from './web-setup-receipt.mjs';
 
 const initial =
@@ -348,6 +349,9 @@ async function browserTrial() {
   const idle = process.env.OMNI_MODULE_IDLE === '1';
   const premature = process.env.OMNI_MODULE_EARLY_REPORT;
   const noop = process.env.OMNI_MODULE_NOOP === '1';
+  const script = ['1', 'recover'].includes(process.env.OMNI_MODULE_SCRIPT);
+  if (process.env.OMNI_MODULE_SCRIPT === 'recover') assert(!localPort);
+  if (script) assert(dedicated && language === 'node' && !autonomous && !noop && !idle && !process.env.CI);
   if (noop) assert(dedicated && language && !localPort && !premature && !idle && !process.env.CI);
   if (premature)
     assert(
@@ -359,17 +363,19 @@ async function browserTrial() {
     );
   if (idle) assert(dedicated && language && !localPort && !process.env.CI);
   if (autonomous) assert(localPort && language);
-  const behaviorTask = terminal
-    ? '请修复 ' +
-      code +
-      ' 返回的订单数量与现有测试要求不符的问题，保留原测试。先用 bash 工具在 backend 子目录运行 python --version，确认解释器可用，再读取文件、修改和运行 unit 检查。不要委派子代理。'
-    : autonomous
-      ? '请修复 ' + code + ' 返回的订单数量与现有测试要求不符的问题，保留原测试并验证修改。'
-      : localPort
-        ? '修改 ' +
-          code +
-          '。严格依次执行：先将返回值 12 改为 13，立即运行 unit 测试并确认失败。失败后再读取同目录的测试文件，找出正确的订单数量，修复并重新运行 unit。不要使用子代理或修改测试。'
-        : '修改 ' + code + '，把订单数量从 12 改为 76。不要使用子代理。';
+  const behaviorTask = script
+    ? scriptScenario.task
+    : terminal
+      ? '请修复 ' +
+        code +
+        ' 返回的订单数量与现有测试要求不符的问题，保留原测试。先用 bash 工具在 backend 子目录运行 python --version，确认解释器可用，再读取文件、修改和运行 unit 检查。不要委派子代理。'
+      : autonomous
+        ? '请修复 ' + code + ' 返回的订单数量与现有测试要求不符的问题，保留原测试并验证修改。'
+        : localPort
+          ? '修改 ' +
+            code +
+            '。严格依次执行：先将返回值 12 改为 13，立即运行 unit 测试并确认失败。失败后再读取同目录的测试文件，找出正确的订单数量，修复并重新运行 unit。不要使用子代理或修改测试。'
+          : '修改 ' + code + '，把订单数量从 12 改为 76。不要使用子代理。';
   const largeTask = '修改 backend/server.js，把 count 从 12 改为 76。不要使用子代理。';
   const seed = 'module.exports = { count: 12 };\n';
   // Exercise rejected planning before any developer effect. This fixture
@@ -396,7 +402,8 @@ async function browserTrial() {
   const noise =
     '// ' + 'x'.repeat(many ? 1024 : count === 301 ? 18000 : count === 4096 ? 9300 : 24000) + '\n';
   const desktop = process.argv[4] === '--desktop' ? process.argv[5] : undefined;
-  if (desktop) assert(dedicated && !large && (routing ? !!localPort : terminal || (!language && !localPort)));
+  if (desktop)
+    assert(dedicated && !large && (routing ? !!localPort : script || terminal || (!language && !localPort)));
   if (dedicated) {
     assert(installation && !process.env.CI && !process.send && process.argv.length === (desktop ? 6 : 4));
   } else assert.equal(process.argv.length, 2, 'Expected --dedicated-guest <pair> [--desktop <executable>]');
@@ -576,6 +583,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         return '已将订单数量更新到 76。';
       }
       if (language) {
+        if (script) return scriptScenario.decide(++substep, body, motion, code);
         assert(++substep <= (premature || noop ? 8 : 7));
         if (noop && substep === 2)
           return motion('edit', {
@@ -1222,11 +1230,19 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         const prior = body.messages.findLast((m) => m.role === 'assistant')?.tool_calls;
         if (language && prior?.length === 1) {
           const action = prior[0].function;
-          const { file, before, after } = JSON.parse(action.arguments);
+          const { file, before, after, command, cwd, stdin } = JSON.parse(action.arguments);
           const kind = file === code ? 'source' : file === testFile ? 'test' : 'other';
           const record = body.messages.findLast((m) => m.role === 'tool');
           if (record && record.tool_call_id === prior[0].id) {
             const receipt = JSON.parse(record.content);
+            if (script && action.name === 'bash')
+              console.log('Package check', {
+                exact: command === 'node --run check',
+                root: (cwd ?? '.') === '.',
+                input: stdin !== undefined,
+                exit: receipt.untrustedData ? JSON.parse(receipt.untrustedData).exit : null,
+                hint: instruction.includes('separate project check'),
+              });
             console.log('Tool outcome', action.name, kind, receipt.status ?? 'projected', receipt.code ?? '');
             if (action.name === 'edit' && receipt.status === 'denied') {
               if (typeof before === 'string' && typeof after === 'string')
@@ -1301,6 +1317,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     else for (const dir of [path, guest]) mkdirSync(dir, { mode: 0o700 });
     if (routing && !desktop) seedModules(path);
     const seedLanguage = () => {
+      if (script) scriptScenario.seed(path);
       mkdirSync(join(path, 'backend'));
       writeFileSync(join(path, code), source, { flag: 'wx' });
       if (language === 'go') writeFileSync(join(path, 'backend/offset.go'), goHelper, { flag: 'wx' });
@@ -1341,7 +1358,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       installed = await openModuleDesktop(root, desktop, path);
       ({ client, page, project, trust } = installed);
       // The app creates and verifies its empty default workspace first.
-      if (terminal) seedLanguage();
+      if (terminal || script) seedLanguage();
       if (routing) seedModules(path);
     } else {
       client = await connect({ root, start: false });
@@ -1631,11 +1648,19 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       const trace = await call({ action: 'workerThread', session: job.session, run: job.id });
       assert.deepEqual(trace.files, [code]);
       const checks = trace.operations.filter((o) => o.name === 'test').map((o) => o.test);
+      if (script) {
+        await scriptScenario.verify(
+          trace,
+          (ordinal) => call({ action: 'workerStep', session: job.session, run: job.id, ordinal }),
+          disk,
+        );
+        if (!localPort) return;
+      }
       if (localPort) {
         assert.equal(checks.at(-1), 'passed');
         const step = (index) =>
           call({ action: 'workerStep', session: job.session, run: job.id, ordinal: index + 1 });
-        if (!autonomous && !terminal) {
+        if (!autonomous && !terminal && !script) {
           assert(checks.includes('failed'));
           const firstEdit = trace.calls.findIndex((c) => c.name === 'edit' && c.file === code);
           const check = trace.calls.findIndex((c) => c.name === 'test');
@@ -1646,21 +1671,25 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           assert.equal((await step(check)).status, 'failed');
           assert.equal((await step(companionRead)).source, testSource);
         }
-        if (terminal) {
+        if (terminal || script) {
           const team = await call({ action: 'developmentTeam', session: job.session, run: job.id });
           assert.equal(team.members.length, 1);
           assert(!team.steps.some((s) => s.role === 'subagent'));
-          const issued = trace.calls.findIndex((c) => c.name === 'other');
-          assert.equal(issued, 0);
+          const issued = trace.calls.findIndex((c) => c.shell === 'bash');
+          assert(issued >= 0);
           assert.equal(trace.calls[issued].shell, 'bash');
           assert.equal(trace.calls[issued].file, code);
-          assert(issued < trace.calls.findIndex((c) => c.name === 'edit'));
+
           const detail = await step(issued);
           assert.equal(detail.status, 'returned');
           assert.equal(detail.exit, 0);
-          assert.match(detail.command, /\bpython(?:3)?\s+(?:--version|-V)\b/);
-          assert.match(detail.command, /(?:cwd="backend"|\bcd\s+backend\b)/);
-          console.log('Real Worker returned Python version check in backend before the edit.');
+          if (terminal) {
+            assert.equal(issued, 0);
+            assert(issued < trace.calls.findIndex((c) => c.name === 'edit'));
+            assert.match(detail.command, /\bpython(?:3)?\s+(?:--version|-V)\b/);
+            assert.match(detail.command, /(?:cwd="backend"|\bcd\s+backend\b)/);
+            console.log('Real Worker returned Python version check in backend before the edit.');
+          }
           if (installed) {
             const target = { session: job.session, run: job.id };
             const workerId = team.members[0].workerId;
@@ -1717,7 +1746,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         console.log(
           (desktop ? 'Packaged Electron' : 'Chromium') +
             ' Super, dedicated Linux guest, real local inference, saved',
-          terminal ? 'terminal' : autonomous ? 'autonomous' : 'guided',
+          script ? 'package script' : terminal ? 'terminal' : autonomous ? 'autonomous' : 'guided',
           language,
           trace.operations.map((op) => op.name),
           checks,

@@ -137,6 +137,9 @@ export function companionTests(files: string[], inventory: string[]) {
 }
 export function nodeTestSyntax(file: string) {
   requireThat(nodeTest(file), 'DENIED');
+  return nodeSyntax(file);
+}
+function nodeSyntax(file: string) {
   return fixedSuite({
     program: 'node',
     args: ['--check', './' + file],
@@ -554,16 +557,28 @@ export function insideDirectories(roots: readonly string[] | undefined) {
 export function withinRoots(file: string, roots: readonly string[] | undefined) {
   return publicPath(file) && !!roots?.some((root) => root === '.' || file.startsWith(root + '/'));
 }
+// Common project launchers such as check.cjs are reserved test paths.
+// Only a pre-existing read-only input may receive a syntax check here.
+// The package manager owns execution, arguments and ordering of its script.
+export const nodeLauncher = /(?:^|\/)(?:check|test|spec)\.[cm]?js$/i;
+
 export function additionalChecks(
   files: string[],
   initial: string[],
   regression?: Regression,
   execution: AgentExecutionKind = 'linux-bash',
+  approved?: { files: readonly string[]; writable: readonly string[] },
 ) {
   const baseline = new Set(initial);
   const covers = files.filter((f) => !baseline.has(f));
   const tests = covers.filter((f) => behaviorTest(f, regression));
   const testNames = new Set(tests);
+  const scripts = new Set<string>();
+  if (approved && regression === 'behavior-v3') {
+    const writable = new Set(approved.writable);
+    for (const file of approved.files)
+      if (nodeLauncher.test(file) && !writable.has(file) && !baseline.has(file)) scripts.add(file);
+  }
   requireThat(
     covers.every(
       (f) =>
@@ -571,15 +586,16 @@ export function additionalChecks(
         (!(
           regression === 'node-test-v1' ? jsEntry : regression === 'behavior-v2' ? legacyTestEntry : testEntry
         ).test(f) ||
-          testNames.has(f)),
+          testNames.has(f) ||
+          scripts.has(f)),
     ),
     'DENIED',
   );
-  const sources = covers.filter((f) => !testNames.has(f));
+  const sources = covers.filter((f) => !testNames.has(f) && !scripts.has(f));
   const programs = sources.filter((f) => checkable.test(f) && !/\.txt$/i.test(f));
   const programNames = new Set(programs);
   const assets = sources.filter((f) => !programNames.has(f));
-  const commands: ReturnType<typeof fixedSuite>[] = [];
+  const commands = covers.filter((file) => scripts.has(file)).map(nodeSyntax);
   // CP12 argv and the fixed checker remain bounded per invocation.
   // Route mixed modules by compiler so a second language never forces
   // one invocation per source file.

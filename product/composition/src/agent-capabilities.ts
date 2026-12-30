@@ -328,18 +328,18 @@ export function toolchainRequest(input: string) {
   );
 }
 
+export function executionDeclined(text: string) {
+  return /(?:不要|不用|不必|禁止|无需|别|不允许)\s*(?:运行|执行|跑|调用)|\b(?:do not|don't|never|without)\s+(?:run|execut)/i.test(
+    text,
+  );
+}
+
 // Classify the current instruction only. A pasted source reference or a
 // mention of a language, shell or version in a development goal isn't an
 // authorization to run that text. The model still proposes structured calls.
 export function executionRequestKind(input: string): ExecutionRequestKind | undefined {
   const text = requestBody(input);
-  if (
-    !text ||
-    /(?:不要|不用|禁止|无需|别|不允许)\s*(?:运行|执行|跑|调用)|\b(?:do not|don't|never|without)\s+(?:run|execut)/i.test(
-      text,
-    )
-  )
-    return;
+  if (!text || executionDeclined(text)) return;
   if (toolchainRequest(text)) return 'command';
   if (/^\/(?:shell|bash|powershell|run)\b/i.test(text)) return 'command';
   if (/^\/test(?:\s|$)/i.test(text)) return 'test';

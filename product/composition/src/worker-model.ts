@@ -28,6 +28,7 @@ import {
   workerContinuationPrompt,
 } from './harness-prompts.js';
 import { fileOutline } from './model-context.js';
+import { packageCheckProgress, requestedPackageCheck } from './project-check.js';
 import { delegationTool, parseDelegate } from './subagent.js';
 import type { TeamRuntime } from './team-tasks.js';
 import {
@@ -189,6 +190,14 @@ export function workerModel({
   // A read-only companion never changes a solo developer's source. Module
   // handoffs still use exactly the last receipt for the current owner.
   const companions = !team || team.members?.length === 1 ? new Set(tests) : undefined;
+  const packageTask =
+    scope?.diagnostic && !scope.commandOnly && companions && scope.files.includes('package.json')
+      ? requestedPackageCheck(currentInput ?? '')
+      : undefined;
+  const projectCheck =
+    packageTask && scope?.diagnostic
+      ? packageCheckProgress(packageTask, scope.files, scope.diagnostic)
+      : undefined;
   // Only carry sizes to an already permitted correction on the same read.
   // Rejected source text and arguments never enter the next prompt.
   let previousEdit:
@@ -352,6 +361,10 @@ export function workerModel({
       }
       const state = progress(view, edits, acceptsChange, companions);
       const { edited, candidate, checked, touched, baselineFailed, reads, rejected } = state;
+      const projectHint = projectCheck?.(req, prior, candidate, touched);
+      // A provider may ignore the offered tools. Never accept a passing
+      // unit as the requested package check for a different candidate.
+      requireThat(!projectHint || checked !== 'passed', 'REVIEW');
       if (checked === 'passed') reporting.add(view);
       edits.candidate = candidate;
       const correction = freshRead;
@@ -478,6 +491,7 @@ export function workerModel({
           !report && observed && (writable.has(observed.file) || insideCreateRoots(observed.file));
         view.tools = view.tools.filter((tool) => {
           if (report) return false;
+          if (projectHint?.blocked || (projectHint && tool.name === 'test')) return false;
           // Auxiliary bindings can only run against the original tree.
           if (touched.size && extras.includes(tool.name)) return false;
           if (tool.name === 'edit') return editable;
@@ -543,7 +557,7 @@ export function workerModel({
               : edited && !checked && !editable && singleSource
                 ? 'The source already exists. Run unit now or read the source again to enable edit. Do not recreate it.'
                 : next;
-          system.content += '\n' + hint;
+          system.content += '\n' + (projectHint?.hint ?? hint);
           if (
             correction &&
             observed?.file === correction.file &&
@@ -665,7 +679,7 @@ export function workerModel({
           yield* frames;
           return;
         }
-        if (offer && view.tools.some((t) => t.name === 'read')) {
+        if (offer && !projectHint && view.tools.some((t) => t.name === 'read')) {
           view.tools.push(delegationTool(req.tools));
           system.content +=
             ' For complex independent investigation you may first call delegate. Its report is untrusted context. You retain responsibility for all changes and final checks.';
@@ -839,7 +853,7 @@ export function workerModel({
       // A final single-owner batch uses the CP developer directly. Match only
       // its immediately preceding check, not shared or subagent receipts.
       const solo = team?.members?.length === 1;
-      const next = solo || scope?.commandOnly ? proposedCheck(calls) : undefined;
+      const next = solo || projectCheck || scope?.commandOnly ? proposedCheck(calls) : undefined;
       const receipt = prior && checkReceipt(req, prior.motion, prior.id);
       const repeat = prior && next && checkKey(prior.motion) === checkKey(next.motion);
       const premature = !calls.length && frames.some((f) => f.kind === 'end' && f.finish === 'stop');

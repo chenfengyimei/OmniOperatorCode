@@ -31,7 +31,7 @@ import {
 } from './build-target.js';
 import type { declaration } from './environment.js';
 import type { ExecutionRequestKind } from './agent-capabilities.js';
-import { commandInputs } from './command-inputs.js';
+import { commandInputs, scriptInputs } from './command-inputs.js';
 import { type Continuation, existingModules } from './module-progress.js';
 import type { Recheck } from './verification.js';
 import { readCompanion, readSource } from './workspace.js';
@@ -244,7 +244,9 @@ export function selectInputs(
     if (requestedFiles.some((file) => !allowed.has(file))) throw new TargetError('TARGET_SCOPE');
   }
   const regression = development && permitted.length ? 'behavior-v3' : undefined;
-  const entries = load(files, creates, regression ? permitted : undefined);
+  const drivers = regression && automatic && !link ? scriptInputs(message, source.index, readable) : [];
+  const inputs = drivers.length ? [...new Set([...files, ...drivers])] : files;
+  const entries = load(inputs, creates, regression ? permitted : undefined);
   requireThat(fitsCandidate(entries), 'BUDGET');
   return {
     entries,

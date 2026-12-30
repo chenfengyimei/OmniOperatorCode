@@ -321,6 +321,8 @@ if (process.argv[2] === 'cancel') {
         }),
       ],
       ['check.cjs', "console.log('package-check', require('./app.js'));"],
+      ['verify.cmd', '@call scripts\\check.cmd\r\n'],
+      ['scripts/check.cmd', '@node check.cjs\r\n'],
       ['main.ts', 'export const ok: number = 42;'],
     ],
   });
@@ -469,6 +471,9 @@ if (process.argv[2] === 'cancel') {
   const packageRun = await shell('node --run check');
   assert.equal(packageRun.exit, 0, packageRun.output);
   assert.equal(packageRun.output.trim(), 'package-check 42');
+  const batch = await shell('cmd.exe /d /c verify.cmd');
+  assert.equal(batch.exit, 0, batch.output);
+  assert.equal(batch.output.trim(), 'package-check 42');
   const nestedRun = await shell('node --run=check', { cwd: 'test' });
   assert.equal(nestedRun.exit, 0, nestedRun.output);
   assert.equal(nestedRun.output.trim(), 'package-check 42');

@@ -34,7 +34,7 @@ export function checkReceipt(
       call.id !== id ||
       result?.role !== 'tool' ||
       result.callId !== id ||
-      digest(JSON.parse(call.arguments)) !== digest(motion.args)
+      digest(checkArguments(call.arguments)) !== digest(motion.args)
     )
       return;
     const receipt = JSON.parse(result.content);

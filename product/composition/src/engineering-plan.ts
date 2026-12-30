@@ -189,13 +189,10 @@ export function prepareBuild(
   // Linux toolchain.
   if (commandOnly !== 'command') {
     requireThat(supportsDevelopmentProgram(execution, suite.program), 'UNAVAILABLE');
-    if (entries.length > checkBase.length)
-      additionalChecks(
-        entries.map(([file]) => file),
-        checkBase,
-        regression,
-        execution,
-      );
+    if (entries.length > checkBase.length) {
+      const files = entries.map(([file]) => file);
+      additionalChecks(files, checkBase, regression, execution, { files, writable: permitted });
+    }
   }
   const extras: string[] = [];
   if (extensions.length) {

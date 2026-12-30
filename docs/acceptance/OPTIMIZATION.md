@@ -1393,3 +1393,13 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - `node scripts/web-worker-provider.test.mjs` 在添加专门的原因断言后先失败，修正后通过。覆盖相同片段、LF 与 CRLF 等价、实际有变化、摘要不符、未知效果、重复参数和重读错号。宿主构建、`test:web-main`、`test:web-modules` 通过。随后收紧重复参数检查及改用单一原因字段，再跑宿主构建、供应商适配和下列故障用例通过。
 - `OMNI_MODULE_NOOP=1 OMNI_MODULE_LANGUAGE=go node --experimental-test-module-mocks scripts/web-modules.test.mjs --dedicated-guest "$PAIR"`，Chromium、脚本模型和专用 VZ Linux ARM64 配对镜像 `db97b201e5e4`。有意提交相同片段，重新读取时核对原因、源码与磁盘未变。下一次编辑触发单测失败，Worker 收到 Go 断言，修正、通过、复验、写回、唯一 Main 总结。原测试和 offset 依赖均未改。
 - 单独在新临时项目使用 `OMNI_MODULE_AUTONOMOUS=1` 和回环 Qwen 重跑 Go，通过 5 次读取、1 次有效编辑、单测、复验、落盘与总结。这次未触发空改动。未调用外部供应商。
+
+## O10-P 项目脚本与终端回执
+
+2026-12-31，基于 `dcac33d0`，macOS ARM64、Node 24.16.0、pnpm 11.25.0。按[ADR-416](../decisions/README.md#adr-416-项目脚本的输入与检查顺序)，复核 N189 的原交付边界及 N198 的终端观察约束。保留只读投影与执行隔离，未采用旧版固定终端探针的时限。
+
+- 修改前，真实 Qwen 从 backend 执行根包脚本，退出 0 后仍被要求再运行，多次调用后以 NO_PROGRESS 失败，磁盘未改。预览回归另复现遗漏 scripts/check.cjs。修复后 `node --test scripts/web-project-check.test.mjs` 五项通过，覆盖同名子包、大小写、新建清单、过期候选、非零退出、未知回执、附加参数、无权启动文件和只读语法检查。
+- 专用 VZ Linux ARM64 客机使用新版运行包 `69bc59c05a2b000cc59b4a798133f13e22f43e1cdfaea6a63da05987f2256d6d`。旧客机混用时脚本后续固定检查未完成。同步后在 Chromium 的 Super 使用回环脚本模型与 `OMNI_MODULE_LANGUAGE=node OMNI_MODULE_SCRIPT=recover`，从 backend 子目录运行 node --run check，依次加载 verify.sh、helper.bash、check.cjs。改为 13 时子进程退出 7，Node 24 包装命令返回 1，Worker 实际收到 orders-mismatch 和退出码 1。重新读改为 76，脚本通过后单测、复验、写回和一次 Main 总结通过。原测试及脚本未改。
+- 打包 Electron 45.8.2，kit `7971fe3f38f48800cee842338794cd9971b8f0f487048381995cc74729f78fc1`，Web 同 O10-L。专用客机与 O10-J 的本机 Qwen，`OMNI_MODULE_SCRIPT=1`、`OMNI_MODULE_LANGUAGE=node`、回环端口和 `--desktop`。从 Super 输入框发送，实际顺序为读取、编辑、根目录脚本一次、单测一次。磁盘 12 → 76，主会话一次总结。展开 Worker 命令核对 Bash 与退出码 0。Web 与重启 App 保留相同两份回复和命令详情，桥接、模型请求数及文件未变。本次真实模型没有发生脚本失败。
+- `node scripts/web-execution.test.mjs --dedicated-guest "$PAIR"` 以脚本模型在专用客机跑完 24 个只读场景。含空项目、仅有脚本的项目、命令别名、Shell 引用辅助脚本、一次性伪终端、UTF-8、子目录、非零退出、超时、长输出和重开。没有项目写入。`pnpm run verify` 通过，Vitest 1827 通过、42 跳过。`test:web-main`、`test:web-modules`、文档与范围检查通过。前次[三平台 52838757225](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52838757225) 对应 cc922a9e，仅作基线。
+- 没有使用外部模型、真实 WSL2 或原生 Linux 桌面。没有验证任意包管理器、任意脚本的传递依赖、跨多 Worker 的强制脚本顺序或全天候开发。没有发布安装包。

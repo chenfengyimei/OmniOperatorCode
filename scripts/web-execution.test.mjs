@@ -88,6 +88,13 @@ const packageScript = {
   output: /package-check 42/,
   exit: 0,
 };
+const shellScript = {
+  text: '/run bash verify.sh',
+  english: true,
+  args: { command: 'bash verify.sh' },
+  output: /shell-check 42/,
+  exit: 0,
+};
 const nodeTests = {
   text: '/run node --test',
   english: true,
@@ -272,6 +279,9 @@ async function exercise(label, items) {
             scripts: { check: 'node check.cjs' },
           }),
           'check.cjs': "console.log('package-check',require('./src/index.js'));",
+          'verify.sh': 'set -eu\nsource src/helper.bash\nrun_check\n',
+          'src/helper.bash':
+            'run_check() { node -e \'console.log("shell-check",require("./src/index.js"))\'; }\n',
           'src/index.test.cjs':
             "require('node:test').test('fixture-42-ran', () => require('node:assert/strict').equal(require('./index.js'), 42));",
           'Cargo.toml': '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n',
@@ -530,11 +540,17 @@ try {
     timeout,
     check,
   ]);
-  await exercise('scripts', [nodeTests, packageScript, rust, ...(hosted ? [packages, nativeBuild] : [])]);
+  await exercise('scripts', [
+    shellScript,
+    nodeTests,
+    packageScript,
+    rust,
+    ...(hosted ? [packages, nativeBuild] : []),
+  ]);
   await exercise('work', [
     { ...inventory, text: '/toolchain' },
-    { ...version },
-    { ...nodeTests, exit: 1, summary: 'Node reported 1 test, 0 passed, 1 failed' },
+    { ...version, text: '/shell node --version' },
+    { ...nodeTests, text: '/bash node --test', exit: 1, summary: 'Node reported 1 test, 0 passed, 1 failed' },
     { ...check, text: '/test', exit: 1 },
   ]);
   console.log(

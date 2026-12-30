@@ -598,6 +598,12 @@ test('manual shell consent binds only the saved scope and does not authorize aut
     const save: Extract<WebCommand, { action: 'configureBuild' }> = { ...config, files: [0], writable: [0] };
     await call(save);
     expect(await options()).toMatchObject({ terminal: true, files: [0], writable: [0], duration: 'hour' });
+    for (const text of ['/run node other.js', '/shell bash verify.sh', '修改 main.js 并运行 npm test'])
+      expect(await call({ action: 'turnPreview', mode: 'build', text })).toMatchObject({
+        issue: 'none',
+        files: ['main.js'],
+        writable: text.startsWith('/') ? [] : ['main.js'],
+      });
     expect(await call({ action: 'buildOptions' })).not.toHaveProperty('terminal');
     expect(await call({ action: 'buildDefaults' })).toMatchObject({ state: 'manual' });
     expect(await call(save)).toMatchObject({ duplicate: true });
@@ -1081,6 +1087,66 @@ test.each(['fresh', 'indexed', 'README'])(
       expect((await status()).state).toBe('manual');
     }),
 );
+
+test('script commands include project dependencies but never widen writable files', () =>
+  lab(async ({ root, path, p }) => {
+    const call = await open(root, p.id, p.info.revision);
+    const status = () => call<{ state: string; stamp: string }>({ action: 'buildDefaults' });
+    if ((await status()).state === 'unsupported') return;
+    const guest = path + '-guest';
+    mkdirSync(guest, { mode: 0o700 });
+    syntheticEngine(root, guest);
+    await call(local());
+    mkdirSync(join(path, 'scripts'));
+    mkdirSync(join(path, 'vendor'));
+    const scripts = ['check.sh', 'lib.bash', 'check.cmd', 'check.ps1', 'lib.psm1', 'check.cjs', 'check.py'];
+    for (const file of scripts) writeFileSync(join(path, 'scripts', file), 'echo ok');
+    writeFileSync(join(path, 'index.js'), 'module.exports = 42;');
+    writeFileSync(join(path, 'package.json'), '{"scripts":{"check":"bash scripts/check.sh"}}');
+    writeFileSync(join(path, 'vendor', 'other.js'), 'ignored');
+    writeFileSync(join(path, 'unknown.dat'), 'ignored');
+    await call({ action: 'scan', key: randomUUID() });
+    await call({ action: 'prepareBuild', stamp: (await status()).stamp, key: randomUUID() });
+    const preview = (text: string) =>
+      call<{ files: string[] }>({ action: 'turnPreview', mode: 'build', text });
+    const inputs = ['index.js', 'package.json', ...scripts.map((file) => 'scripts/' + file)].sort();
+    for (const text of [
+      '/run bash scripts/check.sh',
+      '/shell sh ./scripts/check.sh',
+      '/bash source scripts/lib.bash',
+      '/powershell & .\\scripts\\check.ps1',
+      '/run cmd.exe /d /c scripts\\check.cmd',
+      '/run node scripts/check.cjs',
+      '/run python3 scripts/check.py',
+      '/run powershell.exe -File ".\\scripts\\check.ps1"',
+      '/shell bash -eu "scripts/check.sh"',
+    ]) {
+      const view = await preview(text);
+      expect(view, text).toMatchObject({ issue: 'none', writable: [], required: [], check: 'terminal' });
+      expect(view.files.slice().sort(), text).toEqual(inputs);
+    }
+    for (const text of [
+      '/run echo ok\n\n[Source reference {}]\nbash scripts/check.sh',
+      '/run pwd',
+      '修改 index.js',
+      '修改 index.js 不要运行 bash scripts/check.sh',
+      '修改 index.js\n\n[Diff reference {}]\n运行 bash scripts/check.sh',
+    ])
+      expect(await preview(text), text).toMatchObject({ files: ['index.js'] });
+    for (const text of ['/run cat ./scripts/check.sh', '/run Get-Content .\\scripts\\check.sh'])
+      expect(await preview(text), text).toMatchObject({ files: ['index.js', 'scripts/check.sh'] });
+    for (const text of [
+      '修改 index.js 并运行 bash scripts/check.sh',
+      '修改 index.js 后运行 node --run check',
+    ]) {
+      const view = await preview(text);
+      expect(view, text).toMatchObject({ issue: 'none', writable: ['index.js'], required: ['index.js'] });
+      expect(view.files, text).toEqual(
+        expect.arrayContaining(['scripts/check.sh', 'scripts/lib.bash', 'scripts/check.cjs', 'package.json']),
+      );
+      expect(view.files).not.toContain('vendor/other.js');
+    }
+  }));
 
 test('a script, manifest or test can start a terminal before the project has a source entry', () =>
   lab(async ({ root, path, p }) => {
