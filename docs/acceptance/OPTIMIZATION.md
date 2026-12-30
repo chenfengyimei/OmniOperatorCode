@@ -1296,3 +1296,13 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 在原专用 VZ Linux ARM64 镜像、真实 Chromium 与回环脚本模型运行 `scripts/web-execution.test.mjs --dedicated-guest`。新增 Super 执行 `node --run check`，从 package.json 启动 check.cjs 并导入 src/index.js，实际输出 package-check 42。首次断言把英文请求期待为中文退出标记，修正后整组九个场景通过，含原始文件不变、重开和回执。此后追加部分版本查询的空副本识别与命令名分类，复跑定向测试。
 - 核对 npm、pnpm 官方归档完整性与文件类型，三份制备脚本做 Bash 语法检查。通过工具和提示定向测试 9 项、终端脚本 7 项、离线 Main、工程、Web、架构、格式、lint 与范围扫描。九项专用平台测试未在本地开启。
 - 新镜像和原生 PowerShell 的新增脚本用例需分别用独立 Ubuntu runner 与 Windows runner 取证。未在用户电脑升级镜像，未让工程命令联网安装依赖。macOS 宿主的原生 zsh、Xcode 与交互终端仍不在该客机内。
+
+## O10-G 终端日志与原生构建
+
+2026-12-31，基于 `6fa2f7c`，本机 macOS ARM64、Node 24.16.0、pnpm 11.25.0。变更和证据随本记录提交。协议和回退见 [ADR-411](../decisions/README.md#adr-411-工程诊断摘录与构建产物)。
+
+- [三平台运行](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52823799582)的 Linux 通过。Windows 的 verify、原生 PowerShell、默认工作区保存与同会话 cmd.exe、Node 执行成功，随后 `/tools` 返回 NO_CHANGE。macOS ARM64 因 GitHub 无可用执行器被取消。改用当前 PowerShell 的私有 PATH 核对命令，排除自动加载和管道输入，新增在 AppContainer 直接运行同一探测脚本和正式解析器的断言。
+- [独立 Ubuntu x64 运行](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52824760111)的工具版本、Node 脚本、npm 和 pnpm 离线运行通过。Cargo 报 E0463 找不到标准库，退出 101。沿用固定测试的 Rust 标准库路径，为命令行和 Cargo 提供同一入口，并为可运行产物提供一次性构建目录。复验要求真实执行 Rust 二进制、Cargo 测试、CMake 静态库以及 zsh。两项平台修正待新提交实际运行。
+- 本机旧镜像的专用 VZ Linux ARM64 配对、Chromium、回环脚本模型通过长输出整行和 30 万字节噪声后的完整末行，原项目无变更，回执重开可核对。同一 Super 三人并发续改通过，单测 1 → 0、Bash 7 → 0、62 秒构建、子代理、引导、十次桥接、HTTP/DOM/SVG 12 → 76。脚本模型只证明执行路径。
+- 旧子代理测试期待长输出会终止调查。改成核对小窗口下候选、退出码、截断和尾行，只回传一次，第二轮不再提供执行工具。新增测试失败详情、嵌套 JSON 转义与 Unicode 边界。运行 `pnpm run verify` 通过 1825 项、跳过 42 项，`test:web` 419 通过、1 跳过，`check:web`、`test:web-main`、`test:web-modules`、`web:smoke` 通过，`test:web-arcs` 1 通过、4 未选。随后追加转义和平台修正，重跑构建、工程、架构、格式、lint、团队、终端 7 项、定向测试 306 通过和 19 跳过、`test:integration` 52 通过和 4 跳过。没有自动运行外部模型、原生 WSL2 或桌面安装。
+- 同步新版执行端后在同一旧镜像上复跑上述 11 个只读场景，并从 Super 提交 rustc 编译和运行。实际执行生成的二进制返回 ok、退出 0，十二项均通过，工作目录不变。

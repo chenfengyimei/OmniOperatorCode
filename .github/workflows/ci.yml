@@ -158,12 +158,12 @@ jobs:
         with:
           run_install: false
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm --filter "@omnioperator/sb-providers..." run build
+      # The focused probe exercises the production CP script and parser.
+      - run: pnpm run build
       - run: node scripts/windows-transport.test.mjs
       - run: node scripts/windows-native-smoke.mjs
       # The Super fixture now calls the same native shell. Fail at the
       # first broken prerequisite, before waiting on a second command timeout.
-      - run: pnpm run build
       - run: node scripts/app-default-workspace.test.mjs --super
       - run: node scripts/app-default-workspace.test.mjs --occupied
       - run: node scripts/app-default-workspace.test.mjs --packaged --super

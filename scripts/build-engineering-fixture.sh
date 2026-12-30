@@ -102,6 +102,19 @@ buildroot(){
  cp -L --parents /usr/lib/python3.12/lib-dynload/*.so .
  for so in /usr/lib/python3.12/lib-dynload/*.so;do ldd "$so" 2>/dev/null || true; done | awk '{for(i=1;i<=NF;i++)if($i ~ /^\//)print $i}'|sort -u|xargs -r cp -L --parents -t .
  cp -R /usr/lib/{python3.12,rustlib,go-1.22} usr/lib/
+ # The minimal image has no host compiler layout. Use the same Debian
+ # sysroot as CP's fixed Rust checks, including when Cargo resolves rustc.
+ test -d usr/lib/rustlib/"$(/usr/bin/rustc -vV | awk '/^host:/{print $2}')"/lib
+ mkdir -p usr/lib/omni
+ mv usr/bin/rustc usr/lib/omni/rustc
+ cat >usr/bin/rustc <<'RUST'
+#!/bin/sh
+for arg do
+ case "$arg" in --sysroot|--sysroot=*) exec /usr/lib/omni/rustc "$@";; esac
+done
+exec /usr/lib/omni/rustc --sysroot=/usr "$@"
+RUST
+ chmod 755 usr/bin/rustc
  tar cf - . | /usr/bin/docker --host=unix:///var/run/docker.sock import -
 }
 image="$(buildroot)"

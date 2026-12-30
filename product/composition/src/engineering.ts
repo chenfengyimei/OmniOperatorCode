@@ -504,7 +504,7 @@ export async function build(
         entries: initialEntries,
         suites: { unit: spec.suite },
         ...(extendedRegression(spec.regression) && { extendedChecks: true }),
-        ...(diagnostics(spec).length && { diagnosticOutput }),
+        ...(diagnostics(spec).length && { diagnosticOutput, diagnosticBytes: Math.max(3200, job.pageBytes) }),
         ...(observation === 'bash' && {
           observeDiagnostic: (item: ExecutionObservation) => commands.push(item),
           emptyDiagnostic: spec.emptyDiagnostic === true,

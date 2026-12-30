@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { type diagnosticArguments, type FileEntry, treeDigest } from '@omnioperator/cp-core';
+import { type diagnosticArguments, type FileEntry, fitDiagnostic, treeDigest } from '@omnioperator/cp-core';
 import type { ProductRun } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
@@ -208,8 +208,8 @@ export function subagents(
       const row = leaf.record;
       const system = subagentPrompt(leaf.kind, !!leaf.checkpoint, shell);
       const source = leaf.checkpoint ?? search(leaf);
-      // Never cut a serialized checkpoint. Keep command receipts intact and
-      // take a Unicode-safe prefix of the numbered lines for search results.
+      // Preserve the original checkpoint for retries. Only the model's
+      // view of the excerpt or numbered search lines may be shortened.
       const objective = fitTeamObjective(
         ctx,
         system,
@@ -217,7 +217,9 @@ export function subagents(
           const request = prefix(input, Math.min(900, units ?? 900));
           const evidence =
             typeof source === 'string'
-              ? source
+              ? units === undefined
+                ? source
+                : JSON.stringify(fitDiagnostic(JSON.parse(source), units))
               : units === undefined
                 ? source.lines
                 : prefix(source.lines.join('\n'), units).split('\n').filter(Boolean);
@@ -540,7 +542,7 @@ export function subagents(
             status: data.status,
             exit: data.exit,
             candidate: data.candidate,
-            ...(expected === 'bash' && {
+            ...(typeof data.output === 'string' && {
               output: data.output.trim() ? cleanText(data.output) : '',
               truncated: data.truncated,
             }),

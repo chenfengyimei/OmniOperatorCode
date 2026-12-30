@@ -25,6 +25,7 @@ import { gunzipSync } from 'node:zlib';
 // This file is copied as a standalone guest entry point. Keep these limits
 // inline so the copied script never depends on a host-side module path.
 const inputLimits = { count: 16384, file: 64 * 1024 * 1024, total: 512 * 1024 * 1024 } as const;
+const maxDiagnosticBytes = 16 * 1024;
 const diagnosticTimeoutMs = 55 * 60_000;
 const extendedTestWindowMs = 30 * 60_000;
 const windows = process.platform === 'win32';
@@ -45,6 +46,7 @@ function bashArguments(args: string[]) {
   const init = [
     'if ! command -v tsc >/dev/null && test -f /usr/share/typescript/lib/tsc.js; then tsc() { /usr/bin/node /usr/share/typescript/lib/tsc.js "$@"; }; fi',
     'if ! command -v python >/dev/null && test -x /usr/bin/python3; then python() { /usr/bin/python3 "$@"; }; fi',
+    'if test -x /usr/bin/rustc && test -d /usr/lib/rustlib && ! test -e /usr/lib/omni/rustc; then rustc() { local arg; for arg do case "$arg" in --sysroot|--sysroot=*) /usr/bin/rustc "$@"; return;; esac; done; /usr/bin/rustc --sysroot=/usr "$@"; }; fi',
   ];
   return [...args.slice(0, -1), [...init, args.at(-1)].join('\n')];
 }
@@ -485,21 +487,25 @@ function captureExcerpt() {
   let truncated = false;
   return {
     accept(part: Buffer) {
-      if (head.length < 3200) head = Buffer.concat([head, part.subarray(0, 3200 - head.length)]);
-      if (part.length + tail.length > 8192) truncated = true;
-      tail = part.length >= 8192 ? part.subarray(-8192) : Buffer.concat([tail, part]).subarray(-8192);
+      if (head.length < maxDiagnosticBytes)
+        head = Buffer.concat([head, part.subarray(0, maxDiagnosticBytes - head.length)]);
+      const keep = maxDiagnosticBytes + 4;
+      if (part.length + tail.length > keep) truncated = true;
+      // readSync on Windows reuses a single buffer. Own the saved tail.
+      tail =
+        part.length >= keep ? Buffer.from(part.subarray(-keep)) : Buffer.concat([tail, part]).subarray(-keep);
     },
     read: () => ({ head, tail, truncated }),
   };
 }
-function commandExcerpt(message: string, partial: boolean, head: Buffer) {
+function commandExcerpt(message: string, partial: boolean, head: Buffer, limit: number) {
   const lines = message.split('\n');
   if (partial) lines.shift();
   let size = 2;
   let index = lines.length;
   while (index) {
     const bytes = Buffer.byteLength(JSON.stringify(lines[index - 1])) - 2 + (index < lines.length ? 2 : 0);
-    if (size + bytes > 3200) break;
+    if (size + bytes > limit) break;
     size += bytes;
     index--;
   }
@@ -510,7 +516,7 @@ function commandExcerpt(message: string, partial: boolean, head: Buffer) {
   size = 2;
   for (const point of prefix) {
     size += Buffer.byteLength(JSON.stringify(point)) - 2;
-    if (size > 3200) break;
+    if (size > limit) break;
     excerpt += point;
   }
   return excerpt;
@@ -528,6 +534,38 @@ async function runCheck(
   stdin = '',
 ) {
   if (windows) return runWindowsCheck(program, args, cwd, timeoutMs, env, output, stdin);
+  // Keep source in the noexec tmpfs. Native build outputs use the same
+  // private, per-operation location as the fixed language checks.
+  if (program !== '/usr/bin/bash') return runLinuxCheck(program, args, cwd, timeoutMs, env, output, stdin);
+  const build = mkdtempSync(join(outputRoot, 'build-'));
+  try {
+    return await runLinuxCheck(
+      program,
+      args,
+      cwd,
+      timeoutMs,
+      {
+        ...env,
+        OMNI_BUILD_DIR: build,
+        CARGO_TARGET_DIR: join(build, 'target'),
+        GOTMPDIR: build,
+      },
+      output,
+      stdin,
+    );
+  } finally {
+    rmSync(build, { recursive: true, force: true });
+  }
+}
+async function runLinuxCheck(
+  program: string,
+  args: string[],
+  cwd: string,
+  timeoutMs: number,
+  env: NodeJS.ProcessEnv,
+  output: ReturnType<typeof createHash>,
+  stdin: string,
+) {
   const child = spawn(program, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   const excerpt = captureExcerpt();
   let reason: string | undefined;
@@ -585,6 +623,18 @@ async function execute() {
     plan = decoded;
   }
   if (!/^[a-f0-9]{64}$/.test(plan.key)) throw Error();
+  const excerptBytes = plan.excerptBytes === undefined ? 3200 : plan.excerptBytes;
+  if (
+    !Number.isSafeInteger(excerptBytes) ||
+    excerptBytes < 3200 ||
+    excerptBytes > maxDiagnosticBytes ||
+    (plan.excerptBytes !== undefined &&
+      !(
+        (plan.kind === 'command' && plan.diagnostic) ||
+        (plan.kind === 'test' && plan.failureOutput === true && plan.testWindowMs === extendedTestWindowMs)
+      ))
+  )
+    throw Error();
   let files = plan.files;
   if (!files && plan.state) {
     if (plan.state.file !== 'candidate-state.json' || !/^[a-f0-9]{64}$/.test(plan.state.digest))
@@ -847,7 +897,12 @@ async function execute() {
                   : exit === null
                     ? 'Native exit code ' + r.status
                     : r.tail.toString('utf8');
-        const excerpt = commandExcerpt(message, r.truncated && !r.reason && exit !== null, r.head);
+        const excerpt = commandExcerpt(
+          message,
+          r.truncated && !r.reason && exit !== null,
+          r.head,
+          excerptBytes,
+        );
         result = {
           ...(result as object),
           output: excerpt,
@@ -886,7 +941,7 @@ async function execute() {
   if ((plan.snapshot || plan.state) && plan.kind !== 'command' && !(plan.state && plan.kind === 'read'))
     writeState(plan.key, files);
   const text = JSON.stringify({ key: plan.key, result });
-  if (Buffer.byteLength(text) > 4000) throw Error();
+  if (Buffer.byteLength(text) > (excerptBytes > 3200 ? excerptBytes + 1024 : 4000)) throw Error();
   // The host compares the bounded file against the exact receipt digest after proof of stop.
   writeFileSync(join(outputRoot, plan.key), text, { flag: 'wx', flush: true });
   process.stdout.write(text);

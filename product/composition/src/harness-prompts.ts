@@ -46,7 +46,7 @@ export function shellPrompt(shell: DiagnosticShell | undefined) {
   if (shell === 'powershell-v1')
     return 'The bash tool runs Windows PowerShell. Use PowerShell syntax. Check uncertain tools with Get-Command. Use cmd.exe /d /c for cmd syntax.';
   if (shell === 'bash-v1')
-    return 'The bash tool runs Bash in Linux. Check uncertain tools with command -v. Use the installed toolchain.';
+    return 'The bash tool runs Bash in Linux. Check tools with command -v. Build executables in "$OMNI_BUILD_DIR" and run them in the same call. Source is on noexec storage.';
   return 'Follow the shell syntax in the bash tool description.';
 }
 

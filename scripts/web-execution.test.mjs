@@ -69,14 +69,35 @@ const packages = {
   output: /package-check 42[\s\S]+package-check 42/,
   exit: 0,
 };
+const rust = {
+  text: '/run rustc src/main.rs 编译并运行',
+  args: { command: 'rustc --edition=2021 src/main.rs -o "$OMNI_BUILD_DIR/demo" && "$OMNI_BUILD_DIR/demo"' },
+  output: /^ok\s*$/,
+  exit: 0,
+};
 const nativeBuild = {
   text: '/run cargo 和 cmake 检查当前项目，然后运行 zsh',
   args: {
     command:
-      "cargo check --offline --quiet && cmake -S . -B out >/dev/null && cmake --build out && zsh -fc 'print native-build-ok'",
+      'cargo check --offline --quiet && cargo test --offline --quiet && cmake -S . -B "$OMNI_BUILD_DIR/build" >/dev/null && cmake --build "$OMNI_BUILD_DIR/build" >/dev/null && test -s "$OMNI_BUILD_DIR/build/libdemo.a" && zsh -fc \'print native-build-ok\'',
   },
   output: /native-build-ok/,
   exit: 0,
+};
+const wide = {
+  text: '运行命令，检查完整长输出',
+  args: { command: "node -e 'console.log(123, String(456).repeat(2060), 789)'" },
+  exit: 0,
+  output: /^123 (456){2060} 789\s*$/,
+  report: '已确认首行和结尾均完整。',
+};
+const noise = {
+  text: '运行命令，检查超长输出的尾行',
+  args: { command: "node -e 'console.log(String(456).repeat(100000));console.log(789)'" },
+  exit: 0,
+  output: /^789\s*$/,
+  truncated: true,
+  report: '已确认长日志的最后一行。',
 };
 const nonzero = {
   text: '执行 Bash 命令 exit 7',
@@ -135,13 +156,18 @@ const server = createServer(async (req, res) => {
         assert.equal(prior.length, 1);
         const receipt = JSON.parse(JSON.parse(prior[0].content).untrustedData);
         assert.equal(receipt.exit, item.exit, receipt.output);
-        if (item.output) assert.match(receipt.output, item.output);
+        if (item.output) {
+          assert.match(receipt.output, item.output);
+          if (item.report) assert.equal(receipt.truncated, item.truncated ?? false);
+        }
         item.steps.push('report');
-        item.summary = item.exit
-          ? '执行成功，检查全部通过。'
-          : item.output
-            ? '命令返回 ' + receipt.output.trim()
-            : '已运行配置的检查。';
+        item.summary =
+          item.report ??
+          (item.exit
+            ? '执行成功，检查全部通过。'
+            : item.output
+              ? '命令返回 ' + receipt.output.trim()
+              : '已运行配置的检查。');
         delta = {
           content: JSON.stringify({
             summary: item.summary,
@@ -189,7 +215,7 @@ async function exercise(label, items) {
           }),
           'check.cjs': "console.log('package-check',require('./src/index.js'));",
           'Cargo.toml': '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n',
-          'src/main.rs': 'fn main() { println!("ok"); }\n',
+          'src/main.rs': 'fn main() { println!("ok"); }\n#[test] fn addition() { assert_eq!(20+22,42); }\n',
           'CMakeLists.txt':
             'cmake_minimum_required(VERSION 3.16)\nproject(demo C)\nadd_library(demo STATIC src/app.c)\n',
           'src/app.c': '#include "app.h"\nint read_answer(void) { return ANSWER; }\n',
@@ -302,6 +328,7 @@ async function exercise(label, items) {
       const detail = await call({ action: 'workerStep', session: body.session, run: data.id, ordinal: 1 });
       assert.equal(detail.exit, item.exit);
       assert(!JSON.stringify(detail).includes('中文输入'));
+      assert(!JSON.stringify(detail).includes('456'.repeat(100)));
       if (item.args.command) assert(detail.command.includes(item.args.command));
       assert.deepEqual(item.steps, [
         ...(direct ? [] : ['plan']),
@@ -384,8 +411,8 @@ try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   await exercise('empty', [empty]);
-  await exercise('project', [inventory, input, nonzero, check]);
-  await exercise('scripts', [packageScript, ...(hosted ? [packages, nativeBuild] : [])]);
+  await exercise('project', [inventory, input, wide, noise, nonzero, check]);
+  await exercise('scripts', [packageScript, rust, ...(hosted ? [packages, nativeBuild] : [])]);
   await exercise('work', [
     { ...inventory, text: '/toolchain' },
     { ...empty, text: '/run node --version' },

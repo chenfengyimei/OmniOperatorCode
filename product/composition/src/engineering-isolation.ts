@@ -94,7 +94,7 @@ export async function prepareJob(
       : await openContainer(source.options);
   requireThat(probe.ok, 'UNAVAILABLE');
   const { workspace, identity, inputDigest } = probe.value;
-  return { pool, scratch, storage, database, output, source, workspace, identity, inputDigest };
+  return { pageBytes, pool, scratch, storage, database, output, source, workspace, identity, inputDigest };
 }
 
 export function sandboxPolicy(
@@ -139,7 +139,7 @@ export function sandboxPolicy(
         : extendedRegression(spec.regression)
           ? developmentLimits.testWindowMs + 10_000
           : 55000,
-      outputBytes: 4096,
+      outputBytes: diagnostics(spec).length ? developmentLimits.diagnosticEnvelopeBytes : 4096,
       concurrent: 1,
       memoryBytes: developmentResources.memoryBytes,
       ...(nativeWindows ? {} : { scratchBytes: developmentResources.scratchBytes }),

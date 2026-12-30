@@ -23,6 +23,7 @@ import {
   nodeTest,
   withinRoots,
 } from '../product/composition/dist/build-files.js';
+import { diagnosticView } from '../coding/host/dist/diagnostics.js';
 import { diagnosticOutput, diagnostics } from '../product/composition/dist/diagnostics.js';
 import { workerCapabilityContext } from '../product/composition/dist/main-consultation.js';
 import {
@@ -181,6 +182,29 @@ try {
     assert.doesNotMatch(files, /bash|PowerShell|Get-Command|command -v/i);
   }
   assert.deepEqual(diagnostics({}), []);
+  for (const limit of [3200, 16384]) {
+    for (const unit of ['"', '\\', '\n😀', '😀']) {
+      const output = unit.repeat(8000) + '\nend';
+      const log = { status: 'failed', exit: 7, output, truncated: false };
+      const value = diagnosticView(log, limit);
+      const data = JSON.parse(value);
+      assert(
+        Buffer.byteLength(JSON.stringify({ content: JSON.stringify({ untrustedData: value }) })) <= limit,
+      );
+      assert(data.output.isWellFormed() && data.output.endsWith('end'));
+      assert.deepEqual(data, { ...log, output: data.output, truncated: true });
+    }
+  }
+  const log = {
+    status: 'failed',
+    exit: 7,
+    output: 'long '.repeat(5000) + '\nfinal diagnosis',
+    truncated: false,
+  };
+  assert.deepEqual(fitDiagnostic(log, 15), { ...log, output: 'final diagnosis', truncated: true });
+  assert.equal(fitDiagnostic(log, 0).output, '');
+  assert.equal(fitDiagnostic({ ...log, output: '😀'.repeat(100) }, 7).output, '😀😀😀');
+  assert.deepEqual(fitDiagnostic({ status: 'unavailable' }, 2), { status: 'unavailable' });
   assert.deepEqual(diagnostics({ diagnostic: 'unknown' }), []);
   assert.deepEqual(diagnostics({ diagnostic: 'powershell-v1' }), ['bash']);
   assert.deepEqual(diagnostics({ diagnostic: 'powershell-v1', verification: 'recheck' }), []);
@@ -683,7 +707,7 @@ console.log(
   'Team transport: 429 recovery, exhausted retries, quota, cancellation, partial stream and failed settlement passed.',
 );
 
-import { diagnosticParameters, hash, textDigest, treeDigest } from '@omnioperator/cp-core';
+import { diagnosticParameters, fitDiagnostic, hash, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { prepareTeam } from '../product/composition/dist/engineering.js';
 import { readSteps, writeStep } from '../product/composition/dist/team-records.js';
 
@@ -2244,7 +2268,9 @@ for (const previous of ['none', 'completed', 'failed', 'other-task']) {
       const excerpt = { output: 'test.js: failed assertion', truncated: false };
       assert.deepEqual(read(request(7, excerpt)).diagnostic, { status: 'failed', exit: 7, ...excerpt });
       for (const exit of [0, null]) assert(!read(request(exit, excerpt)));
-      for (const output of ['token=private', 'a'.repeat(3200), '错'.repeat(1100), '/tmp/job-123/app.py']) {
+      for (const output of ['a'.repeat(16382), '错'.repeat(5460)])
+        assert.equal(read(request(7, { ...excerpt, output })).diagnostic.output, output);
+      for (const output of ['token=private', 'a'.repeat(16383), '错'.repeat(5461), '/tmp/job-123/app.py']) {
         assert(!read(request(7, { ...excerpt, output })));
       }
       assert(!read(request(7, { truncated: true })));
@@ -2963,7 +2989,7 @@ assert.equal(usableTool({ name: 'test', parameters: '{}' }, 'test'), false);
   assert.throws(() => requestRetry(db, job, 1, viewTeam(db, job, 1).steps[0].id, 2));
   db.close();
 }
-{
+for (const failure of [false, true]) {
   const { driver, job } = setup({ 'file.js': '//ok' }, '让子代理运行测试', true);
   let calls = 0;
   const source = (_id) => ({
@@ -2980,7 +3006,8 @@ assert.equal(usableTool({ name: 'test', parameters: '{}' }, 'test'), false);
         };
         yield { kind: 'end', finish: 'tool_calls' };
       } else {
-        assert.match(JSON.stringify(req.messages), /passed/);
+        assert.deepEqual(req.tools, []);
+        assert.match(JSON.stringify(req.messages), failure ? /unit check assertion failed/ : /passed/);
         yield { kind: 'text', text: JSON.stringify({ summary: 'check receipt', action: 'finish' }) };
         yield { kind: 'end', finish: 'stop' };
       }
@@ -3009,8 +3036,9 @@ assert.equal(usableTool({ name: 'test', parameters: '{}' }, 'test'), false);
           status: 'ok',
           effect: 'none',
           untrustedData: JSON.stringify({
-            status: 'passed',
-            exit: 0,
+            status: failure ? 'failed' : 'passed',
+            exit: failure ? 1 : 0,
+            ...(failure && { output: 'unit check assertion failed', truncated: false }),
             outputDigest: 'e'.repeat(64),
             candidate: treeDigest([['file.js', '//ok']]),
           }),
@@ -3084,7 +3112,15 @@ for (const [overWindow, engine, extended = false, wrongInput = false] of [
         };
         yield { kind: 'end', finish: 'tool_calls' };
       } else {
-        assert.match(JSON.stringify(req.messages), /subagent output/);
+        assert.deepEqual(req.tools, []);
+        const objective = JSON.parse(JSON.parse(req.messages.at(-1).content).objective);
+        const receipt = JSON.parse(objective.evidence);
+        assert.equal(receipt.output, 'subagent output');
+        assert.equal(receipt.truncated, overWindow);
+        assert.equal(receipt.exit, 0);
+        assert.equal(receipt.status, 'passed');
+        assert.equal(receipt.candidate, candidate);
+        if (overWindow) assert.equal(objective.incomplete, true);
         assert.doesNotMatch(req.messages[0].content, /Use PowerShell syntax|tool runs Bash/);
         yield {
           kind: 'text',
@@ -3131,7 +3167,7 @@ for (const [overWindow, engine, extended = false, wrongInput = false] of [
               status: 'passed',
               exit: 0,
               candidate,
-              output: overWindow ? 'x'.repeat(3100) : 'subagent output',
+              output: (overWindow ? '长'.repeat(5000) + '\n' : '') + 'subagent output',
               truncated: false,
             }),
           }),
@@ -3144,17 +3180,15 @@ for (const [overWindow, engine, extended = false, wrongInput = false] of [
     assert.equal(second.motion, undefined);
     assert.equal(readSteps(db, job.id)[0].state, 'failed');
     assert.match(readSteps(db, job.id)[0].summary, /未确认/);
-  } else if (overWindow) {
-    assert.equal(calls, 1);
-    assert.equal(second.motion, undefined);
-    assert.equal(second.note, '');
-    const child = readSteps(db, job.id)[0];
-    assert.equal(child.state, 'failed');
-    assert.match(child.summary, /上下文/);
-    assert.equal((await driver({ ...decision, source: toolSource })).motion, undefined);
   } else {
+    assert.equal(calls, 2);
+    assert.equal(second.motion, undefined);
     assert(second.note.includes(shell + ' found the expected output'));
     assert.equal(readSteps(db, job.id)[0].state, 'completed');
+    if (overWindow) {
+      assert.equal((await driver({ ...decision, source: toolSource })).motion, undefined);
+      assert.equal(calls, 2);
+    }
   }
   db.close();
 }

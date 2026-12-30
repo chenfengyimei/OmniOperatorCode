@@ -4,28 +4,42 @@ import { toolchainPrograms } from '@omnioperator/cp-core';
 // project data, user arguments or host paths. Only compact numeric versions
 // and status codes cross the output boundary. Discovery alone is not success.
 export function toolchainScript(windows: boolean) {
+  // A negative Get-Command lookup in Windows PowerShell can trigger a
+  // cold scan of unrelated modules. Check only this job's private PATH
+  // and the tsc wrapper supplied by the guest. Do not read stdin.
   if (windows)
     return String.raw`
+$PSModuleAutoLoadingPreference='None'
 foreach ($tool in '${toolchainPrograms.powershell.join("','")}') {
   $state='failed'
   $global:LASTEXITCODE=0
   try {
     if ($tool -eq 'PowerShell') { $value=$PSVersionTable.PSVersion.ToString() }
-    elseif (!(Get-Command -Name $tool -CommandType Application,Function -ErrorAction SilentlyContinue)) {
-      Write-Output "$tool missing"
-      continue
+    else {
+      $found=$tool -eq 'tsc' -and $env:OMNI_TSC
+      if (!$found) {
+        foreach ($dir in $env:PATH.Split(';')) {
+          foreach ($suffix in '','.exe','.cmd','.bat','.com') {
+            if ([IO.File]::Exists([IO.Path]::Combine($dir, $tool+$suffix))) { $found=$true; break }
+          }
+          if ($found) { break }
+        }
+      }
+      if (!$found) {
+        [Console]::Out.WriteLine("$tool missing")
+        continue
+      }
+      if ($tool -eq 'cmd.exe') { $value = & cmd.exe /d /c ver }
+      elseif ($tool -in 'where.exe','findstr.exe') { $null = & $tool /? 2>&1; $value='ok' }
+      else { $value = & $tool --version 2>&1 }
     }
-    elseif ($tool -eq 'cmd.exe') { $value = & cmd.exe /d /c ver }
-    elseif ($tool -eq 'where.exe') { $null = & where.exe node; $value='ok' }
-    elseif ($tool -eq 'findstr.exe') { $null = 'yes' | & findstr.exe yes; $value='ok' }
-    else { $value = & $tool --version 2>&1 }
     if ($LASTEXITCODE -eq 0) {
       if (($value -join ' ') -match '([0-9]{1,6}(?:\.[0-9]{1,8}){1,3})') { $state=$Matches[1] }
       elseif ($tool -in 'where.exe','findstr.exe') { $state='ok' }
       else { $state='unknown' }
     }
   } catch { $state='failed' }
-  Write-Output "$tool $state"
+  [Console]::Out.WriteLine("$tool $state")
 }
 exit 0`;
   return String.raw`

@@ -64,3 +64,22 @@ export function diagnosticArguments(args: Readonly<Record<string, unknown>>, ext
     ...(stdin !== undefined && { stdin }),
   };
 }
+
+// Fit optional text, never the receipt itself. Only shorten an already
+// screened value. Never expose a partial line from a discarded prefix.
+export function fitDiagnostic<T extends { output?: string; truncated?: boolean } | { status: string }>(
+  data: T,
+  units?: number,
+): T {
+  if (units === undefined || !('output' in data) || !data.output || data.output.length <= units) return data;
+  const text = data.output;
+  const start = text.indexOf('\n', text.length - units - 1);
+  const head = text.slice(0, units);
+  const output =
+    start >= 0 && text.slice(start + 1).trim()
+      ? text.slice(start + 1)
+      : head.isWellFormed()
+        ? head
+        : head.slice(0, -1);
+  return { ...data, output, truncated: true };
+}

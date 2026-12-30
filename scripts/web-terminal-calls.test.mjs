@@ -172,6 +172,10 @@ for (const windows of [false, true]) {
   test(shell + ' toolchain results have fixed order, public versions and no paths', () => {
     assert(scripts.length <= 4096);
     assert.match(scripts, windows ? /cmd.exe \/d \/c ver/ : /go version/);
+    if (windows) {
+      assert.doesNotMatch(scripts, /Get-Command|\| *&|\bRead-Host\b/i);
+      assert.match(scripts, /\$env:PATH[.]Split/);
+    }
     assert.doesNotMatch(scripts, /[.]Source|Exception[.]Message/);
     const text = toolchainReport(shell, lines.join(windows ? '\r\n' : '\n'));
     for (const label of ['已确认版本', '已运行', '未找到', '启动或检查失败', '检查超时', '版本未确认'])

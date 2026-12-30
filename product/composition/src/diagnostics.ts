@@ -1,5 +1,5 @@
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
-import { diagnosticArguments, diagnosticParameters } from '@omnioperator/cp-core';
+import { developmentLimits, diagnosticArguments, diagnosticParameters } from '@omnioperator/cp-core';
 import { privateText, requireThat, safeText } from '@omnioperator/product-core';
 
 export type DiagnosticShell = 'bash-v1' | 'powershell-v1';
@@ -59,7 +59,8 @@ export function diagnosticOutput(input: string) {
       /(?:file:\/\/\/)?[a-z]:[\\/]+[^:"<>\r\n|?*]{0,2048}?omni-win-[\w-]+[\\/]+temp[\\/]+job-[\w-]+(?:[\\/]+|(?=$|[\s":)]))/gi,
       './',
     )
-    .replaceAll(/\/tmp\/job-[\w-]+(?:\/|(?=$|[\s":)]))/g, './');
+    .replaceAll(/\/tmp\/job-[\w-]+(?:\/|(?=$|[\s":)]))/g, './')
+    .replaceAll(/\/work\/out\/build-[\w-]+(?:\/|(?=$|[\s":)]))/g, './');
   if (
     privateText(input) ||
     privateText(clean) ||
@@ -92,7 +93,7 @@ export function validCheck(tool: 'test' | 'bash', data: Record<string, unknown>)
   const excerpt =
     typeof output === 'string' &&
     output.isWellFormed() &&
-    Buffer.byteLength(JSON.stringify(output)) <= 3200 &&
+    Buffer.byteLength(JSON.stringify(output)) <= developmentLimits.diagnosticBytes &&
     typeof truncated === 'boolean' &&
     diagnosticOutput(output) === output;
   if (tool === 'bash') return data['kind'] === 'bash' && excerpt;

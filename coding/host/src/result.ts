@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { developmentLimits, must } from '@omnioperator/cp-core';
 const hex = /^[a-f0-9]{64}$/;
-export function readResult(root: string, id: string, key: string, digest: string) {
+export function readResult(root: string, id: string, key: string, digest: string, diagnostic = false) {
   must(hex.test(key) && hex.test(digest));
   const dir = lstatSync(root);
   must(dir.isDirectory() && root === realpathSync(root) && id === dir.dev + '/' + dir.ino);
@@ -14,7 +14,7 @@ export function readResult(root: string, id: string, key: string, digest: string
       f.isFile() &&
         f.nlink === 1 &&
         f.size > 0 &&
-        f.size <= 4000 &&
+        f.size <= (diagnostic ? developmentLimits.diagnosticEnvelopeBytes : 4000) &&
         (process.platform === 'win32' || f.uid === dir.uid),
     );
     const buf = Buffer.alloc(f.size);

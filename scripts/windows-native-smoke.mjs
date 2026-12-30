@@ -111,7 +111,7 @@ async function fixture(root) {
     program: { executable: 'node', executableDigest, cwd: '.', args: ['start.mjs'], environment: [] },
     budget: {
       wallMs: 30000,
-      outputBytes: 4096,
+      outputBytes: 17 * 1024,
       concurrent: 1,
       memoryBytes: 768 * 1024 * 1024,
       processes: 16,
@@ -369,10 +369,11 @@ if (process.argv[2] === 'cancel') {
   const errors = (r) =>
     (r.output ?? '').match(/\b(?:E[A-Z_]+|TS\d+|[a-z]+Error|lstat|scandir|readlink|spawn)\b/g)?.slice(0, 5);
   if (checked.status !== 'passed') console.log('Windows test errors', errors(checked));
-  const shell = (text, { cwd = '.', stdin, timeoutMs = 55 * 60000 } = {}) =>
+  const shell = (text, { cwd = '.', stdin, timeoutMs = 55 * 60000, excerptBytes } = {}) =>
     step({
       kind: 'command',
       diagnostic: 'powershell-v1',
+      ...(excerptBytes && { excerptBytes }),
       ...(stdin !== undefined && { stdin }),
       command: {
         ...command,
@@ -423,6 +424,20 @@ if (process.argv[2] === 'cancel') {
   if (languages.exit !== 0) console.log('Windows CLI diagnostics', languages.exit, errors(languages));
   assert.equal(languages.exit, 0);
   assert.match(languages.output, /Version 6\.0\.3\s+cmd-ok/);
+  // Use the same production script and strict parser as a Super /tools turn.
+  const { toolchainScript } = await import('../coding/host/dist/toolchain.js');
+  const { toolchainReport } = await import('../product/composition/dist/toolchain.js');
+  const inventory = await shell(toolchainScript(true), { timeoutMs: 20000 });
+  const rows = inventory.output.trimEnd().split(/\r?\n/);
+  console.log('Windows inventory rows', rows.length, inventory.exit, inventory.truncated, errors(inventory));
+  assert.equal(inventory.exit, 0);
+  assert.equal(inventory.truncated, false);
+  const report = toolchainReport('powershell-v1', inventory.output);
+  console.log(report);
+  assert(report.includes('node ' + process.versions.node));
+  assert.match(report, /cmd[.]exe 10[.]/);
+  assert.match(report, /PowerShell 5[.]/);
+  assert.match(report, /tsc 6[.]0[.]3/);
   const readOnly = await shell(
     "try { $f = [IO.File]::Open($env:OMNI_TSC,'Open','Write','ReadWrite'); $f.Dispose(); exit 22 } catch [UnauthorizedAccessException] { Write-Output 'read-only' }",
   );
@@ -446,6 +461,10 @@ if (process.argv[2] === 'cancel') {
     "Get-Content -LiteralPath missing-no-such-file; Write-Output 'should-not-pass'",
   );
   assert.equal(missing.status, 'failed');
+  const wide = await shell("[Console]::Out.Write('长' * 4000)", { excerptBytes: 16384 });
+  assert.equal(wide.exit, 0);
+  assert.equal(wide.output, '长'.repeat(4000));
+  assert.equal(wide.truncated, false);
   const noisy = await shell("[Console]::Out.Write('长' * 14000)");
   assert.equal(noisy.exit, 0);
   assert.equal(noisy.truncated, true);

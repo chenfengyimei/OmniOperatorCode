@@ -2,6 +2,7 @@ import {
   developmentLimits,
   diagnosticArguments,
   diagnosticParameters,
+  fitDiagnostic,
   hash,
   must,
   prepareCommand,
@@ -25,6 +26,30 @@ type View = {
 // registered intent and the project ticket can still end execution earlier.
 export const diagnosticTimeoutMs = developmentLimits.bashMs;
 
+// RT04 wraps the screened result in two more JSON strings. A log made of
+// quotes and backslashes can fit the raw byte limit yet overflow the
+// model's window. Reduce only the excerpt, never its authenticated fields.
+export function diagnosticView<T extends { output: string; truncated: boolean }>(data: T, bytes: number) {
+  const render = (units?: number) => JSON.stringify(fitDiagnostic(data, units));
+  const fits = (value: string) =>
+    Buffer.byteLength(JSON.stringify({ content: JSON.stringify({ untrustedData: value }) })) <= bytes;
+  const full = render();
+  if (fits(full)) return full;
+  let best = render(0);
+  must(fits(best), 'LIMIT');
+  let lo = 1,
+    hi = data.output.length - 1;
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    const view = render(mid);
+    if (fits(view)) {
+      best = view;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  return best;
+}
+
 // Auxiliary operations have their own ledger and stop evidence. They are
 // never mapped to a read, a candidate edit, or a passing unit check.
 export function diagnosticBinding(
@@ -41,6 +66,7 @@ export function diagnosticBinding(
     exit: number | null;
   }) => void,
   empty = false,
+  excerptBytes = 3200,
 ) {
   const { host, client, grantId, targetId, outputs, ledger, now, current } = options;
   const { scope, subject } = structuredClone({ scope: options.scope, subject: options.subject });
@@ -99,6 +125,7 @@ export function diagnosticBinding(
           view.source,
           view.candidate,
           ...(stdin === undefined ? [] : [textDigest(stdin)]),
+          ...(excerptBytes > 3200 ? [{ excerptBytes }] : []),
         ]);
         const auth = guard.authorize({ mode: 'read', tool: 'bash', paths: view.paths, inputDigest });
         guard.authorize({ mode: 'read', tool: 'read', paths: view.paths, inputDigest: auth.digest });
@@ -109,6 +136,7 @@ export function diagnosticBinding(
           command,
           ...view.source,
           ...(empty && { empty: true }),
+          ...(excerptBytes > 3200 && { excerptBytes }),
           ...(stdin !== undefined && { stdin }),
           diagnostic: process.platform === 'win32' ? 'powershell-v1' : 'bash-v1',
         });
@@ -163,12 +191,13 @@ export function diagnosticBinding(
           operationId && result.digest && active() && currentView().candidate === pending.candidate,
           'UNKNOWN',
         );
-        const raw = readResult(outputs, directory, key, result.digest);
+        const raw = readResult(outputs, directory, key, result.digest, excerptBytes > 3200);
         const { exit, status, outputDigest, output, truncated } = raw;
         must(
           hash(raw) === hash({ exit, status, outputDigest, output, truncated }) &&
             typeof output === 'string' &&
             output.isWellFormed() &&
+            Buffer.byteLength(JSON.stringify(output)) <= excerptBytes &&
             typeof truncated === 'boolean' &&
             typeof outputDigest === 'string' &&
             /^[a-f0-9]{64}$/.test(outputDigest) &&
@@ -181,14 +210,17 @@ export function diagnosticBinding(
           'UNKNOWN',
         );
         ledger.settle(key, guard.binding, operationId, result.digest, pending.candidate);
-        const text = JSON.stringify({
-          kind: 'bash',
-          candidate: pending.candidate,
-          exit,
-          status,
-          output: project(output),
-          truncated,
-        });
+        const text = diagnosticView(
+          {
+            kind: 'bash',
+            candidate: pending.candidate,
+            exit,
+            status,
+            output: project(output),
+            truncated,
+          },
+          excerptBytes,
+        );
         receipts.set(key, { operationId, digest: result.digest, text });
         observe?.({ key, operationId, digest: result.digest, candidate: pending.candidate, exit });
       } else if (result?.effect === 'none') ledger.reject(key, guard.binding, operationId);

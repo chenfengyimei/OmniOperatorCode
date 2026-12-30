@@ -144,10 +144,9 @@ test('only an explicit optimize diagnostic can replace the full matrix with nati
   expect(native.steps.slice(0, 3)).toEqual(job.steps.slice(0, 3));
   expect(native.steps.slice(3)).toEqual([
     { run: 'pnpm install --frozen-lockfile --ignore-scripts' },
-    { run: 'pnpm --filter "@omnioperator/sb-providers..." run build' },
+    { run: 'pnpm run build' },
     { run: 'node scripts/windows-transport.test.mjs' },
     { run: 'node scripts/windows-native-smoke.mjs' },
-    { run: 'pnpm run build' },
     { run: superTest },
     { run: occupiedTest },
     { run: 'node scripts/app-default-workspace.test.mjs --packaged --super' },

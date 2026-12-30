@@ -25,10 +25,11 @@ import { bindDevelopment } from '@omnioperator/rt-adapters/coding-v2';
 export { openEngineeringLedger, type EngineeringLedger } from './ledger.js';
 export type { Options } from './options.js';
 import type { Options } from './options.js';
-import { diagnosticBinding } from './diagnostics.js';
+import { diagnosticBinding, diagnosticView } from './diagnostics.js';
 type Proof = { key: string; operationId: string; digest: string };
 type CandidateOptions = Options & {
   extendedChecks?: boolean;
+  diagnosticBytes?: number;
   diagnosticOutput?: (value: string) => string;
   observeDiagnostic?: Parameters<typeof diagnosticBinding>[5];
   emptyDiagnostic?: boolean;
@@ -146,6 +147,14 @@ export function createCodingHost(input: Options) {
   const extendedChecks = !!snapshot && (input as CandidateOptions).extendedChecks === true;
   const commandLimit = extendedChecks ? developmentLimits.checkMs : 3500;
   const { additionalChecks, diagnosticOutput, observeDiagnostic, emptyDiagnostic }: CandidateOptions = input;
+  const diagnosticBytes = (input as CandidateOptions).diagnosticBytes ?? 3200;
+  must(
+    Number.isSafeInteger(diagnosticBytes) &&
+      diagnosticBytes >= 3200 &&
+      diagnosticBytes <= developmentLimits.diagnosticBytes &&
+      (diagnosticBytes === 3200 || (diagnosticOutput && snapshot && diagnosticBytes <= snapshot.pageBytes)),
+    'LIMIT',
+  );
   const [scope, subject, suites] = structuredClone([input.scope, input.subject, input.suites] as const);
   must(scope.actor === subject.principalId && scope.project === subject.spaceId);
   const ledger = input.ledger;
@@ -242,7 +251,10 @@ export function createCodingHost(input: Options) {
         plan['command'] = command;
         if (extendedChecks) {
           plan['testWindowMs'] = developmentLimits.testWindowMs;
-          if (diagnosticOutput && suite === 'unit') plan['failureOutput'] = true;
+          if (diagnosticOutput && suite === 'unit') {
+            plan['failureOutput'] = true;
+            if (diagnosticBytes > 3200) plan['excerptBytes'] = diagnosticBytes;
+          }
         }
         const extra = additionalChecks?.(requested);
         if (extra?.covers.length) {
@@ -430,7 +442,7 @@ export function createCodingHost(input: Options) {
     }
     const p = pending.get(key);
     must(live() && p?.kind === kind && p.revision === tree.revision());
-    const raw = readResult(outputs, id, key, digest);
+    const raw = readResult(outputs, id, key, digest, kind === 'test' && diagnosticBytes > 3200);
     let view: string;
     let projected: string | undefined;
     if (kind === 'test') {
@@ -458,12 +470,15 @@ export function createCodingHost(input: Options) {
         must(
           typeof output === 'string' &&
             output.isWellFormed() &&
-            Buffer.byteLength(JSON.stringify(output)) <= 3200 &&
+            Buffer.byteLength(JSON.stringify(output)) <= diagnosticBytes &&
             typeof truncated === 'boolean',
           'UNKNOWN',
         );
         exact(raw, { ...fact, output, truncated });
-        projected = JSON.stringify({ ...fact, candidate, output: diagnosticOutput(output), truncated });
+        projected = diagnosticView(
+          { ...fact, candidate, output: diagnosticOutput(output), truncated },
+          diagnosticBytes,
+        );
       } else exact(raw, fact);
       // Tests also run against the candidate snapshot. Verify the state file
       // before accepting their receipt so a tampered or stale state cannot be
@@ -574,6 +589,7 @@ export function createCodingHost(input: Options) {
         diagnosticOutput,
         observeDiagnostic,
         emptyDiagnostic,
+        diagnosticBytes,
       ),
     );
   }

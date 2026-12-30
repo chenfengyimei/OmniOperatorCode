@@ -1,4 +1,4 @@
-import type { FileEntry } from '@omnioperator/cp-core';
+import { fitDiagnostic, type FileEntry } from '@omnioperator/cp-core';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { companionTests, creationRoots, type Regression, regressionHint } from './build-files.js';
 import type { DiagnosticShell } from './diagnostics.js';
@@ -148,7 +148,7 @@ export function moduleViews({
                 checked: follow.checked,
                 last: follow.last,
                 ...(follow.search && { search: follow.search }),
-                ...(follow.diagnostic && { diagnostic: follow.diagnostic }),
+                ...(follow.diagnostic && { diagnostic: fitDiagnostic(follow.diagnostic, units) }),
                 ...(observed && { observed: visibleRead(observed, units) }),
               },
             }),

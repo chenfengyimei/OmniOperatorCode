@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N177、N182、N189 补验[终端日志与原生构建](../acceptance/OPTIMIZATION.md#o10-g-终端日志与原生构建)。分开记录工具发现、编译、执行和测试结果。
+
 N177、N182、N189 补充[项目脚本和镜像工具](../acceptance/OPTIMIZATION.md#o10-f-项目脚本与镜像工具)。
 
 N177、N182、N189 已复验 [Super 和 Work 的工具链实测](../acceptance/OPTIMIZATION.md#o10-e-隔离工具链实测)。
