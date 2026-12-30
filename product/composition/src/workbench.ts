@@ -316,7 +316,7 @@ export async function dispatch(
         const run = visible(b.run);
         requireThat(run.id === b.run, 'DENIED');
         const offset = b.action === 'workerStep' ? pageStart(b.ordinal, workerPageSize) : b.offset;
-        const thread = readWorkerThread(db, run, trust, b.session, offset);
+        const thread = readWorkerThread(db, run, trust, b.session, offset, b.action === 'workerThread');
         return b.action === 'workerStep' ? readWorkerStep(db, thread, b.ordinal) : thread;
       }
       case 'toolTrace': {

@@ -367,6 +367,43 @@ function recordedStep(db: Journal, run: string, call: Call, ordinal: number, leg
   return item;
 }
 
+// Decorate the public list only. Sealed calls, detail reads and Worker
+// activity retain their original identities and do not depend on WB versions.
+export function terminalCalls(
+  db: Journal,
+  run: string,
+  page: { calls: Call[]; terminals?: number[] },
+  offset: number,
+  legacy: boolean,
+): Call[] {
+  const { calls, terminals } = page;
+  if (!calls.some((call) => call.name === 'other')) return calls;
+  const spec = db.get<{ spec: Scope }>('disclosure', run)?.spec;
+  if (spec?.project !== db.project || spec.verification || !isDiagnosticShell(spec.diagnostic)) return calls;
+  const shell = spec.diagnostic === 'powershell-v1' ? 'powershell' : 'bash';
+  const indices = terminals && new Set(terminals);
+  if (indices)
+    for (const i of indices) requireThat(Number.isSafeInteger(i) && calls[i]?.name === 'other', 'REVIEW');
+  // Before the index existed only a bound, returned command identifies
+  // the tool. Don't infer a shell from the file or the current engine.
+  let block = -1;
+  let details: ReturnType<typeof detailPage>;
+  return calls.map((call, i) => {
+    if (call.name !== 'other') return call;
+    if (indices) return indices.has(i) ? { ...call, shell } : call;
+    const ordinal = offset + i + 1;
+    const start = pageStart(ordinal, detailSize);
+    if (block !== start) {
+      block = start;
+      details = detailPage(db, run, start, legacy);
+    }
+    const item = details?.[ordinal];
+    if (!item?.bash) return call;
+    requireThat(item.binding === digest(call) && !item.test, 'CONFLICT');
+    return { ...call, shell };
+  });
+}
+
 // Inspect each sealed detail page once per snapshot. Recency limits only
 // the sample, never the assignment history. File anchors and command
 // identities are for host-side matching only.

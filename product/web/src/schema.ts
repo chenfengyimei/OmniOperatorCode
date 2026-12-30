@@ -835,6 +835,19 @@ const workerMessagesView = (objectiveMax = 8192, summaryMax = 8192) =>
   });
 const workerMessages = workerMessagesView();
 export const turnPreviewSchema = turnPreviewView(128);
+const workerCalls = (maxItems: number, terminal = false) => ({
+  type: 'array',
+  maxItems,
+  items: record(
+    {
+      name: workTool,
+      at: amount,
+      file: nullable(file),
+      ...(terminal && { shell: choice('bash', 'powershell') }),
+    },
+    ['shell'],
+  ),
+});
 const workerThreadView = (calls: number, operations: number, inputMax = 8000, messages = workerMessages) =>
   record({
     project: id,
@@ -849,11 +862,7 @@ const workerThreadView = (calls: number, operations: number, inputMax = 8000, me
     input: text(inputMax, 0),
     developer: messages,
     reviewer: nullable(messages),
-    calls: {
-      type: 'array',
-      maxItems: calls,
-      items: record({ name: workTool, at: amount, file: nullable(file) }),
-    },
+    calls: workerCalls(calls),
     operations: {
       type: 'array',
       maxItems: operations,
@@ -2091,9 +2100,18 @@ export const currentCatalogue = catalogue44.map((command) => {
     return { ...command, schema: record({ ...fields, terminal: { const: true } }, ['terminal']) };
   return command;
 });
+// WB 1.46 distinguishes terminal requests from the file used for routing.
+// Keep the step identity and all request schemas unchanged.
+export const workerThreadSchema46 = {
+  ...workerThreadSchema39,
+  properties: {
+    ...workerThreadSchema39.properties,
+    calls: workerCalls(workerPageSize, true),
+  },
+};
 // Each public wire version has a pinned command catalogue. Only these exact
 // keys can be negotiated, accepted or used for capability checks.
-export const latestWebVersion = '1.45.0';
+export const latestWebVersion = '1.46.0';
 export const protocolCatalogues = Object.freeze({
   '1.0.0': original,
   '1.1.0': second,
@@ -2140,6 +2158,7 @@ export const protocolCatalogues = Object.freeze({
   '1.42.0': catalogue41,
   '1.43.0': catalogue41,
   '1.44.0': catalogue44,
+  '1.45.0': currentCatalogue,
   [latestWebVersion]: currentCatalogue,
 });
 export const requestSchema = wire(latestWebVersion, currentCatalogue);

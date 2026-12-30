@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N182、N189 的 [WB 1.46 终端记录和桌面恢复](../acceptance/OPTIMIZATION.md#o01-与-o08-终端记录和桌面恢复) 已在 macOS 打包 App、Web 与专用客机上复验。
+
 [WB 1.45 终端切换与手动授权](../acceptance/OPTIMIZATION.md#o07-与-o08-终端切换与手动授权) 覆盖直连工作台、Windows 登记和 Worker 命令授权。
 
 2026-12-30 补验 [Worker 工具与终端](../specifications/AGENT_TOOLS.md)。参数、回执和真实隔离结果见[工程命令复验](../acceptance/OPTIMIZATION.md#o03-与-o06-工程命令复验)。

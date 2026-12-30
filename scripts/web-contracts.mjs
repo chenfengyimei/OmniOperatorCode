@@ -136,6 +136,7 @@ const {
   workerThreadSchema37,
   workerThreadSchema38,
   workerThreadSchema39,
+  workerThreadSchema46,
   priorProjection,
   thirteenth,
   thirteenthIPC,
@@ -278,6 +279,7 @@ await check('1.41.0', catalogue41, wire('1.41.0', catalogue41), local(catalogue4
 await check('1.42.0', catalogue41, wire('1.42.0', catalogue41), local(catalogue41));
 await check('1.43.0', catalogue41, wire('1.43.0', catalogue41), local(catalogue41));
 await check('1.44.0', catalogue44, wire('1.44.0', catalogue44), local(catalogue44));
+await check('1.45.0', currentCatalogue, wire('1.45.0', currentCatalogue), local(currentCatalogue));
 await check(latest, currentCatalogue, requestSchema, ipcSchema);
 assert.deepEqual(checked, Object.keys(protocolCatalogues));
 async function check(version, catalogue, requestSchema, ipcSchema) {
@@ -365,17 +367,19 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     }),
     ...(minor >= 15 && {
       WorkerThread:
-        minor >= 39
-          ? workerThreadSchema39
-          : minor >= 38
-            ? workerThreadSchema38
-            : minor >= 37
-              ? workerThreadSchema37
-              : minor >= 36
-                ? workerThreadSchema36
-                : minor >= 35
-                  ? workerThreadSchema35
-                  : workerThreadSchema,
+        minor >= 46
+          ? workerThreadSchema46
+          : minor >= 39
+            ? workerThreadSchema39
+            : minor >= 38
+              ? workerThreadSchema38
+              : minor >= 37
+                ? workerThreadSchema37
+                : minor >= 36
+                  ? workerThreadSchema36
+                  : minor >= 35
+                    ? workerThreadSchema35
+                    : workerThreadSchema,
     }),
     ...(expandedModels && {
       ModelBinding: modelBindingSchema,

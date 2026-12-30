@@ -105,13 +105,17 @@ export async function openModuleDesktop(root, executable, workspace) {
           assert.deepEqual((await changes.allTextContents()).sort(), [...expected.files].sort());
         const worker = tab.locator('#inspector .pane-worker:visible .worker-chat');
         await worker.locator('.worker-identity').getByTitle(expected.workerId, { exact: true }).waitFor();
-        const report = worker.locator('[data-turn="' + expected.run + '"]').getByText(expected.report);
+        const assignment = worker.locator('[data-turn="' + expected.run + '"]');
+        const report = expected.checkTerminal
+          ? assignment.locator(':scope > .text')
+          : assignment.getByText(expected.report);
         await report.waitFor({ timeout: 12000 });
         await worker.locator('.composer textarea:enabled').waitFor();
         await report.scrollIntoViewIfNeeded();
         const latest = tab.locator('main button.latest');
         if (await latest.isVisible()) await latest.click();
         await answer.scrollIntoViewIfNeeded();
+        if (expected.checkTerminal) await expected.checkTerminal(current, assignment);
         await capture(tab, source + '-restored');
       }
       await checkWeb({ root, workspace, kit, gateway, browser, verify });

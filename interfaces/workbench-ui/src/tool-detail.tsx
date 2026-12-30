@@ -117,7 +117,7 @@ function DetailBody({
           {!step.command.endsWith('\n[truncated]') && <Copy value={step.command} en={en} />}
         </div>
         <pre dir="ltr" className="tool-command">
-          ${' '}
+          {call.shell === 'powershell' ? 'PS> ' : '$ '}
           {step.command
             .split('\n')
             .map((line) => visible(line, false))
@@ -282,6 +282,7 @@ export function ToolDetail({
     call.at,
     call.file,
     call.name,
+    call.shell,
   ]);
   const { session, run, project, trust, generation, cursor } = source ?? {};
   const { name, at, file } = call;

@@ -1253,3 +1253,12 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 
 - 脚本模型另跑 `OMNI_MODULE_PARALLEL=1`。真实 Chromium、同一 Super、VZ Linux 隔离，空目录前后端和图表项目、三个 Worker 原 ID 并行续改、子代理命令、Main 查询与引导、62 秒构建，Bash 7 → 0、Node 1 → 0，三次命令参数和三次编辑参数纠正。十次桥接、复验、写回、重开和 HTTP、DOM、SVG 的 12 → 76 均通过。该场景验证执行与交付，不衡量模型自行拆解复杂项目的成功率。
 - 构建、`audit:scope`、`check:docs`、`check:arch`、`check:web`、`test:web-main`、`test:web-modules`、`test:web-arcs` 通过。ARCS 筛选的浏览器用例 1 项通过，4 项未选。定向 Biome 格式与 lint 通过，保留既有风格提示。补测原调用 ID、异常参数、重复字段、只读路径、多成员归属、候选错配、超时、未知结果和同版本重复诊断。上一个节点全仓验证后本次局部复验，未在该暂存树重跑 Windows、Linux x64 或 WSL2。
+
+## O01 与 O08 终端记录和桌面恢复
+
+2026-12-31，基于 `84c982d`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。对应 [WB 1.46](../roadmap/phase7/CONTRACTS.md#wb-146--worker-终端调用)。
+
+- 修复前，同一 Worker 处理一份源码及其只读测试。命令退出码为 0，但 App 将其显示为「调用工具」，按「运行终端命令」查找超时。修复后新标记跟随调用分页。单可写源码可用于归属，命令不依赖文件名来识别。旧记录从原序号的密封回执恢复，不触碰原始调用。
+- 首次打包拦截到随包手册的仓库链接格式错误。修正后 `node scripts/product-package-guides.test.mjs` 和 `node scripts/app-package.mjs --dir` 通过。测试包为 Electron 45.8.2，kit `19d3ed77ef810885f9c8921baea7ba12dd3aa748a3d10328ed03718342a5c778`，Web `40545680b1a035bb5b40dce37f2b6e691d7953a1266befcf119da2b33c0cd78b`。实际打包在格式整理之前，整理后复跑本机回归。
+- 使用临时档案、专用 VZ Linux ARM64 镜像 `db97b201e5e4` 和新配对。按[离线模型实测](../specifications/WEB.md#离线模型实测)使用本机回环 Qwen3-4B-Instruct-2507 Q4_K_M、llama.cpp b13733，16,384 单槽、温度 0、种子 42，打开 Python 终端场景及桌面选项。在已打包的 App 从 Super 输入框发送一次。单一 Worker 在 backend 查询 Python 版本，展开显示 Bash、工作目录、命令及退出码 0。三次读取、两次编辑、单测失败后通过、独立复验、写回 76、原测试未变、Main 总结一次。用共享网关的 Chromium 和重启后新网关的 App 对照同一任务、Worker、主回复、Worker 回复、命令、退出码、文件和桥接回执。模型请求数未增加。
+- `pnpm run generate` 仅新增 WorkerThread 的可选标识，原 WB 1.0–1.45 锁不变。`check:protocols`、`check:web`、`test:contracts`（253 项）、`test:web`（419 项通过，Windows 专属 NTFS 用例跳过）、`test:web-main`、`test:web-modules`、`web:smoke`、`test:web-arcs`（选中 1 项，4 项未选）通过。包含两种解释器、未知工具、序号错配、跨页、降级、并发成员隔离和无回执请求的反例。PowerShell 投影测试使用内存数据，未把它当作 Windows 真机、WSL2 或原生 macOS 命令实测。

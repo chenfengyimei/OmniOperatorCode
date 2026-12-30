@@ -8,6 +8,7 @@ import {
   type WorkerThread,
   workerSession,
   workerThread37 as workerThread,
+  workerThread46,
   workerPageSize,
 } from '@omnioperator/wb-contracts';
 import { withinRoots } from './build-files.js';
@@ -20,8 +21,8 @@ import { readSteps } from './team-records.js';
 import { operationEvidence, proofSnapshot } from './verification.js';
 import { linkKey, origin, type Source } from './worker-links.js';
 import { memberFor, workerHistory } from './worker-directory.js';
-import { callPage, saveMessages, storedMessages } from './worker-pages.js';
-import { stepRecorder } from './worker-steps.js';
+import { saveMessages, storedMessages, workerPage } from './worker-pages.js';
+import { stepRecorder, terminalCalls } from './worker-steps.js';
 
 type Messages = Pick<WorkerThread, 'developer' | 'reviewer' | 'calls'>;
 type Worker = 'reviewer' | 'developer';
@@ -84,6 +85,7 @@ export function observeMessages(
   base?: readonly FileEntry[],
 ): ObserveWorker {
   const data = fresh();
+  const terminals = new Set<number>();
   const recorder = stepRecorder(db, id, base);
   return (role, request, frames, ownerFile) => {
     const at = db.now();
@@ -125,7 +127,7 @@ export function observeMessages(
                 ? 'skills/' + args['name'] + '/SKILL.md'
                 : '';
           const scope = db.get<{
-            spec?: { files?: string[]; createRoots?: string[] };
+            spec?: { files?: string[]; writable?: string[]; createRoots?: string[] };
           }>('disclosure', id)?.spec;
           const visiblePath =
             path &&
@@ -134,13 +136,12 @@ export function observeMessages(
               : null;
           // Attribute a module's own test or Bash call to the initiating
           // Worker. Leave shared checkpoint checks without a file anchor.
+          const single =
+            scope?.writable?.length === 1 ? scope.writable[0] : files.length === 1 ? files[0] : undefined;
           const anchor =
-            rawName === 'test'
-              ? ownerFile
-              : rawName === 'bash'
-                ? (ownerFile ?? (files.length === 1 ? files[0] : undefined))
-                : undefined;
+            rawName === 'test' ? ownerFile : rawName === 'bash' ? (ownerFile ?? single) : undefined;
           const call = { name, at, file: anchor && files.includes(anchor) ? anchor : visiblePath };
+          if (rawName === 'bash') terminals.add(data.calls.length);
           data.calls.push(call);
           recorder.sent(data.calls.length, call, parts.map((c) => c.id ?? '').join(''), raw, rawName);
         }
@@ -165,7 +166,7 @@ export function observeMessages(
     // response into an unknown outcome or cause a second model request.
     try {
       db.atomic(() => {
-        saveMessages(db, id, data, prior);
+        saveMessages(db, id, data, prior, terminals);
         if (received) recorder.save();
         // The bridge already publishes model steps. On the local path, wake
         // the same event feed alongside the transcript, never with arguments.
@@ -195,7 +196,14 @@ export function workerNote(db: Journal, run: string) {
   return visible(storedMessages(db, run)?.developer.report?.summary, workerNoteLimit);
 }
 
-export function readWorkerThread(db: Journal, job: ProductRun, trust: number, session: string, offset = 0) {
+export function readWorkerThread(
+  db: Journal,
+  job: ProductRun,
+  trust: number,
+  session: string,
+  offset = 0,
+  display = false,
+) {
   const run = job.id;
   const current = db.need<Conversation>('conversation', session);
   requireThat(
@@ -220,7 +228,9 @@ export function readWorkerThread(db: Journal, job: ProductRun, trust: number, se
   );
   const entry = storedMessages(db, run);
   const { developer, reviewer } = entry ?? fresh();
-  const calls = entry ? callPage(db, entry, offset) : [];
+  const page = entry && workerPage(db, entry, offset);
+  const calls =
+    page && display ? terminalCalls(db, run, page, offset, entry?.count === undefined) : (page?.calls ?? []);
   let callCount = entry?.count ?? entry?.calls.length ?? 0;
   if (!entry) {
     for (const step of db.modelSteps(session, run)) {
@@ -252,7 +262,7 @@ export function readWorkerThread(db: Journal, job: ProductRun, trust: number, se
   }
   const total = Math.max(callCount, operationCount);
   requireThat(offset === 0 || (offset > 0 && offset % workerPageSize === 0 && offset < total), 'DENIED');
-  const result = workerThread({
+  const result = (display ? workerThread46 : workerThread)({
     ...(total > workerPageSize && { page: { offset, calls: callCount, operations: operationCount } }),
     project: db.project,
     trust,

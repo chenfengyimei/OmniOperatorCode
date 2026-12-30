@@ -22,6 +22,7 @@ import {
   workerStep,
   workerStep37,
   workerThread37,
+  workerThread46,
   toolTrace37,
   workerThread,
 } from '@omnioperator/wb-contracts';
@@ -938,6 +939,15 @@ test('WB12 Worker conversations exclude provider messages, raw calls, output and
   expect(() => workerStep({ ...step, ordinal: 527 })).toThrow('INVALID');
   const page = { offset: 512, calls: 513, operations: 255 };
   expect(workerThread37({ ...thread, page }).calls).toEqual([read]);
+  for (const shell of ['bash', 'powershell']) {
+    const call = { name: 'other', at: 11, file: null, shell };
+    const latest = { ...thread, page, calls: [call] };
+    expect(workerThread46(latest)).toEqual(latest);
+    expect(() => workerThread37(latest)).toThrow('INVALID');
+    expect(() => workerThread46({ ...thread, calls: [{ ...read, shell }] })).toThrow('INVALID');
+    for (const patch of [{ shell: 'cmd.exe' }, { stdin: 'private' }, { command: 'private' }, { exit: 0 }])
+      expect(() => workerThread46({ ...thread, calls: [{ ...call, ...patch }] })).toThrow('INVALID');
+  }
   for (const patch of [{ offset: 513 }, { offset: 511 }, { calls: 514 }, { operations: 513 }])
     expect(() => workerThread37({ ...thread, page: { ...page, ...patch } })).toThrow('INVALID');
   expect(() => workerThread({ ...thread, page })).toThrow('INVALID');

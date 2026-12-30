@@ -89,6 +89,7 @@ import {
   workerThreadSchema35,
   workerThreadSchema36,
   workerThreadSchema39,
+  workerThreadSchema46,
   workerStepSchema37,
   workerPageSize,
 } from './schema.js';
@@ -258,11 +259,19 @@ export const workerThread36 = checker<WorkerThread>(workerThreadSchema36);
 export { workerPageSize, tracePageSize };
 export const workerStep37 = checker<WorkerStep>(workerStepSchema37);
 const thread37 = checker<WorkerThread>(workerThreadSchema39);
+const thread46 = checker<WorkerThread>(workerThreadSchema46);
 function pageLength(offset: number, total: number, width: number) {
   return Math.min(width, Math.max(0, total - offset));
 }
 export function workerThread37(value: unknown) {
-  const result = thread37(value);
+  return checkThreadPage(thread37(value));
+}
+export function workerThread46(value: unknown) {
+  const result = thread46(value);
+  if (result.calls.some((call) => call.shell !== undefined && call.name !== 'other')) throw Error('INVALID');
+  return checkThreadPage(result);
+}
+function checkThreadPage(result: WorkerThread) {
   if (result.page) {
     const { offset, calls, operations } = result.page;
     const total = Math.max(calls, operations);

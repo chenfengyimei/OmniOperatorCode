@@ -2154,6 +2154,7 @@ export interface WorkerThread {
     name: 'read' | 'edit' | 'test' | 'skill' | 'symbols' | 'mcp_query' | 'other';
     at: number;
     file: string | null;
+    shell?: 'bash' | 'powershell';
   }[];
   /**
    * @maxItems 256

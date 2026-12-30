@@ -398,7 +398,7 @@ async function browserTrial() {
   const noise =
     '// ' + 'x'.repeat(many ? 1024 : count === 301 ? 18000 : count === 4096 ? 9300 : 24000) + '\n';
   const desktop = process.argv[4] === '--desktop' ? process.argv[5] : undefined;
-  if (desktop) assert(dedicated && !routing && !language && !large && !localPort);
+  if (desktop) assert(dedicated && !routing && !large && (terminal || (!language && !localPort)));
   if (dedicated) {
     assert(installation && !process.env.CI && !process.send && process.argv.length === (desktop ? 6 : 4));
   } else assert.equal(process.argv.length, 2, 'Expected --dedicated-guest <pair> [--desktop <executable>]');
@@ -1284,12 +1284,13 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       }
       writeFileSync(join(path, companion), suiteBody);
     }
-    if (language) {
+    const seedLanguage = () => {
       mkdirSync(join(path, 'backend'));
-      writeFileSync(join(path, code), source);
-      if (language === 'go') writeFileSync(join(path, 'backend/offset.go'), goHelper);
-      writeFileSync(join(path, testFile), testSource);
-    }
+      writeFileSync(join(path, code), source, { flag: 'wx' });
+      if (language === 'go') writeFileSync(join(path, 'backend/offset.go'), goHelper, { flag: 'wx' });
+      writeFileSync(join(path, testFile), testSource, { flag: 'wx' });
+    };
+    if (language && !desktop) seedLanguage();
     if (large) {
       mkdirSync(join(path, 'backend'));
       writeFileSync(join(path, back), padding + seed);
@@ -1323,6 +1324,8 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       const { openModuleDesktop } = await import('./app-module-fixture.mjs');
       installed = await openModuleDesktop(root, desktop, path);
       ({ client, page, project, trust } = installed);
+      // The app creates and verifies its empty default workspace first.
+      if (terminal) seedLanguage();
     } else {
       client = await connect({ root, start: false });
       web = await startWeb({ root, assets: resolve('interfaces/cli/dist/web') });
@@ -1617,6 +1620,8 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           assert(!team.steps.some((s) => s.role === 'subagent'));
           const issued = trace.calls.findIndex((c) => c.name === 'other');
           assert.equal(issued, 0);
+          assert.equal(trace.calls[issued].shell, 'bash');
+          assert.equal(trace.calls[issued].file, code);
           assert(issued < trace.calls.findIndex((c) => c.name === 'edit'));
           const detail = await step(issued);
           assert.equal(detail.status, 'returned');
@@ -1624,11 +1629,58 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           assert.match(detail.command, /\bpython(?:3)?\s+(?:--version|-V)\b/);
           assert.match(detail.command, /(?:cwd="backend"|\bcd\s+backend\b)/);
           console.log('Real Worker returned Python version check in backend before the edit.');
+          if (installed) {
+            const target = { session: job.session, run: job.id };
+            const workerId = team.members[0].workerId;
+            const origin = page.locator('main .chat [data-turn="' + job.id + '"]');
+            await origin.getByRole('button', { name: '查看 Worker 会话', exact: true }).click();
+            const worker = page.locator('#inspector .pane-worker:visible .worker-chat');
+            await worker.locator('.worker-identity').getByTitle(workerId, { exact: true }).waitFor();
+            const assignment = worker.locator('[data-turn="' + job.id + '"]');
+            const mainText = await origin.locator(':scope > .text').textContent();
+            const report = await assignment.locator(':scope > .text').textContent();
+            assert(mainText?.trim() && report?.trim());
+            const checkTerminal = async (current, turn) => {
+              assert.equal(await current.locator(':scope > .text').textContent(), mainText);
+              assert.equal(await turn.locator(':scope > .text').textContent(), report);
+              const toggle = turn.locator('.tool-disclosure').first();
+              if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+              assert.equal(await current.locator('.tool-command').count(), 0);
+              const button = turn.locator('.tool-step').filter({ hasText: '运行终端命令' }).first();
+              assert.equal(await button.locator('code').textContent(), 'Bash');
+              if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+              const command = turn.locator('.tool-command:visible').first();
+              await command.waitFor();
+              assert.equal(await command.textContent(), '$ ' + detail.command);
+              await turn.getByText('退出码 0', { exact: true }).first().waitFor();
+              await command.scrollIntoViewIfNeeded();
+            };
+            await checkTerminal(origin, assignment);
+            await capture(page, 'app-terminal');
+            const saved = disk(code);
+            const { bridges } = await opened.inspect();
+            assert(bridges.length && bridges.every((b) => b.verified));
+            const settled = requests;
+            page = await installed.reopen(browser, target, '已在当前项目修改', capture, {
+              workerId,
+              run: job.id,
+              files: [code],
+              checkTerminal,
+            });
+            assert.deepEqual((await opened.inspect()).bridges, bridges);
+            assert.equal(requests, settled);
+            assert.equal(disk(code), saved);
+            assert.equal(disk(testFile), testSource);
+            console.log(
+              'Web and restarted Electron restored the same terminal receipt, Worker and Main replies without replay.',
+            );
+          }
         }
         for (const name of ['read', 'edit', 'test']) assert(trace.operations.some((op) => op.name === name));
         await capture(page, language);
         console.log(
-          'Chromium Super, dedicated Linux guest, real local inference, saved',
+          (desktop ? 'Packaged Electron' : 'Chromium') +
+            ' Super, dedicated Linux guest, real local inference, saved',
           terminal ? 'terminal' : autonomous ? 'autonomous' : 'guided',
           language,
           trace.operations.map((op) => op.name),

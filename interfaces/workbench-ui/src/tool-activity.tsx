@@ -187,6 +187,7 @@ function ActivityItem({
         </span>
         {assignment && <span className="tool-objective">{row.detail?.split('\n', 1)[0]}</span>}
         {name && name !== 'other' && <code>{name}</code>}
+        {call?.shell && <code>{call.shell === 'powershell' ? 'PowerShell' : 'Bash'}</code>}
         {at !== null && <time>{new Date(at).toLocaleTimeString([], { hour12: false })}</time>}
         <Icon name={open ? 'down' : 'arrow'} size={13} />
       </button>

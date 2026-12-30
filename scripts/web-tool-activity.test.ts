@@ -152,6 +152,33 @@ test('does not duplicate persisted calls when the event window is incomplete', (
   assert.equal(projected.rows[0]?.call?.name, 'read');
 });
 
+test('terminal type is independent of file ownership, status and Main coordination', () => {
+  const steps: Step[] = [
+    { ...call('other', 10), shell: 'bash' },
+    { ...call('other', 20, 'src/a.ts'), shell: 'powershell' },
+    call('other', 30, 'src/a.ts'),
+  ];
+  const saved = trace(steps);
+  const solo = executionRows(saved, [], false, true);
+  assert.deepEqual(
+    solo.rows.map((r) => r.title),
+    ['运行终端命令', '运行终端命令', '调用工具'],
+  );
+  assert.match(solo.info, /终端请求 2 次/);
+  assert.doesNotMatch(solo.info, /通过|完成/);
+  const group = team();
+  const personal = executionRows(saved, [], true, false, group, group.members[0]);
+  assert.equal(personal.rows[0]?.title, 'Run terminal command');
+  assert.equal(personal.rows[0]?.ordinal, 2);
+  assert.equal(personal.rows[0]?.call?.shell, 'powershell');
+  assert.match(personal.info, /1 terminal request/);
+  assert.equal(executionRows(saved, [], false, true, group, group.members[1]).rows.length, 0);
+  assert.equal(
+    mainRows(saved, [], false, group).rows.some((r) => r.call),
+    false,
+  );
+});
+
 test('recognizes only activity events that can be projected safely', () => {
   assert.equal(toolEvent('main.requests'), true);
   assert.equal(toolEvent('model.read'), true);

@@ -376,11 +376,11 @@ export function executionRows(
     : ops;
   for (const { i, call } of included) {
     const name = call.name;
-    const bash = name === 'other' && !!call.file;
+    const terminal = name === 'other' && !!call.shell;
     rows.push({
       key: 'call-' + i,
-      icon: bash ? 'code' : toolCatalog[name][0],
-      title: bash ? (en ? 'Run terminal command' : '运行终端命令') : toolCatalog[name][en ? 2 : 1],
+      icon: terminal ? 'code' : toolCatalog[name][0],
+      title: terminal ? (en ? 'Run terminal command' : '运行终端命令') : toolCatalog[name][en ? 2 : 1],
       call,
       ordinal: i + 1,
       at: call.at,
@@ -398,7 +398,19 @@ export function executionRows(
       });
   for (const row of pending) rows.push(row);
   const confirmed = counts(operations, en);
-  const requested = (en ? 'Requested · ' : '已请求 · ') + counts(calls, en);
+  const terminals = calls.filter((call) => call.shell).length;
+  const requested =
+    (en ? 'Requested · ' : '已请求 · ') +
+    counts(
+      calls.filter((call) => !call.shell),
+      en,
+    );
+  const summary = confirmed || (calls.length > terminals ? requested : '');
+  const shellSummary = terminals
+    ? en
+      ? terminals + (terminals === 1 ? ' terminal request' : ' terminal requests')
+      : '终端请求 ' + terminals + ' 次'
+    : '';
   const files = trace?.files.filter((file) => !scoped || scoped.files.includes(file));
   const outcome = live
     ? undefined
@@ -411,5 +423,6 @@ export function executionRows(
           ? 'Requests only. Execution results are unavailable.'
           : '仅记录了调用请求，未收到可确认的执行结果。'
         : undefined;
-  return { rows, info: confirmed || (calls.length ? requested : en ? 'Work' : '直接执行'), outcome };
+  const info = [summary, shellSummary].filter(Boolean).join(' · ') || (en ? 'Work' : '直接执行');
+  return { rows, info, outcome };
 }

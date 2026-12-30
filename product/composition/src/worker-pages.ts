@@ -5,8 +5,11 @@ import { type WorkerThread, workerPageSize } from '@omnioperator/wb-contracts';
 type Calls = WorkerThread['calls'];
 type Messages = Pick<WorkerThread, 'developer' | 'reviewer' | 'calls'>;
 type Bound = { project: string; run: string };
-type Index = Bound & Messages & { count?: number };
-type Block = Bound & { offset: number; calls: Calls };
+// Page-relative indices, separate from the call object bound to each
+// receipt. An absent index means a history written before WB 1.46.
+type Page = { calls: Calls; terminals?: number[] };
+type Index = Bound & Messages & Page & { count?: number };
+type Block = Bound & Page & { offset: number };
 type Sealed<T> = { payload: T; seal: string };
 
 // Group secondary records by the immutable run id. Journal.remove clears
@@ -19,16 +22,27 @@ export const pageStart = (ordinal: number, width: number) => Math.floor((ordinal
 
 // Keep the original head for short conversations. Once a page fills it
 // becomes immutable. New reports and the tail share one journal transaction.
-export function saveMessages(db: Journal, run: string, data: Messages, prior: number) {
+export function saveMessages(
+  db: Journal,
+  run: string,
+  data: Messages,
+  prior: number,
+  terminalCalls?: ReadonlySet<number>,
+) {
   const project = db.project;
   const count = data.calls.length;
-  const payload: Index = { project, run, ...data };
+  const page = (offset: number): Page => {
+    const calls = data.calls.slice(offset, offset + workerPageSize);
+    if (!terminalCalls) return { calls };
+    const terminals = calls.flatMap((_, i) => (terminalCalls.has(offset + i) ? [i] : []));
+    return { calls, terminals };
+  };
+  const payload: Index = { project, run, ...data, ...page(0) };
   if (count > workerPageSize) {
-    payload.calls = data.calls.slice(0, workerPageSize);
     payload.count = count;
     const first = Math.max(workerPageSize, pageStart(prior + 1, workerPageSize));
     for (let offset = first; prior < count && offset < count; offset += workerPageSize) {
-      const block = { project, run, offset, calls: data.calls.slice(offset, offset + workerPageSize) };
+      const block = { project, run, offset, ...page(offset) };
       db.put(...callKey(run, offset), { payload: block, seal: digest(block) });
     }
   }
@@ -55,8 +69,11 @@ export function storedMessages(db: Journal, run: string) {
 }
 
 export function callPage(db: Journal, index: Index, offset: number): Calls {
-  if (!offset) return index.calls;
-  if (!index.count || offset >= index.count) return [];
+  return workerPage(db, index, offset).calls;
+}
+export function workerPage(db: Journal, index: Index, offset: number): Page {
+  if (!offset) return index;
+  if (!index.count || offset >= index.count) return { calls: [] };
   const entry = db.get<Sealed<Block>>(...callKey(index.run, offset));
   requireThat(
     entry &&
@@ -67,5 +84,5 @@ export function callPage(db: Journal, index: Index, offset: number): Calls {
       entry.payload.calls.length === Math.min(index.count - offset, workerPageSize),
     'REVIEW',
   );
-  return entry.payload.calls;
+  return entry.payload;
 }

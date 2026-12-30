@@ -37,6 +37,7 @@ import {
   workerThread,
   workerThread36,
   workerThread37,
+  workerThread46,
   workerStep37,
   toolTrace37,
 } from '@omnioperator/wb-contracts';
@@ -138,7 +139,11 @@ function projection(body: WebCommand, value: unknown, minor: number) {
       return result;
     }
     case 'workerThread': {
-      const result = workerThread37(value);
+      const result = workerThread46(value);
+      if (minor < 46) {
+        for (const call of result.calls) delete call.shell;
+        workerThread37(result);
+      }
       ensure(result.files.length <= fileLimit, 'VERSION');
       ensure((result.page?.offset ?? 0) === (body.offset ?? 0), 'CONFLICT');
       if (minor < 37) {
