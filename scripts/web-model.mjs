@@ -1093,7 +1093,9 @@ try {
   assert.equal(quotaRun.session, await quotaRow.getAttribute('data-session'));
   assert.equal(quotaRun.state, 'failed');
   assert.equal(quotaRun.reason, 'MODEL_QUOTA');
-  await quotaRow.locator('.session-signal').waitFor({ state: 'detached' });
+  // A failed turn remains visible in the rail until the user retries or
+  // resolves it. The rail suppresses only completed/idle states.
+  await quotaRow.locator('.session-signal[data-state=failed]').waitFor();
   assert(!(await page.locator('body').textContent()).includes('never show this body'));
   stage = 'activity and run details return to the interrupted message';
   // Direct chat navigation docks the activity and inbox tabs. Exercise

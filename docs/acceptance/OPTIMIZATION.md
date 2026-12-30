@@ -1123,3 +1123,13 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 
 - `scripts/web-directory.test.mjs` 新增 Windows/macOS 参数断言。`pnpm --filter @omnioperator/web-gateway run typecheck`、`pnpm run check:web`、`pnpm run check:arch`、Web Gateway build、窗口交接测试、Biome 和 `git diff --check` 通过。
 - 该改动只影响浏览器 GUI 交接，不改变配对、授信、网关、项目或执行协议。当前机器为 macOS，Windows 消费版桌面仍需在 Windows 真机核对实际窗口树和安装后快捷方式启动。
+
+## O10-A 共享供应商目录职责拆分
+
+2026-12-30，基于当前 `optimize` 工作树。见 [ADR-400](../decisions/README.md#adr-400-共享设置供应商目录职责拆分)。本节点只整理共用设置页的供应商目录投影，不改变连接配置、凭证、模型发现、授权或公开 WB 协议。
+
+- 将热门供应商集合、分组元组、别名标准化、已连接/可发现/套餐筛选、供应商优先搜索和已保存模型匹配提取到 `interfaces/workbench-ui/src/provider-directory.ts`。设置组件只消费纯计算结果，仍由原控制器负责表单、密码输入、保存和发现请求。
+- 新增 `scripts/web-provider-directory.test.mjs` 并接入 `check:web`。回归覆盖中英文别名、模型 ID、保存连接中的自定义模型、热门与已连接筛选、无命中和输入不变异。`pnpm --filter @omnioperator/workbench-ui run typecheck`、`pnpm run web:build`、`pnpm run check:web` 和 `pnpm run web:model` 通过。
+- `web:model` 首次执行发现原测试要求配额失败徽标消失，但当前工作台策略明确保留失败状态直到用户重试或处理。测试改为验证 `.session-signal[data-state=failed]` 持续可见后通过，未改动生产状态投影。
+
+本节点只完成 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0 的本机 Web 构建和合成浏览器回归。真实供应商、消费版 Windows、原生 Linux 图形桌面、整日运行、物理断电和签名发行仍未取证，不能宣称 O10 全量完成。

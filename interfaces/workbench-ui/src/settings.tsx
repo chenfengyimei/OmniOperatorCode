@@ -14,6 +14,12 @@ import { AvatarMark, initials, ProfileSettings, type usePersonalProfile } from '
 import type { ProfileControls } from './preferences.js';
 import { minimumWindow, parseCustomWindow, presetLabel } from '@omnioperator/workbench-client';
 import { EnvironmentSettings } from './settings-build.js';
+import {
+  isPopularProvider,
+  providerCategories,
+  providerDirectory,
+  type ProviderCategory,
+} from './provider-directory.js';
 import { describe, Icon, type IconName, useDismissBackdrop } from './ui.js';
 
 type Personal = ReturnType<typeof usePersonalProfile>;
@@ -197,46 +203,6 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-const popular = new Set<ProviderId>([
-  'go',
-  'deepseek',
-  'openai',
-  'anthropic',
-  'google',
-  'qwen',
-  'qwen-token-plan-individual-cn',
-  'alibaba-coding-plan-cn',
-  'zhipu-coding-plan',
-  'kimi-coding',
-  'local',
-]);
-const categories = [
-  ['all', '全部供应商', 'All providers'],
-  ['popular', '热门', 'Popular'],
-  ['connected', '已连接', 'Connected'],
-  ['discoverable', '可获取上游模型', 'Model discovery'],
-  ['plan', '订阅套餐', 'Plans'],
-  ['official', '官方平台', 'Official APIs'],
-  ['china', '国内平台', 'Chinese providers'],
-  ['aggregator', '聚合平台', 'Aggregators'],
-  ['cloud', '云服务', 'Cloud services'],
-  ['local', '本机', 'Local'],
-] as const;
-const compact = (text: string) => text.toLowerCase().replace(/[\s_.·-]+/g, '');
-function providerAliases(id: ProviderId) {
-  if (id.startsWith('qwen') || id.startsWith('alibaba')) return '阿里云 百炼 alibaba 通义千问 dashscope';
-  if (id.startsWith('minimax')) return '海螺 coding plan';
-  if (id.startsWith('volcengine')) return '豆包 doubao 火山方舟';
-  if (id.startsWith('zhipu') || id.startsWith('zai')) return 'z.ai glm 智谱清言 bigmodel';
-  if (id.startsWith('moonshotai') || id.startsWith('kimi-')) return 'kimi 月之暗面 moonshot';
-  if (id.startsWith('xiaomi')) return '小米 mimo';
-  if (id === 'local') return 'ollama lm studio vllm llama.cpp';
-  if (id === 'anthropic') return 'claude';
-  if (id === 'deepseek') return '深度求索';
-  if (id === 'xai') return 'grok';
-  if (id === 'openai') return 'chatgpt';
-  return '';
-}
 function ProviderDirectory({
   models,
   provider,
@@ -249,56 +215,15 @@ function ProviderDirectory({
   select: (provider: ProviderId, model?: string) => void;
 }) {
   const [search, setSearch] = useState('');
-  const [category, filter] = useState('all');
+  const [category, filter] = useState<ProviderCategory>('all');
   const { providers } = models.catalogue;
-  const connected = new Set(models.data?.items.filter((row) => row.ready).map((row) => row.provider));
-  const matchingIds = new Map<ProviderId, string>();
-  const query = search.trim().toLowerCase().split(/\s+/).map(compact).filter(Boolean);
-  const groups = query.length
-    ? ([
-        ['provider', '供应商', 'Providers'],
-        ['model', '模型与连接', 'Models & connections'],
-      ] as const)
-    : categories
-        .slice(1)
-        .filter(([id]) =>
-          category === 'all' ? id !== 'connected' && id !== 'discoverable' : id === category,
-        );
-  const sections = groups.map(([id, zh, english]) => ({
-    id,
-    label: en ? english : zh,
-    items: [] as typeof providers,
-  }));
-  for (const item of providers) {
-    const plan = item.id.includes('plan') || item.id.startsWith('kimi-coding') || item.id === 'go';
-    if (
-      category !== 'all' &&
-      category !== item.category &&
-      !(category === 'popular' && popular.has(item.id)) &&
-      !(category === 'connected' && connected.has(item.id)) &&
-      !(category === 'discoverable' && item.discoverable) &&
-      !(category === 'plan' && plan)
-    )
-      continue;
-    let section =
-      category === 'all' ? (popular.has(item.id) ? 'popular' : plan ? 'plan' : item.category) : category;
-    if (query.length) {
-      // Enter must prefer the named provider over gateways that also offer its models.
-      const names = [item.name, item.nameZh, item.id, providerAliases(item.id)].map(compact);
-      const remaining = query.filter((part) => !names.some((name) => name.includes(part)));
-      section = remaining.length ? 'model' : 'provider';
-      if (remaining.length) {
-        const configured = models.data?.items.filter((row) => row.provider === item.id) ?? [];
-        const ids = [...item.models, ...configured.flatMap((row) => [row.model, ...(row.models ?? [])])];
-        const matches = (value: string) => remaining.every((part) => compact(value).includes(part));
-        const hit = ids.find((id) => compact(id) === remaining.join('')) ?? ids.find(matches);
-        if (hit) matchingIds.set(item.id, hit);
-        else if (!configured.some((row) => matches(row.name))) continue;
-      }
-    }
-    sections.find((group) => group.id === section)?.items.push(item);
-  }
-  const results = sections.flatMap((section) => section.items);
+  const {
+    groups: sections,
+    results,
+    matchingIds,
+    query,
+    connected,
+  } = providerDirectory(providers, models.data?.items ?? [], category, search);
   return (
     <div className="provider-chooser">
       <div className="provider-search">
@@ -323,9 +248,9 @@ function ProviderDirectory({
           autoComplete="off"
           aria-label={en ? 'Provider group' : '供应商分组'}
           value={category}
-          onChange={(event) => filter(event.target.value)}
+          onChange={(event) => filter(event.target.value as ProviderCategory)}
         >
-          {categories.map(([id, zh, english]) => (
+          {providerCategories.map(([id, zh, english]) => (
             <option key={id} value={id}>
               {en ? english : zh}
             </option>
@@ -340,7 +265,9 @@ function ProviderDirectory({
           .filter((group) => group.items.length)
           .map((group) => (
             <div key={group.id} className="provider-chooser-group">
-              {(category === 'all' || !!query.length) && <small>{group.label}</small>}
+              {(category === 'all' || !!query.length) && (
+                <small>{en ? group.label[1] : group.label[0]}</small>
+              )}
               {group.items.map((item) => (
                 <button
                   type="button"
@@ -996,7 +923,9 @@ export function ProviderSettings({
             </div>
             <div>
               {providers
-                .filter((item) => popular.has(item.id) && !data.items.some((row) => row.provider === item.id))
+                .filter(
+                  (item) => isPopularProvider(item.id) && !data.items.some((row) => row.provider === item.id),
+                )
                 .slice(0, 6)
                 .map((item) => (
                   <button
