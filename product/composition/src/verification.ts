@@ -175,7 +175,7 @@ export function proofSnapshot(db: Journal, id: string, negative = false) {
     )
       throw Error('REVIEW');
     const op = candidate.report.operations[0];
-    if (!op || op.kind !== 'test' || !op.test) throw Error('REVIEW');
+    if (op?.kind !== 'test' || !op.test) throw Error('REVIEW');
     const test = op.test;
     const exit = test.exit;
     if (

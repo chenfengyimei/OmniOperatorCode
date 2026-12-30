@@ -853,3 +853,12 @@ macOS ARM64、Node 24.16.0。工作流 7 项和候选及更新 14 项通过。�
 `52653316814` 在最新的 `b971dea` 上已通过 Windows 安装、默认工作区、无控制台后台进程、Super 读改命令测试、写回和 Main 总结。唯一失败发生在清理阶段，Playwright 的 Electron `app.close()` 未在 15 秒内返回，安装后的应用已经完成并保存目标文件。`scripts/app-fixture.mjs` 现在把关闭调用与有界等待分开，关闭 RPC 失去响应时按同一子进程执行强制回收，避免卸载和快捷方式检查被悬挂的测试传输阻塞。macOS `pnpm run app:smoke` 及脚本格式和检查通过。
 
 随后在 [ad7057f Windows 专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52654972164) 重新运行并通过，Windows 2025 x64 用时 8 分 23 秒。安装器、Unicode 安装目录、桌面与开始菜单快捷方式、无终端 Electron、默认工作区、PowerShell 工具、读改测试、Main 总结、关闭、卸载和快捷方式清理全部通过。`52653316814` 保留为旧提交的清理失败记录，没有被改写。
+
+## O10-C 验证收尾与格式门禁
+
+2026-12-30，`optimize` 分支以 `addc00a` 为基线，在 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0 上完成一次全量验证。`product/composition/src/verification.ts` 将测试操作判定改为可选链，消除 Biome 的 `useOptionalChain` 门禁警告，不改变 `REVIEW` 失败语义或证明字段。
+
+- `pnpm run verify` 通过：168 个测试文件中 1763 项通过、42 项按平台或专项条件跳过，未出现失败。
+- `pnpm run audit:scope`、`pnpm run check:docs`、`pnpm run test:bridge` 和 `node --experimental-test-module-mocks scripts/web-delivery.test.mjs` 通过。交付脚本创建并撤销 64 个文件，重复回执、重启、身份和撤销场景均通过。
+- 构建、类型检查、架构检查、Web/App 冒烟和产品、运行时、隔离、OWA 回归均包含在全量验证中。完整输出中出现的 Desktop gateway `VERSION` 与 `CONFLICT` 日志来自预期的拒绝路径，关联测试通过。
+- 本节点仍未取证真实供应商自主规划、原生 Linux 图形桌面、安装升级回滚、物理断电、真实外部渠道和整日运行。上述范围继续保留在 O10-C 和风险登记中，不能以本地离线结果替代。
