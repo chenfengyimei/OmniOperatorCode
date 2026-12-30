@@ -38,7 +38,7 @@ test('each promised runner builds and tests the same frozen workspace', () => {
     default: false,
   });
   expect(job['runs-on']).toBe(
-    "${{ matrix.platform == 'darwin' && github.ref == 'refs/heads/optimize' && inputs.macos_26 && 'macos-26' || matrix.runner }}",
+    `\${{ matrix.platform == 'darwin' && github.ref == 'refs/heads/optimize' && inputs.macos_26 && 'macos-26' || matrix.runner }}`,
   );
   expect(job.steps.slice(-7)).toEqual([
     { run: 'pnpm install --frozen-lockfile --ignore-scripts' },
