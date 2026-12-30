@@ -34,6 +34,7 @@ import { bridgeWindow } from './turn-budget.js';
 import { type FailedTest, proofSnapshot } from './verification.js';
 import {
   type CandidateReport,
+  developerAssignment,
   type Issued,
   indexReceipts,
   matchReport,
@@ -322,7 +323,11 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
       version.delivery === hash(['candidate-only', id]),
     'REVIEW',
   );
-  const receipts = indexReceipts(id, operations, evidence.proofs);
+  // A planning refusal is the only outcome without a developer. It must
+  // carry neither allocations nor issued operations.
+  const assignment =
+    tasks.length || workers.length || operations.length ? developerAssignment(id, tasks, workers) : undefined;
+  const receipts = indexReceipts(id, operations, evidence.proofs, assignment);
   for (const { key } of receipts.values()) requireThat(!db.get('operation', key), 'REVIEW');
   if ('failure' in result) {
     if (result.failure === 'PLAN_REJECTED' || (result.failure === 'BUDGET' && !tasks.length)) {
@@ -359,8 +364,7 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
         (task.state === 'failed' || task.state === 'replanning') &&
         workers.length === 1 &&
         worker?.taskId === task.id &&
-        worker.state === 'settled' &&
-        operations.every((op) => op.assignment === worker.id),
+        worker.state === 'settled',
       'REVIEW',
     );
     db.atomic(() => saveReceipt(db, id, result));

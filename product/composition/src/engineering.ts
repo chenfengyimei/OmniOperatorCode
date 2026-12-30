@@ -77,7 +77,8 @@ import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
 import { developmentWindow, engineeringLeaseMs } from './turn-budget.js';
 import { type FailedTest, suiteController, policy as verificationPolicy } from './verification.js';
 import { taskGroups } from './worker-planning.js';
-import { matchOperations } from './worker-receipts.js';
+import { type Issued, matchOperations, type Proof } from './worker-receipts.js';
+import { workerStops } from './worker-stops.js';
 import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
 
 export { fitsInstruction } from './build-budget.js';
@@ -211,15 +212,19 @@ export function prepareBuild(
       : (explicit ?? fixedSuite(catalogRows.find((r) => r.id === chosen?.suites[0])?.command)));
   const suite = original ? selectedSuite : timedSuite(selectedSuite, regression);
   const extras: string[] = [];
-  for (const e of extensions) {
-    const names = extensionFiles(e);
-    const approved = names.map((name) => entries.find(([f]) => f === name));
-    requireThat(
-      approved.every((v) => v && !writable.includes(v[0])) &&
-        hash(e.kind === 'https' ? [approved, https] : approved) === e.digest,
-      'DENIED',
-    );
-    extras.push(e.kind === 'skill' ? 'skill' : 'mcp_query');
+  if (extensions.length) {
+    const inputs = new Map(entries.map((entry) => [entry[0], entry]));
+    const editable = new Set(writable);
+    requireThat(inputs.size === entries.length, 'CONFLICT');
+    for (const e of extensions) {
+      const approved = extensionFiles(e).map((name) => inputs.get(name));
+      requireThat(
+        approved.every((v) => v && !editable.has(v[0])) &&
+          hash(e.kind === 'https' ? [approved, https] : approved) === e.digest,
+        'DENIED',
+      );
+      extras.push(e.kind === 'skill' ? 'skill' : 'mcp_query');
+    }
   }
   if (cfg['language'] === 'clangd') extras.push('symbols', 'definition');
   requireThat(workspaceRevision > 0, 'CONFLICT');
@@ -494,6 +499,7 @@ export async function build(
   let primary: ReturnType<typeof createCodingHost> | undefined;
   let workbench: ReturnType<typeof openTaskWorkbench> | undefined;
   const auxKeys = new Set<string>();
+  const seen = new Set<string>();
   let active = '',
     assigned = '',
     scope: WorkerScope | undefined;
@@ -510,6 +516,25 @@ export async function build(
       live,
       current: () => ({ active, assigned, generation: db.generation }),
     });
+    // Only this loop can approve operations for this fresh job. Read back
+    // their exact keys instead of decoding the whole project's tool history.
+    function issued() {
+      return [...seen].map((key) => {
+        const op = db.get<Issued>('operation', key);
+        requireThat(op?.key === key, 'REVIEW');
+        return op;
+      });
+    }
+    function stops(records: Issued[], facts: Proof[], extras: Proof[], outcome: 'report' | 'stopped') {
+      return workerStops(
+        { run: id, assignment: assigned, backend: backendId, identity, auxiliary: auxKeys },
+        records,
+        take(journal.load()),
+        facts,
+        extras,
+        outcome,
+      );
+    }
     resources.defer(async () => {
       await workbench?.close();
     });
@@ -857,19 +882,11 @@ export async function build(
               requireThat(op.state === 'settled' && op.operationId && op.result?.digest, 'REVIEW');
               return [{ key, operationId: op.operationId, digest: op.result.digest }];
             });
-            const proofsAll = [...extraProofs, ...report.operations];
             const last = report.operations.at(-1),
               edit = report.operations.findLast((o) => o.kind === 'edit');
-            const refusal = matchOperations(operations, proofsAll);
-            const evidence = take(journal.load()).map((e) => e.evidence);
-            const stops = new Map(evidence.filter((e) => e?.stopped).map((e) => [e?.attempt.operationId, e]));
-            requireThat(
-              scope &&
-                allocation.id === assigned &&
-                extraProofs.length === auxKeys.size &&
-                proofsAll.every((f) => stops.get(f.operationId)?.resultDigest === f.digest),
-              'REVIEW',
-            );
+            const refusal = matchOperations(operations, [...extraProofs, ...report.operations]);
+            requireThat(scope && allocation.id === assigned, 'REVIEW');
+            const proofs = stops(issued(), report.operations, extraProofs, 'report');
             if (refusal) {
               requireThat(
                 !spec.verification && !spec.independentReview && !spec.extras.length && !spec.https,
@@ -894,7 +911,7 @@ export async function build(
               spec.verification &&
               !spec.writable.length &&
               !requests.length &&
-              proofsAll.length === 1;
+              proofs.length === 1;
             if (testFailed && !spec.verification) {
               incomplete = edit ? 'NO_PROGRESS' : 'NO_CHANGE';
               return { content: hash([incomplete, last.digest]), valid: false, ttl: 60000, visibility: [] };
@@ -953,11 +970,6 @@ export async function build(
             db.atomic(() => {
               const files = restored?.files ?? entries;
               db.put('candidate', id, { report, files, base: spec.base });
-              const proofs = proofsAll.map((op) => {
-                const stop = stops.get(op.operationId);
-                requireThat(stop?.stopped, 'REVIEW');
-                return { operation: op.operationId, result: op.digest, stop: hash(stop) };
-              });
               db.put('execution-evidence', id, { binding, proofs });
               if (!rejected) {
                 const changes = recordReview(
@@ -967,7 +979,7 @@ export async function build(
                   files,
                   spec.writable,
                   report.candidate,
-                  proofsAll.map((o) => o.operationId),
+                  proofs.map((o) => o.operation),
                   report.operations.flatMap((o) =>
                     o.test ? [{ operation: o.operationId, status: o.test.status, exit: o.test.exit }] : [],
                   ),
@@ -1183,7 +1195,6 @@ export async function build(
           return r;
         });
       let transferred = false;
-      const seen = new Set<string>();
       while (live()) {
         if (replacing) await host.tick();
         if (replacing && !transferred && held) {
@@ -1250,10 +1261,7 @@ export async function build(
             'REVIEW',
           );
           const facts = primary.facts();
-          const operations = db
-            .list<{ id: string; assignment: string; key: string; operation: string }>('operation')
-            .filter((op) => op.id === id);
-          const evidence = take(journal.load()).map((e) => e.evidence);
+          const operations = issued();
           const auxiliary = [];
           for (const op of operations) {
             if (!auxKeys.has(op.key)) continue;
@@ -1269,26 +1277,7 @@ export async function build(
             );
             auxiliary.push({ key: op.key, operationId: op.operation, digest: view.receipt.result });
           }
-          const settled = [...facts, ...auxiliary];
-          requireThat(
-            auxiliary.length === auxKeys.size &&
-              operations.length === settled.length &&
-              new Set(settled.map((f) => f.key)).size === settled.length,
-            'REVIEW',
-          );
-          const proofs = settled.map((f) => {
-            const stop = evidence.find(
-              (e) => e?.stopped && e.attempt.operationId === f.operationId && e.resultDigest === f.digest,
-            );
-            requireThat(
-              stop &&
-                operations.some(
-                  (op) => op.assignment === assigned && op.key === f.key && op.operation === f.operationId,
-                ),
-              'REVIEW',
-            );
-            return { operation: f.operationId, result: f.digest, stop: hash(stop) };
-          });
+          const proofs = stops(operations, facts, auxiliary, 'stopped');
           const reason =
             developer.reason === 'budget-exhausted'
               ? 'BUDGET'
@@ -1316,7 +1305,8 @@ export async function build(
             if (op.ok && op.value.phase === 'waiting' && op.value.approvalId) {
               const a = take(api.approval(admin, op.value.approvalId));
               requireThat(live(), 'DENIED');
-              db.atomic(() =>
+              db.atomic(() => {
+                requireThat(!db.get('operation', key), 'REVIEW');
                 db.put('operation', key, {
                   id,
                   key,
@@ -1325,8 +1315,8 @@ export async function build(
                   operation: op.value.id,
                   approval: a.id,
                   digest: a.fingerprint,
-                }),
-              );
+                });
+              });
               seen.add(key);
               take(await api.decide(admin, a.id, a.fingerprint, true));
             }

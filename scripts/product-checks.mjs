@@ -34,6 +34,9 @@ import {
 } from '../product/composition/dist/turn-budget.js';
 import { indexReceipts, matchOperations, matchReport } from '../product/composition/dist/worker-receipts.js';
 import { account } from './product-account.mjs';
+import { checkWorkerStops } from './product-worker-stops.mjs';
+
+checkWorkerStops();
 
 {
   const spec = { executableDigest: 'a'.repeat(64), image: 'sha256:' + 'b'.repeat(64) };
@@ -159,6 +162,15 @@ import { account } from './product-account.mjs';
   // Identical content is allowed. Distinct operations need distinct keys and
   // stopped attempts, including if storage returns the rows in reverse.
   const receipts = indexReceipts('job', issued.toReversed(), proofs);
+  // A reviewer's allocation cannot supply a developer's read or test even
+  // if the operation, key and result agree with the candidate report.
+  const assigned = issued.map((op) => ({ ...op, assignment: 'worker' }));
+  assert.deepEqual(indexReceipts('job', assigned, proofs, 'worker'), receipts);
+  for (const assignment of ['reviewer', 'other-worker', '', undefined])
+    assert.throws(
+      () => indexReceipts('job', [assigned[0], { ...assigned[1], assignment }], proofs, 'worker'),
+      /REVIEW/,
+    );
   const tests = [{ operation: 'test', exit: 0, status: 'passed' }];
   const operations = issued.map(({ operation, key }) => ({
     operationId: operation,

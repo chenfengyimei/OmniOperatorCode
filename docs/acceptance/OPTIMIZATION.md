@@ -917,3 +917,17 @@ macOS ARM64、Node 24.16.0。工作流 7 项和候选及更新 14 项通过。�
 - 修复前预留 100,000，实际收到 120,000，下一请求仍能把预留增至 362,144。另有 25,000 未决子请求时，未执行结束事务即关闭 SQLite 并重开，只保留了 100,000。低费率下仅能使用最初的 100,000，已经为整轮付出的一个计费单位实际可覆盖 500,000。三条新增反例均失败。
 - 修复后主请求和子请求超支均阻止新调用，其他在途请求正常结算。上述中断在连续两次重开后保留 145,000 的未知总额。低费率用例可续订到 500,000，其他会话的未知额度不变。Main 记录查询达到余额边界时只发一次请求，原专项仍期待泛化的 MODEL，已改为断言实际 BUDGET，保留调用次数和费用断言。
 - `node --test scripts/web-turn-meter.test.mjs scripts/web-main-queries.test.mjs` 通过 13 项。`pnpm run test:web-main`、`pnpm run test:web-modules`、产品公开声明、架构和根类型通过。存储、产品集成、工作台设置和恢复 49 项通过，跳过 1 项 Windows 专用设置。使用临时 SQLite、进程内响应和合成执行端，未测物理断电或外部账单。
+
+## O07 工程回执归属与停止证据
+
+2026-12-30，基于 `a4762b8`，源码与测试差异指纹 `1a92870169185af816a39d59853fc0dcc296cfd7`，取法同受管任务总额度。macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。见 [ADR-389](../decisions/README.md#adr-389-工程回执归属与停止证据)。
+
+- 改前全仓构建与原 `node scripts/product-checks.mjs` 通过。将测试操作归属改成审查分配，原校验器未拒绝，新反例失败。改后核对空账、开发者归属、审查接管、通道互换、缺项、未知效果、重复操作和终态后多余记录。使用真实 SQLite SB12 写入、关闭和复读，工具数据为合成。合法多修订与 held → destroyed 均通过。另用 4,096 个操作、20,480 条合成修订和逆序授权记录检查数组访问次数。
+- 正常与失败结案共用 `worker-stops.ts`。按已发键读取批准记录，去掉失败路径逐条扫描停止证据和分配的两层查找。扩展输入文件与可写范围按路径索引，沿用原签名顺序。产品公开声明、架构、格式和 lint 通过，`pnpm run verify` 通过 1,785 项、跳过 42 项。范围检查覆盖 82 个组件、714 个源文件、163 份 Schema 和 66 份锁。仅 Wiki 两个外部入口没有文档入链，予以保留。
+- 专用 Linux ARM64 客机清单 `0d8232a3c0f89b8d93e4dddd2c845681f1669c941c57c4521c4f8b3e0bf6276e`。`OMNI_PRODUCT_BRIDGE=1 OMNI_ENGINEERING_MATRIX=1 OMNI_PRODUCT_DISCONNECT=1 pnpm run product:platform-lab` 通过 9 项，含扩展、桥接断线、工具执行、修复和停止证据。
+- `OMNI_MODULE_PARALLEL=1 node scripts/web-modules.test.mjs --dedicated-guest <配对目录>` 通过。Chromium 的同一 Super 从空目录创建前端、API、图表，原三个 Worker 并行续改，HTTP、DOM、SVG 由 12 变为 76。Node 测试从 1 修到 0，Bash 从 7 修到 0，完成 62 秒构建、子代理命令、Main 纠正重复、查询恢复和总结，失败模块单独恢复，没有重派子代理。核对 10 次桥接回执。使用本地脚本模型与真实客机。未测外部模型、原生 Linux 图形桌面、物理断电和整日运行。
+- `pnpm run test:web-main` 和 `pnpm run test:web-modules` 通过。合成执行端另验 Main 在线讨论、并发上调、引导、回执丢失、12 个模块和 8 名执行者、重启后逆序撤销。67 分钟和 23 小时 53 分钟为模拟时钟。
+
+### O10-B 受管任务总额度的三端复验
+
+[52669835351](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52669835351) 在 `f18a4fd0fe003bd8ec4e332cf7ef74ce1407d719` 三端通过。macOS ARM64、Linux x64、Windows x64 分别通过 1,785、1,761、1,756 项，跳过 42、66、71 项。全部执行冻结安装、全仓验证和独立内核。Windows 的 SSE 回环为 371 毫秒，接管前后为 1,570 和 1,793 毫秒。AppContainer 内 PowerShell 与 TypeScript 通过，Edge 159 完成默认工作区 Super 读取、编辑、命令、测试、写回和 Main 回复。该次结果早于 `a4762b8` 和本次停止证据修改。

@@ -12,12 +12,37 @@ export type Issued = {
   id: string;
   key: string;
   operation: string;
+  assignment?: string;
   channel?: 'candidate' | 'auxiliary';
 };
 
+// The bridge may return a cancelled reviewer and its replacement. Neither
+// owns an engineering operation, even if its task was also accepted.
+export function developerAssignment(
+  run: string,
+  tasks: { id: string; run: string; profile: string }[],
+  workers: { id: string; run: string; taskId: string; state: string }[],
+) {
+  const ids = new Set(tasks.map((t) => t.id));
+  const developers = tasks.filter((t) => t.profile === 'developer');
+  const allocations = workers.filter((w) => w.taskId === developers[0]?.id);
+  const worker = allocations[0];
+  requireThat(
+    developers.length === 1 &&
+      tasks.length === ids.size &&
+      tasks.every((t) => t.run === run && typeof t.id === 'string' && t.id.length) &&
+      workers.length === new Set(workers.map((w) => w.id)).size &&
+      workers.every((w) => w.run === run && ids.has(w.taskId) && typeof w.id === 'string' && w.id.length) &&
+      allocations.length === 1 &&
+      worker?.state === 'settled',
+    'REVIEW',
+  );
+  return worker.id;
+}
+
 // A result can recur across reads. An operation, its key and its stop proof
 // each identify exactly one execution, regardless of journal row order.
-export function indexReceipts(run: string, issued: Issued[], proofs: StopProof[]) {
+export function indexReceipts(run: string, issued: Issued[], proofs: StopProof[], assignment?: string) {
   requireThat(Array.isArray(issued) && Array.isArray(proofs) && proofs.length === issued.length, 'REVIEW');
   const byId = new Map<string, Issued>();
   const keys = new Set<string>();
@@ -27,6 +52,7 @@ export function indexReceipts(run: string, issued: Issued[], proofs: StopProof[]
   for (const op of issued) {
     requireThat(
       op?.id === run &&
+        (assignment === undefined || (assignment.length > 0 && op.assignment === assignment)) &&
         typeof op.operation === 'string' &&
         op.operation.length > 0 &&
         !byId.has(op.operation) &&
@@ -124,7 +150,7 @@ export function matchReport(
   );
 }
 
-type Proof = { key: string; operationId: string; digest: string };
+export type Proof = { key: string; operationId: string; digest: string };
 
 // OWA already reconciles corrected local argument errors. A refusal still
 // present here forbids success. Only an admission failure with no operation,
