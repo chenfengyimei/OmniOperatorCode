@@ -46,13 +46,14 @@ import {
   selectInputs,
 } from './build-inputs.js';
 import { ownsDefault } from './build-setup.js';
-import { jobPlatform, prepareJob } from './engineering-isolation.js';
-import { acquireJobRuntime } from './engineering-runtime.js';
 import { plainName, requestBody, requestedTarget, TargetError, targetFiles } from './build-target.js';
 import { summarizeCases } from './cases.js';
 import { teamDriver } from './development-team.js';
 import { diagnosticOutput, diagnostics } from './diagnostics.js';
 import { sequential } from './dispatch-budget.js';
+import { BuildStopped, buildCapacity, pinnedEntries } from './engineering-capacity.js';
+import { jobPlatform, prepareJob } from './engineering-isolation.js';
+import { acquireJobRuntime } from './engineering-runtime.js';
 import {
   boundEngine,
   declaration,
@@ -75,7 +76,6 @@ import { recordReview } from './review.js';
 import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
 import { developmentWindow, engineeringLeaseMs } from './turn-budget.js';
 import { type FailedTest, suiteController, policy as verificationPolicy } from './verification.js';
-import { BuildStopped, buildCapacity, pinnedEntries } from './engineering-capacity.js';
 import { taskGroups } from './worker-planning.js';
 import { matchOperations } from './worker-receipts.js';
 import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
@@ -1317,6 +1317,7 @@ export async function build(
                 db.put('operation', key, {
                   id,
                   key,
+                  channel: auxKeys.has(key) ? 'auxiliary' : 'candidate',
                   assignment: assigned,
                   operation: op.value.id,
                   approval: a.id,

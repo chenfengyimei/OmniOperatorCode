@@ -8,8 +8,8 @@ import { validate } from '@omnioperator/pd-contracts';
 import { caps, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
-import { type Delta, receiveDelta } from './candidate-transfer.js';
 import { creationTargets } from './build-files.js';
+import { type Delta, receiveDelta } from './candidate-transfer.js';
 import { type CaseView, readCases } from './cases.js';
 import { diagnostics } from './diagnostics.js';
 import {
@@ -27,11 +27,18 @@ import { channel, checksum, executionRenewals, type pins, receiveReceipt, sendEx
 import { engineeringOutputLimit, engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
 import { observeTask, observeWorker } from './observed-work.js';
-import { recordReview } from './review.js';
+import { recordReview, type Suite } from './review.js';
 import { sendSnapshot } from './snapshot.js';
 import { approvalDigest } from './turn-approval.js';
 import { bridgeWindow } from './turn-budget.js';
 import { type FailedTest, proofSnapshot } from './verification.js';
+import {
+  type CandidateReport,
+  type Issued,
+  indexReceipts,
+  matchReport,
+  type StopProof,
+} from './worker-receipts.js';
 import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
 
 type Config = ReturnType<typeof pins>;
@@ -218,8 +225,8 @@ async function exchange<T>(
 type Receipt = {
   summaries?: CaseView[];
   ref: { binding: string; ref: Parameters<typeof checkReference>[0] };
-  evidence: { binding: string; proofs: { operation: string; result: string; stop: string }[] };
-  review?: { payload: { tests: { operation: string; status: string; exit: number | null }[] } };
+  evidence: { binding: string; proofs: StopProof[] };
+  review?: { payload: { tests: Suite[] } };
   dependencies?: {
     task: string;
     run: string;
@@ -230,14 +237,18 @@ type Receipt = {
   }[];
   tasks: { id: string; run: string; profile: string; state: string }[];
   workers: { id: string; run: string; taskId: string; state: string; generation: number }[];
-  operations: { key: string; id: string; operation: string; assignment: string }[];
+  operations: (Issued & { assignment: string })[];
 };
 type Outcome = Receipt &
   (
     | { failure: BuildStopped['reason'] }
     | {
         answer: string | FailedTest;
-        candidate: { files: FileEntry[]; report: { candidate: string }; base: string };
+        candidate: {
+          files: FileEntry[];
+          report: CandidateReport;
+          base: string;
+        };
       }
   );
 function saveReceipt(db: Journal, id: string, result: Receipt) {
@@ -308,18 +319,11 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
       version.toolchain === hash([spec.image, spec.executableDigest, spec.suite]) &&
       version.inputs === inputBinding(spec) &&
       version.outputs === outputBinding(spec) &&
-      version.delivery === hash(['candidate-only', id]) &&
-      evidence.proofs.length === operations.length &&
-      new Set(operations.map((o) => o.key)).size === operations.length &&
-      operations.every((o) => /^[a-f0-9]{64}$/.test(o.key) && !db.get('operation', o.key)) &&
-      new Set(evidence.proofs.map((p) => p.operation)).size === operations.length &&
-      evidence.proofs.every(
-        (p) =>
-          operations.some((op) => op.operation === p.operation && op.id === id) &&
-          [p.stop, p.result].every((s) => /^[a-f0-9]{64}$/.test(s)),
-      ),
+      version.delivery === hash(['candidate-only', id]),
     'REVIEW',
   );
+  const receipts = indexReceipts(id, operations, evidence.proofs);
+  for (const { key } of receipts.values()) requireThat(!db.get('operation', key), 'REVIEW');
   if ('failure' in result) {
     if (result.failure === 'PLAN_REJECTED') {
       requireThat(
@@ -444,10 +448,7 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
   requireThat(treeDigest(source) === spec.base, 'REVIEW');
   const tests = failed ? [answer] : review?.payload.tests;
   requireThat(tests, 'REVIEW');
-  requireThat(
-    tests.every((t) => evidence.proofs.some((p) => p.operation === t.operation)),
-    'REVIEW',
-  );
+  matchReport(receipts, candidate.report, tests, spec);
   let unchanged = false;
   db.atomic(() => {
     saveReceipt(db, id, result);

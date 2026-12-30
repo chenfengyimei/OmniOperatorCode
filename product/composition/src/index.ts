@@ -328,11 +328,21 @@ export function projectHost(root: string, directory: string, initial: ProductPro
       };
     if (m === 'project.inspect') {
       const current = p.trusted ? db.runHeaders(p.revision) : [];
+      // Operation receipts are scoped to the runs bound to the current
+      // project grant.  Keeping the journal rows themselves is necessary for
+      // historical seals, but exposing every row here would leak receipts
+      // from a run whose trust was later revoked.
+      const currentRuns = new Set(current.map((run) => run.id));
       const checkpoint = db.get<{ unresolved?: string[] }>('checkpoint', 'latest');
       return {
         interventions: p.trusted ? interventions(db, p.revision, current) : null,
         reviews: p.trusted ? recentReviews(db, p.revision) : [],
-        operations: p.trusted ? db.list('operation') : [],
+        operations: p.trusted
+          ? db
+              .list<{ id: string; channel?: unknown }>('operation')
+              .filter((operation) => currentRuns.has(operation.id))
+              .map(({ channel: _, ...operation }) => operation)
+          : [],
         snapshots: p.trusted
           ? db
               .list<{ trust: number }>('materialized')
@@ -358,9 +368,18 @@ export function projectHost(root: string, directory: string, initial: ProductPro
         cursor: db.cursor(),
         unresolved: db
           .runsInStates(['review'])
-          .filter((r) => r.mode !== 'build' || buildReviewRequiresInspection(db, r))
+          .filter(
+            (r) => currentRuns.has(r.id) && (r.mode !== 'build' || buildReviewRequiresInspection(db, r)),
+          )
           .map((r) => r.id),
-        checkpoint: checkpointHasRecovery(db, checkpoint) ? checkpoint : null,
+        // A checkpoint is a sealed set. If any member belongs to an older
+        // grant, omit the whole checkpoint instead of rewriting its members
+        // and presenting a partial recovery claim to the client.
+        checkpoint:
+          checkpoint?.unresolved?.every((run) => currentRuns.has(run)) &&
+          checkpointHasRecovery(db, checkpoint)
+            ? checkpoint
+            : null,
       };
     }
     if (m === 'project.checkpoint') return db.checkpoint(checkpointFilter(db));

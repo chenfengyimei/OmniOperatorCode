@@ -312,6 +312,42 @@ async function exercise(name, creating = true) {
       const review = db.need('review', job);
       assert.equal(review.payload.priorEvidence[0].length, 256);
       assert.equal(proofSnapshot(db, job).operations.length, 527);
+      if (name === 'mixed') {
+        const saved = db.need('candidate', job);
+        const operations = saved.report.operations;
+        const finalTest = operations.at(-1);
+        // Even when every individual receipt exists, a repeated read must
+        // not fill the slot for another read across an evidence page.
+        for (const altered of [
+          operations.with(-1, {
+            ...finalTest,
+            test: { ...finalTest.test, candidate: saved.base },
+          }),
+          operations.with(-1, {
+            ...finalTest,
+            test: { ...finalTest.test, outputDigest: 'a'.repeat(64) },
+          }),
+          operations.with(256, operations[0]),
+          operations.toSpliced(256, 1),
+          operations.with(256, operations[0]).with(0, operations[256]),
+          operations.slice(0, -1),
+          operations.with(-1, {
+            ...finalTest,
+            test: { ...finalTest.test, status: 'failed', exit: 1 },
+          }),
+          [...operations, finalTest],
+        ]) {
+          db.atomic(() =>
+            db.put('candidate', job, {
+              ...saved,
+              report: { ...saved.report, operations: altered },
+            }),
+          );
+          assert.throws(() => proofSnapshot(db, job), /REVIEW/);
+        }
+        db.atomic(() => db.put('candidate', job, saved));
+        assert.equal(proofSnapshot(db, job).operations.length, 527);
+      }
       const prior = review.payload.priorEvidence.pop();
       db.atomic(() => db.put('review', job, review));
       assert.throws(() => proofSnapshot(db, job), /REVIEW/);

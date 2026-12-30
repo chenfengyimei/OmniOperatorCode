@@ -833,3 +833,17 @@ macOS ARM64、Node 24.16.0。工作流 7 项和候选及更新 14 项通过。�
 在 macOS ARM64、Node 24.16.0、Electron 45.8.2 上给临时档案路径加入 `USER~1`，原 `app:smoke` 首个窗口停在 `chrome-error:`。Electron 的 `loadFile` 和访问控制使用的 `pathToFileURL` 对波浪号、字面百分号编码不同。改为加载同一个 URL，继续精确匹配一次性文档、回环地址和允许的导航。不改启动凭据、WB、App Host 和历史档案。NSIS 先移除程序目录再清理快捷方式，卸载检查在限时内等待两个链接均消失，不由测试程序删链接。
 
 在含短文件名、空格、中文、字面 `%23` 和井号的临时路径运行 `pnpm run app:smoke` 通过，真实桌面与 Chromium 续聊两轮，覆盖离线、重连、重启、借用网关及不同构建。工作流与窗口 19 项、候选及更新 14 项通过。Windows 安装入口在非托管平台按预期退出 3。此处使用本机回环模型，Windows 安装后结果单列。
+
+## O10-C 回执顺序与授信视图隔离
+
+本节点在 `optimize` 继续收紧 Worker 回执与项目检查结果的边界，没有新增公开状态机或改变产品协议。`worker-receipts` 统一索引运行号、操作号、调用键、通道和停止证明，按候选操作顺序核对读取、编辑和最终测试的摘要、状态、退出码、候选版本与输出摘要。辅助 Skill、MCP 和诊断回执保持独立，旧格式回执仍按无通道记录处理。独立复验的失败证明现在必须只有一个测试操作，候选必须等于基线，状态必须为 failed，退出码必须为 1–255，并且操作、调用键、结果摘要和停止证明全部匹配。
+
+`project.inspect` 只返回当前授信绑定的运行及其操作，去除内部回执通道字段。旧授信运行不会出现在 `operations` 或 `unresolved`，含有混合授信成员的持久检查点整体隐藏，不重写检查点成员或生成部分恢复声明。
+
+- `pnpm run build` 通过，全工作区 TypeScript 构建无错误。
+- `pnpm run test:bridge` 通过，包含辅助回执、旧格式、重复、缺失、换序和结果篡改反例。
+- `node --experimental-test-module-mocks scripts/web-delivery.test.mjs` 通过，527 条操作跨页替换、缺失、换序、重复和测试结果篡改均被拒绝。
+- `pnpm exec vitest run tests/product/recovery.test.ts tests/product/api.test.ts tests/product/contracts.test.ts` 通过 36 项。旧授信操作、检查点和通道字段不会泄露。
+- `pnpm run test:web-modules`、`pnpm run test:web-main` 和 `pnpm run check:web` 通过。组合旅程仍使用本地模型和合成执行端，未调用付费模型或外部渠道。
+
+本节点在 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0 本地取证。Windows 安装后的图形交互、真实供应商、物理断电和整日运行没有在本节点重复验证，远程 CI 需以最新提交另行启动并记录。

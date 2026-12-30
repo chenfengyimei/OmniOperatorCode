@@ -1,5 +1,4 @@
 import { type FileEntry, treeDigest } from '@omnioperator/cp-core';
-import type { createCodingHost } from '@omnioperator/engineering-host';
 import {
   type ProductInput,
   type ProductProject,
@@ -11,11 +10,20 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import { bindingOf, type ExecutionRef } from '@omnioperator/protocols/isolation-v4';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import type { BuildTarget } from './build-target.js';
-import { checksum } from './link.js';
-import { candidateFacts, evidencePageSize, recentBuilds, recentReviews } from './review.js';
+import { isDigest } from './diagnostics.js';
+import { candidateFacts, evidencePageSize, recentBuilds, recentReviews, type Suite } from './review.js';
+import {
+  type CandidateReport,
+  type Issued,
+  indexReceipts,
+  matchReport,
+  type StopProof,
+} from './worker-receipts.js';
 
 type VerificationSpec = {
   target?: BuildTarget;
+  diagnostic?: 'bash-v1' | 'powershell-v1';
+  extras?: string[];
   direct?: true;
   configDigest: string;
   image: string;
@@ -31,7 +39,6 @@ type VerificationSpec = {
 };
 
 export type FailedTest = { operation: string; status: 'failed'; exit: number };
-type Operations = ReturnType<ReturnType<typeof createCodingHost>['facts']>;
 
 export type Recheck = {
   run: string;
@@ -67,17 +74,13 @@ export function policy(spec: VerificationSpec) {
     ...(spec.regression ? [spec.regression] : []),
   ]);
 }
-const sha = (s: unknown) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
 // Keep the historical reference and authorization. Never rebind an old
 // operation to credentials, a boot generation or a guest from this process.
 function linkedReceipts(db: Journal, id: string) {
   const ticket = validate('pd12', db.need('approval', id));
   const { ref, binding } = db.need<{ ref: ExecutionRef; binding: string }>('execution-ref', id);
   const { spec } = db.need<{ spec: VerificationSpec }>('disclosure', id);
-  const facts = db.need<{ binding: string; proofs: { operation: string; result: string; stop: string }[] }>(
-    'execution-evidence',
-    id,
-  );
+  const facts = db.need<{ binding: string; proofs: StopProof[] }>('execution-evidence', id);
   const bridge = spec.bridge ? db.need<{ binding: string; digest: string }>('bridge-stop', id) : null;
   const expected = bindingOf(ref);
   requireThat(
@@ -96,25 +99,12 @@ function linkedReceipts(db: Journal, id: string) {
       ticket.digest === ref.approval &&
       ticket.action === 'execute' &&
       ticket.state === 'approved' &&
-      (!spec.bridge || (bridge?.binding === binding && sha(bridge.digest))) &&
-      facts.proofs.every((item) => sha(item.stop) && sha(item.result)),
+      (!spec.bridge || (bridge?.binding === binding && isDigest(bridge.digest))),
     'REVIEW',
   );
-  const ops = db.list<{ id: string; key: string; operation: string }>('operation').filter((o) => o.id === id);
-  const results = new Map(facts.proofs.map((p) => [p.operation, p.result]));
-  const keys = new Map(ops.map((o) => [o.operation, o.key]));
-  requireThat(
-    results.size === facts.proofs.length &&
-      results.size === ops.length &&
-      keys.size === ops.length &&
-      new Set(keys.values()).size === ops.length &&
-      ops.every(
-        (o) =>
-          typeof o.operation === 'string' && o.operation.length > 0 && results.has(o.operation) && sha(o.key),
-      ),
-    'REVIEW',
-  );
-  return { ticket, binding, spec, facts, bridge, ops, results, keys };
+  const ops = db.list<Issued>('operation').filter((o) => o.id === id);
+  const receipts = indexReceipts(id, ops, facts.proofs);
+  return { ticket, binding, spec, facts, bridge, ops, receipts };
 }
 
 // A stopped attempt can prove its individual tool results without proving
@@ -162,65 +152,52 @@ export function sealStopped(db: Journal, run: ProductRun, trust: number) {
   db.put('stopped-seal', run.id, stoppedDigest(db, run, trust));
 }
 export function proofSnapshot(db: Journal, id: string, negative = false) {
-  const { ticket, binding, spec, facts, bridge, ops, results, keys } = linkedReceipts(db, id);
+  const { ticket, binding, spec, facts, bridge, ops, receipts } = linkedReceipts(db, id);
   const candidate = db.need<{
     files: FileEntry[];
     base: string;
-    report: { candidate: string; operations: Operations };
+    report: CandidateReport;
   }>('candidate', id);
   requireThat(
     candidate.base === spec.base &&
       treeDigest(candidate.files) === candidate.report.candidate &&
-      facts.proofs.length > 0 &&
-      candidate.report.operations.every(
-        (o) =>
-          results.has(o.operationId) &&
-          results.get(o.operationId) === o.digest &&
-          keys.get(o.operationId) === o.key,
-      ),
+      facts.proofs.length > 0,
     'REVIEW',
   );
   let failure: FailedTest | undefined;
   if (negative) {
-    const [op] = candidate.report.operations;
-    const [receipt] = facts.proofs;
-    requireThat(
-      spec.verification &&
-        !db.get('review', id) &&
-        candidate.report.candidate === spec.base &&
-        candidate.report.operations.length === 1 &&
-        op?.kind === 'test' &&
-        op.test?.candidate === spec.base &&
-        op.test.status === 'failed' &&
-        op.test.exit !== null &&
-        Number.isSafeInteger(op.test.exit) &&
-        op.test.exit > 0 &&
-        op.test.exit <= 255 &&
-        sha(op.test.outputDigest) &&
-        facts.proofs.length === 1 &&
-        receipt &&
-        op.operationId === receipt.operation &&
-        op.digest === receipt.result &&
-        sha(op.key),
-      'REVIEW',
-    );
-    const record = db.need<{ id: string; operation: string; key: string }>('operation', op.key);
-    const { status, exit, outputDigest } = op.test;
-    const bytes = JSON.stringify({ key: op.key, result: { status, exit, outputDigest } });
-    requireThat(
-      record.id === id &&
-        record.key === op.key &&
-        record.operation === op.operationId &&
-        checksum(Buffer.from(bytes)) === receipt.result,
-      'REVIEW',
-    );
-    failure = { operation: record.operation, status, exit };
-  }
-  if (!negative) {
+    if (
+      !spec.verification ||
+      db.get('review', id) ||
+      candidate.report.candidate !== spec.base ||
+      candidate.report.operations.length !== 1 ||
+      facts.proofs.length !== 1
+    )
+      throw Error('REVIEW');
+    const op = candidate.report.operations[0];
+    if (!op || op.kind !== 'test' || !op.test) throw Error('REVIEW');
+    const test = op.test;
+    const exit = test.exit;
+    if (
+      test.candidate !== spec.base ||
+      test.status !== 'failed' ||
+      typeof exit !== 'number' ||
+      !Number.isSafeInteger(exit) ||
+      exit <= 0 ||
+      exit > 255
+    )
+      throw Error('REVIEW');
+    const failed: FailedTest = { operation: op.operationId, status: 'failed', exit };
+    failure = failed;
+    matchReport(receipts, candidate.report, [failed], spec);
+    const record = db.need<Issued>('operation', op.key);
+    requireThat(record.id === id && record.key === op.key && record.operation === op.operationId, 'REVIEW');
+  } else {
     const { payload, seal } = db.need<{
-      payload: { decision: unknown; priorEvidence?: string[][] };
+      payload: { decision: unknown; priorEvidence?: string[][]; tests: Suite[] };
       seal: string;
     }>('review', id);
+    matchReport(receipts, candidate.report, payload.tests, spec);
     const d = validate('pd19', payload.decision);
     const evidence = [
       ...(payload.priorEvidence ?? []).flatMap((page) => {
@@ -235,9 +212,9 @@ export function proofSnapshot(db: Journal, id: string, negative = false) {
         d.project === db.project &&
         d.base === spec.base &&
         d.candidate === candidate.report.candidate &&
-        evidence.length === results.size &&
-        new Set(evidence).size === results.size &&
-        evidence.every((op) => results.has(op)),
+        evidence.length === receipts.size &&
+        new Set(evidence).size === receipts.size &&
+        evidence.every((op) => receipts.has(op)),
       'REVIEW',
     );
   }

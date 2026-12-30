@@ -1,11 +1,64 @@
-import { test, expect } from 'vitest';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
-import { resolve } from 'node:path';
 import { createServer } from 'node:http';
+import { join, resolve } from 'node:path';
 import { startDaemon } from '@omnioperator/product-daemon';
+import { openJournal } from '@omnioperator/product-store';
 import { request } from '@omnioperator/product-transport';
+import { expect, test } from 'vitest';
 import { lab } from './fixture.js';
+
+test('inspection keeps receipt channels private and excludes retired grants without changing their seals', () =>
+  lab(async ({ root, path, p, client, stop }) => {
+    const session = (await p.conversations.create({ title: 'evidence' })).id;
+    await stop();
+    const file = join(root, 'projects', p.id, 'product.sqlite');
+    const db = openJournal(file, p.id);
+    const old = db.id();
+    const current = db.id();
+    const operation = { id: current, key: db.id(), operation: db.id() };
+    try {
+      db.atomic(() => {
+        for (const id of [old, current]) {
+          db.put('run', id, {
+            project: p.id,
+            session,
+            key: db.id(),
+            mode: 'build',
+            state: 'review',
+            created: db.now(),
+            revision: 3,
+            id,
+          });
+          db.put('binding', id, { trust: p.info.revision - Number(id === old), model: 1 });
+        }
+        db.put('operation', 'retired', { id: old, key: 'retired', operation: db.id() });
+        db.put('operation', operation.key, { ...operation, channel: 'candidate' });
+      });
+      expect(db.checkpoint().unresolved).toEqual([old, current]);
+    } finally {
+      db.close();
+    }
+    const host = await startDaemon(root);
+    try {
+      const project = await client.projects.open({ path });
+      const view = (await project.inspect()) as { operations: unknown[] };
+      expect(view.operations).toEqual([operation]);
+      expect(view).toMatchObject({ unresolved: [current], checkpoint: null });
+      expect(JSON.stringify(view)).not.toContain(old);
+      await project.trust(false);
+      expect(await project.inspect()).toMatchObject({ operations: [], unresolved: [], checkpoint: null });
+    } finally {
+      await host.close();
+    }
+    const reopened = openJournal(file, p.id);
+    try {
+      expect(reopened.get('operation', operation.key)).toEqual({ ...operation, channel: 'candidate' });
+      expect(reopened.list('operation')).toHaveLength(2);
+    } finally {
+      reopened.close();
+    }
+  }));
 
 test(
   'lost host after request acceptance preserves the original run and reservation across two restarts',

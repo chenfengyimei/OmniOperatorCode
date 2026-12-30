@@ -1,16 +1,13 @@
 import { type FileEntry, pathOf, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { type ChangeReview, type ProductRun, validate } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
-import { batchProgress, continuation, type ModuleUnit } from './module-progress.js';
-import { readSteps } from './team-records.js';
-import { roster } from './worker-directory.js';
 import { digest, type Journal } from '@omnioperator/product-store';
 import {
   candidateBytes,
   creationRoots,
+  insideDirectories,
   maxBuildFileBytes,
   starterContent,
-  insideDirectories,
 } from './build-files.js';
 import {
   type BuildTarget,
@@ -20,10 +17,13 @@ import {
   targetMismatch,
   textRows,
 } from './build-target.js';
+import { batchProgress, continuation, type ModuleUnit } from './module-progress.js';
+import { readSteps } from './team-records.js';
+import { roster } from './worker-directory.js';
 
 // The canonical protocol encoder accepts at most 256 entries per array.
 export const evidencePageSize = 256;
-type Suite = { operation: string; status: string; exit: number | null };
+export type Suite = { operation: string; status: string; exit: number | null };
 type Review = {
   create?: string;
   creates?: string[];

@@ -508,27 +508,25 @@ export function syntheticExecutor(options) {
         ? ['test']
         : [...Array(reads).fill('read'), ...files.flatMap(() => ['read', 'edit']), 'test']
       ).map((kind) => ({ kind }));
-    const operations = sequence.map(({ kind, head }, i) => ({
-      kind,
-      key: digest([id, kind, i]),
-      digest: digest([id, kind, i, 'result']),
-      operationId: randomUUID(),
-      ...(kind === 'test' && {
-        test: {
-          candidate: head ?? candidate,
-          status: 'passed',
-          exit: 0,
-          outputDigest: digest('test output'),
-        },
-      }),
-    }));
+    const operations = sequence.map(({ kind, head }, i) => {
+      const key = digest([id, kind, i]);
+      const result = { status: 'passed', exit: 0, outputDigest: digest('test output') };
+      return {
+        kind,
+        key,
+        digest: kind === 'test' ? checksum(JSON.stringify({ key, result })) : digest([id, kind, i, 'result']),
+        operationId: randomUUID(),
+        ...(kind === 'test' && { test: { ...result, candidate: head ?? candidate } }),
+      };
+    });
     const proofs = operations.map((o) => ({
       operation: o.operationId,
       result: o.digest,
       stop: digest(o.operationId),
     }));
     db.atomic(() => {
-      for (const o of operations) db.put('operation', o.key, { id, key: o.key, operation: o.operationId });
+      for (const o of operations)
+        db.put('operation', o.key, { id, key: o.key, operation: o.operationId, channel: 'candidate' });
       db.put('execution-ref', id, { ref, binding });
       db.put('execution-evidence', id, { binding, proofs });
       if (spec.bridge) db.put('bridge-stop', id, { binding, digest: digest(proofs) });

@@ -7,32 +7,33 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Transform } from 'node:stream';
 import { mock } from 'node:test';
-import { openJournal as openSandboxJournal } from '@omnioperator/sb-providers';
 import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
-import { candidateDelta, sendDelta, receiveDelta } from '../product/composition/dist/candidate-transfer.js';
+import { openJournal as openSandboxJournal } from '@omnioperator/sb-providers';
+import { candidateDelta, receiveDelta, sendDelta } from '../product/composition/dist/candidate-transfer.js';
 import { readCases, summarizeCases } from '../product/composition/dist/cases.js';
+import { prepareJob, sandboxPolicy } from '../product/composition/dist/engineering-isolation.js';
+import { acquireJobRuntime } from '../product/composition/dist/engineering-runtime.js';
 import {
   channel,
+  checksum,
   executionReady,
   executionRenewals,
   guestLease,
   guestWatchdog,
-  sendReceipt,
   receiveReceipt,
   receiveRequest,
   sendExecution,
+  sendReceipt,
 } from '../product/composition/dist/link.js';
 import {
   bridgeTimeoutMs,
   bridgeWindow,
-  engineeringLeaseMs,
   engineeringExpiry,
+  engineeringLeaseMs,
   guestTimeoutMs,
 } from '../product/composition/dist/turn-budget.js';
+import { indexReceipts, matchOperations, matchReport } from '../product/composition/dist/worker-receipts.js';
 import { account } from './product-account.mjs';
-import { matchOperations } from '../product/composition/dist/worker-receipts.js';
-import { prepareJob, sandboxPolicy } from '../product/composition/dist/engineering-isolation.js';
-import { acquireJobRuntime } from '../product/composition/dist/engineering-runtime.js';
 
 {
   const spec = { executableDigest: 'a'.repeat(64), image: 'sha256:' + 'b'.repeat(64) };
@@ -142,6 +143,69 @@ import { acquireJobRuntime } from '../product/composition/dist/engineering-runti
     assert.throws(() => matchOperations([settled, failed], [proof]), /REVIEW/);
   assert.throws(() => matchOperations([refusal], [proof]), /REVIEW/);
   assert.throws(() => matchOperations([settled], [{ ...proof, digest: 'wrong' }]), /REVIEW/);
+}
+
+{
+  const issued = ['read', 'test'].map((operation, i) => ({
+    id: 'job',
+    key: String(i).repeat(64),
+    operation,
+    channel: 'candidate',
+  }));
+  const candidate = 'a'.repeat(64);
+  const checked = { status: 'passed', exit: 0, outputDigest: candidate };
+  const result = checksum(JSON.stringify({ key: issued[1].key, result: checked }));
+  const proofs = issued.map(({ operation }, i) => ({ operation, result, stop: String(i + 2).repeat(64) }));
+  // Identical content is allowed. Distinct operations need distinct keys and
+  // stopped attempts, including if storage returns the rows in reverse.
+  const receipts = indexReceipts('job', issued.toReversed(), proofs);
+  const tests = [{ operation: 'test', exit: 0, status: 'passed' }];
+  const operations = issued.map(({ operation, key }) => ({
+    operationId: operation,
+    key,
+    kind: operation,
+    digest: result,
+    ...(operation === 'test' && { test: { ...checked, candidate } }),
+  }));
+  const report = { candidate, operations };
+  const partial = { candidate, operations: operations.slice(1) };
+  matchReport(receipts, report, tests, {});
+  assert.throws(() => matchReport(receipts, partial, tests, {}), /REVIEW/);
+  const auxiliary = indexReceipts('job', [{ ...issued[0], channel: 'auxiliary' }, issued[1]], proofs);
+  assert.throws(() => matchReport(auxiliary, partial, tests, {}), /REVIEW/);
+  // A legacy guest has no channel tags. It still binds the complete ordered
+  // sequence of primary receipts after any approved auxiliary calls.
+  const legacy = indexReceipts(
+    'job',
+    issued.map(({ channel: _, ...op }) => op),
+    proofs,
+  );
+  matchReport(legacy, report, tests, {});
+  for (const spec of [
+    { extras: ['skill', 'mcp_query'] },
+    { diagnostic: 'powershell-v1' },
+    { diagnostic: 'bash-v1' },
+  ]) {
+    matchReport(auxiliary, partial, tests, spec);
+    matchReport(legacy, partial, tests, spec);
+    assert.throws(() => matchReport(receipts, partial, tests, spec), /REVIEW/);
+    assert.throws(() => matchReport(auxiliary, report, tests, spec), /REVIEW/);
+    assert.throws(() => matchReport(auxiliary, partial, tests, { ...spec, verification: 'fixed' }), /REVIEW/);
+  }
+  assert.throws(() => matchReport(receipts, report, [{ ...tests[0], exit: 1 }], {}), /REVIEW/);
+  assert.throws(() => matchReport(receipts, report, [...tests, ...tests], {}), /REVIEW/);
+  assert.throws(() => matchReport(receipts, report, tests, { verification: 'fixed' }), /REVIEW/);
+  for (const change of [
+    { id: 'stale' },
+    { channel: 'unknown' },
+    { channel: undefined },
+    { key: issued[0].key },
+    { operation: issued[0].operation },
+    { operation: 'unknown' },
+  ])
+    assert.throws(() => indexReceipts('job', [issued[0], { ...issued[1], ...change }], proofs), /REVIEW/);
+  for (const change of [{ stop: proofs[0].stop }, { result: '' }, { operation: proofs[0].operation }])
+    assert.throws(() => indexReceipts('job', issued, [proofs[0], { ...proofs[1], ...change }]), /REVIEW/);
 }
 
 const directory = realpathSync(mkdtempSync(join(tmpdir(), 'phase6-ledger-')));
