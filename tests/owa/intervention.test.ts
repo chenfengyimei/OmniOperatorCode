@@ -101,6 +101,9 @@ for (const cut of [
       await p.close();
     }
   });
+// The hosted Windows suite allows 45 s per case. Leave 15 s for both
+// reopens after the child loads Node, opens two stores and flushes the cut.
+const cutTimeout = process.platform === 'win32' && process.env['GITHUB_ACTIONS'] === 'true' ? 30000 : 10000;
 for (const phase of ['before', 'after'] as const)
   it('WF25–26 stop ' + phase + ' durable handoff and reopen twice', async () => {
     const home = disk();
@@ -108,11 +111,14 @@ for (const phase of ['before', 'after'] as const)
     const child = spawnSync(process.execPath, [resolve('tests/owa/handoff-cut.mjs')], {
       input: JSON.stringify({ phase, settings, spec, proposal: proposal('a') }),
       encoding: 'utf8',
-      timeout: 10000,
+      timeout: cutTimeout,
+      windowsHide: true,
     });
     expect(child.error, child.stderr).toBeUndefined();
-    if (process.platform === 'win32') expect(child.status, child.stderr).not.toBe(0);
-    else expect(child.signal, child.stderr).toBe('SIGKILL');
+    if (process.platform === 'win32') {
+      expect(child.status, child.stderr).not.toBeNull();
+      expect(child.status, child.stderr).not.toBe(0);
+    } else expect(child.signal, child.stderr).toBe('SIGKILL');
     const cut = JSON.parse(readFileSync(join(home.directory, 'cut.json'), 'utf8')) as {
       phase: string;
       task: string;

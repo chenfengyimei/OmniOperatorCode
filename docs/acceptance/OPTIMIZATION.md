@@ -871,3 +871,10 @@ macOS ARM64、Node 24.16.0。工作流 7 项和候选及更新 14 项通过。�
 - 现在每次从回执核查回到执行循环都重查名额。清理按原键立即进行。满足续接条件的 Worker 等待时保留队列顺序，最迟在原分配到期时唤醒。释放名额后继续一次，取消或到期均无第二次请求。每例仅提交一次工具、按原键核查一次。
 - 重建 rt-loop 后三组 13 项通过。`pnpm exec vitest run tests/runtime tests/owa` 484 项通过，2 项崩溃专项未选。根类型、Runtime、架构检查及 `test:web-modules` 通过。同一 Super 三次保存后复用 Worker，接口与图表从 12 更新至 76。浏览器采用本地模型与合成执行端，迟到回执用模拟时钟，未测实网供应商和整日运行。
 - 仅调整 Runner 调度。原 RT、OW 公开协议、历史库、授权期限及 Main 独立通道不变。回退前排空在途 Worker，保留未决意图，不能重发已提交操作。
+
+## O05 接管子进程和两次重开
+
+2026-12-30，[三平台检查 52658846789](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52658846789) 运行于 `d5d03e6`。Linux x64 通过 1,739 项、跳过 66 项，macOS ARM64 通过 1,763 项、跳过 42 项，均通过独立内核检查。Windows 2025 x64 通过 1,733 项、跳过 71 项，唯一失败为 WF25–26 持久化前强停。父进程等候子进程超过 10 秒，返回 `ETIMEDOUT`。同组持久化后强停用例耗时 8,189 毫秒。首轮日志未区分子进程加载、派遣、接管和落盘时间，后续 Windows 专项未执行。
+
+- 在 `3c5320d` 上仅调整测试。GitHub 托管 Windows 的子进程上限改为 30 秒，用例总时限仍为 45 秒。其余环境保持 10 秒。增加固定阶段与耗时诊断，隐藏控制台，拒绝缺失退出码。未调整 3 秒调度检查、生产期限、强停条件或两次重开的任务、派遣、回执与账本断言。
+- macOS ARM64，Node.js 24.16.0、pnpm 11.25.0。改前和改后运行 `pnpm exec vitest run tests/owa/intervention.test.ts tests/resilience/restart.test.ts --maxWorkers=2 --reporter verbose` 均通过 24 项。根类型检查、`check:owa`、格式及 lint 通过。仅使用临时目录与脚本模型，未用本机结果推断 Windows 时延。
