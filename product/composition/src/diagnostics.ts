@@ -38,9 +38,18 @@ export function commandInput(args: Record<string, unknown>, parameters: string) 
 }
 
 export function diagnosticOutput(input: string) {
-  const text = safeText(stripVTControlCharacters(input)).replaceAll(/\/tmp\/job-[\w-]+\//g, './');
+  const clean = safeText(stripVTControlCharacters(input));
+  // Stack traces can refer to the same scratch directory in native,
+  // slash-normalized or JSON-escaped form. Retain the project-relative part.
+  const text = clean
+    .replaceAll(
+      /(?:file:\/\/\/)?[a-z]:[\\/]+[^:"<>\r\n|?*]{0,2048}?omni-win-[\w-]+[\\/]+temp[\\/]+job-[\w-]+(?:[\\/]+|(?=$|[\s":)]))/gi,
+      './',
+    )
+    .replaceAll(/\/tmp\/job-[\w-]+(?:\/|(?=$|[\s":)]))/g, './');
   if (
     privateText(input) ||
+    privateText(clean) ||
     privateText(text) ||
     /(?:oc_sk_|sk-|ghp_)\S|(?:bearer|authorization)\s+|(?:password|token|secret|api[_-]?key|authorization)["']?\s*[:=]/i.test(
       text,

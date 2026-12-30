@@ -13,6 +13,17 @@ import { hash } from '@omnioperator/cp-core';
 import { lab } from './fixture.js';
 
 const bridge = process.env['OMNI_PRODUCT_LAB'] === 'bridge' && ['darwin', 'win32'].includes(process.platform);
+// Only the fresh dedicated image is required to have the new CLI entries.
+// Preserve the original fixed compiler check on existing paired images.
+const cli = process.env['OMNI_FRESH_CLI'] === '1' && !bridge;
+const tools = cli
+  ? `import shutil
+for name in ['tsc','python','rg','jq','patch','tree','tar','gzip','readlink','stat']:
+ if not shutil.which(name):sys.exit(87)
+subprocess.run(['rg','-q','const add','src/add.mts'],check=True)
+if subprocess.check_output(['jq','-n','6*7']).strip()!=b'42':sys.exit(88)
+`
+  : '';
 // Each argv is a constant in the trusted fixture. The compiler and the
 // executable both run under CP12 in the same offline guest, never on the host.
 // Temporary products live under the exclusive test output mount, not /tmp.
@@ -57,7 +68,7 @@ const fixtures = [
       '-I',
       '-c',
       `import subprocess,sys
-if subprocess.run(['/usr/bin/node','/usr/share/typescript/lib/tsc.js','--ignoreConfig','--strict','--noEmitOnError','--skipLibCheck','--module','nodenext','--outDir','build','src/add.mts']).returncode:sys.exit(86)
+${tools}if subprocess.run([${cli ? "'/usr/bin/tsc'" : "'/usr/bin/node','/usr/share/typescript/lib/tsc.js'"},'--ignoreConfig','--strict','--noEmitOnError','--skipLibCheck','--module','nodenext','--outDir','build','src/add.mts']).returncode:sys.exit(86)
 sys.exit(subprocess.run(['/usr/bin/node','build/add.mjs']).returncode)
 `,
     ],

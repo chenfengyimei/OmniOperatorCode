@@ -18,6 +18,7 @@ buildroot(){
  ln -s usr/bin bin
  chmod 1777 tmp
  tools=( "$binary" /usr/bin/{bash,awk,basename,cut,dirname,make,pwd,sha256sum,tee,tr,uniq,xargs,dash,ls,cat,grep,find,sort,sleep,timeout,wc,env,mkdir,printf,rm,mv,cp,diff,head,tail,sed,git,python3,go,rustc,gcc,g++,as,ld,script,clangd-18} /usr/lib/git-core/git-{receive,upload}-pack "$(gcc -print-prog-name=cc1)" "$(g++ -print-prog-name=cc1plus)" "$(gcc -print-prog-name=collect2)" )
+ tools+=( /usr/bin/{rg,jq,patch,tree,base64,chmod,cmp,date,du,gzip,nl,od,paste,readlink,realpath,seq,split,stat,tar,touch} )
  for tool in "${tools[@]}"; do
    test -x "$tool"
    cp -L --parents "$tool" .
@@ -26,6 +27,7 @@ buildroot(){
  cp -L "$binary" usr/bin/node.tmp
  mv usr/bin/node.tmp usr/bin/node
  ln -s dash usr/bin/sh
+ ln -s python3 usr/bin/python
  # Pin only the JDK runtime, compiler and configuration. Keep the same
  # paths across Debian architecture suffixes. No Maven, downloads or host mounts.
  jdk="/usr/lib/jvm/java-21-openjdk-$(dpkg --print-architecture)"
@@ -54,6 +56,8 @@ buildroot(){
  cp -L --parents /usr/lib/"$arch"/libmvec.so.1 .
  mkdir -p usr/share/typescript
  cp -R "$typescript"/{lib,package.json,LICENSE.txt} usr/share/typescript/
+ printf '%s\n' '#!/bin/sh' 'exec /usr/bin/node /usr/share/typescript/lib/tsc.js "$@"' >usr/bin/tsc
+ chmod 755 usr/bin/tsc
  cp -R /usr/share/go-1.22 usr/share/
  # Pin the Go standard runtime cache inside the image. The test makes
  # a private writable copy for the one offline compiler invocation.

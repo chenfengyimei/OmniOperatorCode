@@ -34,6 +34,20 @@ const systemRoot = process.env['SystemRoot'] ?? 'C:\\Windows';
 const systemPowerShell = join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const nodeDirectory = dirname(process.execPath);
 const windowsPath = [nodeDirectory, join(systemRoot, 'System32')].join(';');
+const compiler = windows
+  ? join(nodeDirectory, '..', 'compiler', 'lib', 'tsc.js')
+  : '/usr/share/typescript/lib/tsc.js';
+
+// Older paired images contain the pinned compiler but no PATH entry.
+// Keep the wrappers in this isolated command, without changing the host,
+// mounting other installations or writing to the source tree.
+function bashArguments(args: string[]) {
+  const init = [
+    'if ! command -v tsc >/dev/null && test -f /usr/share/typescript/lib/tsc.js; then tsc() { /usr/bin/node /usr/share/typescript/lib/tsc.js "$@"; }; fi',
+    'if ! command -v python >/dev/null && test -x /usr/bin/python3; then python() { /usr/bin/python3 "$@"; }; fi',
+  ];
+  return [...args.slice(0, -1), [...init, args.at(-1)].join('\n')];
+}
 
 function windowsEnvironment() {
   const temp = process.env['TEMP'];
@@ -384,6 +398,7 @@ async function runWindowsCheck(
     // Windows PowerShell otherwise chooses its console encoding and may
     // append serialized progress records to the redirected output.
     const shell = program === systemPowerShell;
+    const hasCompiler = shell && existsSync(compiler);
     const started = join(dir, 'started');
     // Use the two inbox modules directly. Cold module discovery can scan
     // other providers or wait for a desktop profile that does not exist in
@@ -406,6 +421,9 @@ async function runWindowsCheck(
               "[IO.File]::WriteAllText($env:OMNI_START,'1') } catch { [Console]::Error.WriteLine('Shell initialization failed: '+$_.Exception.GetType().Name); exit 1 };\n" +
               // PowerShell -Command otherwise collapses nonzero native exit codes to 1.
               "$ErrorActionPreference='Stop'; $global:LASTEXITCODE=0; $OutputEncoding=[Console]::OutputEncoding;\n" +
+              (hasCompiler
+                ? "function tsc { & node $env:OMNI_TSC @args; if ($LASTEXITCODE -ne 0) { throw 'TypeScript check failed' } }\n"
+                : '') +
               args.at(-1) +
               '\nif (!$?) { if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; exit 1 }',
             'utf16le',
@@ -414,7 +432,7 @@ async function runWindowsCheck(
       : args;
     const child = spawn(program, command, {
       cwd,
-      env: shell ? { ...env, OMNI_START: started } : env,
+      env: shell ? { ...env, OMNI_START: started, ...(hasCompiler && { OMNI_TSC: compiler }) } : env,
       stdio: [input, fd, fd],
       windowsHide: true,
       // The built-in PowerShell console host exits before dispatch with
@@ -766,10 +784,12 @@ async function execute() {
         plan.kind === 'test' &&
         program === 'node' &&
         args[0] === '/usr/share/typescript/lib/tsc.js'
-          ? [join(nodeDirectory, '..', 'compiler', 'lib', 'tsc.js'), ...args.slice(1)]
+          ? [compiler, ...args.slice(1)]
           : windows && program === 'node' && args[0] === '--test'
             ? ['--test', '--test-isolation=none', ...args.slice(1)]
-            : args;
+            : diagnostic && !windows
+              ? bashArguments(args)
+              : args;
       const r = await runCheck(
         executable,
         actual,

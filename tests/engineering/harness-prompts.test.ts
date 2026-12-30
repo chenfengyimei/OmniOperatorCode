@@ -65,6 +65,7 @@ test('module and child instructions follow the approved shell only for a live co
       subagentPrompt('command', false, engine),
     ]) {
       expect(prompt).toContain(engine === 'powershell-v1' ? 'Use PowerShell syntax' : 'tool runs Bash');
+      expect(prompt).toContain(engine === 'powershell-v1' ? 'Get-Command' : 'command -v');
       expect(prompt).not.toContain(engine === 'powershell-v1' ? 'tool runs Bash' : 'PowerShell');
     }
     for (const inactive of [

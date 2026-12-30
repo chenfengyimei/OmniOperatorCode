@@ -1207,3 +1207,12 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 修复前 8 个新场景中 3 个失败。修复后运行时循环及结构化工具 92 项、`check:runtime`、`test:runtime` 304 项、`test:web-main` 和 `test:web-modules` 通过。覆盖纠正后仅提交一次、无进展停止、旧策略、重复 JSON 键、权限拒绝、批次及用量未知。
 - `OMNI_MODULE_PARALLEL=1` 运行 `scripts/web-modules.test.mjs --dedicated-guest`。Chromium、回环脚本模型和专属 VZ Linux ARM64 实跑。空目录三模块、同三个 Worker 续改、子代理命令、62 秒构建、测试失败修复、独立复验与写回，10 次桥接，HTTP、DOM、SVG 数值 12 → 76。续改时单 Worker 收到一次无效时限的提醒，重新选择 Node 版本检查成功，又纠正三次编辑参数。没有重复启动调查。
 - 初次工具探测要求所有镜像都有 Java，专属旧镜像返回 9。改为逐项报告实际清单。镜像 `8b379105fc6d` 可发现 sh、Bash、Git、Make、grep、find、awk、sed、Node、Python、Go、Rust 和 C/C++，实跑 Python 与 TypeScript 6.0.3，缺少 java 和 javac。另核对原有独立配对 `db97b201e5e4`，用 `OMNI_MODULE_LANGUAGE=java` 实跑失败、修复、复验、写回，测试文件未改。未改写任何已有配对。仅探测到命令名不能证明编译成功。未调用外部模型，未据此核销桌面平台或任意规模自主开发。
+
+## O03 与 O06 隔离命令工具链
+
+[Windows x64 专项 52780036901](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52780036901) 在 `3634e5b` 通过。Windows Server 2025 实跑 AppContainer、Edge 首次使用、产品目录和临时 NSIS 安装后的 Electron。Super 使用中文输入、目录与期限执行 PowerShell，验证、写回并由 Main 总结。网关、守护与项目进程无附着控制台。退出和卸载后快捷方式移除，工作区保留。伪造的 WSL 可执行文件被拒绝，合成配对元数据切换及恢复内置运行时通过。没有启动真实 WSL2。
+
+2026-12-30，基于 `edd0df4`，暂存源码和脚本差异指纹 `ab30f0c4224e19d3e39be690f77e947149386ef1`。见 [ADR-407](../decisions/README.md#adr-407-隔离终端的工具链入口)。macOS ARM64、Node 24.16.0、pnpm 11.25.0。
+
+- 构建、`check:sandbox`、`test:integration` 52 项通过和 4 项条件跳过，团队脚本及提示、产品、循环定向 100 项通过。覆盖 Windows 临时路径的三种文本表示、重投影不变、工具语法、可用性提示和模型计量。
+- Chromium 和 VZ 专用 Linux ARM64 配对 `db97b201e5e4`，使用脚本模型重复并行三模块 10 次桥接和相同 Worker 续改。子代理通过 Bash 直接调用 python、tsc，确认 TypeScript 6.0.3 及 java、javac 入口。此旧镜像缺少 rg、jq、patch、tree。三份镜像脚本通过 bash 语法检查。新增 Windows 命令与 Linux 新镜像的实测单独记录。

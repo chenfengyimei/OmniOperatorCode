@@ -39,8 +39,10 @@ export const moduleProposalPrompt =
 // The CP tool ID is stable across platforms. Only the approved engine,
 // never user text or the UI host's OS, determines the syntax.
 export function shellPrompt(shell: DiagnosticShell | undefined) {
-  if (shell === 'powershell-v1') return 'The bash tool runs Windows PowerShell. Use PowerShell syntax.';
-  if (shell === 'bash-v1') return 'The bash tool runs Bash.';
+  if (shell === 'powershell-v1')
+    return 'The bash tool runs Windows PowerShell. Use PowerShell syntax. Check uncertain tools with Get-Command. Use cmd.exe /d /c for cmd syntax.';
+  if (shell === 'bash-v1')
+    return 'The bash tool runs Bash in Linux. Check uncertain tools with command -v. Use the installed toolchain.';
   return 'Follow the shell syntax in the bash tool description.';
 }
 

@@ -437,7 +437,8 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     timeoutMs: 105000,
     stdin: 'console.log(1, String(1).repeat(2097152)); console.log("build-ok")',
   };
-  const probeTools = 'sh bash git make grep find awk sed node python3 go rustc gcc g++ java javac';
+  const probeTools =
+    'sh bash git make grep find awk sed node tsc python python3 go rustc gcc g++ java javac rg jq patch tree';
   const probe = [
     'set -e',
     'test -f frontend/index.html',
@@ -446,8 +447,8 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     'for tool in ' +
       probeTools +
       '; do command -v "$tool" >/dev/null && echo "+$tool" || echo "-$tool"; done',
-    'if command -v python3 >/dev/null; then python3 -c \'print("python-ok")\'; fi',
-    'if test -f /usr/share/typescript/lib/tsc.js; then node /usr/share/typescript/lib/tsc.js --version; fi',
+    'if command -v python3 >/dev/null; then python -c \'print("python-ok")\'; fi',
+    'tsc --version',
   ].join('; ');
   const probeReport = '发现前端初始页面，已检查 Bash。';
   let probing = 0,
@@ -816,7 +817,8 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         const inventory = result.output.trim().split(/\r?\n/);
         for (const name of probeTools.split(' '))
           assert(inventory.includes('+' + name) || inventory.includes('-' + name));
-        assert(inventory.includes('+bash') && inventory.includes('+node'));
+        for (const name of ['bash', 'node', 'tsc']) assert(inventory.includes('+' + name));
+        assert(inventory.includes('Version 6.0.3'));
         if (inventory.includes('+python3')) assert(inventory.includes('python-ok'));
         console.log('Subagent tool inventory', inventory.join(' '));
         return { summary: probeReport, action: 'finish' };

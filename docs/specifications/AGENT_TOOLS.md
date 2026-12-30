@@ -36,6 +36,19 @@
 - 退出码 0、非零、无法判定分别对应通过、失败和未确认。超时、取消或缺失回执不能算作通过，不能据此自动重复提交。命令成功也不能代替交付前的单元测试。
 - 普通开发流程要求可核对的候选修改和测试。独立的纯命令任务、持续交互式终端、任意宿主工具和联网安装依赖仍未由该接口提供。
 
+## 工具链怎么查
+
+同一台电脑上的不同配对可能使用不同镜像。让 Worker 在执行任务的副本中按需检查工具。版本查询只能说明当前入口能启动，项目是否能构建还要看实际构建、检查和退出码。
+
+| 当前终端 | 查看可用命令 | 示例 |
+| --- | --- | --- |
+| Windows PowerShell | `Get-Command node,tsc,cmd.exe` | `tsc --version`、`cmd.exe /d /c echo ok` |
+| Linux Bash | `command -v node tsc python3 git rg jq javac` | `python -V`、`tsc --version`、`git diff --no-index a.txt b.txt` |
+
+新版执行端把已配对的 TypeScript 编译器提供为 `tsc`。Windows 在受管 PowerShell 内提供此函数。Bash 在已有镜像缺少入口时调用镜像内的编译器和 Python 3。函数只在当次命令中生效。新构建的 Linux 镜像还提供独立的 `tsc`、`python`、`rg`、`jq`、`patch`、`tree` 和常用文件工具。更新运行时不会自动替换既有镜像。Windows 内置环境不假定已安装 Git、Python、JDK 或 WSL。
+
+当模型给已声明的可选工具传入不合规范的参数时，受管 Worker 可在已确认没有提交、用量已结算的情况下做一次新的决策。持续填错会停下。工具已经执行的失败和回执未知的情况分别按实际回执处理。
+
 执行证据和未覆盖平台见[工程命令复验](../acceptance/OPTIMIZATION.md#o03-与-o06-工程命令复验)与 [R359](../risks/REGISTER.md#r359-命令平台与回执边界)。
 
 ## 在设置中切换

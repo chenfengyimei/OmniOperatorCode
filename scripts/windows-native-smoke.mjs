@@ -415,6 +415,14 @@ if (process.argv[2] === 'cancel') {
   );
   assert.equal(native.exit, 0);
   assert.equal(native.output.trim(), process.version);
+  const languages = await shell(
+    'Get-Command tsc -ErrorAction Stop | Out-Null; tsc --version; cmd.exe /d /c echo cmd-ok',
+  );
+  assert.equal(languages.exit, 0);
+  assert.match(languages.output, /Version 6\.0\.3\s+cmd-ok/);
+  const invalidFlags = await shell('tsc --omni-invalid-test-flag');
+  assert.equal(invalidFlags.status, 'failed');
+  assert.match(invalidFlags.output, /TS5023/);
   const subdir = await shell(
     "if (!(Test-Path -LiteralPath 'app.test.cjs')) { exit 6 }; [Console]::Out.Write([IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.Encoding]::UTF8).ReadToEnd())",
     { cwd: 'test', stdin: '标准输入 + "quotes"' },

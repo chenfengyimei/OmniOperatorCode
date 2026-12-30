@@ -145,6 +145,9 @@ try {
   const declared = { state: 'declared', model: 'matched', suite: 'fixed', mcp: 'none' };
   for (const diagnostic of ['powershell-v1', 'bash-v1']) {
     const capabilities = workerCapabilityContext({ view: declared, diagnostic });
+    assert.match(capabilities, /Create needs approved roots/);
+    assert.match(capabilities, /No persistent terminal or host tools/);
+    assert.doesNotMatch(capabilities, /read, edit, create/);
     assert.match(
       capabilities,
       diagnostic === 'powershell-v1' ? /offline Windows PowerShell/ : /offline Bash/,
@@ -167,6 +170,14 @@ try {
   assert.deepEqual(diagnostics({ diagnostic: 'bash-v1', verification: 'recheck' }), []);
   assert.deepEqual(diagnostics({ diagnostic: 'bash-v1' }), ['bash']);
   assert.equal(diagnosticOutput('\u001b[31m/tmp/job-abc123/test.js:5\u001b[0m'), './test.js:5');
+  const temp = 'C:\\Users\\测试 用户\\AppData\\Local\\Temp\\omni-win-KQ3BJ1\\temp\\job-AbC123';
+  for (const dir of [temp, temp.replaceAll('\\', '/'), temp.replaceAll('\\', '\\\\')]) {
+    const relative = diagnosticOutput('at fn (' + dir + '\\main.js:4:5)');
+    assert.equal(relative, 'at fn (./main.js:4:5)');
+    assert.equal(diagnosticOutput(relative), relative);
+    assert.equal(diagnosticOutput(dir), './');
+  }
+  assert.equal(diagnosticOutput('C:/code/job-abc123/test.js'), 'C:/code/job-abc123/test.js');
   for (const text of [
     'authorization: hidden',
     'token="hidden"',

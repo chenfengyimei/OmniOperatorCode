@@ -95,7 +95,7 @@ export function fitsConsultation(current: Consultation, text: string, window: nu
  * gates a real build request.
  */
 export function workerCapabilityContext({ view: readiness, diagnostic }: EnvironmentSnapshot): string {
-  const tools = ['read', 'edit', 'create', 'test'];
+  const tools = ['read', 'edit', 'test'];
   let status: string;
   let availability: string;
   if (readiness.state !== 'declared') {
@@ -115,10 +115,10 @@ export function workerCapabilityContext({ view: readiness, diagnostic }: Environ
   return [
     'WORKER CAPABILITY INVENTORY (trusted host data)',
     '- Chat tools: none. Super coordinates Workers. Work runs one developer directly.',
-    `- Worker assignment tools when build is admitted: ${tools.join(', ')}.`,
+    `- Worker assignment tools when build is admitted: ${tools.join(', ')}. Create needs approved roots. Module search, coordination and investigation delegation depend on the assignment.`,
     ...(diagnostic && readiness.state === 'declared' && readiness.model === 'matched'
       ? [
-          `- Eligible Workers may get offline ${diagnostic === 'powershell-v1' ? 'Windows PowerShell' : 'Bash'} in a temporary copy. Check actual tools and receipts.`,
+          `- Eligible Workers may get offline ${diagnostic === 'powershell-v1' ? 'Windows PowerShell' : 'Bash'} in a temporary copy. No persistent terminal or host tools. Verify availability in this environment before claiming a command is installed or ran.`,
         ]
       : []),
     `- Declared execution environment: ${status}. ${availability}`,
