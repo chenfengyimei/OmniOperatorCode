@@ -91,15 +91,17 @@ export function previewTurn(
             : error.reason === 'TARGET_EXISTS'
               ? 'exists'
               : 'scope'
-        : code === 'CONFLICT'
-          ? 'stale'
-          : code === 'BUDGET'
-            ? 'limit'
-            : !view.tokens
-              ? 'model'
-              : inspect
-                ? 'scope'
-                : 'environment';
+        : direct && code === 'SUPER_REQUIRED'
+          ? 'superRequired'
+          : code === 'CONFLICT'
+            ? 'stale'
+            : code === 'BUDGET'
+              ? 'limit'
+              : !view.tokens
+                ? 'model'
+                : inspect
+                  ? 'scope'
+                  : 'environment';
   }
   return turnPreview(view);
 }

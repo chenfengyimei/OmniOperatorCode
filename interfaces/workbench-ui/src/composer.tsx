@@ -153,6 +153,11 @@ export function Composer({
         (preparation.showInspection || !buildIssue) && (
           <Preview
             view={preflight.layout ?? undefined}
+            switchToSuper={
+              mode === 'work' && editor.allowedModes.includes('build') && !unavailable && !queuedSend
+                ? () => editor.write(value, 'build')
+                : undefined
+            }
             openBudget={tools.budgets && tools.allow('work') ? tools.openBudget : undefined}
             pending={preflight.pending}
             en={en}

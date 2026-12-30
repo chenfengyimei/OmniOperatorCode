@@ -76,7 +76,7 @@ import {
   toolTraceSchema37,
   tracePageSize,
   turnPointSchema,
-  turnPreviewSchema39,
+  turnPreviewSchema43,
   wire,
   workerSessionSchema,
   workerStepSchema35,
@@ -229,7 +229,7 @@ export { candidateLimits, candidateFileLimit, maxRequests, maxTeamSize, minReque
 export const budgetPolicy = checker<BudgetPolicy>(budgetPolicySchema);
 export const budgetCenter = checker<BudgetCenter>(budgetCenterSchema);
 export const developmentTeam = checker<DevelopmentTeam>(developmentTeamSchema39);
-export const turnPreview = checker<TurnPreview>(turnPreviewSchema39);
+export const turnPreview = checker<TurnPreview>(turnPreviewSchema43);
 
 // WB 1.19 reserves these prefixes only at the start of an engineering turn.
 // The gateway checks client capability. The project host alone selects files.

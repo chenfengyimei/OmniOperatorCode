@@ -1960,7 +1960,8 @@ export interface TurnPreview {
     | 'ambiguous'
     | 'exists'
     | 'limit'
-    | 'stale';
+    | 'stale'
+    | 'superRequired';
 }
 
 export interface WorkerThread {

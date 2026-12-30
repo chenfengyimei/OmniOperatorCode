@@ -108,7 +108,7 @@ test('queue entries do not duplicate turns, finished entries and paged-out queue
   assert.deepEqual(rows.shown, [base, later]);
 });
 
-test('a retry only restores a settled, incomplete build to the composer', () => {
+test('restore the draft for a failed build, never an unresolved execution', () => {
   assert.deepEqual(
     modes.map((mode) => textModes[mode]),
     ['Super', 'Work', 'Chat'],
@@ -125,13 +125,14 @@ test('a retry only restores a settled, incomplete build to the composer', () => 
     'BRIDGE_LOST',
     'REQUEST_LIMIT',
     'MODEL_CONTEXT',
+    'MODEL_INTERRUPTED',
   ]) {
     assert(recoverableTurn({ ...base, mode: 'work', state: 'failed', reason }));
     assert(!recoverableTurn({ ...base, mode: 'work', state: 'review', reason }));
     assert(recoverableTurn({ ...base, mode: 'build', state: 'failed', reason }));
     assert(!recoverableTurn({ ...base, mode: 'build', state: 'review', reason }));
   }
-  for (const reason of ['REVIEW', 'MODEL_INTERRUPTED', 'TEST_FAILED'])
+  for (const reason of ['REVIEW', 'TEST_FAILED'])
     assert(!recoverableTurn({ ...base, mode: 'build', state: 'failed', reason }));
   for (const reason of ['MODEL_QUOTA', 'MODEL_RATE_LIMIT', 'MODEL_TIMEOUT', 'MODEL_LIMIT'])
     assert(recoverableTurn({ ...base, mode: 'build', state: 'failed', reason }));

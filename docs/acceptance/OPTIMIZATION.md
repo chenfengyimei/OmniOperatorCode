@@ -986,3 +986,24 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 使用上一节桌面复验所列的专用 ARM64 客机与本地推理配置。显式启用 `OMNI_MODULE_LOST_SETUP=1`。Chromium 的 Python 先用脚本模型验证一次，再用真实 Qwen 执行一次。两次都在丢失设置回包后恢复，初测失败、读取、修复、复测通过并写回。Qwen 另在一个已有工程中按自然语言分派三个模块，一批完成复验、保存和总结。实际推理只连接本机回环服务，测完退出。
 - 桌面脚本最初在模型登记后才拦截，启动中的工作台已在 223 毫秒后完成准备，未能注入故障。核对临时账本并关闭该档案的进程后，把测试拦截提前到连接模型前。实跑 `OMNI_MODULE_LOST_SETUP=1 OMNI_MODULE_PARALLEL=1 OMNI_MODULE_SCREENSHOTS=1 node scripts/web-modules.test.mjs --dedicated-guest <配对目录> --desktop <测试程序>`，丢失回包和三次读取失败后，第 4 次查询确认原键，才允许建立会话与发送。工作台构建 `9adb24cb8480805cd96cbd9292b73e69010242d324a4d28eb3de5a71f271f37a`，随包产品清单 `0f63351e5fc36a3d36e09c856a6b53b0cc91e1e52bacc84be98b4d42da34de0c`。该 macOS 目录是在追加手册说明前生成，本地临时签名核对通过。
 - 同一 Super、脚本模型与真实隔离从默认空目录交付三个模块，原 Worker 并行续改，保留先完成部分并单独修复前端。实际 HTTP、DOM 和 SVG 由 12 更新到 76。原断言只等 Main 总结，截图可能停在右侧加载中。加严后重新执行，Chromium 与重启的 Electron 均核对原前端 Worker ID、原派工运行号、回复、可用输入框和本轮两个变更文件。重启没有新增模型调用或执行桥接，原有 10 次桥接证据均通过。未测 Windows 消费版真机、原生 Linux 图形桌面、外部收费模型或全天运行。Windows 随包冷启动增加了同一故障场景，结果另列。
+
+### 首次配置的安装包复验
+
+2026-12-30，受测提交 `b0c7ca9`。工作台构建 `9adb24cb8480805cd96cbd9292b73e69010242d324a4d28eb3de5a71f271f37a`。本次在 GitHub 手动启动[三平台矩阵](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52677906122)与 [Windows 独立安装作业](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52677910528/job/163024666873)。Node.js 24.16.0，pnpm 11.25.0。
+
+- 独立作业成功。Windows 2025 x64 上的 AppContainer 读、编辑、长文本创建、Node、TypeScript 和 PowerShell 均通过。连续启动五次并分别移走 `compiler/lib/tsc.js` 和 `bin/node.exe`，恢复后保留原范围。随包 Edge 159.0.4402.55 冷启动丢失原回包并连续三次查询不可用，第 4 次按原键找回，首次配置只有一次写入。
+- 同作业另做 NSIS 用户目录安装，核对 Unicode 路径、桌面和开始菜单快捷方式。实际打开安装后的 Electron，进入默认工作区，没有要求选择文件夹。网关、守护进程、项目进程没有控制台。经 Super 派工、读取、编辑、实际 PowerShell、测试、报告及 Main 总结，核对文件已保存。正常退出，卸载后移除程序和快捷方式并保留工作区。这里用本机脚本模型，安装后运行未注入网络故障。
+- 在 macOS ARM64 上交叉生成 Windows 测试包，196,328,252 字节，SHA-256 `13664f5b86f5565decaa67a2763824a0726fa29af103ecc7b551d6cefad7e819`。本地校验候选及内置清单，解包后 1,726 个文件与构建目录比对一致。macOS Electron 成品的 `app-smoke` 和 `web-main-ui --desktop` 复验通过，覆盖中文路径、离线、同版和异版网关、恢复、批量反馈、额度决定、队列、引导与两侧 Worker。后者为合成执行端。交叉生成的安装包与 Windows 作业现场打包分别计证。
+- 主矩阵的 macOS ARM64 通过 1,785 项、跳过 42 项，Ubuntu x64 通过 1,761 项、跳过 66 项。[Windows 主作业](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52677906122/job/163024641628)在 `pnpm run verify` 步骤超过 20 分钟后被取消。作业日志 API 返回 BlobNotFound，整轮归档只有 macOS 和 Ubuntu，无法定位到单个用例。该提交的 Windows 全仓验证未通过，独立安装不抵扣。保留原时限，在下一提交复验。
+
+## O01 与 O07 独立评审预检和断流恢复
+
+2026-12-30，基于 `b0c7ca9`，源码与测试差异指纹 `9903fdb55ce1c332106b832ef5e9854cc6989e8d`，取法同受管任务总额度。见 [ADR-392](../decisions/README.md#adr-392-独立评审预检与模型中断后的草稿)。macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。工作台构建 `6297ce6523fffc6a3a958230cedf25662aa2baa95a1506013f792632d47325dd`。
+
+- 原 Work 预检将工程准入的独立评审要求显示成环境错误。先在 `tests/web/setup.test.ts` 复现，再验证 WB 1.43 返回具体原因，1.19、1.38、1.42 仍阻断，跨模式、只读检查和未知值被拒。新会话切换到 Super 保留原文，切换本身没有创建会话、提交、审批或模型调用。已固定 Work / Chat 的会话提示新建 Super。
+- 更新 `scripts/web-new-project.mjs`，按当前角色、工具参数、初始内容、实际观察和窗口路由核对。模型替身异常保留第一处错误并关闭临时进程。用回环脚本模型和专用 Linux ARM64 客机复验 12 组，包括无修改、缺检查、失败与纠正、提前报告、续改、独立评审、混合会话、Super / Work 断流和自动交付。另从空目录分别验证 HTML、Python、JavaScript、TypeScript、C、C++、Rust、Go 的创建、复验、写回、冲突、续改和撤销。
+- 两次断流均停在 `failed / MODEL_INTERRUPTED`，原用量未知，工作目录不变。Super 和 Work 分别为 4 和 3 次模型调用。重载后恢复原文不增加调用，保留当前模式，不能覆盖草稿或把 Worker 片段带入消息。原生 Linux 留有执行记录的 `review` 分支在本组未测，未开放重试。
+- `pnpm run generate` 复核仅新增预检原因和 1.43 锁，旧锁保留。`check:protocols`、`test:contracts`（253 项）、`check:web`、`test:web`（407 项通过、1 项跳过）、空目录与已有目录的 `web-setup`、`web:smoke`、`test:web-arcs`（只选浏览器 1 项）、`test:web-modules` 通过。全仓 `pnpm run verify` 通过 1,786 项，跳过 42 项。独立内核 Mock 完成一次效果，无残留。
+- macOS 目录包 Electron 45.8.2 清单 `4ca047a4bc5a0aab4e0079324e31c743722386f5168e85f42622d2ddb16e532f`，本地临时签名核对通过。沿用首次配置回执一节的故障和并行选项运行 `web-modules.test.mjs`。原键四读一写，同一 Super 从默认空目录创建三模块，原三个 Worker 并行续改，先保存成功模块，再单独修复前端。Main 查询恢复，子代理执行成功，Bash 从 7 到 0、Node 从 1 到 0，62 秒构建通过，HTTP、DOM 和 SVG 从 12 更新到 76。共核对 10 次执行桥接。Web 和重开的 App 恢复原会话、派工和可用输入框，没有新增模型调用或桥接。`app-smoke`、`web-main-ui --desktop` 另行通过，后者使用合成执行端。
+- 另在本机用 llama.cpp b13733、Qwen3-4B-Instruct-2507 Q4_K_M、32,768 上下文单槽、温度 0、种子 42 实跑。Chromium 接专用客机，分别验证 Python 初检失败后自主读取、纠正、复测保存，以及自然语言分派三模块、同批复验保存。两项都丢弃配置回包并按原键四读一写。没有调用外部收费模型。
+- 在 macOS 交叉生成的 Windows x64 NSIS 测试包为 196,320,479 字节，SHA-256 `b77d302aa078543e2eb496e9fd097f7dd6e354be421a0f09969c753ae8958d3f`。产品清单 `698bc82c097c564160525d5013fea227415a4b9828471d38b6293f7899e52f54`，`app-verify` 和解包后 1,726 个文件比对通过。未做 Authenticode 签名或发布。Windows 消费版真机、原生 Linux 图形桌面、全天运行及物理断电未测。

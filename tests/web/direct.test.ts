@@ -526,6 +526,7 @@ test.each([
   '1.40.0',
   '1.41.0',
   '1.42.0',
+  '1.43.0',
 ] as const)(
   'WB %s restores the target first and reserves setup for current signed direct windows',
   (version) => {

@@ -220,6 +220,10 @@ function projection(body: WebCommand, value: unknown, minor: number) {
         ),
         'VERSION',
       );
+      if (result.issue === 'superRequired') {
+        ensure(body.mode === 'work' && result.kind === 'change', 'CONFLICT');
+        if (minor < 43) return { ...result, issue: 'environment' };
+      }
       return result;
     }
     case 'modelScope':

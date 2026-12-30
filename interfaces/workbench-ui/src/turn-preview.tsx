@@ -55,12 +55,14 @@ export function useTurnPreview(request: Request, query: Query | undefined, scope
 
 export function Preview({
   view,
+  switchToSuper,
   openBudget,
   en,
   automatic,
   pending,
 }: {
   view: TurnPreview | undefined;
+  switchToSuper: (() => void) | undefined;
   openBudget: (() => void) | undefined;
   en: boolean;
   automatic: boolean;
@@ -101,6 +103,13 @@ export function Preview({
       : '文件或行数要求有冲突。你希望修改哪个文件，需要多少行？',
     coverage: en ? 'This check misses a requested file.' : '当前检查没有覆盖全部指定文件。',
     environment: en ? 'Check the execution environment and model.' : '我暂时无法开始修改，消息已保留。',
+    superRequired: switchToSuper
+      ? en
+        ? 'This project requires Super for independent review. Your draft will stay here.'
+        : '项目要求独立评审，需要使用 Super。切换后会保留草稿。'
+      : en
+        ? 'This project requires independent review. Start a new Super conversation. Your draft is still here.'
+        : '项目要求独立评审。请新建 Super 会话，当前草稿已保留。',
     model: en ? 'Check the selected model.' : '当前模型暂不可用，可以换一个模型继续。',
     stale: en ? 'The project or selection changed. Rescan or refresh.' : '项目内容有变化，请重试。',
     exists: en
@@ -116,6 +125,11 @@ export function Preview({
     return (
       <p role="status" className="build-preflight warning">
         <span>{problems[view.issue]}</span>
+        {view.issue === 'superRequired' && switchToSuper && (
+          <button type="button" className="outline" disabled={pending} onClick={switchToSuper}>
+            {en ? 'Switch to Super' : '切换到 Super'}
+          </button>
+        )}
         {changeBudget}
       </p>
     );

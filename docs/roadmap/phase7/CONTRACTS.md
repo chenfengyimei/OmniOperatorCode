@@ -538,3 +538,7 @@ WB12 的 `workerThread` 最多返回 256 次调用及 256 条操作，`workerSte
 ## WB 1.42 · Windows 原生环境
 
 WB19 的 `buildOptions.platform` 增加 `windows`，表示 Windows x64 默认的 PowerShell 与 AppContainer。用户显式登记的桥接环境仍显示 `wsl2`。工作台、桌面共用客户端和网关一起协商版本。1.11–1.41 客户端收到原生环境时投影为 `other`，旧版时长与文件上限不变。没有新写命令、路径字段或授信，保留 1.41 及以前的锁与原档案。引擎目录由本机选择器确认，浏览器不能指定程序或目录。
+
+## WB 1.43 · Work 独立评审预检
+
+WB19 的只读 `turnPreview` 新增阻断原因 `superRequired`。仅当 `mode=work`、`kind=change` 且工程准入返回 `SUPER_REQUIRED` 时使用。1.19–1.42 的网关投影仍为 `environment`。新版共享工作台按实际会话允许的模式提供切换或新建会话的提示。切换只编辑草稿，不允许客户端代替宿主批准、提交或重新分派。本次保留全部旧锁、写命令和工程执行门禁。见 [ADR-392](../../decisions/README.md#adr-392-独立评审预检与模型中断后的草稿)。

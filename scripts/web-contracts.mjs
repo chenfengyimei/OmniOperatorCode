@@ -117,6 +117,7 @@ const {
   turnPreviewSchema,
   turnPreviewSchema38,
   turnPreviewSchema39,
+  turnPreviewSchema43,
   eighteenthIPC,
   eighteenthRequest,
   seventeenth,
@@ -269,6 +270,7 @@ await check('1.38.0', catalogue38, wire('1.38.0', catalogue38), local(catalogue3
 await check('1.39.0', catalogue39, wire('1.39.0', catalogue39), local(catalogue39));
 await check('1.40.0', catalogue40, wire('1.40.0', catalogue40), local(catalogue40));
 await check('1.41.0', catalogue41, wire('1.41.0', catalogue41), local(catalogue41));
+await check('1.42.0', catalogue41, wire('1.42.0', catalogue41), local(catalogue41));
 await check(latest, currentCatalogue, requestSchema, ipcSchema);
 assert.deepEqual(checked, Object.keys(protocolCatalogues));
 async function check(version, catalogue, requestSchema, ipcSchema) {
@@ -340,7 +342,14 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     }),
     ...(minor >= 20 && { WorkerSession: workerSessionSchema }),
     ...(minor >= 19 && {
-      TurnPreview: minor >= 39 ? turnPreviewSchema39 : minor >= 38 ? turnPreviewSchema38 : turnPreviewSchema,
+      TurnPreview:
+        minor >= 43
+          ? turnPreviewSchema43
+          : minor >= 39
+            ? turnPreviewSchema39
+            : minor >= 38
+              ? turnPreviewSchema38
+              : turnPreviewSchema,
     }),
     ...(minor >= 15 && {
       WorkerThread:

@@ -33,10 +33,10 @@ export function ResumeTurn({
   const { session, id, revision, mode, state } = run;
   const [record, set] = useState<TurnPoint | null>();
 
-  // Build failures have no partial prose to continue. Restore the original
-  // request directly so a deterministic worker failure never leaves the
-  // composer without an actionable next step.
-  const read = restore.supported && restore.active && !engineeringMode(mode);
+  // An interrupted provider can leave an unknown charge even when there is
+  // no project effect. Read its usage, never copy Worker prose into a draft.
+  const build = engineeringMode(mode);
+  const read = restore.supported && restore.active && (!build || run.reason === 'MODEL_INTERRUPTED');
   useEffect(() => {
     if (!read || record !== undefined) return;
     const controller = new AbortController();
@@ -52,7 +52,7 @@ export function ResumeTurn({
     return () => controller.abort();
   }, [read, request, project, session, id, revision, state, mode, record]);
   const point = record?.revision === revision && record.run === id ? record : undefined;
-  const partial = point?.partial ?? (restore.supported ? '' : streamed);
+  const partial = build ? '' : (point?.partial ?? (restore.supported ? '' : streamed));
   const split = referenceStart(run.input);
   const original = split < 0 ? run.input : run.input.slice(0, split);
   const next = useMemo(() => continuation(original, partial, en), [original, partial, en]);

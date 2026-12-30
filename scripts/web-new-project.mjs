@@ -22,6 +22,11 @@ import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { startWeb } from '@omnioperator/web-gateway';
 import { chromium } from 'playwright-core';
+import {
+  mainDispatchPrompt,
+  mainReportPrompt,
+  workerPrompt,
+} from '../product/composition/dist/harness-prompts.js';
 import { launchDocument } from '../services/web/dist/desktop.js';
 import { engineRegistration } from '../services/web/dist/directory.js';
 import { reviewControls } from './web-review-controls.mjs';
@@ -96,29 +101,32 @@ assert(!(repair || failedTest) || existing);
 const steps = repair
   ? ['read', 'edit', 'test', 'read', 'edit', 'test']
   : noChange
-    ? ['read', 'test']
+    ? ['read']
     : noTest
       ? ['read', 'edit']
       : early
         ? ['read', null, 'edit', null, 'test']
         : ['read', 'edit', 'test'];
 const summaries = Number(!direct && !noChange && !noTest && !failedTest && !disconnect);
-const expectedCalls =
-  steps.length + (noChange || noTest ? 4 : 2) - Number(direct) + Number(independent) + summaries;
+// A premature report can prompt two corrections. A failed check also
+// redirects one report to a fresh read, without asking the model to read.
+const reports = failedTest ? 4 : noChange || noTest ? 3 : 1;
+const expectedCalls = steps.length + reports + Number(!direct) + Number(independent) + summaries;
 const python = language === 'python';
 const protectEdit = process.argv.includes('--edited');
 const initial = existing ? [file] : python ? ['.git'] : [];
 let calls = 0,
   actions = 0,
   completed = false;
-const server = createServer(async (req, res) => {
+async function reply(req, res) {
   assert.equal(req.url, '/v1/chat/completions');
   assert(!req.headers.authorization);
   let text = '';
+  req.setEncoding('utf8');
   for await (const chunk of req) text += chunk;
   const body = JSON.parse(text);
   const system = body.messages.find((m) => m.role === 'system').content;
-  const reporting = system.includes('reporting a verified isolated candidate');
+  const reporting = system.includes(mainReportPrompt);
   if (reporting || system.includes('Chat mode')) {
     if (reporting) {
       assert(!(second ? nextDirect : direct));
@@ -126,7 +134,7 @@ const server = createServer(async (req, res) => {
       assert(JSON.stringify(body.messages).includes('workerNote'));
       calls++;
     } else {
-      assert(mixed && chats === 0 && calls === 0);
+      assert((mixed || independent) && chats === 0 && calls === 0);
       chats++;
     }
     assert(!body.tools?.length);
@@ -148,26 +156,56 @@ const server = createServer(async (req, res) => {
     res.end('data: [DONE]\n\n');
     return;
   }
-  const worker = system.includes('Work inside the candidate only.');
-  assert.equal(system.includes('New project. Create ' + file), worker && !existing);
+  const worker = system.includes(workerPrompt);
+  assert.equal(
+    system.includes('\nCreate ' + file + '. These files exist only as temporary starters'),
+    worker && !existing,
+  );
   const reviewer = system.includes('Independent reviewer.');
-  assert.equal(system.includes('Main in Super mode'), !worker && !reviewer);
+  assert.equal(Number(system.includes(mainDispatchPrompt)) + Number(worker) + Number(reviewer), 1);
   const action = worker ? (second ? ['read', 'edit', 'test'] : steps)[actions++] : null;
   const tools = body.tools?.map((t) => t.function.name) ?? [];
   const prior = body.messages.filter((m) => m.role === 'tool');
   const before = second ? output : repair && prior.length >= 3 ? broken : original;
   const after = second ? updated : failedTest || (repair && prior.length < 3) ? broken : output;
-  if (worker && !noChange) {
+  if (worker) {
+    const schema = (name) => body.tools?.find((t) => t.function.name === name)?.function.parameters;
+    if (tools.length) {
+      assert.equal(tools.includes('bash'), !independent);
+      if (!independent) {
+        assert.match(system, /The bash tool runs Bash/);
+        assert.deepEqual(schema('bash').required, ['command']);
+      }
+      assert.equal(tools.includes('create'), !independent);
+      if (tools.includes('create')) assert.match(system, /Directory roots:/);
+      if (tools.includes('delegate')) {
+        assert(tools.includes('read'));
+        assert.deepEqual(
+          schema('delegate').properties.kind.enum,
+          independent ? ['explore', 'test'] : ['explore', 'test', 'command'],
+        );
+      }
+      assert.equal(new Set(tools).size, tools.length);
+    }
+    const activeTools = [['read'], ['edit'], ['read', 'test']];
+    const sequence = repair || failedTest ? [...activeTools, ...activeTools, []] : [...activeTools, []];
     assert.deepEqual(
-      tools,
-      (repair || failedTest
-        ? [['read'], ['edit'], ['test'], ['read'], ['edit'], ['test'], []]
-        : [['read'], ['edit'], ['test'], []])[prior.length],
+      tools.filter((name) => !['create', 'bash', 'delegate'].includes(name)),
+      sequence[prior.length],
     );
-    if (action === 'edit') {
+    assert.equal(tools.includes('delegate'), !prior.length);
+    if (action) {
+      assert(schema(action));
+      if (action === 'read' || action === 'edit')
+        assert.deepEqual(schema(action).properties.file.enum, [file]);
+      if (action === 'edit') assert.deepEqual(schema(action).properties.expected.enum, ['observed']);
+      if (action === 'test') assert.deepEqual(schema(action).properties.suite.enum, ['unit']);
+    }
+    if (prior.length === 1 || prior.length === 4) {
       const data = JSON.parse(JSON.parse(prior.at(-1).content).untrustedData);
       assert.equal(data.file, file);
-      assert.equal(data.text, before);
+      assert.equal(data.expected, 'observed');
+      assert.equal(data.text, failedTest && prior.length === 4 ? broken : before);
     }
     if (prior.length === 3 || prior.length === 6)
       assert.equal(
@@ -248,13 +286,22 @@ const server = createServer(async (req, res) => {
   ])
     res.write('data: ' + JSON.stringify(f) + '\n\n');
   res.end('data: [DONE]\n\n');
+}
+let failure, browser, web, page, daemon, client;
+const server = createServer((req, res) => {
+  reply(req, res).catch((error) => {
+    failure ??= error;
+    console.error(error);
+    if (res.headersSent) return res.destroy();
+    res.writeHead(500);
+    res.end();
+  });
 });
-server.listen(0, '127.0.0.1');
-await once(server, 'listening');
-const daemon = await startDaemon(root);
-const client = await connect({ root, start: false });
-let browser, web, page;
 try {
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  daemon = await startDaemon(root);
+  client = await connect({ root, start: false });
   mkdirSync(path);
   if (existing) writeFileSync(join(path, file), original, { flag: 'wx' });
   if (python)
@@ -326,7 +373,7 @@ try {
   assert.deepEqual(await selector.locator('button').allTextContents(), ['Super', 'Work', 'Chat']);
   const owner = page.locator('main .chat-owner');
   let chatSession;
-  if (mixed) {
+  if (mixed || independent) {
     await button('Chat', selector).click();
     await owner.filter({ hasText: '聊天' }).waitFor();
     await page.locator('.composer textarea').fill('帮我想一下官网的目标');
@@ -342,15 +389,33 @@ try {
   }
   if (independent) {
     await button('Work', selector).click();
-    await page.locator('.composer textarea').fill(objective);
-    const rejected = await ok('submit', () => page.locator('.composer .send:enabled').click());
-    assert.equal((await p.run(rejected.id).result(AbortSignal.timeout(12000))).reason, 'SUPER_REQUIRED');
-    assert.deepEqual(await p.approvals(), []);
+    const input = page.locator('main .composer textarea');
+    const writes = [];
+    page.on('request', (req) => {
+      if (!req.url().endsWith('/workbench/v1')) return;
+      const { action } = req.postDataJSON().body;
+      if (['create', 'submit', 'decide'].includes(action)) writes.push(action);
+    });
+    await input.fill(objective);
+    await page.getByText(/项目要求独立评审。请新建 Super 会话/).waitFor();
     assert.deepEqual(await selector.locator('button').allTextContents(), ['Work', 'Chat']);
-    await page.getByText(/请新建 Super 会话/).waitFor();
+    assert.equal(await button('切换到 Super').count(), 0);
+    assert(await page.locator('main .composer .send').isDisabled());
+    assert.equal(await input.inputValue(), objective);
     await button('在当前项目新建会话').click();
-    await page.waitForURL(/\/c\/new$/);
-    await button('Super', selector).click();
+    await page.waitForURL(/\/c\/new(?:\/tabs\/.*)?$/);
+    await button('Work', selector).click();
+    assert.equal(await input.inputValue(), '');
+    await input.fill(objective);
+    await page.getByText(/项目要求独立评审，需要使用 Super/).waitFor();
+    assert(await page.locator('main .composer .send').isDisabled());
+    await button('切换到 Super').click();
+    await button('Super', selector).and(page.locator('[aria-pressed="true"]')).waitFor();
+    await page.locator('main .composer .send:enabled').waitFor();
+    assert.equal(await input.inputValue(), objective);
+    assert.equal(calls, 0);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(await p.approvals(), []);
   } else await button(choice, selector).click();
   await owner.filter({ hasText: direct ? '工作会话' : '主会话' }).waitFor();
   const starter = page.locator(
@@ -372,9 +437,7 @@ try {
   }
   const run = await send(objective);
   const turn = page.locator('[data-turn="' + run.id + '"]');
-  if (automatic) {
-    await turn.getByText(/已在当前项目新建/).waitFor({ timeout: 90000 });
-  } else {
+  if (!automatic) {
     assert.equal(calls, 0);
     const [ticket] = await p.approvals();
     assert.deepEqual(ticket.scope.spec.files, [file]);
@@ -382,6 +445,7 @@ try {
     await approve(run);
   }
   const result = await run.result(AbortSignal.timeout(141000));
+  if (failure) throw failure;
   const turns = () => call({ action: 'thread', session: result.session, after: 0, watermark: 0 });
   if (mixed) assert.equal(result.session, chatSession);
   assert.equal((await turns()).items[0].mode, mode);
@@ -397,6 +461,10 @@ try {
   });
   if (automatic) {
     assert.equal(result.state, 'completed');
+    await turn
+      .getByText(/已在当前项目新建/)
+      .first()
+      .waitFor({ timeout: 90000 });
     assert.equal(calls, expectedCalls);
     assert.deepEqual(automaticActions, ['submit']);
     assert.deepEqual(await p.approvals(), []);
@@ -406,12 +474,39 @@ try {
     console.log({ choice, automaticActions, build: web.build });
     completed = true;
   } else if (disconnect) {
-    assert.equal(result.state, 'review');
+    // Native execution retains a local execution reference. A bridge
+    // interrupted before a verified handoff leaves only a model charge here.
+    const native = process.platform === 'linux';
+    assert.equal(result.state, native ? 'review' : 'failed');
+    assert.equal(result.reason, 'MODEL_INTERRUPTED');
     assert.equal(calls, 4 - Number(direct));
     assert.equal(review, undefined);
     assert.deepEqual(readdirSync(path), initial);
     if (existing) assert.equal(readFileSync(target, 'utf8'), original);
-    assert.equal(await button('恢复到输入框', turn).count(), 0);
+    await turn
+      .getByText(/模型连接中断/)
+      .first()
+      .waitFor();
+    const point = await call({ action: 'turnPoint', session: result.session, run: run.id });
+    assert.equal(point.usage, 'unknown');
+    if (native) {
+      assert.equal(await button('恢复到输入框', turn).count(), 0);
+    } else {
+      await turn.getByText(/原请求用量未确认/).waitFor();
+      await page.reload();
+      await turn.getByText(/原请求用量未确认/).waitFor();
+      assert.equal(await button('从断点继续', turn).count(), 0);
+      const draft = page.locator('main .composer textarea');
+      await draft.fill('不要替换我');
+      assert(await button('恢复到输入框', turn).isDisabled());
+      assert.equal(await draft.inputValue(), '不要替换我');
+      await draft.fill('');
+      await button('恢复到输入框', turn).click();
+      assert.equal(await draft.inputValue(), objective);
+      assert.equal(await button(choice, selector).getAttribute('aria-pressed'), 'true');
+      assert.equal((await turns()).items.length, 1);
+      assert.equal(calls, 4 - Number(direct));
+    }
     assert.deepEqual(errors, []);
     completed = true;
   } else if (noChange || noTest || failedTest) {
@@ -419,7 +514,9 @@ try {
     if (process.platform !== 'linux') assert(info.bridges.find((b) => b.run === run.id)?.verified);
     assert.equal(result.reason, noTest || failedTest ? 'NO_PROGRESS' : 'NO_CHANGE');
     const trace = await call({ action: 'toolTrace', run: run.id });
-    assert.equal(trace.operations.length, steps.length);
+    // After an unsuccessful check, the host can redirect a premature report
+    // into one read of the source. No second edit or test is implied.
+    assert.equal(trace.operations.length, steps.length + Number(failedTest));
     assert(trace.operations.every((item) => item.result && item.stop));
     const summary = await call({ action: 'overview', run: run.id, after: 0, watermark: 0 });
     assert.equal(summary.items[0].attention, 'failed');
@@ -510,7 +607,7 @@ try {
       await owner.filter({ hasText: '工作会话' }).waitFor();
       assert.deepEqual(await selector.locator('button').allTextContents(), ['Work', 'Chat']);
       await button('在当前项目新建会话').click();
-      await page.waitForURL(/\/c\/new$/);
+      await page.waitForURL(/\/c\/new(?:\/tabs\/.*)?$/);
       await button('Super', selector).click();
       await owner.filter({ hasText: '主会话' }).waitFor();
     }
@@ -593,12 +690,16 @@ try {
     });
     completed = true;
   }
+  if (failure) throw failure;
+} catch (error) {
+  completed = false;
+  throw failure ?? error;
 } finally {
   if (!completed) await page?.screenshot({ path: join(base, 'error.png') }).catch(() => {});
   await browser?.close();
   await web?.close();
-  client.close();
-  await daemon.close();
+  client?.close();
+  await daemon?.close();
   server.close();
   if (completed) rmSync(base, { recursive: true, force: true });
   else console.log('Retained trial', base);

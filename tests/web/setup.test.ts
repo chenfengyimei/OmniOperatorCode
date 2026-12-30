@@ -375,6 +375,15 @@ test('build setup binds a private installation, current index, file scope and a 
       writable: 1,
     });
     write(file, JSON.stringify({ ...cfg, independentReview: true }));
+    const preview = { action: 'turnPreview', text: 'Repair a local edit' } as const;
+    expect(await call({ ...preview, mode: 'work' })).toMatchObject({
+      issue: 'superRequired',
+      requests: 0,
+      tools: 0,
+      writable: [],
+    });
+    expect(await call({ ...preview, mode: 'build' })).toMatchObject({ issue: 'none' });
+    expect(await p.approvals()).toEqual([]);
     const conversation = await call<{ id: string; revision: number }>({
       action: 'create',
       title: 'Direct work',

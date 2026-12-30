@@ -119,6 +119,7 @@ export function recoverableTurn(run: Pick<Run, 'mode' | 'state' | 'reason'>) {
       run.state === 'failed' &&
       ([
         'BRIDGE_LOST',
+        'MODEL_INTERRUPTED',
         'PLAN_REJECTED',
         'NO_CHANGE',
         'NO_PROGRESS',

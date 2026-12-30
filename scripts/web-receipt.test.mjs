@@ -18,6 +18,34 @@ import {
   verifiedIntent,
 } from '../interfaces/workbench-ui/src/intent.ts';
 import { assertCorrection } from './web-recheck.mjs';
+import { projectReply } from '../services/web/dist/projection.js';
+
+// A policy refusal for Work is not a permission to dispatch a Super run.
+// Downlevel projections retain the old blocking value without changing the source.
+{
+  const view = {
+    kind: 'change',
+    issue: 'superRequired',
+    environment: 'unavailable',
+    check: 'none',
+    files: [],
+    writable: [],
+    required: [],
+    covered: [],
+    requests: 0,
+    tools: 0,
+    available: 0,
+    tokens: 1,
+    cost: 0,
+  };
+  const project = (version, mode = 'work', value = view) =>
+    projectReply({ version, body: { action: 'turnPreview', mode, text: 'Update homepage' } }, value);
+  for (const v of ['1.19.0', '1.38.0', '1.42.0']) assert.equal(project(v).issue, 'environment');
+  assert.equal(project('1.43.0').issue, 'superRequired');
+  assert.throws(() => project('1.43.0', 'build'), /CONFLICT/);
+  assert.throws(() => project('1.43.0', 'work', { ...view, kind: 'inspect' }), /CONFLICT/);
+  assert.throws(() => project('1.43.0', 'work', { ...view, issue: 'unknown' }), /INVALID/);
+}
 
 for (const kinds of [[], ['apply'], ['undo', 'commit']]) {
   const hint = { kinds, pendingUntil: 0 };

@@ -779,7 +779,7 @@ export const workerSessionSchema = record({
   ...workerSource,
   id: nullable(session),
 });
-const turnPreviewView = (count: number) =>
+const turnPreviewView = (count: number, extraIssues: string[] = []) =>
   record({
     kind: choice('inspect', 'change'),
     files: list(file, count),
@@ -804,6 +804,7 @@ const turnPreviewView = (count: number) =>
       'exists',
       'limit',
       'stale',
+      ...extraIssues,
     ),
   });
 const workTool = choice('read', 'edit', 'test', 'skill', 'symbols', 'mcp_query', 'other');
@@ -1823,6 +1824,8 @@ export const buildOptionsSchema42 = record(
 );
 export const developmentTeamSchema39 = developmentTeamView(maxTeamSize, candidateFileLimit);
 export const turnPreviewSchema39 = turnPreviewView(candidateFileLimit);
+// WB 1.43 distinguishes an incompatible Work mode from a broken environment.
+export const turnPreviewSchema43 = turnPreviewView(candidateFileLimit, ['superRequired']);
 export const workerThreadSchema39 = workerManifest(candidateFileLimit);
 export const catalogue39 = manifestCatalogue(candidateFileLimit).map((command) => {
   const fields = command.schema.properties;
@@ -1945,7 +1948,7 @@ export const catalogue41 = catalogue40.map((command) =>
 export const currentCatalogue = catalogue41;
 // Each public wire version has a pinned command catalogue. Only these exact
 // keys can be negotiated, accepted or used for capability checks.
-export const latestWebVersion = '1.42.0';
+export const latestWebVersion = '1.43.0';
 export const protocolCatalogues = Object.freeze({
   '1.0.0': original,
   '1.1.0': second,
@@ -1989,6 +1992,7 @@ export const protocolCatalogues = Object.freeze({
   '1.39.0': catalogue39,
   '1.40.0': catalogue40,
   '1.41.0': catalogue41,
+  '1.42.0': catalogue41,
   [latestWebVersion]: currentCatalogue,
 });
 export const requestSchema = wire(latestWebVersion, currentCatalogue);
