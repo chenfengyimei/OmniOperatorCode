@@ -18,7 +18,7 @@ import { objectiveLimit, promptBytes } from './model-context.js';
 import { buildResult, recentReviews } from './review.js';
 import { conversationMode } from './session-mode.js';
 import { readSteps } from './team-records.js';
-import { observationSnapshot, operationEvidence, proofSnapshot } from './verification.js';
+import { observationView, operationEvidence, proofSnapshot } from './verification.js';
 import { linkKey, origin, type Source } from './worker-links.js';
 import { memberFor, workerHistory } from './worker-directory.js';
 import { saveMessages, storedMessages, workerPage } from './worker-pages.js';
@@ -227,7 +227,15 @@ export function readWorkerThread(
     'DENIED',
   );
   const entry = storedMessages(db, run);
-  const { developer, reviewer } = entry ?? fresh();
+  const { developer: original, reviewer } = entry ?? fresh();
+  const observed = observationView(db, job, trust, input.text);
+  const developer =
+    observed === undefined
+      ? original
+      : {
+          assignment: original.assignment,
+          report: observed && original.report ? { at: original.report.at, summary: observed.answer } : null,
+        };
   const page = entry && workerPage(db, entry, offset);
   const calls =
     page && display ? terminalCalls(db, run, page, offset, entry?.count === undefined) : (page?.calls ?? []);
@@ -251,26 +259,28 @@ export function readWorkerThread(
   const operations: WorkerThread['operations'] = [];
   let operationCount = 0;
   let files: string[] = [];
-  if (job.state === 'completed' && operationEvidence(db, run, trust).paired) {
-    if (db.get('observation-seal', run)) {
-      const { observations, spec } = observationSnapshot(db, run, trust);
-      operationCount = observations.length;
-      for (const op of observations.slice(offset, offset + workerPageSize)) {
-        const fixed = spec.commandOnly === 'test';
-        operations.push({
-          name: fixed ? 'test' : 'other',
-          test: !fixed || op.exit === null ? null : op.exit === 0 ? 'passed' : 'failed',
-        });
-      }
-    } else {
-      const proof = proofSnapshot(db, run);
-      operationCount = proof.operations.length;
-      for (const op of proof.operations.slice(offset, offset + workerPageSize)) {
-        const test = op.test?.status;
-        operations.push({ name: tool(op.kind), test: test === 'passed' || test === 'failed' ? test : null });
-      }
-      files = recentReviews(db, trust, run)[0]?.changes.map((change) => change.file) ?? [];
+  if (observed) {
+    const { observations, spec } = observed;
+    operationCount = observations.length;
+    for (const op of observations.slice(offset, offset + workerPageSize)) {
+      const fixed = spec.commandOnly === 'test';
+      operations.push({
+        name: fixed ? 'test' : 'other',
+        test: !fixed || op.exit === null ? null : op.exit === 0 ? 'passed' : 'failed',
+      });
     }
+  } else if (
+    observed === undefined &&
+    job.state === 'completed' &&
+    operationEvidence(db, run, trust).paired
+  ) {
+    const proof = proofSnapshot(db, run);
+    operationCount = proof.operations.length;
+    for (const op of proof.operations.slice(offset, offset + workerPageSize)) {
+      const test = op.test?.status;
+      operations.push({ name: tool(op.kind), test: test === 'passed' || test === 'failed' ? test : null });
+    }
+    files = recentReviews(db, trust, run)[0]?.changes.map((change) => change.file) ?? [];
   }
   const total = Math.max(callCount, operationCount);
   requireThat(offset === 0 || (offset > 0 && offset % workerPageSize === 0 && offset < total), 'DENIED');

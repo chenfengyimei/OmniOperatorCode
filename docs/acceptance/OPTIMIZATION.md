@@ -1314,3 +1314,13 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 单独的命名脚本在隔离端从已授权工作目录向上查找，到副本根停止。只传递已选脚本给内置 PowerShell 和 cmd.exe。不授予宿主父目录访问，不在原生失败后重放。普通 Node、PowerShell 或复合表达式仍走原路径。CP12 参数、候选、授权和结果协议不变，回退前先结束在途工作并核对停止凭证。
 - 本机 macOS ARM64、Node 24.16.0、pnpm 11.25.0。构建、Windows 传输、沙盒契约、架构、格式、lint 通过。集成 52 通过、4 跳过，沙盒、工具清单和工作流 80 通过。新增根目录与子目录脚本、缺失脚本、退出 7、无前后置钩子断言。需另在 Windows 运行。
 - `f94955f` 专用 VZ Linux ARM64、Chromium 实跑同一 Super 三模块和并发续改通过。另用已核对权重的本机回环 Qwen3-4B-Instruct-2507 Q4_K_M 与 llama.cpp b13733，16384 单槽、温度 0、种子 42，在浏览器发送 Python 终端任务。Worker 在 backend 获得 Python 版本，三次读取、两次编辑、测试失败后通过、独立复验、写回 76、原测试未变，Main 总结一次。未调用外部模型。
+
+## O10-I 只读命令的完整结果
+
+2026-12-31，基于 `756dd91`，macOS ARM64、Node 24.16.0、pnpm 11.25.0。只调整产品层结果投影，保持 CP12、停止凭据、PD10 和 WB 字段不变。历史摘要仍按原文校验，不写回旧记录。
+
+- [Windows x64 专项 52828088764](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52828088764) 在 `756dd91` 通过。Windows Server 2025 上的 AppContainer 完成命名脚本、子目录查找、缺失、退出 7、长日志、超时和并发权限恢复。Edge 159 分别在源码和打包环境完成默认工作区 Super、PowerShell、cmd.exe、Node、工具清单、复验写回和总结。网关、守护与项目进程没有控制台。WSL2 只测登记切换与拒绝伪造入口，没有在该运行启动发行版。
+- [Ubuntu x64 专项 52827136328](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52827136328) 在 `f94955f` 通过。常规 1801 通过、66 跳过。专用镜像确认 npm 11.13.0、pnpm 11.25.0、Rust 和 Cargo 1.75、CMake 和 CTest 3.28.3、zsh 5.9。浏览器运行包脚本、编译并运行 Rust、Cargo 离线检查和测试、CMake 静态库及 zsh 通过。平台 9 项和工作台 1 项通过，容器已释放。上述两项专项均早于本次结果投影修改。
+- 原先只检查最后一条退出码决定是否采用模型摘要。现对只读任务逐条判断，非零或未知时由回执生成结果。Worker、Main、续聊、搜索与合并视图共用原始封存核验。未封存和校验失败的摘要不进入续聊。原始日志、输入和命令参数均不加入新的工程事实。
+- 修改前终端和 Main 查询 13 通过，修改后 14 通过。构建、架构、lint、`check:web`、`test:web-main`、`test:web-modules`、`web:smoke` 通过，`test:web-arcs` 1 通过、4 未选。产品、工作台、工具清单和提示定向运行 534 通过、10 跳过。
+- 独立配对 VZ Linux ARM64、Chromium 与回环脚本模型。14 个只读场景通过，模型故意谎报成功。找不到命令后查版本得到 127 → 0，主会话和 Worker 仍指出首条失败。1 秒超时只发出一次，保留未确认状态。重开后逐条核对答案、退出码、续聊历史，改动封存后不返回原摘要。原工作目录无变化。另用同一 Super 完成三模块和并发续改，单测 1 → 0、Bash 7 → 0、62 秒构建、子代理调查、十次桥接与 HTTP/DOM/SVG 12 → 76。未运行供应商实网、消费版 Windows 安装或整日负载。

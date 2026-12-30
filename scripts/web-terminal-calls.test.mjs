@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { digest, openJournal } from '@omnioperator/product-store';
 import { workerPageSize } from '@omnioperator/wb-contracts';
+import { observationReport } from '../product/composition/dist/execution-receipts.js';
 import { observeMessages } from '../product/composition/dist/worker-thread.js';
 import { readWorkerStep, terminalCalls } from '../product/composition/dist/worker-steps.js';
 import { saveMessages, storedMessages, workerPage } from '../product/composition/dist/worker-pages.js';
@@ -29,6 +30,26 @@ const thread = {
   reviewer: null,
   operations: [],
 };
+
+test('only an entirely successful read-only run may quote a Worker report', () => {
+  const report = (codes, shell = 'bash-v1', input = '运行命令') =>
+    observationReport(
+      shell === 'test' ? { commandOnly: 'test' } : { commandOnly: 'command', diagnostic: shell },
+      codes.map((exit) => ({ exit })),
+      input,
+    );
+  assert.throws(() => report([]), /REVIEW/);
+  assert.deepEqual(report([0, 0]), { passed: true, status: 'Bash · 执行成功 · 退出码 0 → 0' });
+  const mixed = report([127, 0]);
+  assert.equal(mixed.passed, false);
+  assert.match(mixed.status, /执行失败.*127 → 0[\s\S]*找不到命令/);
+  assert.match(report([126], 'bash-v1', '/run tool').status, /cannot be executed/);
+  assert.match(report([0, 7, ...Array(10).fill(0)]).status, /第 2 条命令执行失败，退出码为 7/);
+  assert.doesNotMatch(report([127], 'powershell-v1').status, /Bash|找不到命令/);
+  assert.doesNotMatch(report([126], 'test').status, /Bash|文件无法执行/);
+  assert.match(report([null]).status, /未自动重复执行/);
+  assert.match(report([null], 'powershell-v1', '/run foo').status, /unconfirmed/);
+});
 
 for (const shell of ['bash', 'powershell']) {
   test(shell + ' requested, returned, historical and downgraded through the same bound call', () => {

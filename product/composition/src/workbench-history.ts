@@ -19,7 +19,7 @@ import { saveResult } from './project-save.js';
 import { buildResult } from './review.js';
 import { mergeHead, mergedRefs } from './session-merge.js';
 import { conversationMode, sessionFamily } from './session-mode.js';
-import { operationEvidence } from './verification.js';
+import { observationView } from './verification.js';
 import { activeWork, dispatchView, queueView } from './work-queue.js';
 import { conversationLimit, fits, page, type workbenchView } from './workbench-view.js';
 
@@ -59,14 +59,9 @@ export function readHistory(db: Journal, view: ReturnType<typeof workbenchView>,
   }
   function projectTurn({ run: r, input, question }: ReturnType<typeof readTurn>) {
     const result = buildResult(db, r);
-    if (
-      r.mode === 'build' &&
-      r.state === 'completed' &&
-      !result &&
-      (db.get('observation-seal', r.id) ||
-        db.get<{ spec?: { commandOnly?: string } }>('disclosure', r.id)?.spec?.commandOnly) &&
-      !operationEvidence(db, r.id, trust).paired
-    ) {
+    const observed =
+      r.state === 'completed' && !result ? observationView(db, r, trust, input.text) : undefined;
+    if (observed === null) {
       return {
         ...publicRun({ ...r, state: 'review' as const, reason: 'REVIEW' }),
         input: question,
@@ -96,7 +91,13 @@ export function readHistory(db: Journal, view: ReturnType<typeof workbenchView>,
       input: question,
       ...(!interrupted && !noChange && result === 'candidate'
         ? buildReply(db, r, input, trust, true, delivery)
-        : { answer: interrupted ? interruptionReply(input.text) : noChange ? '' : (r.answer ?? '') }),
+        : {
+            answer: interrupted
+              ? interruptionReply(input.text)
+              : noChange
+                ? ''
+                : (observed?.answer ?? r.answer ?? ''),
+          }),
       review: result === 'candidate',
       terminal: !!db.get('terminal', r.id),
     };

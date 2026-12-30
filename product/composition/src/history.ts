@@ -6,6 +6,7 @@ import type { Exchange } from './model-context.js';
 import { buildAnswer } from './main-report.js';
 import { mergedRefs } from './session-merge.js';
 import { saveResult } from './project-save.js';
+import { observationView } from './verification.js';
 
 // The caller owns the command transaction, including any branch or Worker binding.
 export function createConversation(db: Journal, trust: number, title: string, parent?: string) {
@@ -110,10 +111,12 @@ export function conversationHistory(db: Journal, session: string, trust: number,
     );
     // Continue from verified effects only. Neither the private Worker
     // transcript nor the generated Main narrative goes into a new branch.
+    const observed = observationView(db, run, trust, input.text);
+    if (observed === null) return;
     const answer =
       run.mode === 'build' && review?.payload?.changes?.length
         ? buildAnswer(db, run, input, trust, false)
-        : run.answer;
+        : (observed?.answer ?? run.answer);
     history.push({ input: input.text, answer });
   }
 

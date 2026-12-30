@@ -1353,3 +1353,5 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 [终端日志与原生构建](../acceptance/OPTIMIZATION.md#o10-g-终端日志与原生构建)的 16 KiB 为上限。JSON 转义、小上下文和敏感数据筛查可能进一步缩短或隐藏日志。命令返回的文本不可信，截断或未知退出不得作为通过证据。临时可执行目录只在当次隔离命令中存在。Windows AppContainer、Linux 隔离端和 macOS 宿主原生能力分别验证。
 
 [Windows 项目脚本查找](../acceptance/OPTIMIZATION.md#o10-h-windows-项目脚本查找)只覆盖项目副本内单独调用的命名单行脚本。不为复合命令、额外参数、用户全局依赖或清单外内容放宽 AppContainer 权限。
+
+[只读命令的完整结果](../acceptance/OPTIMIZATION.md#o10-i-只读命令的完整结果)可核实同一任务的各次调用，不能推断一条复合命令中所有子程序的状态。Bash 126、127 的常见原因只作提示，程序也可自行返回这些数值。超时或不完整回执不会触发自动重放。

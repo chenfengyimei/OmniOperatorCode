@@ -20,7 +20,6 @@ import type { Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { approvedExternal, producerFor, sourceManager } from './external-tools.js';
 import type { ExternalRecords } from './external-records.js';
-import { toolchainRequest } from './agent-capabilities.js';
 import { blocksNewBuild } from './build-recovery.js';
 import { hasTurnReference, requestedTarget, TargetError, targetFiles } from './build-target.js';
 import {
@@ -61,7 +60,7 @@ import {
   saveResult,
 } from './project-save.js';
 import { observationSnapshot } from './verification.js';
-import { observationStatus } from './execution-receipts.js';
+import { observationReport } from './execution-receipts.js';
 import { workerNote } from './worker-thread.js';
 import { candidateFacts } from './review.js';
 import { bindFamily, type Family } from './session-mode.js';
@@ -789,11 +788,10 @@ export function coordinator(
         if (work.spec.commandOnly) {
           requireThat(!check && answer === 'Observed isolated execution', 'REVIEW');
           const { spec, observations } = observationSnapshot(db, run.id, p.revision);
-          const english = !toolchainRequest(input.text) && !/\p{Script=Han}/u.test(input.text);
-          const status = observationStatus(spec, observations, english);
-          const note = workerNote(db, run.id);
+          const { passed, status } = observationReport(spec, observations, input.text);
+          const note = passed && workerNote(db, run.id);
           const safe = note && explanation(note, input.text);
-          answer = safe && observations.at(-1)?.exit === 0 ? safe + '\n\n' + status : status;
+          answer = safe ? safe + '\n\n' + status : status;
         } else if (!check && typeof answer === 'string') {
           const facts = candidateFacts(db, run.id);
           requireThat(answer === 'Verified isolated candidate ' + facts.candidate, 'REVIEW');

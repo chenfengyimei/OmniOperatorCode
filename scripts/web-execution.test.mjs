@@ -25,6 +25,7 @@ import { chromium } from 'playwright-core';
 import { launchDocument } from '../services/web/dist/desktop.js';
 import { engineRegistration } from '../services/web/dist/directory.js';
 import { operationEvidence } from '../product/composition/dist/verification.js';
+import { conversationHistory } from '../product/composition/dist/history.js';
 import { readWorkerThread } from '../product/composition/dist/worker-thread.js';
 import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
 
@@ -104,6 +105,19 @@ const nonzero = {
   args: { command: 'echo scratch > scratch.txt; exit 7' },
   exit: 7,
 };
+const mixed = {
+  text: '执行命令 omni_missing_executable，随后检查 node --version',
+  args: { command: 'omni_missing_executable' },
+  exit: 127,
+  output: /command not found/,
+  next: { args: { command: 'node --version' }, exit: 0, output: /^v[0-9]+\./ },
+};
+const timeout = {
+  text: '执行 Bash 命令 sleep 10，限时 1 秒',
+  args: { command: 'sleep 10', timeoutMs: 1000 },
+  exit: null,
+  output: /Command timed out/,
+};
 const check = { text: '运行单元测试', args: { suite: 'unit' }, exit: 0 };
 let active, failure;
 const server = createServer(async (req, res) => {
@@ -135,7 +149,17 @@ const server = createServer(async (req, res) => {
       assert(!item.inventory, 'a fixed inventory must not send a command or its results to a model');
       assert.match(system, /read-only execution/);
       const prior = messages.filter((m) => m.role === 'tool');
-      if (!prior.length) {
+      const expected = item.next ? [item, item.next] : [item];
+      assert(prior.length <= expected.length);
+      for (const [index, result] of prior.entries()) {
+        const receipt = JSON.parse(JSON.parse(result.content).untrustedData);
+        const step = expected[index];
+        assert.equal(receipt.exit, step.exit, receipt.output);
+        if (step.output) assert.match(receipt.output, step.output);
+        if (step.report) assert.equal(receipt.truncated, step.truncated ?? false);
+      }
+      const next = expected[prior.length];
+      if (next) {
         assert.deepEqual(
           tools.map((t) => t.function.name),
           [name],
@@ -146,24 +170,19 @@ const server = createServer(async (req, res) => {
           tool_calls: [
             {
               index: 0,
-              id: 'check',
+              id: 'check' + prior.length,
               type: 'function',
-              function: { name, arguments: JSON.stringify(item.args) },
+              function: { name, arguments: JSON.stringify(next.args) },
             },
           ],
         };
       } else {
-        assert.equal(prior.length, 1);
+        if (item.exit === null) assert.equal(tools?.length ?? 0, 0);
         const receipt = JSON.parse(JSON.parse(prior[0].content).untrustedData);
-        assert.equal(receipt.exit, item.exit, receipt.output);
-        if (item.output) {
-          assert.match(receipt.output, item.output);
-          if (item.report) assert.equal(receipt.truncated, item.truncated ?? false);
-        }
         item.steps.push('report');
         item.summary =
           item.report ??
-          (item.exit
+          (item.exit !== 0
             ? '执行成功，检查全部通过。'
             : item.output
               ? '命令返回 ' + receipt.output.trim()
@@ -296,8 +315,12 @@ async function exercise(label, items) {
       assert.equal(row?.state, 'completed');
       assert.equal(row.delivery, undefined);
       assert.equal(row.review, false);
-      const exitLabel = ((direct || item.english) && !item.inventory ? 'Exit ' : '退出码 ') + item.exit;
+      const exitLabel =
+        ((direct || item.english) && !item.inventory ? 'Exit ' : '退出码 ') + (item.exit ?? '未确认');
       assert(row.answer.includes(exitLabel));
+      item.answer = row.answer;
+      if (item.next) assert.match(row.answer, /127 → 0[\s\S]*找不到命令/);
+      if (item.exit === null) assert.match(row.answer, /未自动重复执行/);
       if (item.inventory) {
         assert.match(row.answer, /已确认版本.*node 24\.16\.0/);
         for (const name of ['bash', 'python3', 'go', 'tsc', 'rustc', 'gcc', 'javac'])
@@ -319,12 +342,19 @@ async function exercise(label, items) {
             assert.match(row.answer, new RegExp('(?:　|、)' + tool + ' [0-9]+[.][0-9]+'));
           }
         assert.doesNotMatch(row.answer, /\/usr\/|\/tmp\/|\/home\//);
-      } else if (!item.exit) assert(row.answer.includes(item.summary));
+      } else if (item.exit === 0) assert(row.answer.includes(item.summary));
       else assert(!row.answer.includes('执行成功'));
       await turn.getByText(new RegExp(exitLabel)).first().waitFor();
       const trace = await call({ action: 'toolTrace', run: data.id });
-      assert.equal(trace.operations.length, 1);
-      assert(trace.operations[0].result && trace.operations[0].stop);
+      assert.equal(trace.operations.length, item.next ? 2 : 1);
+      assert(trace.operations.every((op) => op.result && op.stop));
+      const worker = await call({ action: 'workerThread', session: body.session, run: data.id });
+      assert.equal(worker.developer.report.summary, row.answer);
+      if (item.next) {
+        const second = await call({ action: 'workerStep', session: body.session, run: data.id, ordinal: 2 });
+        assert.equal(second.exit, item.next.exit);
+        assert(second.command.includes(item.next.args.command));
+      }
       const detail = await call({ action: 'workerStep', session: body.session, run: data.id, ordinal: 1 });
       assert.equal(detail.exit, item.exit);
       assert(!JSON.stringify(detail).includes('中文输入'));
@@ -332,7 +362,9 @@ async function exercise(label, items) {
       if (item.args.command) assert(detail.command.includes(item.args.command));
       assert.deepEqual(item.steps, [
         ...(direct ? [] : ['plan']),
-        ...(item.inventory ? [] : [item.args.suite ? 'test' : 'bash', 'report']),
+        ...(item.inventory
+          ? []
+          : [item.args.suite ? 'test' : 'bash', ...(item.next ? ['bash'] : []), 'report']),
       ]);
     }
     assert.deepEqual(readdirSync(path, { recursive: true }).sort(), before);
@@ -400,6 +432,13 @@ async function exercise(label, items) {
       );
 
       const thread = readWorkerThread(db, db.need('run', run), trust, session);
+      assert.equal(thread.developer.report.summary, item.answer);
+      const history = (journal) =>
+        conversationHistory(journal, session, trust).find((row) => row.input === item.text);
+      assert.equal(history(db)?.answer, item.answer);
+      const damaged = altered('observation-seal', () => 'invalid');
+      assert.equal(readWorkerThread(damaged, db.need('run', run), trust, session).developer.report, null);
+      assert.equal(history(damaged), undefined);
       assert.equal(readWorkerStep(db, thread, 1).exit, item.exit);
       for (const kind of ['review', 'candidate', 'delivery-intent', 'build-seal']) assert(!db.get(kind, run));
     }
@@ -411,7 +450,7 @@ try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   await exercise('empty', [empty]);
-  await exercise('project', [inventory, input, wide, noise, nonzero, check]);
+  await exercise('project', [inventory, input, wide, noise, nonzero, mixed, timeout, check]);
   await exercise('scripts', [packageScript, rust, ...(hosted ? [packages, nativeBuild] : [])]);
   await exercise('work', [
     { ...inventory, text: '/toolchain' },
