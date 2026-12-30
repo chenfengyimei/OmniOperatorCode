@@ -1384,3 +1384,12 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 同一 VZ 专用客机，使用 O10-J 的真实 Qwen 参数。Chromium 一次、重新打包的 Electron 45.8.2 两次，各自独立项目、每次一批、三个不同 Worker 和一条 Main 总结。最后一次逐项复核测试命令 `node --test --test-concurrency=1 ./services/api/count.test.cjs`、状态通过、退出 0。三个 Workers 的实际编辑分别对应前端、后端、图表，原测试文件未改，未增加开窗副作用。新本地目录包 kit 为 `4b4e0be33a7a4a4361142a4ced353ac135d6af39af53a114a37711cd90ada492`，Web 同 O10-L，未公证或发布。
 - 单独使用脚本模型让后端先改到 13，引发联合测试失败。原 API Worker 回读、修正为 76，重新检查、保存并统一总结。专用 Chromium 实测通过。仅真实模型组使用本地推理，未调用外部供应商。
 - 主会话、Web 多模块、类型、格式、lint、文档、架构与范围检查通过。独立的提案回归覆盖两组允许与拒绝场景，已加入 verify。
+
+## O10-O 无效编辑与独立恢复
+
+2026-12-31，基于 `cc922a9e`，macOS ARM64、Node 24.16.0、pnpm 11.25.0。CP10 的换行规则、RT 工具回执、WB 与持久化结构不变。产品宿主只在已绑定的编辑被明确拒绝、无副作用且后续重新读取的调用号与路径都匹配时，提示 Worker 修改前后相同。不会把拒绝的片段拼进系统指令或代发编辑。
+
+- 基线打包 App 在专用 VZ ARM64 客机与回环脚本模型上跑完空目录项目和同一 Super 并发续改。3 个原 Worker、10 条桥接，测试与 Bash 失败后修复，HTTP、DOM、SVG 12 → 76，Web 和重启 App 未重放。另用 O10-J 的真实本地 Qwen 与 Chromium 分别实测。Rust、C++、Java、C、Node 与 Python 六个独立项目通过。Go 首次出现多次 INVALID 和模型中断，磁盘未改，未交付。原记录没有保存被拒片段，不能推断每次 INVALID 的具体原因。
+- `node scripts/web-worker-provider.test.mjs` 在添加专门的原因断言后先失败，修正后通过。覆盖相同片段、LF 与 CRLF 等价、实际有变化、摘要不符、未知效果、重复参数和重读错号。宿主构建、`test:web-main`、`test:web-modules` 通过。随后收紧重复参数检查及改用单一原因字段，再跑宿主构建、供应商适配和下列故障用例通过。
+- `OMNI_MODULE_NOOP=1 OMNI_MODULE_LANGUAGE=go node --experimental-test-module-mocks scripts/web-modules.test.mjs --dedicated-guest "$PAIR"`，Chromium、脚本模型和专用 VZ Linux ARM64 配对镜像 `db97b201e5e4`。有意提交相同片段，重新读取时核对原因、源码与磁盘未变。下一次编辑触发单测失败，Worker 收到 Go 断言，修正、通过、复验、写回、唯一 Main 总结。原测试和 offset 依赖均未改。
+- 单独在新临时项目使用 `OMNI_MODULE_AUTONOMOUS=1` 和回环 Qwen 重跑 Go，通过 5 次读取、1 次有效编辑、单测、复验、落盘与总结。这次未触发空改动。未调用外部供应商。

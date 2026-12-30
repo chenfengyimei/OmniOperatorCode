@@ -197,7 +197,7 @@ export function workerModel({
   let previousCheck: ReturnType<typeof proposedCheck>;
   let inspectedFailure: string | undefined;
   let dependencyRead: { file: string; id: string } | undefined;
-  let freshRead: { file: string; id: string; collision?: true } | undefined;
+  let freshRead: { file: string; id: string; reason: 'exists' | 'unchanged' | 'rejected' } | undefined;
   let briefing: string | undefined;
   return {
     model: s.model,
@@ -550,9 +550,12 @@ export function workerModel({
             observed.callId === correction.id &&
             editable
           )
-            system.content += correction.collision
-              ? '\nThis source already exists. No creation was submitted. The fresh read enables edit. Use edit with expected:"observed" to change the source, then run unit.'
-              : '\nThe previous edit did not apply. The fresh read above enables edit again. Copy a unique short before fragment verbatim and change only what is necessary in after.';
+            system.content +=
+              correction.reason === 'unchanged'
+                ? '\nYour edit was rejected because before and after were identical. Nothing changed. Compare the current behavior with the test assertions. Change only the smallest unique fragment that fixes the mismatch. Preserve variables and dependencies. Run unit after editing.'
+                : correction.reason === 'exists'
+                  ? '\nThis source already exists. No creation was submitted. The fresh read enables edit. Use edit with expected:"observed" to change the source, then run unit.'
+                  : '\nThe previous edit did not apply. The fresh read above enables edit again. Copy a unique short before fragment verbatim and change only what is necessary in after.';
           else if (rejected)
             system.content +=
               '\nThe exact edit did not apply. Read the current source again for a new edit binding.';
@@ -577,7 +580,11 @@ export function workerModel({
           // Obtain a fresh read; never reissue the edit on the model's behalf.
           if (rejected && writable.has(rejected.file) && !rejected.repeated) {
             inspect = rejected.file;
-            freshRead = { file: inspect, id: randomUUID() };
+            freshRead = {
+              file: inspect,
+              id: randomUUID(),
+              reason: rejected.unchanged ? 'unchanged' : 'rejected',
+            };
           } else if (
             (checked === 'failed' || baselineFailed) &&
             tests.length === 1 &&
@@ -882,7 +889,7 @@ export function workerModel({
           requireThat(requested?.length === 1 && requested[0]?.name === 'create', 'DENIED');
           // Never translate a proposed replacement into a write. Issue a
           // separately identified read and let the Worker choose a new edit.
-          freshRead = { file: collision, id: randomUUID(), collision: true };
+          freshRead = { file: collision, id: randomUUID(), reason: 'exists' };
           action = { motion: { name: 'read', args: { file: collision } }, callId: freshRead.id, note: '' };
         } else {
           let decision: Pick<import('./development-team.js').Decision, 'delegate' | 'repair'>;

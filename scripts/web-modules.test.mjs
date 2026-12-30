@@ -347,6 +347,8 @@ async function browserTrial() {
   if (terminal) assert(localPort && language === 'python' && !autonomous);
   const idle = process.env.OMNI_MODULE_IDLE === '1';
   const premature = process.env.OMNI_MODULE_EARLY_REPORT;
+  const noop = process.env.OMNI_MODULE_NOOP === '1';
+  if (noop) assert(dedicated && language && !localPort && !premature && !idle && !process.env.CI);
   if (premature)
     assert(
       dedicated &&
@@ -574,7 +576,24 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         return '已将订单数量更新到 76。';
       }
       if (language) {
-        assert(++substep <= (premature ? 8 : 7));
+        assert(++substep <= (premature || noop ? 8 : 7));
+        if (noop && substep === 2)
+          return motion('edit', {
+            file: code,
+            expected: 'observed',
+            before: 'return 12',
+            after: 'return 12',
+          });
+        if (noop && substep === 3) {
+          assert.match(instruction, /before and after were identical/);
+          const lastRead = body.messages.at(-1);
+          assert.equal(lastRead.role, 'tool');
+          const data = JSON.parse(JSON.parse(lastRead.content).untrustedData);
+          assert.equal(data.file, code);
+          assert.equal(data.text, source);
+          assert.equal(disk(code), source);
+          console.log('Unchanged edit rejected. Worker received a fresh observation and the reason.');
+        }
         if (premature && substep >= 5) {
           if (substep === 6) assert(body.messages.at(-1).content.includes('as the final step'));
           if (premature === 'stop' || substep === 5)
@@ -586,7 +605,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
               artifacts: [],
             };
         }
-        const step = premature && substep > 5 ? substep - 1 : substep;
+        const step = (premature && substep > 5) || (noop && substep > 2) ? substep - 1 : substep;
         if (idle && step === 2) {
           // Simulate slow inference across a complete container qualification
           // cycle after the first successful read. No tool has been sent yet
@@ -1203,12 +1222,19 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         const prior = body.messages.findLast((m) => m.role === 'assistant')?.tool_calls;
         if (language && prior?.length === 1) {
           const action = prior[0].function;
-          const { file } = JSON.parse(action.arguments);
+          const { file, before, after } = JSON.parse(action.arguments);
           const kind = file === code ? 'source' : file === testFile ? 'test' : 'other';
           const record = body.messages.findLast((m) => m.role === 'tool');
           if (record && record.tool_call_id === prior[0].id) {
             const receipt = JSON.parse(record.content);
             console.log('Tool outcome', action.name, kind, receipt.status ?? 'projected', receipt.code ?? '');
+            if (action.name === 'edit' && receipt.status === 'denied') {
+              if (typeof before === 'string' && typeof after === 'string')
+                console.log(
+                  'Rejected edit unchanged',
+                  before.replaceAll('\r\n', '\n') === after.replaceAll('\r\n', '\n'),
+                );
+            }
           }
         }
         if (prior?.length)

@@ -1,5 +1,5 @@
 import type { ModelSource } from '@omnioperator/rt-gateway';
-import { isDigest, validCheck } from './diagnostics.js';
+import { checkArguments, isDigest, validCheck } from './diagnostics.js';
 import type { ModuleRead } from './module-read.js';
 
 export function siblingReference(
@@ -35,7 +35,7 @@ export function progress(
   let candidate = previousEdits.candidate;
   let baselineFailed = false;
   let baselineChecked = false;
-  let rejected: { file: string; repeated: boolean } | undefined;
+  let rejected: { file: string; repeated: boolean; unchanged: boolean } | undefined;
   let previousRejection: string | undefined;
   let checked: 'passed' | 'failed' | undefined;
   for (let i = 1; i < req.messages.length; i++) {
@@ -73,10 +73,20 @@ export function progress(
         !Object.hasOwn(receipt, 'operationId') &&
         ['CONFLICT', 'INVALID', 'LIMIT'].includes(receipt.code)
       ) {
-        const args = JSON.parse(call.arguments);
-        if (args.file === prior.file && args.expected === prior.digest && prior.total === undefined) {
+        const { file, expected, before, after } = checkArguments(call.arguments);
+        if (file === prior.file && expected === prior.digest && prior.total === undefined) {
           if (i === req.messages.length - 1)
-            rejected = { file: prior.file, repeated: previousRejection === prior.file };
+            rejected = {
+              file: prior.file,
+              repeated: previousRejection === prior.file,
+              // Only disclose the reason. Never promote the rejected text
+              // into instructions or bind a new edit to the failed call.
+              unchanged:
+                receipt.code === 'INVALID' &&
+                typeof before === 'string' &&
+                typeof after === 'string' &&
+                before.replaceAll('\r\n', '\n') === after.replaceAll('\r\n', '\n'),
+            };
           previousRejection = prior.file;
         }
       }

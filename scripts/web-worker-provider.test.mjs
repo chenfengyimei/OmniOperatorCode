@@ -1246,6 +1246,39 @@ try {
       chunks = call('read', { file: companion });
       assert.equal(JSON.parse((await send())[0].arguments).file, companion);
     }
+    for (const mode of ['identical', 'crlf', 'different', 'unbound', 'unknown', 'duplicate', 'wrong-read']) {
+      messages.splice(2);
+      receipt('read', { file }, { file, text, digest });
+      const noChange = { ...bound, before: 'private-rejected\n', after: 'private-rejected\n' };
+      if (mode === 'crlf') noChange.after = 'private-rejected\r\n';
+      if (mode === 'different') noChange.after = 'changed';
+      if (mode === 'unbound') noChange.expected = '0'.repeat(64);
+      receipt('edit', noChange, {}, 'empty');
+      if (mode === 'duplicate') {
+        const call = messages.at(-2).calls[0];
+        call.arguments = '{"before":"different",' + call.arguments.slice(1);
+      }
+      messages.at(-1).content = JSON.stringify({
+        callId: 'empty',
+        status: 'denied',
+        effect: mode === 'unknown' ? 'unknown' : 'none',
+        code: 'INVALID',
+      });
+      const send = () =>
+        Array.fromAsync(
+          solo.stream({ model, messages, tools, maxTokens: 8192 }, new AbortController().signal),
+        );
+      chunks = call('read', { file: companion });
+      const [result] = await send();
+      const boundRead = !['unbound', 'unknown', 'duplicate'].includes(mode);
+      assert.equal(JSON.parse(result.arguments).file, boundRead ? file : companion);
+      receipt('read', { file }, { file, text, digest }, mode === 'wrong-read' ? 'other' : result.id);
+      chunks = complete;
+      await send();
+      const hint = body.messages[0].content;
+      assert.equal(hint.includes('before and after were identical'), ['identical', 'crlf'].includes(mode));
+      assert(!hint.includes('private-rejected'));
+    }
     for (const mode of ['failed', 'mismatch', 'inconclusive', 'read']) {
       messages.splice(2);
       if (mode === 'read') receipt('read', { file: companion }, { file: companion, text: 'check', digest });
