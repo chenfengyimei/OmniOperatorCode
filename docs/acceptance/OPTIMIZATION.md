@@ -1034,3 +1034,17 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 原开窗、IPC 契约和宿主集成 54 项通过。临时目录保留真实文件系统，令测试时钟比标记落后 12 毫秒，旧网关立即拒绝。另在一次性本机套接字关闭首个问候连接，旧客户端得到 UNAVAILABLE。两处均能独立造成开窗失败，日志不足以认定前述 Windows 现场是其中哪一处。
 - 修改后时间追上才提交至授信核验，发放一次入口。过远的未来、过期、核验期间被替换或改变、撤权及核验超时全部拒绝。首次握手空断线后只派发一次业务请求。连续空断线最多两次连接。收到残帧、无效证明、应用层拒绝和认证后回执丢失均没有重发，最后一项为 REVIEW。连续开窗失败时补充网关是否拒绝、文件数与窗口转发进度，保留原断言。
 - 传输和网关构建、根类型检查、格式、lint、架构、产品架构 53 项、`check:web`、`web:smoke`、相同三文件 57 项及默认项目启动、撤权、复用均通过。浏览器为 Chromium 149.0.7827.55，本机脚本模型。Windows 命名管道、安装后同会话追问和本轮全仓结果另列。
+
+## O08 默认工作区登记中断与安装后续聊
+
+2026-12-30，基线 `d5669106a0583c0ccafde7b41dd8c6a8936ae17a`。两组结果分开记录。
+
+- 基线的 [Windows 2025 x64 安装专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52685644730/job/163049986227)通过。原生 AppContainer 实跑 Node、TypeScript、PowerShell 和并发访问控制检查。源码、随包 Edge 159 和 NSIS 安装后的 Electron 各发送首条 Super 需求。Worker 读取、编辑、执行 PowerShell、测试并保存，Main 给出摘要。同会话追问返回 Windows PowerShell，只有讨论请求，未再次构建或保存。使用回环脚本模型。
+- 中文安装路径、桌面和开始菜单快捷方式、首次打开默认工作区均通过。核对网关、守护进程和项目进程的可执行文件及控制台附着状态。丢失编译器、丢失 Node 两次修复保留原范围，卸载移除应用和快捷方式并保留工作区。未验证消费版 Windows 的屏幕显示或第三方安全软件。
+- 基线在 macOS ARM64 上先通过原 `node scripts/app-default-workspace.test.mjs`。对临时档案的真实只读查询丢弃首次响应，项目列表报 UNAVAILABLE，状态读取失败则已进入创建第二个目录的分支。两处分别复现。此问题发生在默认目录选择，不能据此推断此前连续开窗失败的原因。
+- 修复后代码与测试差异指纹 `ff9cebf7c969e13825fcc08edc3478efc2f015ed`。项目列表和状态首次不可用后读回原档案，持续不可用、REVIEW、BUDGET、INTERRUPTED 均未创建副本或变更授信。另以合成登记验证有其他受信项目时可继续打开。原撤权、目录占用和重启复用仍通过。见 [ADR-395](../decisions/README.md#adr-395-默认工作区的只读恢复)。
+- Node.js 24.16.0、pnpm 11.25.0。网关构建、格式、lint、产品架构 53 项、`check:web`、`test:web`（407 通过，1 跳过）、`web:smoke`、`test:web-arcs`（只选浏览器 1 项）和 `app:smoke` 通过。Electron 45.8.2 与 Chromium 149.0.7827.55 用临时档案复验跨端续聊、离线、重连和重启。上面的 Windows 安装结果不含本次登记中断修复。
+
+### O10-D 文档入链复查
+
+基线上 `pnpm run audit:scope` 核对 82 个组件、81 个包、715 个源码和资源文件、163 个 JSON Schema、67 个锁和基线文件、258 份 Markdown。根据 `node scripts/optimization-audit.mjs --json` 的 references 从中英文 README、AGENTS 和 Wiki 的 README、_Sidebar 逐层遍历至不再增加，覆盖 258 份。仅两个 Wiki 入口没有其他 Markdown 入链，均保留。未发现同时过时、无引用且无历史价值的可移动项。`git check-ignore -v temp/` 命中根忽略规则。引用检查不代表文档中的每个历史结论仍适用于当前分支。

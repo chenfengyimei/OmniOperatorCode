@@ -1,6 +1,7 @@
-import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import type { Client } from '@omnioperator/product-sdk';
 
 const marker = '.omnioperator-default-workspace-v1';
@@ -64,13 +65,29 @@ async function create(client: Client, root: string, base: string, known: Set<str
   }
 }
 
+// Only the two read-only registry lookups may be repeated. In particular,
+// never replay projects.open or projects.trust after losing a response.
+async function registryRead<T>(read: () => Promise<T>) {
+  try {
+    return await read();
+  } catch (error) {
+    if (!(error instanceof Error && error.message === 'UNAVAILABLE')) throw error;
+    await wait(100);
+    return read();
+  }
+}
+
 export async function startupDirectory(client: Client, root: string) {
   const base = process.env['OMNICODE_HOME']
     ? join(realpathSync(dirname(resolve(root))), 'workspace')
     : join(realpathSync(homedir()), 'OmniOperatorCode Workspace');
-  const items = (await client.call('projects.list', {})) as { id: string; path: string }[];
+  const items = (await registryRead(() => client.call('projects.list', {}))) as {
+    id: string;
+    path: string;
+  }[];
   let workspace: string | undefined;
   let recent: string | undefined;
+  let unresolved = false;
   // Look for a prior numbered workspace before filling a newly vacant slot.
   // projects.status checks physical identity and the current trust revision.
   for (const item of items.reverse()) {
@@ -78,11 +95,27 @@ export async function startupDirectory(client: Client, root: string) {
     const candidate =
       path === base || (path.startsWith(base) && /^ \([1-9]\d*\)$/.test(path.slice(base.length)));
     if (recent && !candidate) continue;
-    const info = await client.call('projects.status', { project: item.id }).catch(() => undefined);
+    const info = await registryRead(() => client.call('projects.status', { project: item.id })).catch(
+      (error) => {
+        // A missing or replaced directory is still skipped. A busy host or
+        // lost connection says nothing about the original workspace's trust.
+        if (
+          candidate &&
+          error instanceof Error &&
+          ['UNAVAILABLE', 'REVIEW', 'BUDGET', 'INTERRUPTED'].includes(error.message)
+        )
+          unresolved = true;
+        return undefined;
+      },
+    );
     if (!info?.trusted || info.id !== item.id || info.path !== path) continue;
     if (candidate && marked(path)) workspace ??= path;
     else recent ??= path;
     if (workspace && recent) break;
+  }
+  if (!workspace && unresolved) {
+    if (recent) return recent;
+    throw Error('UNAVAILABLE');
   }
   workspace ??= await create(client, root, base, new Set(items.map((item) => item.path)));
   return recent ?? workspace;

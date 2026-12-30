@@ -111,6 +111,8 @@ P8-A8 [成品桌面多模块开发与恢复](../acceptance/OPTIMIZATION.md#o09-�
 
 P8-A2 / A7 / A8 在 `optimize` 的[Windows 安装与修复实测](../acceptance/OPTIMIZATION.md#windows-安装与修复实测)已覆盖中文路径、快捷方式、安装后无控制台启动、默认工作区首条消息、原生 PowerShell 执行、卸载保留文件，以及丢失编译器或 Node 后的自动恢复。[桌面恢复与本地推理](../acceptance/OPTIMIZATION.md#o09-与-o10-c-桌面恢复与本地推理)分列 macOS 测试包和 Chromium 的真实本地模型结果。正式签名、升级和原生 Linux x64 桌面仍待验证。
 
+P8-A2 / A8 的[默认工作区与安装后续聊](../acceptance/OPTIMIZATION.md#o08-默认工作区登记中断与安装后续聊)已在 Windows 托管机核对安装后同会话追问，在 macOS 临时档案验证读取中断不会重复创建工作区。
+
 ## 阶段验收门槛
 
 1. 一个 Main 可以完成从空目录到可运行前后端和可视化项目的开发，并能在已有项目中续改多个模块。

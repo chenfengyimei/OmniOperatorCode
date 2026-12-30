@@ -18,6 +18,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
+import { startupDirectory } from '../services/web/dist/default-workspace.js';
 import {
   compilerFiles,
   nativeFilesMatch,
@@ -109,6 +110,54 @@ async function installed(since) {
 }
 const root = join(base, 'profile');
 const workspace = join(base, 'workspace');
+
+// Use the actual registration and filesystem. Drop only the read reply
+// between the SDK and the startup selector, never intercept a trust write.
+async function interruptedSelection(client, project) {
+  const previous = process.env.OMNICODE_HOME;
+  process.env.OMNICODE_HOME = root;
+  try {
+    for (const [method, code, persistent, expectedReads] of [
+      ['projects.status', 'UNAVAILABLE', false, 2],
+      ['projects.list', 'UNAVAILABLE', false, 2],
+      ['projects.status', 'UNAVAILABLE', true, 2],
+      ['projects.status', 'REVIEW', true, 1],
+      ['projects.status', 'BUDGET', true, 1],
+      ['projects.status', 'INTERRUPTED', true, 1],
+    ]) {
+      let reads = 0;
+      const selector = {
+        async call(name, params) {
+          const value = await client.call(name, params);
+          if (name === method && (++reads === 1 || persistent)) throw Error(code);
+          return value;
+        },
+        projects: { open: () => assert.fail('An interrupted lookup must never create another project') },
+      };
+      if (persistent) await assert.rejects(startupDirectory(selector, root), /UNAVAILABLE/);
+      else assert.equal(await startupDirectory(selector, root), workspace);
+      assert.equal(reads, expectedReads);
+      assert(!existsSync(`${workspace} (2)`));
+      assert.deepEqual(await client.call('projects.status', { project: project.id }), project);
+    }
+    const other = { id: randomUUID(), path: join(base, 'other') };
+    const selector = {
+      async call(name, params) {
+        if (name === 'projects.list') return [...(await client.call(name, params)), other];
+        assert.equal(name, 'projects.status');
+        if (params.project === other.id) return { ...other, trusted: true };
+        throw Error('REVIEW');
+      },
+      projects: { open: () => assert.fail('The trusted project is already registered') },
+    };
+    assert.equal(await startupDirectory(selector, root), other.path);
+    assert(!existsSync(`${workspace} (2)`));
+    console.log('Default workspace retained across interrupted registry reads');
+  } finally {
+    if (previous === undefined) delete process.env.OMNICODE_HOME;
+    else process.env.OMNICODE_HOME = previous;
+  }
+}
 // Keep the cold-start test independent of a developer's Node, workspace
 // dependencies and shell PATH. Only run the kit built and pinned here.
 function runtime() {
@@ -298,6 +347,7 @@ try {
   if (!superTest && !occupied) {
     const marker = '.omnioperator-default-workspace-v1';
     const original = await client.projects.open({ path: workspace });
+    await interruptedSelection(client, original.info);
     const revoked = await original.trust(false);
     assert.equal(revoked.trusted, false);
     const foreign = workspace + ' (2)';
