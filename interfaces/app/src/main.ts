@@ -1,7 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { dataDirectory, nativeUpdates } from './installer.js';
-import { historyCache } from './cache.js';
-import { offlineURL, serveCache } from './offline.js';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -9,15 +6,18 @@ import {
   app,
   BrowserWindow,
   dialog,
+  type IpcMainInvokeEvent,
   ipcMain,
   Menu,
   nativeImage,
   shell,
   Tray,
-  type IpcMainInvokeEvent,
 } from 'electron';
+import { historyCache } from './cache.js';
 import { capabilities, focus, handleHostRequest } from './host.js';
-import { sidecar, webBuild, type Launch } from './sidecar.js';
+import { dataDirectory, nativeUpdates } from './installer.js';
+import { offlineURL, serveCache } from './offline.js';
+import { type Launch, sidecar, webBuild } from './sidecar.js';
 
 const title = 'OmniOperatorCode';
 const data = dataDirectory();
@@ -156,8 +156,10 @@ async function display(grant?: Launch) {
     if (window === current) window = undefined;
   });
   current.once('ready-to-show', () => focus(current));
-  if (grant) await current.loadFile(grant.file);
-  else await current.loadURL(offlineURL);
+  // loadFile re-encodes the path differently for short Windows names
+  // (RUNNER~1) and literal percent escapes. Navigate to the exact URL
+  // pinned by the request and navigation guards above.
+  await current.loadURL(doc);
   updates.displayed(!!grant);
 }
 

@@ -22,7 +22,9 @@ import { chromium } from 'playwright-core';
 import { limits, messageFocusContrast } from '../tests/web/contrast.ts';
 import { closeDesktop, desktopEnvironment, launchDesktop } from './app-fixture.mjs';
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), 'omni-app-')));
+// Exercise Windows-style short names even on a Mac. Electron loadFile and
+// pathToFileURL encode the tilde in RUNNER~1 differently.
+const dir = realpathSync(mkdtempSync(join(tmpdir(), 'omni-app-USER~1 中文 %23 #-')));
 const root = join(dir, 'state'),
   project = join(dir, '桌面演示');
 const question = '只讨论，桌面工作台如何连接已有的 Web 会话？';

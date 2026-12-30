@@ -37,7 +37,8 @@ const exe = join(target, 'OmniOperatorCode.exe');
 const kit = join(target, 'resources', 'product');
 const uninstall = join(target, 'Uninstall OmniOperatorCode.exe');
 const shell = join(env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
-function shortcuts(present) {
+function shortcuts(phase) {
+  const present = phase === 'installed';
   // Read the shortcut as Explorer does. WScript.Shell can return an ANSI
   // or short filename for a Unicode target on an English Windows profile.
   const script = `
@@ -46,10 +47,18 @@ $ProgressPreference='SilentlyContinue'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 if (Get-Process -Name OmniOperatorCode -ErrorAction SilentlyContinue) {throw 'Application still running'}
 $links = @{}
+$deadline = [DateTime]::UtcNow.AddSeconds(12)
 foreach ($folder in @('DesktopDirectory','Programs')) {
   $dir = [Environment]::GetFolderPath($folder)
   $name = 'OmniOperatorCode.lnk'
   $path = Join-Path $dir $name
+  # NSIS removes the installation directory before deleting its links.
+  # Its temporary uninstaller can still be finishing after the parent exits.
+  if ($${phase === 'removed'}) {
+    while ((Test-Path -LiteralPath $path) -and [DateTime]::UtcNow -lt $deadline) {
+      Start-Sleep -Milliseconds 100
+    }
+  }
   if ((Test-Path -LiteralPath $path -PathType Leaf) -ne $${present}) {throw "Unexpected shortcut state: $folder"}
   if ($${present}) {
     $item = (New-Object -ComObject Shell.Application).NameSpace($dir).ParseName($name)
@@ -100,7 +109,7 @@ async function bounded(stage, operation, ms) {
   }
 }
 
-shortcuts(false);
+shortcuts('before');
 const result = execFileSync(process.execPath, ['scripts/app-package.mjs'], {
   encoding: 'utf8',
   windowsHide: true,
@@ -130,7 +139,7 @@ try {
   assert.equal(realpathSync.native(target), target);
   assert.equal(realpathSync.native(exe), exe);
   verifyKit(kit, manifest.kit);
-  const launchPath = shortcuts(true);
+  const launchPath = shortcuts('installed');
   console.log('Per-user NSIS installation, Unicode path, product kit, desktop and Start Menu links passed');
   mkdirSync(root, { mode: 0o700 });
   const settings = desktopEnvironment(root, true);
@@ -148,6 +157,7 @@ try {
     50000,
   );
   const page = await bounded('first window', () => app.firstWindow({ timeout: 30000 }), 35000);
+  console.log('Windows profile uses short name:', /~\d/.test(root));
   // Playwright launches Electron via a shell on Windows. Its ChildProcess
   // can be cmd.exe. The gateway is a child of Electron, not of that shell.
   const main = await bounded(
@@ -166,6 +176,7 @@ try {
   assert.equal(realpathSync.native(main.profile), realpathSync.native(join(root, 'desktop')));
   console.log('Desktop launcher PID', app.process().pid, 'Electron PID', main.pid);
   await page.locator('main .composer textarea').waitFor({ timeout: 30000 });
+  assert.equal(new URL(page.url()).origin, JSON.parse(readFileSync(join(root, 'web.json'))).origin);
   assert.equal(await page.locator('meta[name=workbench]').getAttribute('content'), manifest.web);
   console.log('Installed workbench ready');
   client = await connect({ root, start: false });
@@ -195,6 +206,7 @@ try {
     workspace: existsSync(join(base, 'workspace')),
     gateway: existsSync(join(root, 'web.json')),
     environment: existsSync(join(root, 'build-default.json')),
+    protocols: app?.windows().map((page) => new URL(page.url()).protocol),
   });
   throw error;
 } finally {
@@ -204,7 +216,7 @@ try {
     execFileSync(uninstall, ['/S', '/currentuser'], options);
     for (let i = 0; i < 300 && (existsSync(exe) || existsSync(uninstall)); i++) await wait(100);
     assert(!existsSync(exe) && !existsSync(uninstall));
-    shortcuts(false);
+    shortcuts('removed');
   });
   if (existsSync(root))
     cleanup.defer(() => bounded('stop desktop services', () => stopDesktopDaemon(root, client), 20000));
