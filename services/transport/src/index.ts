@@ -11,6 +11,7 @@ import {
 import { connect, createServer, type Socket } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import type { RpcRequest } from '@omnioperator/pd-contracts';
 import type { LocalRequest } from '@omnioperator/product-core';
 import { fault, frameLimit, parseLocal, parseRequest, requireThat } from '@omnioperator/product-core';
@@ -219,20 +220,45 @@ export async function listen(root: string, secret: Buffer, dispatch: (r: LocalRe
     }
   };
 }
-export function exchange(root: string, request: LocalRequest, secret = key(root)): Promise<unknown> {
+// Only the unauthenticated greeting is repeatable. Once the peer has sent
+// any bytes, even a partial or invalid challenge, this connection is final.
+const greetingLost = Symbol('greeting lost');
+export async function exchange(root: string, request: LocalRequest, secret = key(root)): Promise<unknown> {
+  const path = address(root);
+  const result = await attempt(path, request, secret);
+  if (result !== greetingLost) return result;
+  await wait(50);
+  const retry = await attempt(path, request, secret);
+  if (retry === greetingLost) throw Error('UNAVAILABLE');
+  return retry;
+}
+function attempt(path: string, request: LocalRequest, secret: Buffer): Promise<unknown> {
   return new Promise((ok, no) => {
-    const socket = connect(address(root));
+    const socket = connect(path);
     const client = nonce();
     socket.write(frame({ nonce: client, replyLimit: responseLimit }));
     let challenge = '';
     let settled = false;
-    const disconnected = () => {
+    const disconnected = (error?: NodeJS.ErrnoException) => {
       if (settled) return;
       settled = true;
+      if (
+        !challenge &&
+        socket.bytesRead === 0 &&
+        !timedOut &&
+        (!error || ['EBUSY', 'EAGAIN', 'ECONNRESET', 'EPIPE'].includes(error.code ?? ''))
+      ) {
+        ok(greetingLost);
+        return;
+      }
       no(Error(challenge ? 'REVIEW' : 'UNAVAILABLE'));
     };
+    let timedOut = false;
+    socket.once('timeout', () => {
+      timedOut = true;
+    });
     socket.on('error', disconnected);
-    socket.once('close', disconnected);
+    socket.once('close', () => disconnected());
     reader(
       socket,
       (v) => {

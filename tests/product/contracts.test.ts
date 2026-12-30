@@ -4,7 +4,9 @@ import { validate, transition, type RecordsByProtocol } from '@omnioperator/pd-c
 import { parseRequest, cleanText, publicPath, safeText } from '@omnioperator/product-core';
 import { withTempDirectory } from '@omnioperator/testing';
 import { realpathSync } from 'node:fs';
-import { decoder, frame, request, exchange, listen } from '@omnioperator/product-transport';
+import { createServer } from 'node:net';
+import { once } from 'node:events';
+import { address, decoder, frame, request, exchange, listen } from '@omnioperator/product-transport';
 const mocks: RecordsByProtocol = {
   pd01: {
     code: 'FAILED',
@@ -263,6 +265,96 @@ test('incremental framing preserves split UTF-8, packed frames and a reused netw
   }
   expect(result).toEqual([large, second]);
   expect(() => decoder(() => {})(Buffer.from([0, 0, 0, 1, 255]))).toThrow();
+});
+
+test('a dropped initial greeting reconnects without delivering the business request twice', async () => {
+  await withTempDirectory(async (dir) => {
+    const root = realpathSync(dir);
+    const secret = Buffer.alloc(32, 7);
+    const input = request('daemon.status', {});
+    const greetings: Buffer[] = [];
+    const busy = createServer((socket) => {
+      socket.on('error', () => {});
+      socket.once('data', (bytes) => {
+        greetings.push(bytes);
+        socket.end();
+        busy.close();
+      });
+    });
+    busy.listen(address(root));
+    await once(busy, 'listening');
+    const closed = once(busy, 'close');
+    const result = exchange(root, input, secret).catch((error: unknown) => error);
+    await closed;
+    let calls = 0;
+    const stop = await listen(root, secret, async (received) => {
+      calls++;
+      expect(received.id).toBe(input.id);
+      return 'ready';
+    });
+    try {
+      expect(await result).toBe('ready');
+      expect(calls).toBe(1);
+      expect(greetings).toHaveLength(1);
+      expect(greetings[0]?.toString()).not.toContain(input.id);
+    } finally {
+      await stop();
+    }
+  });
+});
+
+test('lost authenticated replies and explicit application errors never start another request', async () => {
+  await withTempDirectory(async (dir) => {
+    const root = realpathSync(dir);
+    const secret = Buffer.alloc(32, 7);
+    const input = request('daemon.status', {});
+    let calls = 0;
+    const stop = await listen(root, secret, async () => {
+      if (++calls === 1) throw Error('UNAVAILABLE');
+      await stop();
+      return 'lost';
+    });
+    try {
+      await expect(exchange(root, input, secret)).rejects.toThrow('UNAVAILABLE');
+      expect(calls).toBe(1);
+      await expect(exchange(root, input, secret)).rejects.toThrow('REVIEW');
+      expect(calls).toBe(2);
+    } finally {
+      if (calls < 2) await stop();
+    }
+  });
+});
+
+test('a greeting can be retried once, a partial or rejected challenge never can', async () => {
+  await withTempDirectory(async (dir) => {
+    const root = realpathSync(dir);
+    const secret = Buffer.alloc(32, 8);
+    let reply: Buffer = Buffer.alloc(0);
+    let connections = 0;
+    const server = createServer((socket) => {
+      connections++;
+      socket.on('error', () => {});
+      socket.once('data', () => socket.end(reply));
+    });
+    server.listen(address(root));
+    await once(server, 'listening');
+    try {
+      const check = () =>
+        expect(exchange(root, request('daemon.status', {}), secret)).rejects.toThrow('UNAVAILABLE');
+      await check();
+      expect(connections).toBe(2);
+      reply = Buffer.from([0, 0]);
+      await check();
+      expect(connections).toBe(3);
+      reply = frame({ challenge: 'e'.repeat(48), proof: '0'.repeat(64) });
+      await check();
+      expect(connections).toBe(4);
+    } finally {
+      const closed = once(server, 'close');
+      server.close();
+      await closed;
+    }
+  });
 });
 
 test('large local replies fit without increasing the unauthenticated or request frame limit', async () => {

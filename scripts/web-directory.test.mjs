@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { inbox, requestWindow, windowRequests } from '../services/web/dist/reopen.js';
 import { desktopTarget, launchDocument } from '../services/web/src/desktop.ts';
 import {
   backend,
@@ -53,6 +65,68 @@ assert.equal(decodeSelection('\r\n', true), '');
 assert.throws(() => decodeSelection('relative\n'));
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'oc-pick-')));
 try {
+  // A Windows filesystem timestamp can lead the process clock by a tick.
+  // Move only the test clock. Exercise the real marker and response paths.
+  for (const scenario of ['tick', 'future', 'expired', 'replaced', 'changed', 'revoked', 'late']) {
+    const instance = randomUUID(),
+      project = randomUUID();
+    const dir = inbox(root, instance);
+    const marker = () => join(dir, readdirSync(dir)[0]);
+    const wall = Date.now;
+    let opened = 0,
+      checks = 0,
+      now;
+    const requests = windowRequests(
+      root,
+      instance,
+      async (id, revision) => {
+        assert.equal(id, project);
+        assert.equal(revision, 2);
+        checks++;
+        if (scenario === 'replaced') {
+          const path = marker();
+          renameSync(path, join(root, 'old-marker'));
+          writeFileSync(path, '');
+        }
+        if (scenario === 'changed') writeFileSync(marker(), 'changed');
+        if (scenario === 'late') now += 8000;
+        if (scenario === 'revoked') throw Error('LOCKED');
+      },
+      (id, path) => {
+        assert.equal(id, project);
+        opened++;
+        writeFileSync(path, 'one-use test document', { flag: 'wx' });
+      },
+    );
+    try {
+      const result = requestWindow(root, instance, project, 2).catch((error) => error);
+      const stamp = Math.floor(lstatSync(marker()).mtimeMs);
+      now =
+        stamp +
+        (scenario === 'tick' ? -12 : scenario === 'future' ? -3000 : scenario === 'expired' ? 8000 : 0);
+      Date.now = () => now;
+      if (scenario === 'tick') {
+        const pending = requests.poll();
+        assert.equal(checks, 0);
+        now = stamp;
+        await pending;
+        assert.equal(checks, 1);
+        assert.equal(opened, 1);
+        assert.equal(typeof (await result), 'string');
+      } else {
+        await assert.rejects(requests.poll());
+        assert.equal(checks, ['expired', 'future'].includes(scenario) ? 0 : 1);
+        assert.equal(opened, 0);
+        assert.equal((await result).message, 'UNAVAILABLE');
+      }
+      await requests.poll();
+      assert.deepEqual(readdirSync(dir), []);
+    } finally {
+      Date.now = wall;
+      requests.close();
+    }
+  }
+  console.log('Window handoff: one clock tick waited, stale, altered and untrusted requests rejected');
   const path = join(root, '演示 work'),
     second = join(root, '第二');
   mkdirSync(path);

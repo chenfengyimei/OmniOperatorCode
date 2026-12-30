@@ -86,7 +86,16 @@ test('the source start command opens the trusted project without input and can o
       expect(again.read()).not.toMatch(/输入 trust|配对|allow /);
       expect(documents(root)).toHaveLength(3);
       const forwarded = start(root, path, ['--', '--project', path], { entry: source });
-      expect(await forwarded.done, forwarded.errors()).toBe(0);
+      const code = await forwarded.done;
+      expect(
+        code,
+        JSON.stringify({
+          error: forwarded.errors(),
+          ownerRefused: web.read().includes('另一个终端的打开请求已失效'),
+          registered: forwarded.read().includes('已复用本机工作台'),
+          documents: documents(root).length,
+        }),
+      ).toBe(0);
       expect(forwarded.read()).toContain('已复用本机工作台');
       expect(documents(root)).toHaveLength(4);
       web.write('stop');

@@ -59,10 +59,33 @@ export function windowRequests(
         const [, id, project, revision] = name.exec(marker) ?? [];
         const file = join(dir, marker);
         try {
-          const s = lstatSync(file);
-          ensure(id && project && s.isFile() && s.size === 0 && s.nlink === 1 && fresh(s.mtimeMs));
+          const s = lstatSync(file, { bigint: true });
+          ensure(id && project && s.isFile() && s.size === 0n && s.nlink === 1n);
+          const created = Number(s.mtimeMs);
+          const verify = () => {
+            const current = lstatSync(file, { bigint: true });
+            ensure(
+              current.isFile() &&
+                current.nlink === 1n &&
+                current.size === 0n &&
+                current.dev === s.dev &&
+                current.ino === s.ino &&
+                current.birthtimeNs === s.birthtimeNs &&
+                current.mtimeNs === s.mtimeNs &&
+                fresh(created),
+            );
+          };
+          // The filesystem and the process clock can differ by a timer
+          // tick. Wait for the original timestamp, never accept a future
+          // marker or restart its eight-second validity interval.
+          const ahead = created - Date.now();
+          if (ahead > 0) {
+            ensure(ahead <= 32);
+            await wait(ahead + 16);
+            verify();
+          } else ensure(fresh(created));
           await register(project, Number(revision));
-          ensure(fresh(s.mtimeMs) && lstatSync(file).ino === s.ino);
+          verify();
           prepare(project, documentPath(root, id));
         } finally {
           rmSync(file, { force: true });

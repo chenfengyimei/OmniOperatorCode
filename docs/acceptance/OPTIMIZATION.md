@@ -1026,3 +1026,11 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 修改前 `web-team`、提示词和宿主集成 11 项通过。额外输入“让子代理用 PowerShell 获取文件列表”得到 explore，“让子代理阅读 PowerShell 脚本，不要执行命令”得到 command。即使环境不存在，Main 清单仍包含 Bash。
 - 改后自动调查覆盖命令、单测、只读、显式不用子代理，模拟回执验证 Windows 工具名与命令原文、命令子代理恢复后不再执行、无效引擎与复验缺少命令工具。Main 未就绪或模型不符时不宣称有终端。宿主构建、格式、lint、架构、`check:web`、`test:web-main`、`test:web-modules`、`test:web-arcs` 通过，Web、产品、工程及工作流 714 项通过、29 项跳过。Windows 安装后同会话追问另列。
 - 本地专用 Linux ARM64 客机同步清单 `1e6b8fc3393db2bc7d98d303112d1f7eec8d48dd45b8b18c481558257eef2f2e`，Chromium 与回环脚本模型实跑 `OMNI_MODULE_LOST_SETUP=1 OMNI_MODULE_PARALLEL=1 node scripts/web-modules.test.mjs --dedicated-guest <配对目录>`。在 Main 查询阶段逐轮断言 Bash 能力说明。空目录开发、原三个 Worker 并行续改、子代理、单独恢复和 62 秒命令均通过。Node 检查从 1 到 0，Bash 从 7 到 0，HTTP、DOM、SVG 从 12 更新到 76。10 次桥接通过，初始设置四读一写。未使用外部收费模型。
+
+## O07 与 O08 窗口与连接故障注入
+
+2026-12-30，基于 `c32cc06`，源码与测试差异指纹 `7e0bc1ef445bcf3d8b0be1f54785a757ba566fc5`。macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-394](../decisions/README.md#adr-394-本机握手和开窗请求)。
+
+- 原开窗、IPC 契约和宿主集成 54 项通过。临时目录保留真实文件系统，令测试时钟比标记落后 12 毫秒，旧网关立即拒绝。另在一次性本机套接字关闭首个问候连接，旧客户端得到 UNAVAILABLE。两处均能独立造成开窗失败，日志不足以认定前述 Windows 现场是其中哪一处。
+- 修改后时间追上才提交至授信核验，发放一次入口。过远的未来、过期、核验期间被替换或改变、撤权及核验超时全部拒绝。首次握手空断线后只派发一次业务请求。连续空断线最多两次连接。收到残帧、无效证明、应用层拒绝和认证后回执丢失均没有重发，最后一项为 REVIEW。连续开窗失败时补充网关是否拒绝、文件数与窗口转发进度，保留原断言。
+- 传输和网关构建、根类型检查、格式、lint、架构、产品架构 53 项、`check:web`、`web:smoke`、相同三文件 57 项及默认项目启动、撤权、复用均通过。浏览器为 Chromium 149.0.7827.55，本机脚本模型。Windows 命名管道、安装后同会话追问和本轮全仓结果另列。

@@ -150,3 +150,5 @@ P8-A2 / A8 增补[默认工作区与主动撤权](../acceptance/OPTIMIZATION.md#
 P8-A2 / A8 增补[工程预检与中断草稿](../decisions/README.md#adr-392-独立评审预检与模型中断后的草稿)。Web 和桌面使用同一份工作台。切换模式、取回原文和主动发送分开验证。
 
 P8-A2 / A8 增补[终端协作复验](../acceptance/OPTIMIZATION.md#o07-与-o09-终端协作复验)。Main 能力说明、模块分工、子代理和直接 Work 共用宿主核验后的终端类型。
+
+P8-A2 / A8 增补[本机握手与多窗口转发](../acceptance/OPTIMIZATION.md#o07-与-o08-窗口与连接故障注入)。核对初次启动、同网关重开、一次性入口和已发送操作不重放。
