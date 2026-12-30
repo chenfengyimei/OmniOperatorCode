@@ -416,10 +416,16 @@ if (process.argv[2] === 'cancel') {
   assert.equal(native.exit, 0);
   assert.equal(native.output.trim(), process.version);
   const languages = await shell(
-    'Get-Command tsc -ErrorAction Stop | Out-Null; tsc --version; cmd.exe /d /c echo cmd-ok',
+    'if (!$env:OMNI_TSC) { exit 21 }; $null = Get-Command tsc -ErrorAction Stop; tsc --version; cmd.exe /d /c echo cmd-ok',
   );
+  if (languages.exit !== 0) console.log('Windows CLI diagnostics', languages.exit, errors(languages));
   assert.equal(languages.exit, 0);
   assert.match(languages.output, /Version 6\.0\.3\s+cmd-ok/);
+  const readOnly = await shell(
+    "try { $f = [IO.File]::Open($env:OMNI_TSC,'Open','Write','ReadWrite'); $f.Dispose(); exit 22 } catch [UnauthorizedAccessException] { Write-Output 'read-only' }",
+  );
+  assert.equal(readOnly.exit, 0);
+  assert.equal(readOnly.output.trim(), 'read-only');
   const invalidFlags = await shell('tsc --omni-invalid-test-flag');
   assert.equal(invalidFlags.status, 'failed');
   assert.match(invalidFlags.output, /TS5023/);

@@ -78,8 +78,21 @@ export function snapshot(root: string, inputs: readonly string[]) {
   return { identity, development, inputDigest: digest(JSON.stringify([identity, output, files])) };
 }
 
-// Only the bundled compiler used by the fixed TypeScript check may be
-// mounted. An unrelated link or junction must not extend the read grant.
+// Only the byte-verified development entry can request a read-only
+// compiler grant. Never derive a directory from a command parameter.
+export function usesBundledCompiler(development: boolean | undefined, args?: readonly string[]) {
+  if (!development || args?.[0] !== 'start.mjs' || args.length < 2) return false;
+  const plan = JSON.parse(args.slice(1).join(''));
+  return (
+    plan.kind === 'test' ||
+    (plan.kind === 'command' &&
+      plan.diagnostic === 'powershell-v1' &&
+      plan.command?.program === 'bash' &&
+      plan.command.shell === true)
+  );
+}
+
+// An unrelated link or junction must not extend the read grant.
 export function compilerDirectory(node: string) {
   const root = resolve(dirname(node), '..', 'compiler', 'lib');
   if (!lstatSync(root, { throwIfNoEntry: false })) return;

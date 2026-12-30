@@ -1216,3 +1216,9 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 
 - 构建、`check:sandbox`、`test:integration` 52 项通过和 4 项条件跳过，团队脚本及提示、产品、循环定向 100 项通过。覆盖 Windows 临时路径的三种文本表示、重投影不变、工具语法、可用性提示和模型计量。
 - Chromium 和 VZ 专用 Linux ARM64 配对 `db97b201e5e4`，使用脚本模型重复并行三模块 10 次桥接和相同 Worker 续改。子代理通过 Bash 直接调用 python、tsc，确认 TypeScript 6.0.3 及 java、javac 入口。此旧镜像缺少 rg、jq、patch、tree。三份镜像脚本通过 bash 语法检查。新增 Windows 命令与 Linux 新镜像的实测单独记录。
+
+### Windows 编译器目录授权
+
+[三平台 52780043190](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52780043190) 对应 `3634e5b`，Windows x64、Linux x64、macOS ARM64 的常规验证均通过。其后本机 `ffe783e` 的源码和测试通过 `pnpm run verify`，1816 项通过，42 项条件跳过。
+
+[专项 52783010050](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52783010050) 对应 `ffe783e`，固定 Node 和 TypeScript 检查、PowerShell 以及 Node 版本命令均通过，终端查询编译器及 cmd 的组合用例返回 1。启动器原来只给固定测试开放内置编译器目录。改为同时允许已核对入口和诊断类型的 PowerShell 任务，沿用原目录身份检查、只读和结束撤权。探测、未核验入口、非诊断工具、错误解释器、错误程序、硬链接仍拒绝。macOS 上 SB 构建、传输测试、`check:sandbox`、定向 lint 与集成 52 项通过，4 项条件跳过。Windows 新增对写句柄、无效编译器选项和 cmd 子命令的验证。

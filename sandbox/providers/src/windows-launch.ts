@@ -6,7 +6,7 @@ import { fail, ok, type Code, type Result, type Signal } from '@omnioperator/pro
 import type { Policy } from '@omnioperator/sb-contracts';
 import { createHash } from 'node:crypto';
 import { windowsHelperSource } from './windows-helper.js';
-import { compilerDirectory, digest } from './windows-input.js';
+import { compilerDirectory, digest, usesBundledCompiler } from './windows-input.js';
 import type { Controller } from './lease-v1.js';
 import { developmentResources } from './input-limits.js';
 
@@ -129,13 +129,9 @@ export function launch(input: Launch, signal?: Signal) {
     };
     const helper = stageHelper(control, system, env, deadline);
     if (policy) stageArguments(control, policy.program.args, supervision);
-    const compiler =
-      policy &&
-      input.development &&
-      policy.program.args.length > 1 &&
-      JSON.parse(policy.program.args.slice(1).join('')).kind === 'test'
-        ? compilerDirectory(input.nodePath)
-        : undefined;
+    const compiler = usesBundledCompiler(input.development, policy?.program.args)
+      ? compilerDirectory(input.nodePath)
+      : undefined;
     const args = [
       policy ? (supervision ? 'watch' : 'run') : 'probe',
       input.nodePath,

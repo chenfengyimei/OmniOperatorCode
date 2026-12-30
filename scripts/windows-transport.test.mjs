@@ -12,6 +12,7 @@ import {
   snapshot,
   runtimeIdentity,
   compilerDirectory,
+  usesBundledCompiler,
 } from '../sandbox/providers/dist/windows-input.js';
 import { stageArguments } from '../sandbox/providers/dist/windows-launch.js';
 
@@ -91,6 +92,22 @@ try {
   mkdirSync(lib, { recursive: true });
   writeFileSync(join(lib, 'tsc.js'), 'inert');
   assert.equal(compilerDirectory(node), lib);
+  const command = { program: 'bash', shell: true };
+  const shell = { kind: 'command', diagnostic: 'powershell-v1', command };
+  const packet = (plan) => ['start.mjs', ...JSON.stringify(plan).match(/.{1,12}/g)];
+  assert(usesBundledCompiler(true, packet({ kind: 'test' })));
+  assert(usesBundledCompiler(true, packet(shell)));
+  assert(!usesBundledCompiler(false, packet(shell)));
+  assert(!usesBundledCompiler(true, ['other.mjs', JSON.stringify(shell)]));
+  assert(!usesBundledCompiler(true));
+  for (const plan of [
+    { ...shell, kind: 'read' },
+    { ...shell, diagnostic: 'bash-v1' },
+    { ...shell, command: { ...command, shell: false } },
+    { ...shell, command: { ...command, program: 'node' } },
+    { kind: 'command' },
+  ])
+    assert(!usesBundledCompiler(true, packet(plan)));
   linkSync(other, join(lib, 'linked'));
   assert.throws(() => compilerDirectory(node));
   console.log('Windows transport: long argv, signed lease, tamper rejection and file boundaries passed');
