@@ -217,6 +217,84 @@ test('an oversized required edit is corrected before admission and only the vali
   }
 });
 
+test.each(['field', 'large', 'legacy', 'unmetered', 'batch', 'denied', 'duplicate', 'repeated'] as const)(
+  'managed optional tool corrections require a single metered proposal before submission (%s)',
+  async (scenario) => {
+    const argumentsText = JSON.stringify({ cwd: 'private-value'.repeat(scenario === 'large' ? 1400 : 1) });
+    const bad = calls('bash');
+    const first = { kind: 'call' as const, id: 'probe', name: 'bash', index: 0, arguments: argumentsText };
+    bad[0] = first;
+    if (scenario === 'large') {
+      bad[0] = { ...first, arguments: argumentsText.slice(0, 10000) };
+      bad.splice(1, 0, { kind: 'call', index: 0, arguments: argumentsText.slice(10000) });
+    }
+    if (scenario === 'unmetered') bad.splice(-2, 1);
+    if (scenario === 'batch')
+      bad.splice(1, 0, { kind: 'call', id: 'second', name: 'test', index: 1, arguments: '{}' });
+    if (scenario === 'denied') bad[0] = { ...first, name: 'other' };
+    if (scenario === 'duplicate') bad[0] = { ...first, arguments: '{"cwd":".","cwd":"."}' };
+    const good = calls('bash');
+    good[0] = { ...first, arguments: '{"cwd":"."}' };
+    const plan = [bad, good, calls('edit'), calls('test'), answer('verified')];
+    const seen: ModelRequest[] = [];
+    const submitted: unknown[] = [];
+    const f = fixture(
+      mock((request) => {
+        seen.push(request);
+        return scenario === 'repeated' ? bad : (plan.shift() ?? answer());
+      }),
+      {
+        ...port,
+        async submit(_, id, args) {
+          submitted.push(args);
+          return settled(id);
+        },
+      },
+      {},
+      'final',
+      ['bash', 'edit', 'test'],
+      ['edit', 'test'],
+      {
+        bash: JSON.stringify({
+          type: 'object',
+          properties: { cwd: { type: 'string', maxLength: 8 } },
+          required: ['cwd'],
+          additionalProperties: false,
+        }),
+      },
+      scenario !== 'legacy',
+    );
+    try {
+      const id = f.runner.submit('inspect, edit and check');
+      await f.runner.idle();
+      const run = f.run(id);
+      if (scenario === 'field' || scenario === 'large') {
+        expect(run.view).toMatchObject({ state: 'completed', answer: 'verified' });
+        expect(run.intents.map((t) => t.call.name)).toEqual(['bash', 'edit', 'test']);
+        expect(submitted).toEqual([{ cwd: '.' }, {}, {}]);
+        expect(run.charges.map((c) => c.status)).toEqual(Array(5).fill('known'));
+        expect(callFacts(run)?.[0]).toMatchObject({
+          name: 'bash',
+          rejected: scenario === 'large' ? 'LIMIT' : 'INVALID',
+          rule: 'maxLength',
+        });
+        expect(seen[1]?.messages.at(-1)?.content).toContain(scenario === 'large' ? '16384' : 'maxLength 8');
+        expect(JSON.stringify(seen)).not.toContain('private-value');
+      } else {
+        expect(run.view.state).toBe('failed');
+        expect(run.intents).toEqual([]);
+        expect(submitted).toEqual([]);
+        expect(seen).toHaveLength(scenario === 'repeated' ? 3 : 1);
+        expect(run.view.reason).toBe(
+          scenario === 'repeated' ? 'NO_PROGRESS' : scenario === 'denied' ? 'DENIED' : 'INVALID',
+        );
+      }
+    } finally {
+      await f.close();
+    }
+  },
+);
+
 test.each(['progress', 'legacy', 'denied', 'read', 'baseline', 'mixed'] as const)(
   'corrections on a rolling Worker follow confirmed primary progress (%s)',
   async (scenario) => {

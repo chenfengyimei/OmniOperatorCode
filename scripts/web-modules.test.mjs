@@ -437,8 +437,18 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     timeoutMs: 105000,
     stdin: 'console.log(1, String(1).repeat(2097152)); console.log("build-ok")',
   };
-  const probe =
-    'test -f frontend/index.html && echo probe > module-scratch && printf "Bash %s" "$BASH_VERSION"';
+  const probeTools = 'sh bash git make grep find awk sed node python3 go rustc gcc g++ java javac';
+  const probe = [
+    'set -e',
+    'test -f frontend/index.html',
+    'echo probe > module-scratch',
+    'printf "Bash %s\\n" "$BASH_VERSION"',
+    'for tool in ' +
+      probeTools +
+      '; do command -v "$tool" >/dev/null && echo "+$tool" || echo "-$tool"; done',
+    'if command -v python3 >/dev/null; then python3 -c \'print("python-ok")\'; fi',
+    'if test -f /usr/share/typescript/lib/tsc.js; then node /usr/share/typescript/lib/tsc.js --version; fi',
+  ].join('; ');
   const probeReport = '发现前端初始页面，已检查 Bash。';
   let probing = 0,
     probeOwner;
@@ -446,6 +456,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     failures = 0,
     repairs = 0;
   let resume = 0,
+    shellCorrection = 0,
     corrections = 0,
     awaitingCorrection = false;
   let moduleCorrections = 0;
@@ -800,8 +811,14 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           return motion('bash', { command: probe });
         }
         const result = JSON.parse(task.evidence);
-        assert.equal(result.exit, 0);
+        assert.equal(result.exit, 0, result.output);
         assert.match(result.output, /^Bash 5[.]/);
+        const inventory = result.output.trim().split(/\r?\n/);
+        for (const name of probeTools.split(' '))
+          assert(inventory.includes('+' + name) || inventory.includes('-' + name));
+        assert(inventory.includes('+bash') && inventory.includes('+node'));
+        if (inventory.includes('+python3')) assert(inventory.includes('python-ok'));
+        console.log('Subagent tool inventory', inventory.join(' '));
         return { summary: probeReport, action: 'finish' };
       }
       assert.equal(batch, 4);
@@ -1033,6 +1050,23 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(assignment.currentRequest, undefined);
       const last = body.messages.findLast((m) => m.role === 'tool');
       const result = last && JSON.parse(JSON.parse(last.content).untrustedData);
+      if (shellCorrection === 0) {
+        assert(body.tools.some((t) => t.function.name === 'bash'));
+        shellCorrection++;
+        return motion('bash', { command: 'exit 43', timeoutMs: 0 });
+      }
+      if (shellCorrection === 1) {
+        assert(!last);
+        assert.match(body.messages.at(-1).content, /^The last call to "bash" failed argument validation/);
+        assert(!content.includes('exit 43'));
+        shellCorrection++;
+        return motion('bash', { command: 'node --version', timeoutMs: 30000 });
+      }
+      if (shellCorrection === 2) {
+        assert.equal(result.exit, 0);
+        assert.match(result.output, /^v24\./);
+        shellCorrection++;
+      }
       // Each distinct edit needs one correction. None of the invalid calls
       // may consume the read or submit an edit to the guest.
       if (awaitingCorrection) {
@@ -1760,6 +1794,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(checks.length, 2);
       if (parallel) {
         assert.equal(resume, 10);
+        assert.equal(shellCorrection, 3);
         assert.equal(corrections, 3);
         assert.equal(childTrace.operations.filter((o) => o.name === 'edit').length, 3);
         const attempts = [];
@@ -1843,7 +1878,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         (desktop ? 'Packaged Electron' : 'Chromium') +
           ' Super, dedicated Linux guest, loopback model: Node test 1 → 0, live CSS correction, Bash 7 → 0, 62s Bash build, module delegate and automatic subagent Bash exit 0, Main redirected repeats and queried recovery, same 3 Worker IDs, read-only companion, HTTP/DOM/SVG 12 → 76.',
         parallel
-          ? 'Parallel continuation: no repeated child, solo recovery, 3 edit corrections, 10 bridges verified.'
+          ? 'Parallel continuation: no repeated child, solo recovery, 1 command and 3 edit corrections, 10 bridges verified.'
           : 'Merged candidate rechecked, 8 bridges verified.',
       );
       return;

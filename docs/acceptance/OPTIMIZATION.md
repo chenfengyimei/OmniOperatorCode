@@ -1199,3 +1199,11 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 浏览器首次手动选择引擎曾在保存前被自动配置覆盖。修正后 `pnpm run web:setup` 通过，确认勾选后保存、离开再返回保留选择，320–1280 像素宽度无水平溢出，各一次扫描、手动设置和另一个项目的自动配置。测试用临时目录和合成安装元数据，无模型或工程执行。
 - `scripts/web-main.test.mjs` 直接核对 Super 与 Work 的实际计划，勾选和取消后工具声明同步变化，可写列表不变、无创建根目录、没有自动续期。保存时未授权、被篡改的声明和旧协议重新保存均不获得终端。Windows 安装和客机能力单独核实。
 - `test:web-main`、`test:web-modules`、`web:smoke` 和 `test:web-arcs` 通过，其中 ARCS 1 项通过、4 项条件跳过。修正新开关的浏览器自动恢复设置后重跑隐私测试、浏览器设置、`app:smoke` 与全仓 `verify`。Electron 45.8.2 的重启、借用网关、离线和恢复通过，工作台指纹 `1290aaee4d966ce42300f6068bf81c55f4f56537a465eb01186ddfb6bfc03487`。全仓 170 个文件通过、7 个跳过，1808 项通过、42 项跳过。
+
+## O04 可选工具参数纠正
+
+2026-12-30，基于 `3634e5b`，暂存源码与脚本差异指纹 `a270534e7313ebf8fc184573a072eb278e238a30`。macOS ARM64、Node 24.16.0、pnpm 11.25.0。受管运行的已声明可选工具沿用必需步骤的纠正计数、计量和检查点。只允许已完整计量、单次、提交前的 Schema 错误或完整超长请求重新决策。保留原拒绝事实，不把旧参数写回提示。RT 接口和存储无迁移。
+
+- 修复前 8 个新场景中 3 个失败。修复后运行时循环及结构化工具 92 项、`check:runtime`、`test:runtime` 304 项、`test:web-main` 和 `test:web-modules` 通过。覆盖纠正后仅提交一次、无进展停止、旧策略、重复 JSON 键、权限拒绝、批次及用量未知。
+- `OMNI_MODULE_PARALLEL=1` 运行 `scripts/web-modules.test.mjs --dedicated-guest`。Chromium、回环脚本模型和专属 VZ Linux ARM64 实跑。空目录三模块、同三个 Worker 续改、子代理命令、62 秒构建、测试失败修复、独立复验与写回，10 次桥接，HTTP、DOM、SVG 数值 12 → 76。续改时单 Worker 收到一次无效时限的提醒，重新选择 Node 版本检查成功，又纠正三次编辑参数。没有重复启动调查。
+- 初次工具探测要求所有镜像都有 Java，专属旧镜像返回 9。改为逐项报告实际清单。镜像 `8b379105fc6d` 可发现 sh、Bash、Git、Make、grep、find、awk、sed、Node、Python、Go、Rust 和 C/C++，实跑 Python 与 TypeScript 6.0.3，缺少 java 和 javac。另核对原有独立配对 `db97b201e5e4`，用 `OMNI_MODULE_LANGUAGE=java` 实跑失败、修复、复验、写回，测试文件未改。未改写任何已有配对。仅探测到命令名不能证明编译成功。未调用外部模型，未据此核销桌面平台或任意规模自主开发。

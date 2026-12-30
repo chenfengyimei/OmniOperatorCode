@@ -2,7 +2,7 @@ import { inputProjection } from '@omnioperator/rt-contracts/inputs-v1';
 import { inputRoom } from '@omnioperator/rt-budget/input-v1';
 import { assessBudget } from '@omnioperator/rt-budget/plan-v1';
 import { beginStep, admitBatch } from '@omnioperator/rt-budget/windows-v1';
-import { callFacts, recordCalls } from '@omnioperator/rt-contracts/facts-v1';
+import { ArgumentFault, callFacts, recordCalls } from '@omnioperator/rt-contracts/facts-v1';
 import {
   type Journal,
   type RunRecord,
@@ -260,6 +260,11 @@ export class Runner {
       config,
       tools.map((tool) => tool.name),
     );
+    // A managed Worker can also correct schema mistakes on an optional
+    // tool it was actually offered. Ordinary runs retain their old policy.
+    const canCorrect = (name: string) =>
+      requiredTools.includes(name) ||
+      (config.continueOnLimit && requiredTools.length > 0 && tools.some((t) => t.name === name));
     if (r.view.step === 1 && requiredTools.length) {
       // A managed run can spread mandatory steps over multiple windows.
       const decisions =
@@ -452,25 +457,33 @@ export class Runner {
             );
             return;
           }
-          // Planning is pure. Only a complete, metered, single required call
-          // rejected before admission can consume a correction. Never replay
-          // arguments or handle a failure from submission/inspection here.
+          // Never replay arguments or handle a failure from submission or
+          // inspection. Optional calls need a known schema failure, not an
+          // arbitrary INVALID (e.g. a duplicate JSON key).
           const [call] = message.calls;
           if (
-            codeOf(error) !== 'INVALID' ||
+            intents ||
+            code !== 'INVALID' ||
             totals(run.charges).unknown ||
             message.calls.length !== 1 ||
             !call ||
-            !requiredTools.includes(call.name)
+            !canCorrect(call.name) ||
+            (!(error instanceof ArgumentFault) && !requiredTools.includes(call.name))
           )
             throw error;
+          const detail =
+            error instanceof ArgumentFault && error.limit !== undefined
+              ? 'A string exceeded maxLength ' + error.limit + '.'
+              : 'Check the required fields, types and limits. Omit undeclared fields.';
           remind(
             data,
             run,
             emit,
             'The last call to "' +
               call.name +
-              '" failed argument validation before submission. Use a single valid call. Check the required fields and shorten long strings to fit maxLength.',
+              '" failed argument validation before submission. ' +
+              detail +
+              ' Choose one valid call using the tool schema.',
           );
           return;
         }
@@ -493,7 +506,7 @@ export class Runner {
       (text) => feed.notify({ runId: id, text }),
       (data, run, error, emit) => {
         recordCalls(run, [], definition.tools, { code: 'LIMIT', error });
-        if (totals(run.charges).unknown || !requiredTools.includes(error.tool)) throw error;
+        if (totals(run.charges).unknown || !canCorrect(error.tool)) throw error;
         remind(
           data,
           run,
@@ -502,7 +515,7 @@ export class Runner {
             error.tool +
             '" failed argument validation before submission. The complete JSON arguments were ' +
             error.length +
-            ' characters. Fit the entire call within 16384 characters including JSON escaping. Split large changes and re-read before each edit.',
+            ' characters. Fit the entire call within 16384 characters including JSON escaping. Split large inputs and re-read before each edit.',
         );
       },
     );
