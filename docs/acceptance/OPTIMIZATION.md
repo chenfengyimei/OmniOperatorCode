@@ -931,3 +931,11 @@ macOS ARM64、Node 24.16.0。工作流 7 项和候选及更新 14 项通过。�
 ### O10-B 受管任务总额度的三端复验
 
 [52669835351](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52669835351) 在 `f18a4fd0fe003bd8ec4e332cf7ef74ce1407d719` 三端通过。macOS ARM64、Linux x64、Windows x64 分别通过 1,785、1,761、1,756 项，跳过 42、66、71 项。全部执行冻结安装、全仓验证和独立内核。Windows 的 SSE 回环为 371 毫秒，接管前后为 1,570 和 1,793 毫秒。AppContainer 内 PowerShell 与 TypeScript 通过，Edge 159 完成默认工作区 Super 读取、编辑、命令、测试、写回和 Main 回复。该次结果早于 `a4762b8` 和本次停止证据修改。
+
+## O08 Windows 自动修复
+
+2026-12-30，基于 `1966a5b`，源码与测试差异指纹 `c7d9c8ea850613f56b7ef55e11bbf2a31059a805`，取法同受管任务总额度。macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。见 [ADR-390](../decisions/README.md#adr-390-windows-自动运行环境的修复)。
+
+- 在临时目录中模拟 Windows 平台和项目列表，只运行启动器文件操作。旧逻辑丢失 `compiler/lib/tsc.js` 后报告 ready，丢失 `bin/node.exe` 后报告 failed。修改后均在新的同级目录准备完成，原文件未改，连续启动复用新登记。在途构建阻止切换，手选配置未改。此项未启动 Windows 程序。
+- 自动准备有一条新反例。修复中的旧登记无法读取时，原先返回 invalid，工作台不再观察。修改后返回 checking，检查结束但原件仍坏时返回 invalid。启动脚本另核对源码和成品清单比对、同尺寸文件变化、目录越界与错误安装来源。
+- 架构扫描最初报告临时复现脚本未分类，已将本地复现保存成忽略的文本。复跑架构、格式、lint、根类型、产品和网关构建、`node scripts/app-default-workspace.test.mjs`、`pnpm run check:web` 和 `pnpm run web:smoke` 通过。设置、构建恢复、产品集成、工作流 44 通过，Windows 专用 1 项跳过。`pnpm run test:web-arcs` 选择浏览器协作 1 项通过，过滤其他入口 4 项。范围清单为 82 组件、715 源文件、163 份 Schema、66 份锁。真实 Windows 和三端复验另列。

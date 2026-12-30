@@ -273,7 +273,14 @@ export function defaultsView(
   if (view.source === 'invalid') return result('invalid');
   if (view.source === 'external') return result('manual');
   if (view.busy) return result('busy');
-  if (view.engine === 'invalid' || view.engine === 'unsupported') return result(view.engine);
+  if (view.engine === 'unsupported') return result('unsupported');
+  if (view.engine === 'invalid') {
+    // While the launcher is replacing a damaged automatic installation the
+    // previous binding is intentionally still visible. Keep observing, but
+    // never authorize work on that registration, even if setup says ready.
+    const setup = defaultInstallation(directory);
+    return result(setup === 'checking' || setup === 'installing' ? setup : 'invalid');
+  }
   const engine = registeredEngine(directory);
   if (!engine || engine.automatic) {
     const setup = defaultInstallation(directory);

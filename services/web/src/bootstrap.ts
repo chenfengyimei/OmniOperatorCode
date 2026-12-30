@@ -18,6 +18,13 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { connect } from '@omnioperator/product-sdk';
+import {
+  compilerFiles,
+  nativeFilesMatch,
+  nativeKind,
+  nativeOwner,
+  nativeRegistration,
+} from './native-installation.js';
 import { ensure } from './security.js';
 
 const run = promisify(execFile);
@@ -130,42 +137,52 @@ function launcher() {
     return stdout.trim();
   };
   return {
-    async installNative(dest: string, registered: boolean) {
+    nativeKit() {
       ensure(windows && process.arch === 'x64');
       const node = packaged ? join(install, 'bin', 'node.exe') : process.execPath;
       ensure(realpathSync(node) === node && lstatSync(node).isFile());
       const executableDigest = hash(readFileSync(node));
       ensure(!packaged || manifest.files['bin/node.exe'] === executableDigest);
       const image = 'sha256:' + hash('omni-windows-appcontainer-v1');
-      const fixture = JSON.stringify({ kind: 'windows-powershell-v1', image, executableDigest });
-      const marker = JSON.stringify({ kind: 'windows-powershell-v1', node: join(dest, 'bin', 'node.exe') });
-      if (exists(dest)) {
-        // Never adopt a directory that appeared after destination selection.
-        ensure(
-          registered &&
-            realpathSync(dest) === dest &&
+      const fixture = JSON.stringify({ kind: nativeKind, image, executableDigest });
+      const marker = (dest: string) =>
+        JSON.stringify({ kind: nativeKind, node: join(dest, 'bin', 'node.exe') });
+      const compiler = packaged
+        ? join(scripts, 'compiler')
+        : realpathSync(join(source, 'node_modules', 'typescript'));
+      const runtime = { digest: executableDigest, size: lstatSync(node).size };
+      const files = compilerFiles(compiler, manifest);
+      const stamp = hash(fixture);
+      return {
+        stamp,
+        matches(dest: string, registered: string) {
+          return (
+            registered === stamp &&
+            nativeFilesMatch(dest, runtime, files) &&
             privateText(join(dest, 'fixture.json')) === fixture &&
-            privateText(join(dest, 'native.json')) === marker,
-        );
-        return;
-      }
-      const stage = mkdtempSync(dest + '.install-');
-      try {
-        const bin = join(stage, 'bin');
-        mkdirSync(bin, { mode: 0o700 });
-        copyFileSync(node, join(bin, 'node.exe'));
-        ensure(hash(readFileSync(join(bin, 'node.exe'))) === executableDigest);
-        const compiler = packaged
-          ? join(scripts, 'compiler')
-          : realpathSync(join(source, 'node_modules', 'typescript'));
-        cpSync(compiler, join(stage, 'compiler'), { recursive: true, force: false, errorOnExist: true });
-        writeFileSync(join(stage, 'fixture.json'), fixture, { flag: 'wx', mode: 0o600, flush: true });
-        writeFileSync(join(stage, 'native.json'), marker, { flag: 'wx', mode: 0o600, flush: true });
-        ensure(!exists(dest));
-        renameSync(stage, dest);
-      } finally {
-        rmSync(stage, { recursive: true, force: true, maxRetries: 3 });
-      }
+            privateText(join(dest, 'native.json')) === marker(dest)
+          );
+        },
+        install(dest: string) {
+          // Install only into a new private directory. Never replace a file
+          // inside an old runtime or adopt an occupied location.
+          ensure(!exists(dest));
+          const stage = mkdtempSync(dest + '.install-');
+          try {
+            const bin = join(stage, 'bin');
+            mkdirSync(bin, { mode: 0o700 });
+            copyFileSync(node, join(bin, 'node.exe'));
+            cpSync(compiler, join(stage, 'compiler'), { recursive: true, force: false, errorOnExist: true });
+            ensure(nativeFilesMatch(stage, runtime, files));
+            writeFileSync(join(stage, 'fixture.json'), fixture, { flag: 'wx', mode: 0o600, flush: true });
+            writeFileSync(join(stage, 'native.json'), marker(dest), { flag: 'wx', mode: 0o600, flush: true });
+            ensure(!exists(dest));
+            renameSync(stage, dest);
+          } finally {
+            rmSync(stage, { recursive: true, force: true, maxRetries: 3 });
+          }
+        },
+      };
     },
     async install(dest: string) {
       let archive: string, sha: string;
@@ -211,7 +228,8 @@ export async function ensureDefault(
   output: (message: string) => void,
 ) {
   if (process.env['CI']) return;
-  let dest = defaultGuest(root);
+  const base = defaultGuest(root);
+  let dest = base;
   const engine = join(root, 'build-engine.json');
   const record = join(root, 'build-default.json');
   const previous = privateText(engine);
@@ -229,24 +247,19 @@ export async function ensureDefault(
     if (!previous && !exists(dest)) state('disabled');
     return;
   }
+  let initial: ReturnType<typeof nativeOwner> | undefined;
   if (windows) {
     // An interrupted installation or unrelated directory has no registration
     // to authenticate it. Never execute its contents or remove it. Only reuse
     // an alternate path issued by this launcher under the same private root.
-    if (existing?.kind === 'windows-powershell-v1') {
-      const path: unknown = existing.path;
-      if (
-        typeof path !== 'string' ||
-        (path !== dest &&
-          !(
-            path.startsWith(dest + '.') &&
-            /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(path.slice(dest.length + 1))
-          ))
-      ) {
+    if (previous && existing?.kind === nativeKind) {
+      try {
+        initial = nativeOwner(base, previous);
+      } catch {
         state('failed');
         return;
       }
-      dest = path;
+      dest = existing.path;
     } else if (exists(dest)) dest += '.' + randomUUID();
   }
   if (!previous && exists(dest) && !linux && !windows) {
@@ -263,11 +276,21 @@ export async function ensureDefault(
   try {
     await outsideProjects(root, dest);
     let path = dest;
+    let nativeStamp: string | undefined;
     if (windows) {
       if (!previous) output('首次启动正在准备 Windows 原生隔离环境，可继续使用工作台。');
-      else if (existing.kind !== 'windows-powershell-v1')
-        output('正在把旧版 Windows 环境迁移到原生隔离环境，可继续使用工作台。');
-      await launcher().installNative(dest, existing?.kind === 'windows-powershell-v1');
+      else if (!initial) output('正在把旧版 Windows 环境迁移到原生隔离环境，可继续使用工作台。');
+      const kit = launcher().nativeKit();
+      nativeStamp = kit.stamp;
+      if (initial && !kit.matches(dest, existing.manifest)) {
+        dest = base + '.' + randomUUID();
+        state('checking');
+        await outsideProjects(root, dest, true);
+        if (privateText(engine) !== previous) return;
+        output('正在从随包文件修复 Windows 原生环境，原目录已保留。');
+      }
+      if (!initial || dest !== existing.path) kit.install(dest);
+      path = dest;
     } else if (previous) {
       if (!linux) {
         const base = hash(JSON.stringify(register(dest)));
@@ -281,12 +304,14 @@ export async function ensureDefault(
     }
     await outsideProjects(root, dest, !!previous && path !== existing.path);
     const selected = register(path);
-    const registration = {
-      ...selected,
-      automatic: hash(JSON.stringify(path === dest ? selected : register(dest))),
-    };
-    if (windows && existing?.kind === 'windows-powershell-v1')
-      ensure(JSON.stringify(registration) === previous);
+    if (windows) ensure(selected.path === path && selected.manifest === nativeStamp);
+    const registration = windows
+      ? nativeRegistration(selected, initial)
+      : {
+          ...selected,
+          automatic: hash(JSON.stringify(path === dest ? selected : register(dest))),
+        };
+    if (initial && path === existing.path) ensure(JSON.stringify(registration) === previous);
     // A custom registration may have won while the installer was running.
     if (privateText(engine) !== previous) return;
     if (JSON.stringify(registration) !== previous) publish(engine, registration);

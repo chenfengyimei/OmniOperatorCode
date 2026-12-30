@@ -18,6 +18,13 @@ import { join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
+import {
+  compilerFiles,
+  nativeFilesMatch,
+  nativeKind,
+  nativeOwner,
+  nativeRegistration,
+} from '../services/web/dist/native-installation.js';
 import { desktopEnvironment, stopDesktopDaemon } from './app-fixture.mjs';
 import { verifyKit } from './product-integrity.mjs';
 import { checkConsole } from './windows-console.mjs';
@@ -27,6 +34,49 @@ const packaged = process.argv.includes('--packaged');
 const superTest = process.argv.includes('--super');
 const occupied = process.argv.includes('--occupied');
 const digest = (data) => createHash('sha256').update(data).digest('hex');
+
+// Exercise both source and packaged file inventories without running any
+// fixture content. The native Windows launch below uses the real kit.
+function inspectNativeCopy() {
+  const path = join(base, 'sample');
+  const compiler = join(path, 'compiler');
+  mkdirSync(join(compiler, 'lib', 'zh-cn'), { recursive: true });
+  mkdirSync(join(path, 'bin'));
+  const node = join(path, 'bin', 'node.exe');
+  writeFileSync(node, 'data');
+  const runtime = { size: 4, digest: digest('data') };
+  const manifest = { files: {}, inventory: { entries: {} } };
+  for (const file of ['tsc.js', '_tsc.js', 'zh-cn/messages.json']) {
+    const name = 'environment/compiler/lib/' + file;
+    writeFileSync(join(compiler, 'lib', file), file);
+    manifest.files[name] = digest(file);
+    manifest.inventory.entries[name] = [Buffer.byteLength(file), false];
+  }
+  const files = compilerFiles(compiler, manifest);
+  assert.deepEqual(compilerFiles(compiler), files);
+  assert(nativeFilesMatch(path, runtime, files));
+  writeFileSync(node, 'edit');
+  assert(!nativeFilesMatch(path, runtime, files));
+  writeFileSync(node, 'data');
+  writeFileSync(join(compiler, 'lib/tsc.js'), '123456');
+  assert(!nativeFilesMatch(path, runtime, files));
+  const first = { path, kind: nativeKind, manifest: digest('old') };
+  const original = nativeRegistration(first);
+  const initial = nativeOwner(path, JSON.stringify(original));
+  const next = nativeRegistration(
+    { ...first, path: path + '.' + randomUUID(), manifest: digest('new') },
+    initial,
+  );
+  assert.equal(next.automatic, original.automatic);
+  assert.deepEqual(nativeOwner(path, JSON.stringify(next)), initial);
+  for (const change of [
+    { path: base },
+    { automatic: digest('fake') },
+    { initial: { ...first, path: base } },
+    { kind: 'wsl2' },
+  ])
+    assert.throws(() => nativeOwner(path, JSON.stringify({ ...next, ...change })));
+}
 async function stopWindow() {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
   const stopped = once(child, 'exit');
@@ -80,6 +130,7 @@ let child;
 let client;
 let daemonPid;
 try {
+  inspectNativeCopy();
   if (superTest || occupied) assert.equal(process.platform, 'win32');
   const { entry, execPath, build } = runtime();
   mkdirSync(root, { mode: 0o700 });
@@ -139,7 +190,13 @@ try {
     assert.equal(pid, daemonPid);
     return first;
   }
-  for (let boot = 0; boot < (process.platform === 'win32' ? 2 : 1); boot++) {
+  // An occupied first choice forces every repair to use a distinct sibling.
+  // Boot 1 reuses the first registration, 2 and 3 repair separate losses,
+  // and 4 must reuse the repaired registration without another scan.
+  const boots = occupied ? 5 : process.platform === 'win32' ? 2 : 1;
+  for (let boot = 0; boot < boots; boot++) {
+    const missing = boot === 2 ? 'compiler/lib/tsc.js' : boot === 3 ? 'bin/node.exe' : undefined;
+    if (missing) rmSync(join(installation.path, missing));
     const first = await openWindow();
     const projects = await client.call('projects.list', {});
     assert.equal(projects.length, 1);
@@ -158,6 +215,11 @@ try {
         assert.equal(readFileSync(join(defaultPath, 'fixture.json'), 'utf8'), 'unfinished');
       } else assert.equal(native, defaultPath);
       const node = join(native, 'bin', 'node.exe');
+      const compiler = join(native, 'compiler', 'lib', 'tsc.js');
+      assert.equal(
+        digest(readFileSync(compiler)),
+        digest(readFileSync(resolve('node_modules/typescript/lib/tsc.js'))),
+      );
       const identity = statSync(node, { bigint: true }).ino;
       assert.equal(engine.kind, 'windows-powershell-v1');
       assert.match(engine.automatic, /^[0-9a-f]{64}$/);
@@ -197,6 +259,21 @@ try {
         const key = randomUUID();
         await call({ action: 'prepareBuild', stamp: before.stamp, key });
         assert.equal((await call({ action: 'lookup', intent: key })).intent.state, 'accepted');
+      } else if (missing) {
+        assert.notEqual(native, installation.path);
+        assert.equal(engine.automatic, installation.automatic);
+        assert(!existsSync(join(installation.path, missing)), 'never rewrite the damaged installation');
+        assert(existsSync(join(installation.path, 'native.json')));
+        assert.equal(view.index, 1);
+        assert.equal(view.changed, true);
+        const before = await call({ action: 'buildDefaults' });
+        assert.equal(before.state, 'prepare', 'only the original automatic scope may be renewed');
+        const key = randomUUID();
+        await call({ action: 'prepareBuild', stamp: before.stamp, key });
+        assert.equal((await call({ action: 'lookup', intent: key })).intent.state, 'accepted');
+        installation = engine;
+        nodeIdentity = identity;
+        console.log('Windows automatic repair retained scope after loss of', missing);
       } else {
         assert.deepEqual(engine, installation);
         assert.equal(identity, nodeIdentity);

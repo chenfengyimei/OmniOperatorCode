@@ -617,6 +617,14 @@ test('automatic build setup scans once, binds a source check and renews only its
     );
     expect(await call({ action: 'buildOptions' })).toMatchObject({ index: 0 });
     syntheticEngine(root, guest);
+    // An automatic repair is in progress. The old registration can be
+    // unreadable until the verified replacement is published.
+    write(join(guest, 'fixture.json'), 'damaged');
+    progress('checking');
+    expect((await status()).state).toBe('checking');
+    progress('ready');
+    expect((await status()).state).toBe('invalid');
+    syntheticEngine(root, guest);
     progress('failed');
     expect((await status()).state).toBe('failed');
     progress('ready');
