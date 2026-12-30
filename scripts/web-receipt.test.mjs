@@ -2,6 +2,7 @@
 // an engine. Physical outcomes are tested separately on disposable projects.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { mock } from 'node:test';
 import { checkedClaim, matchesSource } from '../interfaces/workbench-ui/src/channel.ts';
 import {
   bindWrite,
@@ -534,6 +535,45 @@ console.log('Web intent and delivery receipt correlation passed');
   );
   assert.equal(reads, 3);
   assert.equal(receipt?.state, 'accepted');
+  // The setup-specific window must reach a late receipt beyond the previous
+  // seven-offset schedule without issuing a second prepareBuild command.
+  mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  try {
+    let lateReads = 0;
+    const lateReceipt = recoverIntent(
+      async () => ({ intent: { ...row, state: ++lateReads < 8 ? 'checking' : 'accepted' } }),
+      command,
+      binding,
+      new AbortController().signal,
+    );
+    for (let i = 0; i < 20; i++) {
+      for (let j = 0; j < 10; j++) await Promise.resolve();
+      mock.timers.tick(5000);
+      for (let j = 0; j < 10; j++) await Promise.resolve();
+    }
+    assert.equal((await lateReceipt)?.state, 'accepted');
+    assert.equal(lateReads, 8);
+
+    let unavailableReads = 0;
+    const unavailable = recoverIntent(
+      async () => {
+        unavailableReads++;
+        throw Error('UNAVAILABLE');
+      },
+      command,
+      binding,
+      new AbortController().signal,
+    );
+    for (let i = 0; i < 20; i++) {
+      for (let j = 0; j < 10; j++) await Promise.resolve();
+      mock.timers.tick(5000);
+      for (let j = 0; j < 10; j++) await Promise.resolve();
+    }
+    assert.equal(await unavailable, undefined);
+    assert.equal(unavailableReads, 11);
+  } finally {
+    mock.timers.reset();
+  }
   const setup = new AbortController();
   for (const mismatch of [
     { trust: 3 },

@@ -264,6 +264,33 @@ export function bindWrite(project: { id: string; trust: number }, command: Write
 }
 export type WriteBinding = ReturnType<typeof bindWrite>;
 
+// A first automatic build may scan a large project on a cold Windows host.
+// The workbench transport allows 65 seconds for that command. Recovery has a
+// separate, explicit 65-second wall-clock window and polls at offsets within
+// it. Each lookup receives the remaining deadline, so a slow read cannot
+// silently add another full transport timeout. These are read-only lookups of
+// the original key.
+const setupRecoveryOffsets = [0, 250, 500, 750, 1500, 3000, 6000, 12000, 24000, 40000, 60000];
+const setupRecoveryWindow = 65000;
+const setupRecoveryReadWindow = 10000;
+
+function waitForRecovery(delay: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    let finished = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      if (timer) clearTimeout(timer);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    };
+    timer = setTimeout(done, delay);
+    signal?.addEventListener('abort', done, { once: true });
+    if (signal?.aborted) done();
+  });
+}
+
 async function boundIntent(original: Pending, binding: WriteBinding, reply: RecentIntent) {
   return (
     reply.action === original.action &&
@@ -306,26 +333,45 @@ export async function recoverIntent(
   // The initial scan can commit before its reply makes it back to a new
   // window. Keep observing that exact key during startup, never the write.
   const preparing = original.action === 'prepareBuild' && !!setup;
-  const delays = preparing ? [0, 250, 750, 1500, 3000, 6000, 12000] : [0, 250, 750];
-  for (const delay of delays) {
-    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+  const started = Date.now();
+  const deadline = started + (preparing ? setupRecoveryWindow : 0);
+  const offsets = preparing ? setupRecoveryOffsets : [0, 250, 750];
+  for (const offset of offsets) {
+    if (preparing) {
+      const untilAttempt = started + offset - Date.now();
+      if (untilAttempt > 0) await waitForRecovery(untilAttempt, setup);
+    } else if (offset > 0) {
+      await waitForRecovery(offset, setup);
+    }
     if (setup?.aborted) return;
+    const remaining = preparing ? deadline - Date.now() : undefined;
+    if (remaining !== undefined && remaining <= 0) break;
+    const lookupSignal =
+      preparing && remaining !== undefined
+        ? AbortSignal.any([setup, AbortSignal.timeout(Math.min(remaining, setupRecoveryReadWindow))])
+        : setup;
     const { intent } = await request<{ intent: RecentIntent | null }>(
       { action: 'lookup', intent: original.key },
-      setup,
+      lookupSignal,
     ).catch((error: unknown) => {
       // Only retry a transient failed read. A refusal or a changed binding
       // must stop recovery immediately.
       if (error instanceof Error && error.message === 'UNAVAILABLE') return { intent: null };
       if (
         preparing &&
-        (error instanceof TypeError ||
+        (lookupSignal?.aborted ||
+          error instanceof TypeError ||
           (error instanceof Error && ['TimeoutError', 'NetworkError'].includes(error.name)))
       )
         return { intent: null };
       throw error;
     });
     if (setup?.aborted) return;
+    if (preparing && lookupSignal?.aborted) {
+      if (Date.now() >= deadline) break;
+      continue;
+    }
+    if (preparing && Date.now() > deadline) break;
     if (!intent) continue;
     if (intent.state === 'checking') {
       if (preparing && !(await boundIntent(original, binding, intent))) return;

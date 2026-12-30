@@ -170,6 +170,7 @@ export async function dispatch(
         .some(
           (row) =>
             row.state === 'checking' &&
+            row.trust === trust &&
             ['scan', 'configureBuild', 'prepareBuild'].includes(row.action) &&
             !(b.action === 'prepareBuild' && row.key === b.key),
         ),

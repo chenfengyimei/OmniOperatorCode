@@ -142,6 +142,37 @@ test('direct launch restores only trusted, unchanged directories without waking 
     }
   }));
 
+test('an old trust generation cannot leave automatic setup in review', () =>
+  lab(async ({ root, path, p, stop }) => {
+    const call = await open(root, p.id, p.info.revision);
+    writeFileSync(join(path, 'stale-intent.js'), 'export const ready = true;');
+    await call({ action: 'scan', key: randomUUID() });
+    await stop();
+    const db = openJournal(join(root, 'projects', p.id, 'product.sqlite'), p.id);
+    try {
+      const key = randomUUID();
+      db.atomic(() =>
+        db.put('web-intent', key, {
+          action: 'prepareBuild',
+          key,
+          trust: p.info.revision + 1,
+          hash: 'a'.repeat(64),
+          at: Date.now(),
+          state: 'checking',
+        }),
+      );
+    } finally {
+      db.close();
+    }
+    const daemon = await startDaemon(root);
+    try {
+      const reopened = await open(root, p.id, p.info.revision);
+      expect((await reopened<{ state: string }>({ action: 'buildDefaults' })).state).not.toBe('review');
+    } finally {
+      await daemon.close();
+    }
+  }));
+
 test('personal profile is private, revisioned and shared across trusted projects after restart', () =>
   lab(async ({ root, path, p, client, stop }) => {
     const first = await open(root, p.id, p.info.revision);

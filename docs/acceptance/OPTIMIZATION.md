@@ -1133,3 +1133,12 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - `web:model` 首次执行发现原测试要求配额失败徽标消失，但当前工作台策略明确保留失败状态直到用户重试或处理。测试改为验证 `.session-signal[data-state=failed]` 持续可见后通过，未改动生产状态投影。
 
 本节点只完成 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0 的本机 Web 构建和合成浏览器回归。真实供应商、消费版 Windows、原生 Linux 图形桌面、整日运行、物理断电和签名发行仍未取证，不能宣称 O10 全量完成。
+
+## O08 首次构建回执覆盖完整请求周期
+
+2026-12-30，基于当前 `optimize` 工作树，见 [ADR-401](../decisions/README.md#adr-401-首次构建回执的完整请求周期恢复)。复核发现首次自动 `prepareBuild` 的回执恢复原本最多等待约 24 秒，而本地工作台协议允许该请求运行 65 秒。Windows 冷启动或较大工程扫描可能在请求仍执行时被页面误报为 `review`，从而显示“上次设置还没有确认，消息已保留”。
+
+- `interfaces/workbench-ui/src/intent.ts` 将带页面生命周期信号的 `prepareBuild` 恢复改为独立的 65 秒墙钟窗口，按固定时间点渐进只读核对，并给每次读取绑定剩余时间。恢复只保留原始意图键和绑定摘要，不重复提交写入，页面关闭、切项目和宿主中止会立即停止。
+- 普通设置、会话与交付回执仍使用原有短恢复窗口。未知结果、错误绑定和拒绝仍保持原阻塞语义，不以项目索引或环境状态代替回执。
+- `product/composition/src/workbench.ts` 的自动配置待决判断现在只接受当前项目授信代次。旧授信留下的 `checking` 记录继续保留作审计证据，但不会把新授信项目永久锁在 `review`。新增 Vitest 回归覆盖重启后的旧代次记录。
+- `pnpm --filter @omnioperator/workbench-ui run typecheck`、`node scripts/web-receipt.test.mjs`、`pnpm run check:web`、`pnpm run web:build` 和 `pnpm run app:smoke` 通过。当前验证环境为 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0，未在本轮新增消费版 Windows 真机或整日持续运行证据。
