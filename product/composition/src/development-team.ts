@@ -8,6 +8,7 @@ import type { ModelSource } from '@omnioperator/rt-gateway';
 import type { ModelBinding } from '@omnioperator/wb-contracts';
 import { fitsCandidate, type Regression } from './build-files.js';
 import { requestBody } from './build-target.js';
+import type { DiagnosticShell } from './diagnostics.js';
 import { dispatchLimits, sequential } from './dispatch-budget.js';
 import { mainCoordinatePrompt, moduleProposalPrompt } from './harness-prompts.js';
 import { moduleViews, type ModuleFollow } from './module-view.js';
@@ -44,6 +45,7 @@ import { PathClaims } from './workspace-paths.js';
 
 type Scope = {
   context?: { window: number };
+  diagnostic?: DiagnosticShell;
   files: string[];
   writable: string[];
   createRoots?: string[];
@@ -110,7 +112,7 @@ export function teamDriver(
   const reserve = meter.reserve;
   const limits = dispatchLimits(db, id);
   const instruction = requestBody(input);
-  const helpers = subagents(db, job, base, instruction, team.members, limits.subagents);
+  const helpers = subagents(db, job, base, instruction, team.members, limits.subagents, spec.diagnostic);
   const previousBatches = precedingBatches(db, job, trust);
   // A continuation still contains the complete user instruction. Do not
   // turn the same request into another automatic wave after a partial save.

@@ -3,9 +3,11 @@ import { validate as command } from '@omnioperator/cp-contracts';
 import { pathOf } from '@omnioperator/cp-core';
 import { validate as checkRecord } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
+import type { Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { candidateFileLimit, type Readiness, readiness } from '@omnioperator/wb-contracts';
 import { checkSuite, fixedSuite, starterContent } from './build-files.js';
+import type { DiagnosticShell } from './diagnostics.js';
 import { checksum, pins, restricted } from './link.js';
 import { httpsSettings } from './mcp.js';
 import { registeredEngine } from './profile.js';
@@ -151,8 +153,12 @@ type Declaration = ReturnType<typeof declaration>;
 export function matchesIndex(d: Declaration, index: number, delivered?: string) {
   return d.cfg['index'] === index || (!d.starter && delivered === checksum(d.raw));
 }
-export function boundEngine(directory: string, d: Declaration, trust: number) {
-  if (d.cfg['managed'] !== 'wb-1') return directory;
+export type DefaultBuild = { hash: string; engine: string; fromStarter?: boolean };
+
+// Bind kind, identity and ownership to one reading of the registration.
+// A Windows host can also have an explicitly registered Linux bridge.
+function boundEngine(directory: string, d: Declaration, trust: number) {
+  if (d.cfg['managed'] !== 'wb-1') return;
   const engine = registeredEngine(directory);
   requireThat(
     engine &&
@@ -162,15 +168,23 @@ export function boundEngine(directory: string, d: Declaration, trust: number) {
       engine.executableDigest === d.executableDigest,
     'DENIED',
   );
-  return engine.path;
+  return engine;
 }
-export function isNativeWindowsEngine(directory: string, d: Declaration, trust: number) {
-  if (process.platform !== 'win32' || d.cfg['managed'] !== 'wb-1') return false;
-  boundEngine(directory, d, trust);
-  return registeredEngine(directory)?.kind === 'windows-powershell-v1';
+export function developmentEngine(directory: string, d: Declaration, trust: number, db?: Journal) {
+  const engine = boundEngine(directory, d, trust);
+  const prior = engine && db?.get<DefaultBuild>('settings', 'default-build');
+  const automatic = !!(
+    engine &&
+    prior &&
+    managedDeclaration(d.cfg) &&
+    prior.hash === checksum(d.raw) &&
+    prior.engine === engine.installation
+  );
+  const diagnostic: DiagnosticShell = engine?.kind === 'windows-powershell-v1' ? 'powershell-v1' : 'bash-v1';
+  return { automatic, diagnostic };
 }
 export function projectPins(directory: string, d: Declaration, trust: number) {
-  const cfg = pins(boundEngine(directory, d, trust));
+  const cfg = pins(boundEngine(directory, d, trust)?.path ?? directory);
   requireThat(d.cfg['managed'] !== 'wb-1' || d.cfg['bridge'] === cfg.environment.proof, 'DENIED');
   return cfg;
 }
@@ -192,7 +206,10 @@ export function validity(expires: number, now: number) {
   if (expires <= now) return 'expired';
   return expires <= now + 15000 ? 'expiring' : 'declared';
 }
-export function environmentView(
+// Only readiness crosses WB. The optional shell hint stays inside the
+// product host and does not grant a tool or connect to a bridge.
+export type EnvironmentSnapshot = { view: Readiness; diagnostic?: DiagnosticShell };
+export function environmentSnapshot(
   directory: string,
   project: string,
   model: ModelSettings | undefined,
@@ -200,20 +217,25 @@ export function environmentView(
   trust?: number,
   index?: number,
   delivered?: string,
-): Readiness {
+  db?: Journal,
+): EnvironmentSnapshot {
   let d: Declaration;
+  let diagnostic: DiagnosticShell | undefined;
   try {
     d = declaration(directory, project);
     if (d.cfg['managed'] === 'wb-1') {
       requireThat(trust && index && matchesIndex(d, index, delivered), 'DENIED');
-      boundEngine(directory, d, trust);
+      const engine = developmentEngine(directory, d, trust, db);
+      if (engine.automatic) diagnostic = engine.diagnostic;
     }
   } catch (e) {
-    return readiness({ state: e instanceof Error && e.message === 'UNAVAILABLE' ? 'absent' : 'invalid' });
+    return {
+      view: readiness({ state: e instanceof Error && e.message === 'UNAVAILABLE' ? 'absent' : 'invalid' }),
+    };
   }
   const state = validity(d.expires, now);
-  if (state !== 'declared') return readiness({ state });
-  return readiness({
+  if (state !== 'declared') return { view: readiness({ state }) };
+  const view = readiness({
     state,
     expires: d.expires,
     model: !model
@@ -228,4 +250,8 @@ export function environmentView(
     mcp: mcpKind(d.extensions),
     language: d.cfg['language'] === 'clangd',
   });
+  return { view, ...(diagnostic && { diagnostic }) };
+}
+export function environmentView(...args: Parameters<typeof environmentSnapshot>) {
+  return environmentSnapshot(...args).view;
 }

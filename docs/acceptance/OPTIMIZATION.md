@@ -1014,3 +1014,15 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 
 - 在 macOS ARM64、Node.js 24.16.0 上，用临时测试进程发送 `failure / DENIED` 并退出 1。原脚本在清理阶段覆盖了首次失败。改后按发生顺序保留两处失败，另外只展示允许的系统错误类别和脚本位置，不输出测试用敏感文本、原始标准错误或启动凭证。该注入验证了报错机制，尚不能推断 Windows 现场拒绝原因。
 - 脚本差异指纹 `4bc3542b27423406f58a1e649f5ade17dc0b2786`。修改前后均运行 `node scripts/app-default-workspace.test.mjs` 通过，另核对语法、格式、lint 及工作流 7 项。保留退出码检查和原有超时，只改测试装配。Windows 后续实测另记。
+
+`80d1b9b` 的 [Windows 独立复验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52682736273/job/163040489781)完整通过。源码和随包 Edge、NSIS 安装后的 Electron 都完成了一轮 Super 读改、PowerShell、测试、保存和总结。原键四读一写，目录冲突和两次缺文件自动恢复均通过。检查三个后台进程无控制台，卸载保留工作区。原首次启动错误未再次发生，无法认定原因已查明。
+
+`69a2b28` 的[全仓矩阵](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52681622450)中，macOS 通过 1,786 项、跳过 42 项，Ubuntu 通过 1,762 项、跳过 66 项。[Windows](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52681622450/job/163036827005) 通过 1,756 项、跳过 71 项、失败 1 项。已授信工程连续开窗的第 4 次入口请求返回 `UNAVAILABLE`，转 O08 单独处理。没有证据证明和独立作业启动退出同因。
+
+## O07 与 O09 终端协作复验
+
+2026-12-30，基于 `80d1b9b`，源码与测试差异指纹 `23d210155b7f9cd7f2a3e5efccb8cc4cdd8c392f`。macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-393](../decisions/README.md#adr-393-终端能力和调查分工)。
+
+- 修改前 `web-team`、提示词和宿主集成 11 项通过。额外输入“让子代理用 PowerShell 获取文件列表”得到 explore，“让子代理阅读 PowerShell 脚本，不要执行命令”得到 command。即使环境不存在，Main 清单仍包含 Bash。
+- 改后自动调查覆盖命令、单测、只读、显式不用子代理，模拟回执验证 Windows 工具名与命令原文、命令子代理恢复后不再执行、无效引擎与复验缺少命令工具。Main 未就绪或模型不符时不宣称有终端。宿主构建、格式、lint、架构、`check:web`、`test:web-main`、`test:web-modules`、`test:web-arcs` 通过，Web、产品、工程及工作流 714 项通过、29 项跳过。Windows 安装后同会话追问另列。
+- 本地专用 Linux ARM64 客机同步清单 `1e6b8fc3393db2bc7d98d303112d1f7eec8d48dd45b8b18c481558257eef2f2e`，Chromium 与回环脚本模型实跑 `OMNI_MODULE_LOST_SETUP=1 OMNI_MODULE_PARALLEL=1 node scripts/web-modules.test.mjs --dedicated-guest <配对目录>`。在 Main 查询阶段逐轮断言 Bash 能力说明。空目录开发、原三个 Worker 并行续改、子代理、单独恢复和 62 秒命令均通过。Node 检查从 1 到 0，Bash 从 7 到 0，HTTP、DOM、SVG 从 12 更新到 76。10 次桥接通过，初始设置四读一写。未使用外部收费模型。

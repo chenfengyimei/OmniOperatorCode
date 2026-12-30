@@ -56,3 +56,23 @@ test('shared harness prompts state role, evidence and completion without a long 
   expect(subagentPrompt('test', true)).toContain('supplied receipt');
   expect(subagentPrompt('explore', false)).toContain('"action":"search"');
 });
+
+test('module and child instructions follow the approved shell only for a live command', () => {
+  for (const engine of ['powershell-v1', 'bash-v1'] as const) {
+    for (const prompt of [
+      moduleDeveloperPrompt(false, [{ name: 'bash' }], engine),
+      moduleDeveloperPrompt(true, [{ name: 'bash' }], engine),
+      subagentPrompt('command', false, engine),
+    ]) {
+      expect(prompt).toContain(engine === 'powershell-v1' ? 'Use PowerShell syntax' : 'tool runs Bash');
+      expect(prompt).not.toContain(engine === 'powershell-v1' ? 'tool runs Bash' : 'PowerShell');
+    }
+    for (const inactive of [
+      moduleDeveloperPrompt(false, [{ name: 'read' }], engine),
+      subagentPrompt('explore', false, engine),
+      subagentPrompt('command', true, engine),
+      subagentPrompt('test', false, engine),
+    ])
+      expect(inactive).not.toMatch(/PowerShell|\bbash\b/i);
+  }
+});

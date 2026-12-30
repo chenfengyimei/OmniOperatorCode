@@ -15,11 +15,19 @@ const file = 'index.js';
 const objective = '创建 index.js 输出数字 42';
 const source = 'console.log(42);\n';
 const summary = '已创建 index.js，运行时会输出 42。';
+const answer = '当前自动准备的终端是 Windows PowerShell。';
 const shellCommand =
   "if ((Get-Content -Raw index.js) -match '42') { Write-Output '已读取 index-42' } else { exit 2 }";
 
 function reply(body, actions) {
   const system = body.messages[0].content;
+  if (system.includes('WORKER CAPABILITY INVENTORY')) {
+    assert.match(system, /Main in Super mode/);
+    assert.match(system, /offline Windows PowerShell/);
+    assert.doesNotMatch(system, /offline bash/i);
+    actions.push('discussion');
+    return { content: answer };
+  }
   if (system.includes('reporting a verified isolated candidate')) {
     actions.push('summary');
     return { content: summary };
@@ -214,6 +222,26 @@ export async function exerciseSuper({ first, call, workspace, desktopPage, loseS
     assert.deepEqual(view.writable, [0]);
     assert.equal((await call({ action: 'files', index: view.index, after: 0 })).items[0].file, file);
     assert(!writes.includes('configureBuild'));
+    const before = writes.length;
+    await editor.fill('请问当前 Worker 使用什么终端？');
+    const follow = await send('submit', () => editor.press('Enter'));
+    assert.equal(follow.body.session, body.session);
+    assert.equal(follow.body.mode, 'ask');
+    await page
+      .locator('main .chat [data-turn="' + follow.data.id + '"]')
+      .getByText(answer)
+      .waitFor();
+    assert.deepEqual(actions.slice(7), ['discussion']);
+    assert.deepEqual(
+      writes
+        .slice(before)
+        .filter((name) =>
+          ['create', 'submit', 'decide', 'prepareBuild', 'configureBuild', 'apply'].includes(name),
+        ),
+      ['submit'],
+    );
+    assert.equal(readFileSync(join(workspace, file), 'utf8'), source);
+    console.log('Same Super session reported Windows PowerShell without running a second build');
     if (failure) throw failure;
     console.log(
       'Windows Super: default setup, AppContainer, verified write and Main reply passed',

@@ -10,7 +10,7 @@ import { defaults } from '@omnioperator/rt-budget';
 import type { Policy } from '@omnioperator/sb-contracts';
 import { developmentResources, openContainer, openWindows } from '@omnioperator/sb-providers';
 import { extendedRegression, type Regression } from './build-files.js';
-import { diagnostics } from './diagnostics.js';
+import { type DiagnosticShell, diagnostics } from './diagnostics.js';
 import { registeredEngine } from './profile.js';
 import { diagnosticWallMs } from './turn-budget.js';
 
@@ -101,7 +101,7 @@ export function sandboxPolicy(
   backendId: Platform['kind'],
   spec: {
     executableDigest: string;
-    diagnostic?: 'bash-v1' | 'powershell-v1';
+    diagnostic?: DiagnosticShell;
     verification?: string;
     regression?: Regression;
   },

@@ -1,7 +1,7 @@
 import type { createCodingHost } from '@omnioperator/engineering-host';
 import type { Observation } from '@omnioperator/owa-adapters';
 import { requireThat } from '@omnioperator/product-core';
-import { diagnostics, isDigest, validExit } from './diagnostics.js';
+import { type DiagnosticShell, diagnostics, isDigest, validExit } from './diagnostics.js';
 import { checksum } from './link.js';
 import type { Suite } from './review.js';
 
@@ -88,7 +88,7 @@ export function matchReport(
   receipts: ReturnType<typeof indexReceipts>,
   report: CandidateReport,
   tests: Suite[],
-  spec: { diagnostic?: 'bash-v1' | 'powershell-v1'; verification?: string; extras?: string[] },
+  spec: { diagnostic?: DiagnosticShell; verification?: string; extras?: string[] },
 ) {
   const { operations, candidate } = report;
   requireThat(

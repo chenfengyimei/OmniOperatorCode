@@ -10,7 +10,7 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import { bindingOf, type ExecutionRef } from '@omnioperator/protocols/isolation-v4';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import type { BuildTarget } from './build-target.js';
-import { isDigest } from './diagnostics.js';
+import { type DiagnosticShell, isDigest } from './diagnostics.js';
 import { candidateFacts, evidencePageSize, recentBuilds, recentReviews, type Suite } from './review.js';
 import {
   type CandidateReport,
@@ -22,7 +22,7 @@ import {
 
 type VerificationSpec = {
   target?: BuildTarget;
-  diagnostic?: 'bash-v1' | 'powershell-v1';
+  diagnostic?: DiagnosticShell;
   extras?: string[];
   direct?: true;
   configDigest: string;

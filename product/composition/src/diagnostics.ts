@@ -1,13 +1,19 @@
 import { stripVTControlCharacters } from 'node:util';
 import { privateText, safeText } from '@omnioperator/product-core';
 
+export type DiagnosticShell = 'bash-v1' | 'powershell-v1';
+
+export function isDiagnosticShell(value: unknown): value is DiagnosticShell {
+  return value === 'bash-v1' || value === 'powershell-v1';
+}
+
 // Enable only under a matching approved engineering scope. Fixed rechecks
 // and terminal leases have separate, immutable execution policies.
-export function diagnostics(spec: { diagnostic?: 'bash-v1' | 'powershell-v1'; verification?: string }) {
+export function diagnostics(spec: { diagnostic?: DiagnosticShell; verification?: string }) {
   // `bash` remains the stable internal coding-pack tool name. On Windows the
   // sealed guest maps that name to PowerShell, so protocol and recovery
   // records stay compatible while the user gets the native shell.
-  return spec.diagnostic && !spec.verification ? ['bash'] : [];
+  return isDiagnosticShell(spec.diagnostic) && !spec.verification ? ['bash'] : [];
 }
 export function diagnosticOutput(input: string) {
   const text = safeText(stripVTControlCharacters(input)).replaceAll(/\/tmp\/job-[\w-]+\//g, './');

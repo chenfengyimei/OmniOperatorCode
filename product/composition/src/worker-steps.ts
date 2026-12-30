@@ -27,7 +27,7 @@ import {
   starterContent,
   withinRoots,
 } from './build-files.js';
-import { isDigest, validCheck, validCode } from './diagnostics.js';
+import { isDiagnosticShell, isDigest, validCheck, validCode } from './diagnostics.js';
 import { checksum } from './link.js';
 import { hunk, recentReviews, reviewChange } from './review.js';
 import { proofSnapshot } from './verification.js';
@@ -170,7 +170,7 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
           !spec?.files.includes(path) && withinRoots(path, spec?.createRoots);
         if (name === 'bash') {
           if (
-            !['bash-v1', 'powershell-v1'].includes(spec?.diagnostic ?? '') ||
+            !isDiagnosticShell(spec?.diagnostic) ||
             typeof args.command !== 'string' ||
             !validCheck('bash', result)
           )
@@ -188,7 +188,7 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
             args.suite !== 'unit' ||
             !validCheck('test', result) ||
             (result.output !== undefined &&
-              (!['bash-v1', 'powershell-v1'].includes(spec?.diagnostic ?? '') ||
+              (!isDiagnosticShell(spec?.diagnostic) ||
                 spec?.verification ||
                 !extendedRegression(spec?.regression)))
           )
@@ -446,7 +446,7 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
   const inCreateRoots = (path: string) => !spec.files.includes(path) && withinRoots(path, spec.createRoots);
   if (file) requireThat(publicPath(file) && (spec.files.includes(file) || inCreateRoots(file)), 'DENIED');
   if (item?.auxiliary && ['symbols', 'skill', 'mcp_query'].includes(call.name)) result.status = 'returned';
-  if (call.name === 'other' && item?.bash && ['bash-v1', 'powershell-v1'].includes(spec.diagnostic ?? '')) {
+  if (call.name === 'other' && item?.bash && isDiagnosticShell(spec.diagnostic)) {
     result.command = cleanText(item.bash.command);
     result.exit = item.bash.exit;
     result.status = 'returned';

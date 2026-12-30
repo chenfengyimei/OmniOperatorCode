@@ -1,7 +1,7 @@
 import { requireThat } from '@omnioperator/product-core';
 import { defaults } from '@omnioperator/rt-budget';
 import type { Gateway } from '@omnioperator/rt-gateway';
-import type { Readiness } from '@omnioperator/wb-contracts';
+import type { EnvironmentSnapshot } from './environment.js';
 import { mainReportPrompt, markdownReply } from './harness-prompts.js';
 import { type MainRecords, queryEvent, queryRecords, queryTools, type SuperRecords } from './main-queries.js';
 import { fitQueryBatch, querySize } from './main-query-context.js';
@@ -67,7 +67,7 @@ export function fitsConsultation(current: Consultation, text: string, window: nu
  * session. The values are derived from the same readiness projection that
  * gates a real build request.
  */
-export function workerCapabilityContext(readiness: Readiness): string {
+export function workerCapabilityContext({ view: readiness, diagnostic }: EnvironmentSnapshot): string {
   const tools = ['read', 'edit', 'create', 'test'];
   let status: string;
   let availability: string;
@@ -89,7 +89,11 @@ export function workerCapabilityContext(readiness: Readiness): string {
     'WORKER CAPABILITY INVENTORY (trusted host data)',
     '- Chat tools: none. Super coordinates Workers. Work runs one developer directly.',
     `- Worker assignment tools when build is admitted: ${tools.join(', ')}.`,
-    '- Managed developers may get offline bash in a temporary candidate. Check actual tools and receipts.',
+    ...(diagnostic && readiness.state === 'declared' && readiness.model === 'matched'
+      ? [
+          `- Eligible Workers may get offline ${diagnostic === 'powershell-v1' ? 'Windows PowerShell' : 'Bash'} in a temporary copy. Check actual tools and receipts.`,
+        ]
+      : []),
     `- Declared execution environment: ${status}. ${availability}`,
     '- Approval and isolated checks precede saving. Full permission covers eligible builds. Open Workers from the Main reply.',
   ].join('\n');

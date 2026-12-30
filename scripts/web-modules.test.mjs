@@ -619,6 +619,8 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       }
     }
     if (dedicated && body.tools?.some((t) => t.function.name === 'list_worker_sessions')) {
+      assert.match(body.messages[0].content, /offline Bash/);
+      assert.doesNotMatch(body.messages[0].content, /Windows PowerShell/);
       assert(content.includes(update));
       const replies = body.messages.filter((m) => m.role === 'tool');
       if (!replies.length) {

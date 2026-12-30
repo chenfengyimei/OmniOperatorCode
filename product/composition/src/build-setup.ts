@@ -23,6 +23,7 @@ import { buildIsBusy } from './build-recovery.js';
 import { plainName } from './build-target.js';
 import {
   declaration,
+  type DefaultBuild,
   environmentLimit,
   managedDeclaration,
   matchesIndex,
@@ -156,14 +157,6 @@ export function configureBuild(
     writable: b.writable.map(file),
     suite: checkSuite(checkFile, b.writable.includes(b.check)),
   });
-}
-
-type DefaultBuild = { hash: string; engine: string; fromStarter?: boolean };
-export function ownsDefault(db: Journal, directory: string, raw: Buffer) {
-  const prior = db.get<DefaultBuild>('settings', 'default-build');
-  return (
-    !!prior && prior.hash === checksum(raw) && prior.engine === registeredEngine(directory)?.installation
-  );
 }
 
 function saveScope(

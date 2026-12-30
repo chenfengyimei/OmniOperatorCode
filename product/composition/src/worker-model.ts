@@ -16,9 +16,14 @@ import {
 } from './build-files.js';
 import { type BuildTarget, pageRequest, plainName, requestBody, targetFiles } from './build-target.js';
 import type { TeamDriver } from './development-team.js';
-import { diagnostics } from './diagnostics.js';
+import { type DiagnosticShell, diagnostics } from './diagnostics.js';
 import { sequential } from './dispatch-budget.js';
-import { mainDispatchPrompt, markdownReport, workerContinuationPrompt } from './harness-prompts.js';
+import {
+  mainDispatchPrompt,
+  markdownReport,
+  shellPrompt,
+  workerContinuationPrompt,
+} from './harness-prompts.js';
 import { fileOutline } from './model-context.js';
 import { delegationTool, parseDelegate } from './subagent.js';
 import type { TeamRuntime } from './team-tasks.js';
@@ -96,7 +101,7 @@ export type WorkerScope = {
   create?: string;
   createFiles?: string[];
   createRoots?: string[];
-  diagnostic?: 'bash-v1' | 'powershell-v1';
+  diagnostic?: DiagnosticShell;
   regression?: Regression;
   direct?: true;
   target?: BuildTarget;
@@ -380,9 +385,8 @@ export function workerModel({
         const bash = view.tools.find((t) => t.name === 'bash');
         if (bash) {
           system.content +=
-            (scope.diagnostic === 'powershell-v1'
-              ? '\nThe bash tool runs Windows PowerShell. Use PowerShell syntax.'
-              : '\nThe bash tool runs Bash.') +
+            '\n' +
+            shellPrompt(scope.diagnostic) +
             ' Diagnostics run offline in a disposable copy. Shell writes are discarded. Use edit for existing files. Run the final unit check separately.';
         }
         if (read) {

@@ -6,7 +6,7 @@ import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
-import { validCheck } from './diagnostics.js';
+import { type DiagnosticShell, validCheck } from './diagnostics.js';
 import { subagentPrompt } from './harness-prompts.js';
 import { type RecordStep, readSteps, writeStep } from './team-records.js';
 import {
@@ -103,6 +103,26 @@ export function declinesDelegation(text: string) {
   );
 }
 
+// Distinguish requests to inspect shell code from requests to execute it.
+// This only chooses the investigation kind. Dispatch still requires the
+// actual tool and never changes the shell configured by the host.
+function investigationKind(text: string): Delegation['kind'] {
+  if (
+    /(?:不要|不用|禁止|无需|别|不允许)\s*(?:运行|执行|调用|用|使用)|\b(?:do not|don't|never|without)\s+(?:run(?:ning)?|execut(?:e|ing)|us(?:e|ing))\b/i.test(
+      text,
+    )
+  )
+    return 'explore';
+  if (
+    /(?:运行|执行|调用|使用|用|通过|在)\s*(?:windows\s*)?(?:powershell|pwsh)\b|\b(?:run|invoke|execute|use|using|with|in)\s+(?:windows\s+)?(?:powershell|pwsh)\b/i.test(
+      text,
+    )
+  )
+    return 'command';
+  if (/(?:\b(?:bash|shell|commands?)\b|终端|命令行|(?:运行|执行)(?:命令|脚本))/i.test(text)) return 'command';
+  return /(?:跑|执行|运行)(?:单元)?测试|run (?:the )?(?:unit )?tests?/i.test(text) ? 'test' : 'explore';
+}
+
 export function automaticDelegation(text: string, count: number): Delegation | undefined {
   if (declinesDelegation(text)) return;
   if (
@@ -116,14 +136,7 @@ export function automaticDelegation(text: string, count: number): Delegation | u
   )
     return;
   return {
-    // A command request must stay a command. The previous order mapped
-    // "run command" to the unit-test lane and silently executed the wrong
-    // capability.
-    kind: /(?:\b(?:bash|shell|commands?)\b|终端|命令行|(?:运行|执行)(?:命令|脚本))/i.test(text)
-      ? 'command'
-      : /(?:跑|执行|运行)(?:单元)?测试|run (?:the )?(?:unit )?tests?/i.test(text)
-        ? 'test'
-        : 'explore',
+    kind: investigationKind(text),
     objective: '分析本次需求与获准代码，定位相关逻辑、风险和可验证的建议。',
   };
 }
@@ -142,8 +155,8 @@ type Leaf = {
 
 // The only mutable handles below belong to the current authenticated parent.
 // A child can request a search, the exact approved suite, or the registered
-// Bash diagnostic. It never supplies a replacement file, another agent ID or
-// an arbitrary message. Bash runs in a disposable copy and is never persisted.
+// shell diagnostic. It never supplies a replacement file, another agent ID or
+// an arbitrary message. The command runs in a disposable copy and is never persisted.
 export function subagents(
   db: Journal,
   job: ProductRun,
@@ -151,6 +164,7 @@ export function subagents(
   input: string,
   members: Member[],
   limit: number,
+  shell?: DiagnosticShell,
 ) {
   let awaiting: { leaf: Leaf; call: string } | undefined;
   const leaves: Leaf[] = [];
@@ -183,7 +197,7 @@ export function subagents(
   async function execute(batch: Leaf[], ctx: TeamRuntime, signal: AbortSignal, canWait = true) {
     const assignments = batch.map((leaf): Assignment | undefined => {
       const row = leaf.record;
-      const system = subagentPrompt(leaf.kind, !!leaf.checkpoint);
+      const system = subagentPrompt(leaf.kind, !!leaf.checkpoint, shell);
       const source = leaf.checkpoint ?? search(leaf);
       // Never cut a serialized checkpoint. Keep command receipts intact and
       // take a Unicode-safe prefix of the numbered lines for search results.
@@ -318,15 +332,15 @@ export function subagents(
           row.state = 'completed';
           row.summary = answer;
         } else if (leaf.command) {
-          row.title = '运行隔离 终端调查';
-          row.summary = '等待隔离 终端回执';
+          row.title = '运行隔离终端调查';
+          row.summary = '等待隔离终端回执';
         } else if (leaf.kind === 'command') {
           // A command delegation is only valid after the child has submitted
-          // the registered Bash call. A plain "finish" must never fall back
+          // the registered shell call. A plain "finish" must never fall back
           // to the unit-test lane or execute an unrelated command.
           row.state = 'failed';
           row.retryUntil = 0;
-          row.summary = '子代理未提交 终端调查命令，已交回 Worker。';
+          row.summary = '子代理未提交终端调查命令，已交回 Worker。';
         } else if (leaf.testRequested) {
           row.title = '运行检查命令 · unit';
           row.summary = '等待运行已批准的检查命令';

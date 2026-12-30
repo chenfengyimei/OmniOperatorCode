@@ -23,6 +23,7 @@ import {
   nodeTest,
   withinRoots,
 } from '../product/composition/dist/build-files.js';
+import { workerCapabilityContext } from '../product/composition/dist/main-consultation.js';
 import { diagnosticOutput, diagnostics } from '../product/composition/dist/diagnostics.js';
 import {
   mainRecords,
@@ -140,7 +141,28 @@ function round(text, files, from = session, trust = 1) {
   return { id: r.members[0].workerId, source: { session: from, run: job.id, role: 'developer' }, r };
 }
 try {
+  const declared = { state: 'declared', model: 'matched', suite: 'fixed', mcp: 'none' };
+  for (const diagnostic of ['powershell-v1', 'bash-v1']) {
+    const capabilities = workerCapabilityContext({ view: declared, diagnostic });
+    assert.match(
+      capabilities,
+      diagnostic === 'powershell-v1' ? /offline Windows PowerShell/ : /offline Bash/,
+    );
+    assert.doesNotMatch(capabilities, diagnostic === 'powershell-v1' ? /offline Bash/i : /PowerShell/);
+    for (const view of [
+      { state: 'absent' },
+      { state: 'invalid' },
+      { state: 'expired' },
+      { ...declared, model: 'incompatible' },
+    ]) {
+      assert.doesNotMatch(workerCapabilityContext({ view, diagnostic }), /offline Bash|PowerShell/i);
+    }
+  }
+  assert.doesNotMatch(workerCapabilityContext({ view: declared }), /offline Bash|PowerShell/i);
   assert.deepEqual(diagnostics({}), []);
+  assert.deepEqual(diagnostics({ diagnostic: 'unknown' }), []);
+  assert.deepEqual(diagnostics({ diagnostic: 'powershell-v1' }), ['bash']);
+  assert.deepEqual(diagnostics({ diagnostic: 'powershell-v1', verification: 'recheck' }), []);
   assert.deepEqual(diagnostics({ diagnostic: 'bash-v1', verification: 'recheck' }), []);
   assert.deepEqual(diagnostics({ diagnostic: 'bash-v1' }), ['bash']);
   assert.equal(diagnosticOutput('\u001b[31m/tmp/job-abc123/test.js:5\u001b[0m'), './test.js:5');
@@ -636,7 +658,7 @@ import { hash, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { prepareTeam } from '../product/composition/dist/engineering.js';
 import { readSteps, writeStep } from '../product/composition/dist/team-records.js';
 
-function setup(files, text, direct = false, policy, available, writable = Object.keys(files)) {
+function setup(files, text, direct = false, policy, available, writable = Object.keys(files), diagnostic) {
   db = openJournal(':memory:', project);
   const job = {
     project,
@@ -655,6 +677,7 @@ function setup(files, text, direct = false, policy, available, writable = Object
       files: names,
       writable,
       createRoots: creationRoots(writable),
+      ...(diagnostic && { diagnostic }),
       base: treeDigest(rows),
       direct,
       expires: Date.now() + 60000,
@@ -2637,6 +2660,15 @@ console.log(
 );
 assert.throws(() => parseDelegate('{"kind":"delegate","objective":"another"}'));
 assert.throws(() => parseDelegate('{"kind":"command","objective":"check","command":"touch abc"}'));
+assert.equal(automaticDelegation('让子代理用 PowerShell 获取文件列表', 1)?.kind, 'command');
+assert.equal(automaticDelegation('Ask a subagent to use pwsh to check the build', 1)?.kind, 'command');
+assert.equal(automaticDelegation('用子代理阅读 PowerShell 脚本，不要执行命令', 1)?.kind, 'explore');
+assert.equal(automaticDelegation('让子代理阅读 PowerShell 配置', 1)?.kind, 'explore');
+assert.equal(automaticDelegation('不要使用子代理执行 PowerShell', 1), undefined);
+assert.equal(
+  automaticDelegation('Ask a subagent to inspect code without running shell commands', 1)?.kind,
+  'explore',
+);
 assert.equal(automaticDelegation('请子代理运行 command 检查依赖', 1)?.kind, 'command');
 assert.equal(automaticDelegation('让子代理运行命令检查依赖', 1)?.kind, 'command');
 assert.equal(automaticDelegation('让子代理执行单元测试', 1)?.kind, 'test');
@@ -2789,12 +2821,27 @@ assert.equal(usableTool({ name: 'test', parameters: '{}' }, 'test'), false);
   assert.equal(readSteps(db, job.id)[0].state, 'completed');
   db.close();
 }
-for (const overWindow of [false, true]) {
-  const { driver, job, plan } = setup({ 'file.js': '//ok' }, '让子代理运行 Bash 调查', true);
+for (const [overWindow, engine] of [
+  [false, 'bash-v1'],
+  [true, 'bash-v1'],
+  [false, 'powershell-v1'],
+]) {
+  const win = engine === 'powershell-v1';
+  const shell = win ? 'PowerShell' : 'Bash';
+  const command = win ? "Write-Output 'subagent output'" : 'printf subagent output';
+  const { driver, job, plan } = setup(
+    { 'file.js': '//ok' },
+    '让子代理运行 ' + shell + ' 调查',
+    true,
+    undefined,
+    undefined,
+    undefined,
+    engine,
+  );
   plan.spec.context = { window: 8192 };
   const bash = {
     name: 'bash',
-    description: 'Run a bounded disposable Bash investigation.',
+    description: 'Run a bounded disposable ' + shell + ' investigation.',
     parameters: JSON.stringify({
       type: 'object',
       properties: { command: { type: 'string', minLength: 1, maxLength: 4096 } },
@@ -2809,20 +2856,25 @@ for (const overWindow of [false, true]) {
     model: 'fixture',
     async *stream(req) {
       if (calls++ === 0) {
-        assert.equal(req.tools[0].name, 'bash');
+        assert.deepEqual(
+          req.tools.map((t) => t.name),
+          ['bash'],
+        );
+        assert.match(req.messages[0].content, win ? /Use PowerShell syntax/ : /tool runs Bash/);
         yield {
           kind: 'call',
           index: 0,
           id: 'child-bash',
           name: 'bash',
-          arguments: JSON.stringify({ command: 'printf subagent output' }),
+          arguments: JSON.stringify({ command }),
         };
         yield { kind: 'end', finish: 'tool_calls' };
       } else {
         assert.match(JSON.stringify(req.messages), /subagent output/);
+        assert.doesNotMatch(req.messages[0].content, /Use PowerShell syntax|tool runs Bash/);
         yield {
           kind: 'text',
-          text: JSON.stringify({ summary: 'Bash found the expected output', action: 'finish' }),
+          text: JSON.stringify({ summary: shell + ' found the expected output', action: 'finish' }),
         };
         yield { kind: 'end', finish: 'stop' };
       }
@@ -2835,7 +2887,7 @@ for (const overWindow of [false, true]) {
     source: toolSource,
     request: { messages: [], tools: [bash] },
   });
-  assert.deepEqual(first.motion, { name: 'bash', args: { command: 'printf subagent output' } });
+  assert.deepEqual(first.motion, { name: 'bash', args: { command } });
   const candidate = treeDigest([['file.js', '//ok']]);
   const second = await driver({
     ...decision,
@@ -2849,7 +2901,7 @@ for (const overWindow of [false, true]) {
             {
               name: 'bash',
               id: first.callId,
-              arguments: JSON.stringify({ command: 'printf subagent output' }),
+              arguments: JSON.stringify({ command }),
             },
           ],
         },
@@ -2882,7 +2934,7 @@ for (const overWindow of [false, true]) {
     assert.match(child.summary, /上下文/);
     assert.equal((await driver({ ...decision, source: toolSource })).motion, undefined);
   } else {
-    assert.match(second.note, /Bash found the expected output/);
+    assert(second.note.includes(shell + ' found the expected output'));
     assert.equal(readSteps(db, job.id)[0].state, 'completed');
   }
   db.close();

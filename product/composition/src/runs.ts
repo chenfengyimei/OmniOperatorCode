@@ -24,7 +24,7 @@ import { hasTurnReference, requestedTarget, TargetError, targetFiles } from './b
 import { type Connections, runModel, type Selection, type TurnTuning, turnTuning } from './connections.js';
 import { budgetCenter, expireBudget, pendingBudget, requestWorkers } from './dispatch-budget.js';
 import type { prepareBuild } from './engineering.js';
-import { environmentLimit, environmentView } from './environment.js';
+import { environmentLimit, environmentSnapshot } from './environment.js';
 import { conversationHistory, localHistory } from './history.js';
 import { type Inspection, inspectionReply, investigation, isInvestigation } from './investigation.js';
 import { checksum, restricted } from './link.js';
@@ -477,7 +477,7 @@ export function coordinator(
           workerContext: readOnly
             ? ''
             : main.workerCapabilityContext(
-                environmentView(
+                environmentSnapshot(
                   directory,
                   p.id,
                   s,
@@ -485,6 +485,7 @@ export function coordinator(
                   p.revision,
                   db.get<number>('workspace', 'revision'),
                   db.get('workspace', 'delivered-config'),
+                  db,
                 ),
               ),
           role: workerRole(db, p.revision, run.session),

@@ -45,7 +45,6 @@ import {
   restoreInputs,
   selectInputs,
 } from './build-inputs.js';
-import { ownsDefault } from './build-setup.js';
 import { plainName, requestBody, requestedTarget, TargetError, targetFiles } from './build-target.js';
 import { summarizeCases } from './cases.js';
 import { teamDriver } from './development-team.js';
@@ -55,10 +54,9 @@ import { BuildStopped, buildCapacity, pinnedEntries } from './engineering-capaci
 import { jobPlatform, prepareJob } from './engineering-isolation.js';
 import { acquireJobRuntime } from './engineering-runtime.js';
 import {
-  boundEngine,
   declaration,
+  developmentEngine,
   extensionFiles,
-  isNativeWindowsEngine,
   managedDeclaration,
   matchesIndex,
   projectPins,
@@ -155,7 +153,7 @@ export function prepareBuild(
   const { expires, admission, startBefore } = developmentWindow(config.expires, config.duration, continuing);
   requireThat(validForModel(config, model) && validity(admission, now) === 'declared', 'DENIED');
   const configDigest = checksum(raw);
-  const automatic = !!journal && managedDeclaration(cfg) && ownsDefault(journal, directory, raw);
+  const { automatic, diagnostic } = developmentEngine(directory, config, p.revision, journal);
   if (link) {
     requireThat(
       journal &&
@@ -171,10 +169,8 @@ export function prepareBuild(
     if (!recheck) requireThat(link.inventory === inventoryStamp(journal, p.path), 'CONFLICT');
   } else
     requireThat(cfg['managed'] !== 'wb-1' || matchesIndex(config, workspaceRevision, delivered), 'CONFLICT');
-  const nativeWindows = isNativeWindowsEngine(directory, config, p.revision);
-  if (process.platform === 'linux' || nativeWindows) boundEngine(directory, config, p.revision);
   const bridge =
-    process.platform === 'linux' || nativeWindows
+    process.platform === 'linux' || diagnostic === 'powershell-v1'
       ? undefined
       : projectPins(directory, config, p.revision).environment;
   const development =
@@ -257,10 +253,7 @@ export function prepareBuild(
       : undefined;
   const spec = {
     ...(units && { units }),
-    ...(development &&
-      permitted.length && {
-        diagnostic: (nativeWindows ? 'powershell-v1' : 'bash-v1') as 'bash-v1' | 'powershell-v1',
-      }),
+    ...(development && permitted.length && { diagnostic }),
     ...(regression && { regression }),
 
     ...(supporting.length && { supporting }),

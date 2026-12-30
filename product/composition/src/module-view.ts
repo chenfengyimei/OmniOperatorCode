@@ -1,6 +1,7 @@
 import type { FileEntry } from '@omnioperator/cp-core';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { companionTests, creationRoots, type Regression, regressionHint } from './build-files.js';
+import type { DiagnosticShell } from './diagnostics.js';
 import { moduleDeveloperPrompt } from './harness-prompts.js';
 import { fileOutline } from './model-context.js';
 import { type ModuleRead, visibleRead } from './module-read.js';
@@ -28,6 +29,7 @@ type Batch = {
     supporting?: string[];
     createRoots?: string[];
     regression?: Regression;
+    diagnostic?: DiagnosticShell;
   };
   developers: TeamRuntime;
   input: string;
@@ -101,7 +103,7 @@ export function moduleViews({
     )
       tools.push(searchTool);
     const instructions = () =>
-      moduleDeveloperPrompt(!!follow, tools) +
+      moduleDeveloperPrompt(!!follow, tools, spec.diagnostic) +
       (moduleGoal ? ' Follow the latest user request if it differs from moduleGoal.' : '') +
       (spec.regression ? ' ' + regressionHint(member.files, tools) : '') +
       (repair

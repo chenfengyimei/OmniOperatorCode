@@ -14,7 +14,7 @@ import {
   type Regression,
 } from './build-files.js';
 import { parentRequests } from './dispatch-budget.js';
-import { diagnostics } from './diagnostics.js';
+import { type DiagnosticShell, diagnostics } from './diagnostics.js';
 import { TargetError, targetFiles, type BuildTarget } from './build-target.js';
 
 /** Structural input shared by the capacity and authenticated-candidate ports. */
@@ -31,7 +31,7 @@ export interface CapacitySpec {
   checkBase?: string[];
   regression?: Regression;
   bridge?: unknown;
-  diagnostic?: 'bash-v1' | 'powershell-v1';
+  diagnostic?: DiagnosticShell;
   verification?: string;
   expires: number;
   units?: unknown;
