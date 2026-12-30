@@ -16,6 +16,7 @@ import {
 import { parentRequests } from './dispatch-budget.js';
 import { type DiagnosticShell, diagnostics } from './diagnostics.js';
 import { TargetError, targetFiles, type BuildTarget } from './build-target.js';
+import { executionTool, type ExecutionRequestKind } from './agent-capabilities.js';
 
 /** Structural input shared by the capacity and authenticated-candidate ports. */
 export interface CapacitySpec {
@@ -37,6 +38,7 @@ export interface CapacitySpec {
   units?: unknown;
   independentReview?: boolean;
   mainReport?: boolean;
+  commandOnly?: ExecutionRequestKind;
   extras: string[];
   context?: { window?: number };
 }
@@ -87,21 +89,24 @@ export function buildCapacity(
       : spec.writable.length === 1
         ? spec.writable.slice()
         : [];
+  const commandOnly = spec.commandOnly;
   const scope: WorkScope = {
-    mode: 'change',
+    mode: commandOnly ? 'inspect' : 'change',
     primary: 'developer',
     advisors: spec.independentReview ? ['reviewer'] : [],
     environment: process.platform === 'win32' && !spec.bridge ? 'windows-appcontainer' : 'linux-container',
     approval,
-    targets: spec.files,
-    required: spec.units ? [] : required,
-    checks: [{ id: 'unit', covers: selected ? [selected] : spec.files }],
+    // An observation is of one immutable candidate. It does not prove
+    // coverage of its files, or that an exit was successful.
+    targets: commandOnly ? [spec.base] : spec.files,
+    required: commandOnly || spec.units ? [] : required,
+    checks: commandOnly ? [] : [{ id: 'unit', covers: selected ? [selected] : spec.files }],
     tools: {
-      read: 'read',
+      read: commandOnly ? executionTool(commandOnly) : 'read',
       edit: 'edit',
       ...(spec.createRoots?.length ? { create: 'create' } : {}),
-      test: 'test',
-      auxiliary: [...spec.extras, ...diagnostics(spec)],
+      test: commandOnly === 'test' ? 'unused' : 'test',
+      auxiliary: commandOnly ? [] : [...spec.extras, ...diagnostics(spec)],
     },
     ...(spec.createRoots ? { createRoots: spec.createRoots } : {}),
     minimum: { tokens: 1, costMicros: 0, durationMs: 1000 },
@@ -112,14 +117,16 @@ export function buildCapacity(
     planning: !spec.direct,
     authorized: true,
     environment: scope.environment,
-    capabilities: [
-      'read',
-      'edit',
-      ...(spec.createRoots?.length ? ['create'] : []),
-      'test',
-      ...spec.extras,
-      ...diagnostics(spec),
-    ],
+    capabilities: commandOnly
+      ? [executionTool(commandOnly)]
+      : [
+          'read',
+          'edit',
+          ...(spec.createRoots?.length ? ['create'] : []),
+          'test',
+          ...spec.extras,
+          ...diagnostics(spec),
+        ],
   };
   // A batch may validate one complete module and hand the remaining ones
   // back to Main. Forecast all requested targets even when progress may be
@@ -133,12 +140,15 @@ export function buildCapacity(
   const initial = forecast(segment);
   const reservation = initial.fits ? segment : engineeringLimits(model, spec.context?.window, initial.need);
   const assessment = initial.fits ? initial : forecast(reservation);
-  const groupCheck = groupSuite(spec.files);
-  const covered = selected
-    ? [selected]
-    : spec.checkBase || (groupCheck && hash(timedSuite(groupCheck, spec.regression)) === hash(unit))
-      ? spec.files
-      : [];
+  const groupCheck = commandOnly === 'command' ? undefined : groupSuite(spec.files);
+  const covered =
+    commandOnly === 'command'
+      ? []
+      : selected
+        ? [selected]
+        : spec.checkBase || (groupCheck && hash(timedSuite(groupCheck, spec.regression)) === hash(unit))
+          ? spec.files
+          : [];
   return { scope, assessment, ...reservation, selected, covered };
 }
 

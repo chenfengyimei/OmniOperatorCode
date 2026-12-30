@@ -7,9 +7,16 @@ import type { Journal } from '@omnioperator/product-store';
 import { creationTargets } from './build-files.js';
 import { targetFiles } from './build-target.js';
 import type { Plan } from './engineering-plan.js';
+import { matchObservations, type ExecutionObservation } from './execution-receipts.js';
 import { recordReview } from './review.js';
 import type { FailedTest } from './verification.js';
-import { type Issued, matchOperations, type Proof, type StopProof } from './worker-receipts.js';
+import {
+  type Issued,
+  indexReceipts,
+  matchOperations,
+  type Proof,
+  type StopProof,
+} from './worker-receipts.js';
 
 type PrimaryHost = ReturnType<typeof createCodingHost>;
 type Candidate = {
@@ -39,6 +46,7 @@ export type EngineeringValidatorInput = {
   creatable: (name: string) => boolean;
   journal: Journal;
   primary: () => PrimaryHost | undefined;
+  observations?: () => ExecutionObservation[];
   scope: () => Scope | undefined;
   restore: (key: string, scope: Scope) => Candidate;
   issued: () => Issued[];
@@ -127,6 +135,23 @@ export function engineeringValidator(input: EngineeringValidatorInput): Validato
         return {
           content: hash([edit ? 'NO_PROGRESS' : 'NO_CHANGE', refusal]),
           valid: false,
+          ttl: 60000,
+          visibility: [],
+        };
+      }
+
+      if (spec.commandOnly) {
+        requireThat(report.candidate === spec.base && !edit && !requests.length, 'REVIEW');
+        const observations = matchObservations(
+          spec,
+          indexReceipts(id, issued(), proofs, allocation.id),
+          input.observations?.(),
+        );
+        journal.atomic(() => journal.put('execution-evidence', id, { binding, proofs, observations }));
+        setVerified(report.candidate);
+        return {
+          content: hash(['observation', spec.base, proofs.at(-1)?.result]),
+          valid: true,
           ttl: 60000,
           visibility: [],
         };

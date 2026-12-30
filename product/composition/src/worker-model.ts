@@ -17,10 +17,12 @@ import {
 import { type BuildTarget, pageRequest, plainName, requestBody, targetFiles } from './build-target.js';
 import type { TeamDriver } from './development-team.js';
 import { type DiagnosticShell, diagnostics } from './diagnostics.js';
+import { executionTool, type ExecutionRequestKind } from './agent-capabilities.js';
 import { sequential } from './dispatch-budget.js';
 import {
   mainDispatchPrompt,
   markdownReport,
+  executionPrompt,
   shellPrompt,
   workerContinuationPrompt,
 } from './harness-prompts.js';
@@ -102,9 +104,11 @@ export type WorkerScope = {
   createFiles?: string[];
   createRoots?: string[];
   diagnostic?: DiagnosticShell;
+  emptyDiagnostic?: boolean;
   regression?: Regression;
   direct?: true;
   target?: BuildTarget;
+  commandOnly?: ExecutionRequestKind;
 };
 
 // One approved job supplies the agent sources. Tool selection has no
@@ -192,14 +196,16 @@ export function workerModel({
         req.model === s.model &&
           req.maxTokens <= engineeringOutputLimit(s.provider) &&
           req.tools.every((t) =>
-            [
-              'read',
-              'edit',
-              ...(scope?.createRoots?.length ? ['create'] : []),
-              'test',
-              ...(s.provider === 'local' ? extras : []),
-              ...(scope ? diagnostics(scope) : []),
-            ].includes(t.name),
+            scope?.commandOnly
+              ? t.name === executionTool(scope.commandOnly)
+              : [
+                  'read',
+                  'edit',
+                  ...(scope?.createRoots?.length ? ['create'] : []),
+                  'test',
+                  ...(s.provider === 'local' ? extras : []),
+                  ...(scope ? diagnostics(scope) : []),
+                ].includes(t.name),
           ),
         'DENIED',
       );
@@ -230,7 +236,9 @@ export function workerModel({
           requireThat(system, 'DENIED');
           system.content +=
             '\n' +
-            mainDispatchPrompt +
+            (scope?.commandOnly
+              ? 'You are Main in Super mode. Delegate only the requested read-only execution and its result to one Worker. Do not request edits.'
+              : mainDispatchPrompt) +
             ' The host supplies the complete approved request. Keep the objective concise.' +
             (requirement
               ? ' ' + requirement
@@ -343,6 +351,16 @@ export function workerModel({
         system.content +=
           '\nFollow the currentRequest in the assignment over conflicting planner paraphrases. Avoid unrelated changes.';
       }
+      if (scope?.commandOnly) {
+        system.content +=
+          '\nThis is a read-only execution task. Do not call edit or create and do not claim that files changed. ' +
+          (scope.commandOnly === 'command'
+            ? 'Use the shell for the requested commands only. Report observed results, including nonzero exits. No separate unit test is required.'
+            : 'Run the configured unit check once. Report its actual scope, including any failures. Do not claim full project coverage.') +
+          (scope.emptyDiagnostic
+            ? ' The working directory is empty.'
+            : ' Available inputs: ' + JSON.stringify(fileOutline(scope.files)));
+      }
       const decision =
         team &&
         (await team({
@@ -375,12 +393,13 @@ export function workerModel({
             '\nUse create for new supporting files only. Directory roots: ' +
             JSON.stringify(fileOutline(scope.createRoots)) +
             '. Use read then edit for existing paths. Never use create to replace a file or work around a failed edit.';
-        if (tests.length)
+        if (tests.length && !scope.commandOnly)
           system.content +=
             '\nRead-only tests: ' +
             JSON.stringify(fileOutline(tests)) +
             '. These tests already exist. Read them, never create or replace them. Follow their assertions, including changes to inputs and dependencies. Use edit on the source and run unit.';
-        else if (scope.regression) system.content += '\n' + regressionHint(scope.writable, view.tools);
+        else if (scope.regression && !scope.commandOnly)
+          system.content += '\n' + regressionHint(scope.writable, view.tools);
         const read = view.tools.find((t) => t.name === 'read');
         const test = view.tools.find((t) => t.name === 'test');
         const bash = view.tools.find((t) => t.name === 'bash');
@@ -388,7 +407,9 @@ export function workerModel({
           system.content +=
             '\n' +
             shellPrompt(scope.diagnostic) +
-            ' Diagnostics run offline in a disposable copy. Shell writes are discarded. Use edit for existing files. Run the final unit check separately.';
+            ' ' +
+            executionPrompt(scope.diagnostic === 'powershell-v1' ? 'windows-powershell' : 'linux-bash') +
+            (scope.commandOnly ? '' : ' Use edit for existing files. Run the final unit check separately.');
         }
         if (read) {
           // File samples can exceed RT08 even for a small number of long
@@ -427,7 +448,14 @@ export function workerModel({
           scope.writable.length === 1 &&
           !extras.length &&
           scope.files.every((file) => writable.has(file) || companions?.has(file));
-        const report = singleSource && checked === 'passed' && !missing.length;
+        // The check is fixed. An inconclusive command cannot be retried
+        // automatically. Other shell requests may need several distinct probes.
+        const lastExecution = scope.commandOnly && prior && checkReceipt(req, prior.motion, prior.id);
+        const report =
+          (!!lastExecution && (lastExecution.exit === null || lastExecution.tool === 'test')) ||
+          (singleSource && checked === 'passed' && !missing.length);
+        if (lastExecution && report)
+          system.content += '\nReturn the final JSON report now, without calling another tool.';
         const editable =
           !report && observed && (writable.has(observed.file) || insideCreateRoots(observed.file));
         view.tools = view.tools.filter((tool) => {
@@ -436,7 +464,20 @@ export function workerModel({
           if (touched.size && extras.includes(tool.name)) return false;
           if (tool.name === 'edit') return editable;
           if (!simple) return true;
-          if (tool.name === 'test') return edited && checked === undefined;
+          if (tool.name === 'test') {
+            // A Worker must be able to run the existing suite before editing.
+            // This records a failing baseline so the next turn can repair it,
+            // while preventing an unchanged failing baseline from being
+            // retried forever. After an edit, the same gate exposes the final
+            // check again.
+            const baseline =
+              !create &&
+              !state.baselineChecked &&
+              !touched.size &&
+              (scope.regression ||
+                /(?:测试|复现|检查|test|reproduce|check)/i.test(requestBody(currentInput ?? '')));
+            return checked === undefined && (edited || !!baseline);
+          }
           if (tool.name === 'read')
             return observed?.total !== undefined || (!editable && checked !== 'passed');
           return true;
@@ -773,11 +814,12 @@ export function workerModel({
       // A final single-owner batch uses the CP developer directly. Match only
       // its immediately preceding check, not shared or subagent receipts.
       const solo = team?.members?.length === 1;
-      const next = solo ? proposedCheck(calls) : undefined;
+      const next = solo || scope?.commandOnly ? proposedCheck(calls) : undefined;
       const receipt = prior && checkReceipt(req, prior.motion, prior.id);
       const repeat = prior && next && checkKey(prior.motion) === checkKey(next.motion);
       const premature = !calls.length && frames.some((f) => f.kind === 'end' && f.finish === 'stop');
       const repair =
+        solo &&
         receipt?.exit &&
         (receipt.tool === 'bash' || checked === 'failed') &&
         (repeat || (receipt.tool === 'test' && premature)) &&

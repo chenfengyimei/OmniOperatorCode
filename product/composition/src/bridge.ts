@@ -25,6 +25,7 @@ import {
 import { declaration, projectPins } from './environment.js';
 import { channel, checksum, executionRenewals, type pins, receiveReceipt, sendExecution } from './link.js';
 import { engineeringOutputLimit, engineeringSource } from './main.js';
+import { matchObservations, observationTool, type ExecutionObservation } from './execution-receipts.js';
 import { projectMcp } from './mcp.js';
 import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview, type Suite } from './review.js';
@@ -226,7 +227,7 @@ async function exchange<T>(
 type Receipt = {
   summaries?: CaseView[];
   ref: { binding: string; ref: Parameters<typeof checkReference>[0] };
-  evidence: { binding: string; proofs: StopProof[] };
+  evidence: { binding: string; proofs: StopProof[]; observations?: ExecutionObservation[] };
   review?: { payload: { tests: Suite[] } };
   dependencies?: {
     task: string;
@@ -243,6 +244,7 @@ type Receipt = {
 type Outcome = Receipt &
   (
     | { failure: BuildStopped['reason'] }
+    | { observed: true }
     | {
         answer: string | FailedTest;
         candidate: {
@@ -370,6 +372,23 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
     db.atomic(() => saveReceipt(db, id, result));
     throw new BuildStopped(result.failure);
   }
+  if ('observed' in result) {
+    requireThat(
+      result.observed === true &&
+        !review &&
+        !('answer' in result) &&
+        !('candidate' in result) &&
+        tasks.length === 1 &&
+        tasks[0]?.state === 'completed' &&
+        workers.length === 1 &&
+        assignment,
+      'REVIEW',
+    );
+    matchObservations(spec, receipts, evidence.observations);
+    db.atomic(() => saveReceipt(db, id, result));
+    return 'Observed isolated execution';
+  }
+  requireThat(!spec.commandOnly && !evidence.observations, 'REVIEW');
   const { candidate, answer } = result;
   // A negative observation carries no PD19 review. The host also re-derives
   // the sole result from the original receipt before sealing it in runs.ts.
@@ -605,14 +624,16 @@ export async function remoteBuild(
             req.maxTokens > 0 &&
             req.maxTokens <= engineeringOutputLimit(s.provider) &&
             req.tools.every((t) =>
-              [
-                'read',
-                'edit',
-                ...(spec.createRoots?.length ? ['create'] : []),
-                'test',
-                ...spec.extras,
-                ...diagnostics(spec),
-              ].includes(t.name),
+              spec.commandOnly
+                ? t.name === observationTool(spec)
+                : [
+                    'read',
+                    'edit',
+                    ...(spec.createRoots?.length ? ['create'] : []),
+                    'test',
+                    ...spec.extras,
+                    ...diagnostics(spec),
+                  ].includes(t.name),
             ),
           'DENIED',
         );

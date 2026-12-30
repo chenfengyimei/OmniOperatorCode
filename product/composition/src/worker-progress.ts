@@ -34,6 +34,7 @@ export function progress(
   const reads = new Set<string>();
   let candidate = previousEdits.candidate;
   let baselineFailed = false;
+  let baselineChecked = false;
   let rejected: { file: string; repeated: boolean } | undefined;
   let previousRejection: string | undefined;
   let checked: 'passed' | 'failed' | undefined;
@@ -110,7 +111,10 @@ export function progress(
         if (candidate) {
           if (candidate === data.candidate && data.exit !== null)
             checked = data.exit === 0 ? 'passed' : 'failed';
-        } else baselineFailed = data.status === 'failed';
+        } else {
+          baselineChecked = true;
+          baselineFailed = data.status === 'failed';
+        }
       }
       if (
         call.name === 'read' &&
@@ -140,7 +144,17 @@ export function progress(
       // Missing or truncated data cannot grant an edit.
     }
   }
-  return { observed, edited: !!candidate, candidate, checked, touched, baselineFailed, reads, rejected };
+  return {
+    observed,
+    edited: !!candidate,
+    candidate,
+    checked,
+    touched,
+    baselineFailed,
+    baselineChecked,
+    reads,
+    rejected,
+  };
 }
 export const wholePage = '@entire-observed-page';
 export function wholePageRequested(text: string) {

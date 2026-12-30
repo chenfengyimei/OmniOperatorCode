@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N177、N182、N189 的[只读命令与平台工具复验](../acceptance/OPTIMIZATION.md#o10-c-agent-工具能力平台投影与只读命令复验)已覆盖本机 Super 和 Work 真实隔离执行、失败显示与重开校验。
+
 N182、N189 的 [WB 1.46 终端记录和桌面恢复](../acceptance/OPTIMIZATION.md#o01-与-o08-终端记录和桌面恢复) 已在 macOS 打包 App、Web 与专用客机上复验。
 
 [WB 1.45 终端切换与手动授权](../acceptance/OPTIMIZATION.md#o07-与-o08-终端切换与手动授权) 覆盖直连工作台、Windows 登记和 Worker 命令授权。

@@ -748,6 +748,15 @@ test('automatic build setup scans once, binds a source check and renews only its
       covered: ['a.js', 'src/index.js'],
       tools: 5,
     });
+    expect(await call({ action: 'turnPreview', mode: 'build', text: '运行 npm test' })).toMatchObject({
+      issue: 'none',
+      files: ['src/index.js', 'a.js', 'a.js与lib.js', 'check.mjs', 'lib.py', 'src/index.test.js'],
+      writable: [],
+      required: [],
+      covered: [],
+      check: 'terminal',
+      environment: 'bridge',
+    });
     for (const mode of ['build', 'work'] as const) {
       for (const name of ['a.js', 'lib.py']) {
         const text = '修改 ' + name;

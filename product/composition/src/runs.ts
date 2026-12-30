@@ -59,6 +59,9 @@ import {
   saveInstruction,
   saveResult,
 } from './project-save.js';
+import { observationSnapshot } from './verification.js';
+import { observationStatus } from './execution-receipts.js';
+import { workerNote } from './worker-thread.js';
 import { candidateFacts } from './review.js';
 import { bindFamily, type Family } from './session-mode.js';
 import { issueLease } from './terminal.js';
@@ -550,9 +553,10 @@ export function coordinator(
     // objective to supersede it, or include unrelated history in its approval.
     if (!readOnly && !check) {
       const suffix = work ? scopeSuffix(work.spec) : '';
-      const team = work
-        ? chooseWorkers(db, p.revision, run, input.text, work.groups, linkedId(db, p.revision, run.session))
-        : undefined;
+      const team =
+        work && !work.spec.commandOnly
+          ? chooseWorkers(db, p.revision, run, input.text, work.groups, linkedId(db, p.revision, run.session))
+          : undefined;
       const resumed = link
         ? resumeHistory(
             db.need('disclosure', link.root),
@@ -565,17 +569,21 @@ export function coordinator(
           ? ''
           : resumed
             ? resumed.worker
-            : workerContext(
-                db,
-                p.revision,
-                run.session,
-                text,
-                suffix,
-                work?.spec.target?.create ? undefined : team?.members[0]?.workerId,
-                work?.spec.target ? team?.members[0]?.files : undefined,
-                tuning.window - (work ? 6144 : main.consultationReserve),
-                work && engineering ? (value) => engineering.fitsInstruction(work.spec, s, value) : undefined,
-              );
+            : work?.spec.commandOnly
+              ? ''
+              : workerContext(
+                  db,
+                  p.revision,
+                  run.session,
+                  text,
+                  suffix,
+                  work?.spec.target?.create ? undefined : team?.members[0]?.workerId,
+                  work?.spec.target ? team?.members[0]?.files : undefined,
+                  tuning.window - (work ? 6144 : main.consultationReserve),
+                  work && engineering
+                    ? (value) => engineering.fitsInstruction(work.spec, s, value)
+                    : undefined,
+                );
       if (team)
         db.atomic(() => {
           saveRoster(db, team);
@@ -648,7 +656,7 @@ export function coordinator(
       fits,
     } = turnBudget(s, usage(), check ? 'verify' : work ? 'change' : 'inspect', consultation, tuning.window);
     requireThat(fits, 'BUDGET');
-    if (work && !check && requestWorkers(db, run, input.text, work.spec)) return;
+    if (work && !check && !work.spec.commandOnly && requestWorkers(db, run, input.text, work.spec)) return;
     if ((work || readOnly) && !disclosure(run, text, s, work, readOnly?.inspection)) return;
     let credential: string | undefined;
     if (!check && s.provider !== 'local') {
@@ -676,7 +684,8 @@ export function coordinator(
     db.atomic(() => {
       account.begin();
       const active = change(run, 'running');
-      if (work && !check && saveInstruction(db, run.id)) startedWork(db, p.revision, active);
+      if (work && !check && !work.spec.commandOnly && saveInstruction(db, run.id))
+        startedWork(db, p.revision, active);
       if (readOnly)
         db.event({
           kind: 'inspection.started',
@@ -691,6 +700,7 @@ export function coordinator(
         account,
         trust: p.revision,
         check,
+        ...(work?.spec.commandOnly && { observation: s }),
         kind: work ? (work.spec.bridge ? 'bridge' : 'local') : readOnly ? 'inspect' : 'consult',
         answer,
         error,
@@ -757,7 +767,7 @@ export function coordinator(
         usage: account.usage,
       };
       const guidance =
-        work && !check && saveInstruction(db, run.id)
+        work && !work.spec.commandOnly && !check && saveInstruction(db, run.id)
           ? liveGuidance(db, p.revision, run, cancel, () => valid() && !account.pending)
           : undefined;
       let answer: string | FailedTest;
@@ -775,7 +785,15 @@ export function coordinator(
           { ...meter, assigned: wake, ...(guidance && { guidance }) },
           abort.signal,
         );
-        if (!check && typeof answer === 'string') {
+        if (work.spec.commandOnly) {
+          requireThat(!check && answer === 'Observed isolated execution', 'REVIEW');
+          const { spec, observations } = observationSnapshot(db, run.id, p.revision);
+          const english = !/\p{Script=Han}/u.test(input.text);
+          const status = observationStatus(spec, observations, english);
+          const note = workerNote(db, run.id);
+          const safe = note && explanation(note, input.text);
+          answer = safe && observations.at(-1)?.exit === 0 ? safe + '\n\n' + status : status;
+        } else if (!check && typeof answer === 'string') {
           const facts = candidateFacts(db, run.id);
           requireThat(answer === 'Verified isolated candidate ' + facts.candidate, 'REVIEW');
           if (facts.mismatch) throw new engineering.BuildStopped(facts.mismatch);

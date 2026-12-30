@@ -18,7 +18,7 @@ import { objectiveLimit, promptBytes } from './model-context.js';
 import { buildResult, recentReviews } from './review.js';
 import { conversationMode } from './session-mode.js';
 import { readSteps } from './team-records.js';
-import { operationEvidence, proofSnapshot } from './verification.js';
+import { observationSnapshot, operationEvidence, proofSnapshot } from './verification.js';
 import { linkKey, origin, type Source } from './worker-links.js';
 import { memberFor, workerHistory } from './worker-directory.js';
 import { saveMessages, storedMessages, workerPage } from './worker-pages.js';
@@ -252,13 +252,25 @@ export function readWorkerThread(
   let operationCount = 0;
   let files: string[] = [];
   if (job.state === 'completed' && operationEvidence(db, run, trust).paired) {
-    const proof = proofSnapshot(db, run);
-    operationCount = proof.operations.length;
-    for (const op of proof.operations.slice(offset, offset + workerPageSize)) {
-      const test = op.test?.status;
-      operations.push({ name: tool(op.kind), test: test === 'passed' || test === 'failed' ? test : null });
+    if (db.get('observation-seal', run)) {
+      const { observations, spec } = observationSnapshot(db, run, trust);
+      operationCount = observations.length;
+      for (const op of observations.slice(offset, offset + workerPageSize)) {
+        const fixed = spec.commandOnly === 'test';
+        operations.push({
+          name: fixed ? 'test' : 'other',
+          test: !fixed || op.exit === null ? null : op.exit === 0 ? 'passed' : 'failed',
+        });
+      }
+    } else {
+      const proof = proofSnapshot(db, run);
+      operationCount = proof.operations.length;
+      for (const op of proof.operations.slice(offset, offset + workerPageSize)) {
+        const test = op.test?.status;
+        operations.push({ name: tool(op.kind), test: test === 'passed' || test === 'failed' ? test : null });
+      }
+      files = recentReviews(db, trust, run)[0]?.changes.map((change) => change.file) ?? [];
     }
-    files = recentReviews(db, trust, run)[0]?.changes.map((change) => change.file) ?? [];
   }
   const total = Math.max(callCount, operationCount);
   requireThat(offset === 0 || (offset > 0 && offset % workerPageSize === 0 && offset < total), 'DENIED');

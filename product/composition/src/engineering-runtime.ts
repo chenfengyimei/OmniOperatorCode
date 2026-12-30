@@ -48,13 +48,15 @@ export function acquireJobRuntime(
     role,
     actor: { spaceId: id, principalId: 'owner' },
   }));
-  const pack = activateCodingPack(
-    { project: id, revision: 1, expires, packages: ['coding'], permissions: baseTools },
-    Date.now,
-    (h) => live() && h === hash(codingManifest()),
-    async () => {},
-  );
-  resources.defer(() => pack.close());
+  const pack = !baseTools.length
+    ? undefined
+    : activateCodingPack(
+        { project: id, revision: 1, expires, packages: ['coding'], permissions: baseTools },
+        Date.now,
+        (h) => live() && h === hash(codingManifest()),
+        async () => {},
+      );
+  if (pack) resources.defer(() => pack.close());
   const candidate = openCandidateWorkspace(id, 'owner', scratch, {
     allow: (d) => d === current().active && live(),
     now: Date.now,

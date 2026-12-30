@@ -91,7 +91,7 @@ export function moduleViews({
     const roots = creationRoots(originalFiles.get(member.workerId) ?? []).filter((root) =>
       spec.createRoots?.some((parent) => parent === '.' || root === parent || root.startsWith(parent + '/')),
     );
-    const tools = moduleTools(request, member, observed, !!done.length, roots, tests);
+    const tools = moduleTools(request, member, observed, roots, tests);
     // A child checks the pinned initial tree. Never delegate a later
     // candidate against that baseline. Preserve room for each developer.
     if (canDelegate && tools.some((tool) => tool.name === 'read')) tools.push(delegationTool(request.tools));

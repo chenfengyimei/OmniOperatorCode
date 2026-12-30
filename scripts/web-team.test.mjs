@@ -1950,14 +1950,7 @@ console.log('Module and subagent shell corrections: metered, bounded, private an
       },
     ],
   };
-  const tools = moduleTools(
-    request,
-    { workerId: 'worker', module: 'module', files },
-    undefined,
-    false,
-    ['src'],
-    [],
-  );
+  const tools = moduleTools(request, { workerId: 'worker', module: 'module', files }, undefined, ['src'], []);
   assert.deepEqual(
     tools.map((tool) => tool.name),
     ['read', 'coordinate', 'create'],
@@ -1971,7 +1964,6 @@ console.log('Module and subagent shell corrections: metered, bounded, private an
     request,
     { workerId: 'worker', module: 'module', files },
     undefined,
-    false,
     manyRoots,
     [],
   );

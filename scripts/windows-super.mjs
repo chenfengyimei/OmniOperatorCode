@@ -19,6 +19,10 @@ const answer = '当前自动准备的终端是 Windows PowerShell。';
 const shellCommand =
   "if ((Get-Content -Raw index.js) -match '42' -and [IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.Encoding]::UTF8).ReadToEnd() -like '测试*') { Write-Output '已读取 index-42' } else { exit 2 }";
 
+const probe = '运行 PowerShell 命令，使用 cmd.exe 和 Node 检查版本';
+const nativeCommand = 'cmd.exe /d /c echo command-ok; node --version';
+const nativeResult = '已在 PowerShell 中确认 cmd.exe 和 Node 可用。';
+
 function reply(body, actions) {
   const system = body.messages[0].content;
   if (system.includes('WORKER CAPABILITY INVENTORY')) {
@@ -27,6 +31,49 @@ function reply(body, actions) {
     assert.doesNotMatch(system, /offline bash/i);
     actions.push('discussion');
     return { content: answer };
+  }
+  if (actions.includes('discussion')) {
+    if (system.includes('Main in Super mode')) {
+      actions.push('check-plan');
+      return {
+        content: JSON.stringify([
+          { local: 'check', profile: 'developer', objective: probe, criteria: 'report exit', requires: [] },
+        ]),
+      };
+    }
+    assert.match(system, /read-only execution/);
+    assert.match(system, /Use PowerShell syntax/);
+    const result = body.messages.find((m) => m.role === 'tool');
+    if (result) {
+      const fact = JSON.parse(JSON.parse(result.content).untrustedData);
+      assert.equal(fact.exit, 0);
+      assert.match(fact.output, /command-ok[\r\n]+v[0-9]+\./);
+      actions.push('check-report');
+      return {
+        content: JSON.stringify({
+          summary: nativeResult,
+          requests: [],
+          remaining: [],
+          risks: [],
+          artifacts: [],
+        }),
+      };
+    }
+    assert.deepEqual(
+      body.tools.map((t) => t.function.name),
+      ['bash'],
+    );
+    actions.push('powershell');
+    return {
+      tool_calls: [
+        {
+          index: 0,
+          id: 'check',
+          type: 'function',
+          function: { name: 'bash', arguments: JSON.stringify({ command: nativeCommand, timeoutMs: 30000 }) },
+        },
+      ],
+    };
   }
   if (system.includes('reporting a verified isolated candidate')) {
     actions.push('summary');
@@ -243,9 +290,33 @@ export async function exerciseSuper({ first, call, workspace, desktopPage, loseS
     );
     assert.equal(readFileSync(join(workspace, file), 'utf8'), source);
     console.log('Same Super session reported Windows PowerShell without running a second build');
+    await editor.fill(probe);
+    const check = await send('submit', () => editor.press('Enter'));
+    assert.equal(check.body.session, body.session);
+    assert.equal(check.body.mode, 'build');
+    const checking = page.locator('main .thread .chat [data-turn="' + check.data.id + '"]');
+    const decision = await send('decide', () =>
+      checking.getByRole('button', { name: '允许执行', exact: true }).click(),
+    );
+    assert(!decision.body.saveToProject);
+    await checking.getByText(nativeResult).first().waitFor({ timeout: 75000 });
+    await checking
+      .getByText(/PowerShell.*退出码 0/)
+      .first()
+      .waitFor();
+    assert.deepEqual(actions.slice(8), ['check-plan', 'powershell', 'check-report']);
+    const observed = await call({
+      action: 'workerStep',
+      session: body.session,
+      run: check.data.id,
+      ordinal: 1,
+    });
+    assert.equal(observed.exit, 0);
+    assert(observed.command.includes(nativeCommand));
+    assert.equal(readFileSync(join(workspace, file), 'utf8'), source);
     if (failure) throw failure;
     console.log(
-      'Windows Super: default setup, AppContainer, verified write and Main reply passed',
+      'Windows Super: read-only PowerShell, cmd.exe, Node, default setup, AppContainer, verified write and Main reply passed',
       desktopPage ? 'Electron' : 'Edge ' + browser.version(),
     );
   } finally {

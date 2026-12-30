@@ -9,6 +9,7 @@ import * as P from '@omnioperator/protocols';
 import { validate } from '@omnioperator/cp-contracts';
 import {
   developmentLimits,
+  isFixedProgram,
   treeDigest,
   textDigest,
   openTree,
@@ -29,6 +30,8 @@ type Proof = { key: string; operationId: string; digest: string };
 type CandidateOptions = Options & {
   extendedChecks?: boolean;
   diagnosticOutput?: (value: string) => string;
+  observeDiagnostic?: Parameters<typeof diagnosticBinding>[5];
+  emptyDiagnostic?: boolean;
   additionalChecks?: (files: string[]) => { covers: string[]; commands: Options['suites'][string][] };
 };
 type Pending = {
@@ -142,7 +145,7 @@ export function createCodingHost(input: Options) {
   if (snapshot) must(treeDigest(input.entries) === snapshot.tree, 'CONFLICT');
   const extendedChecks = !!snapshot && (input as CandidateOptions).extendedChecks === true;
   const commandLimit = extendedChecks ? developmentLimits.checkMs : 3500;
-  const { additionalChecks, diagnosticOutput }: CandidateOptions = input;
+  const { additionalChecks, diagnosticOutput, observeDiagnostic, emptyDiagnostic }: CandidateOptions = input;
   const [scope, subject, suites] = structuredClone([input.scope, input.subject, input.suites] as const);
   must(scope.actor === subject.principalId && scope.project === subject.spaceId);
   const ledger = input.ledger;
@@ -234,7 +237,7 @@ export function createCodingHost(input: Options) {
             command.timeoutMs <= commandLimit &&
             !command.shell &&
             !command.environmentRefs.length &&
-            ['node', 'python', 'go', 'rustc', 'gcc'].includes(command.program),
+            isFixedProgram(command.program),
         );
         plan['command'] = command;
         if (extendedChecks) {
@@ -252,7 +255,7 @@ export function createCodingHost(input: Options) {
                 item.timeoutMs <= commandLimit &&
                 !item.shell &&
                 !item.environmentRefs.length &&
-                ['node', 'python', 'go', 'rustc', 'gcc'].includes(item.program),
+                isFixedProgram(item.program),
               'DENIED',
             );
             return item;
@@ -547,7 +550,9 @@ export function createCodingHost(input: Options) {
       snapshot &&
         stateFile &&
         (process.platform === 'linux' || process.platform === 'win32') &&
-        scope.tools.includes('edit'),
+        scope.tools.includes('read') &&
+        (scope.tools.includes('edit') ||
+          (!!observeDiagnostic && !scope.write.length && !scope.tools.includes('create'))),
       'DENIED',
     );
     bindings.push(
@@ -567,6 +572,8 @@ export function createCodingHost(input: Options) {
           };
         },
         diagnosticOutput,
+        observeDiagnostic,
+        emptyDiagnostic,
       ),
     );
   }

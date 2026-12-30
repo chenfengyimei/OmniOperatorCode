@@ -659,7 +659,17 @@ async function execute() {
       writeFileSync(p, value, { flag: 'wx', mode: 0o600 });
     }
   };
-  materialize();
+  // P15 requires a nonempty manifest. An empty-project probe binds one
+  // empty marker but exposes no starter or control file to the command.
+  if (plan.empty === true) {
+    if (
+      plan.kind !== 'command' ||
+      !plan.diagnostic ||
+      !plan.snapshot ||
+      !isDeepStrictEqual(files, [['omni-empty', '']])
+    )
+      throw Error();
+  } else materialize();
   function content(path: string) {
     const bytes = readFileSync(path);
     if (plan.kind === 'read') {
@@ -775,6 +785,9 @@ async function execute() {
               ['go', '/usr/bin/go'],
               ['rustc', '/usr/bin/rustc'],
               ['gcc', '/usr/bin/gcc'],
+              ['gxx', '/usr/bin/g++'],
+              ['javac', '/usr/bin/javac'],
+              ['java', '/usr/bin/java'],
             ]).get(program);
       if (!executable) throw Error();
       // Keep the approved cross-platform check unchanged in the receipt.

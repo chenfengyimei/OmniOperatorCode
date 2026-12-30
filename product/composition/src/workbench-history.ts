@@ -19,6 +19,7 @@ import { saveResult } from './project-save.js';
 import { buildResult } from './review.js';
 import { mergeHead, mergedRefs } from './session-merge.js';
 import { conversationMode, sessionFamily } from './session-mode.js';
+import { operationEvidence } from './verification.js';
 import { activeWork, dispatchView, queueView } from './work-queue.js';
 import { conversationLimit, fits, page, type workbenchView } from './workbench-view.js';
 
@@ -58,6 +59,22 @@ export function readHistory(db: Journal, view: ReturnType<typeof workbenchView>,
   }
   function projectTurn({ run: r, input, question }: ReturnType<typeof readTurn>) {
     const result = buildResult(db, r);
+    if (
+      r.mode === 'build' &&
+      r.state === 'completed' &&
+      !result &&
+      (db.get('observation-seal', r.id) ||
+        db.get<{ spec?: { commandOnly?: string } }>('disclosure', r.id)?.spec?.commandOnly) &&
+      !operationEvidence(db, r.id, trust).paired
+    ) {
+      return {
+        ...publicRun({ ...r, state: 'review' as const, reason: 'REVIEW' }),
+        input: question,
+        answer: '',
+        review: false,
+        terminal: false,
+      };
+    }
     const delivery = saveResult(db, r);
     const routed = db.get<{ reason: 'guided' | 'removed' }>('message-route', r.id)?.reason;
     const assignment = dispatchView(db, trust, r);

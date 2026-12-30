@@ -31,6 +31,14 @@ export function diagnosticBinding(
   directory: string,
   currentView: () => View,
   project: (text: string) => string,
+  observe?: (observation: {
+    key: string;
+    operationId: string;
+    digest: string;
+    candidate: string;
+    exit: number | null;
+  }) => void,
+  empty = false,
 ) {
   const { host, client, grantId, targetId, outputs, ledger, now, current } = options;
   const { scope, subject } = structuredClone({ scope: options.scope, subject: options.subject });
@@ -94,6 +102,7 @@ export function diagnosticBinding(
           kind: 'command',
           command,
           ...view.source,
+          ...(empty && { empty: true }),
           ...(stdin !== undefined && { stdin }),
           diagnostic: process.platform === 'win32' ? 'powershell-v1' : 'bash-v1',
         });
@@ -175,6 +184,7 @@ export function diagnosticBinding(
           truncated,
         });
         receipts.set(key, { operationId, digest: result.digest, text });
+        observe?.({ key, operationId, digest: result.digest, candidate: pending.candidate, exit });
       } else if (result?.effect === 'none') ledger.reject(key, guard.binding, operationId);
       else throw Error('UNKNOWN');
       pending = undefined;

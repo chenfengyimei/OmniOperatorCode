@@ -212,7 +212,8 @@ export function completeSave(
   enqueue: Parameters<typeof verifyCandidate>[5],
 ) {
   const req = saveInstruction(db, run.id);
-  if (!req?.approved || req.job !== job || run.state !== 'completed') return;
+  if (!req?.approved || req.job !== job || run.state !== 'completed' || db.get('observation-seal', run.id))
+    return;
   try {
     const p = project();
     checkSave(db, p, models, run, req);
@@ -294,7 +295,7 @@ export function completeSave(
 
 export function saveResult(db: Journal, run: ProductRun): Result {
   const req = saveInstruction(db, run.id);
-  if (!req) return;
+  if (!req || db.get('observation-seal', run.id)) return;
   if (pending(run)) {
     if (run.state === 'approval')
       return !req.full && req.generation === db.generation && req.permission === permission(db, run.session)

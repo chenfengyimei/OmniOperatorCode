@@ -21,6 +21,7 @@ import {
 } from './build-files.js';
 import {
   type BuildTarget,
+  checkable,
   newTargets,
   pageRequest,
   plainName,
@@ -29,6 +30,7 @@ import {
   targetFiles,
 } from './build-target.js';
 import type { declaration } from './environment.js';
+import type { ExecutionRequestKind } from './agent-capabilities.js';
 import { type Continuation, existingModules } from './module-progress.js';
 import type { Recheck } from './verification.js';
 import { readCompanion, readSource } from './workspace.js';
@@ -138,10 +140,68 @@ export function selectInputs(
     config: ReturnType<typeof declaration>;
     link: Continuation | undefined;
     message: string;
+    commandOnly?: ExecutionRequestKind;
   },
 ): Selection {
-  const { automatic, development, requested, target, config, link, message } = options;
+  const { automatic, development, requested, target, config, link, message, commandOnly } = options;
   const { occupied, readable, load } = sourceIndex(source);
+  if (commandOnly) {
+    // Never select new targets or fabricate a passing starter test. P15
+    // authenticates an empty project with a control entry, omitted by CP.
+    if (config.starter && commandOnly === 'test') throw new TargetError('TARGET_SCOPE');
+    let files = config.starter ? [] : config.files.slice();
+    if (commandOnly === 'command' && automatic) {
+      const text = requestBody(message);
+      // A binary version probe doesn't need to disclose the project's
+      // default entry point or any inferred sources to an execution peer.
+      const probe =
+        /^(?:(?:请|帮我|只|运行|执行|查询|查看|显示|\/run|\/shell|run|please|check)\s*)*(?:node|tsc|python3?|go|rustc|gcc|g\+\+|javac?|npm|pnpm|yarn|git|bash|pwsh|powershell)\s+(?:--?version|-v|版本|version)[。？！?!]?$/i.test(
+          text,
+        );
+      const selected = new Set(probe ? [] : files);
+      // Public indexed sources only. A shell never gets a workspace mount,
+      // local packages, Git data, user profiles or an inferred write scope.
+      const project =
+        !probe &&
+        /(?:全项目|整个项目|所有文件|项目目录|全仓|项目结构|项目文件|project files|workspace files|project tree|\b(?:npm|pnpm|yarn|make|rg|find|tree|grep|ls|dir|Get-ChildItem)\b)/i.test(
+          text,
+        );
+      for (const item of source.index) {
+        const name = item.file;
+        if (
+          selected.has(name) ||
+          !readable(name) ||
+          /(?:^|\/)(?:node_modules|vendor|dist|build|out|generated|\.[^/]+)\//.test(name)
+        )
+          continue;
+        if (
+          !checkable.test(name) &&
+          !/(?:^|\/)(?:package\.json|tsconfig(?:\.\w+)?\.json|Makefile|go\.mod|Cargo\.toml|pyproject\.toml|README\.md|[\w.-]+\.(?:sh|ps1|cmd|bat))$/i.test(
+            name,
+          )
+        )
+          continue;
+        if (project || text.includes(name) || text.includes(name.split('/').at(-1) ?? name))
+          selected.add(name);
+      }
+      files = [...selected];
+    }
+    const regression = commandOnly === 'test' && automatic ? 'behavior-v3' : undefined;
+    const entries: FileEntry[] = files.length
+      ? load(files, new Set(), regression ? files : undefined)
+      : [['omni-empty', '']];
+    requireThat(fitsCandidate(entries), 'BUDGET');
+    return {
+      entries,
+      writable: [],
+      permitted: [],
+      requestedFiles: [],
+      supporting: [],
+      creationFiles: [],
+      checkBase: files,
+      ...(regression && { regression }),
+    };
+  }
   const namedText = requested && plainName(requested.file) ? requested : undefined;
   const creationFiles = link
     ? link.creates

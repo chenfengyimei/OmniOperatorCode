@@ -2,6 +2,7 @@ import { requireThat, fault } from '@omnioperator/product-core';
 import { defaults } from '@omnioperator/rt-budget';
 import type { Gateway } from '@omnioperator/rt-gateway';
 import { InvalidExternalArguments, type ExternalRecords } from './external-records.js';
+import { agentCapabilities, developmentProgramDescription } from './agent-capabilities.js';
 import type { EnvironmentSnapshot } from './environment.js';
 import { mainReportPrompt, markdownReply } from './harness-prompts.js';
 import {
@@ -94,7 +95,11 @@ export function fitsConsultation(current: Consultation, text: string, window: nu
  * session. The values are derived from the same readiness projection that
  * gates a real build request.
  */
-export function workerCapabilityContext({ view: readiness, diagnostic }: EnvironmentSnapshot): string {
+export function workerCapabilityContext({
+  view: readiness,
+  diagnostic,
+  execution,
+}: EnvironmentSnapshot): string {
   const tools = ['read', 'edit', 'test'];
   let status: string;
   let availability: string;
@@ -112,6 +117,9 @@ export function workerCapabilityContext({ view: readiness, diagnostic }: Environ
         ? 'Build may be admitted after the normal project, model, budget, and approval checks.'
         : 'Build is blocked until the selected model matches the declared environment.';
   }
+  const programKind = execution ?? 'unavailable';
+  const programDescription = developmentProgramDescription(programKind);
+  const capability = agentCapabilities(programKind);
   return [
     'WORKER CAPABILITY INVENTORY (trusted host data)',
     '- Chat tools: none. Super coordinates Workers. Work runs one developer directly.',
@@ -119,6 +127,11 @@ export function workerCapabilityContext({ view: readiness, diagnostic }: Environ
     ...(diagnostic && readiness.state === 'declared' && readiness.model === 'matched'
       ? [
           `- Eligible Workers may get offline ${diagnostic === 'powershell-v1' ? 'Windows PowerShell' : 'Bash'} in a temporary copy. No persistent terminal or host tools. Verify availability in this environment before claiming a command is installed or ran.`,
+          `- Supported fixed checks and command families: ${programDescription}.`,
+          `- Expected shell tools, subject to an in-guest check: ${capability.commandPrograms.join(', ')}. Network is offline, commands are non-interactive and shell writes are discarded.`,
+          ...(programKind === 'windows-powershell'
+            ? ['- Select a paired WSL2 · Bash environment for Python, Go, Rust or C/C++ work on Windows.']
+            : []),
         ]
       : []),
     `- Declared execution environment: ${status}. ${availability}`,

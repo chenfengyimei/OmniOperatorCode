@@ -67,11 +67,20 @@ export function previewTurn(
       );
       const { scope, assessment, limits, selected, covered } = buildCapacity(spec, model, spec.base);
       Object.assign(view, {
-        files: spec.files,
+        files: spec.emptyDiagnostic ? [] : spec.files,
         writable: spec.writable,
         required: scope.required,
         covered,
-        check: selected ? 'file' : spec.terminal?.port ? 'service' : spec.terminal ? 'terminal' : 'suite',
+        check:
+          spec.commandOnly === 'command'
+            ? 'terminal'
+            : selected
+              ? 'file'
+              : spec.terminal?.port
+                ? 'service'
+                : spec.terminal
+                  ? 'terminal'
+                  : 'suite',
         environment: spec.bridge ? 'bridge' : 'container',
         tools: assessment.need.tools,
         requests: requiredRequests(spec, groups.length),

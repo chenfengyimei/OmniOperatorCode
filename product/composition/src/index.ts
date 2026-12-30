@@ -53,6 +53,19 @@ export {
   teamNote,
 } from './team-observation.js';
 export { bridgeWindow, developmentWindow, engineeringExpiry, engineeringLeaseMs } from './turn-budget.js';
+export {
+  agentCapabilities,
+  capabilityPrompt,
+  developmentProgramDescription,
+  executionKind,
+  executionRequestKind,
+  linuxCommandPrograms,
+  linuxDevelopmentPrograms,
+  supportsDevelopmentProgram,
+  supportsLanguageService,
+  windowsCommandPrograms,
+} from './agent-capabilities.js';
+export type { AgentCapabilitySnapshot, AgentExecutionKind } from './agent-capabilities.js';
 export { disjointRoots, identify, verifyRoot } from './workspace.js';
 export function projectHost(
   root: string,

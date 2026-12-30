@@ -30,7 +30,9 @@ import { jobPlatform, prepareJob } from './engineering-isolation.js';
 import { inputBinding, outputBinding, type Plan } from './engineering-plan.js';
 import { acquireJobRuntime } from './engineering-runtime.js';
 import { engineeringValidator } from './engineering-validator.js';
-import { workerPrompt } from './harness-prompts.js';
+import { agentCapabilities } from './agent-capabilities.js';
+import { observationTool, type ExecutionObservation } from './execution-receipts.js';
+import { observationPrompt, workerPrompt } from './harness-prompts.js';
 import { engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
 import { scopeSuffix } from './model-context.js';
@@ -70,6 +72,7 @@ export function prepareTeam(
   s: ModelSettings,
   live: () => boolean,
 ) {
+  if (plan.spec.commandOnly) return;
   return teamDriver(db, id, plan, meter, s, proposeIntegration, live);
 }
 
@@ -129,6 +132,8 @@ export async function build(
   const { spec, content, chunks } = plan;
   requireThat(!spec.direct || (!spec.mandate && !spec.independentReview), 'DENIED');
   const { image, executableDigest } = spec;
+  const observation = spec.commandOnly ? observationTool(spec) : undefined;
+  const commands: ExecutionObservation[] = [];
   const platform = jobPlatform(directory, spec);
   const ticket = checkRecord('pd12', db.need('approval', id));
   requireThat(
@@ -249,10 +254,18 @@ export async function build(
   let active = '',
     assigned = '',
     scope: WorkerScope | undefined;
-  const baseTools = ['read', 'edit', 'test'];
+  const baseTools = observation ? [] : ['read', 'edit', 'test'];
+  const execution = platform.kind === 'windows-appcontainer' ? 'windows-powershell' : 'linux-bash';
   const tools = spec.verification
     ? ['test']
-    : [...baseTools, ...(spec.createRoots?.length ? ['create'] : []), ...spec.extras, ...diagnostics(spec)];
+    : [
+        ...agentCapabilities(execution, {
+          create: !!spec.createRoots?.length,
+          extras: spec.extras,
+          terminal: !!diagnostics(spec).length,
+          ...(spec.commandOnly && { observation: spec.commandOnly }),
+        }).tools,
+      ];
   const resources = new AsyncDisposableStack();
   try {
     const { journal, pack, candidate, kernel } = acquireJobRuntime(resources, job, spec, {
@@ -412,9 +425,13 @@ export async function build(
         ? 'Independent reviewer. Inspect the acceptance criteria only. Do not claim to have run code. Give a concrete regression check and its expected result. Return only JSON {"summary":"a concrete check with expected behavior","remaining":[],"artifacts":[],"requests":[],"risks":[]}.'
         : main && spec.independentReview
           ? 'Plan exactly TWO independent parallel tasks. Keep local, profile, criteria and requires exactly as shown. No prose or Markdown. Return only this JSON array with both objectives filled in. [{"local":"repair","profile":"developer","objective":"briefly summarize the change, paths and constraints","criteria":"pass unit","requires":[]},{"local":"review","profile":"reviewer","objective":"propose a regression check with expected behavior for this change","criteria":"independent verification strategy","requires":[]}]'
-          : main
-            ? 'Return only this one-task JSON array. Replace only the objective with a concrete task in the user’s language. End at the closing bracket. [{"local":"repair","profile":"developer","objective":"describe the requested change and checks","criteria":"pass unit","requires":[]}]'
-            : workerPrompt;
+          : main && observation
+            ? 'Delegate only the requested read-only execution. Replace the objective and return only this JSON array. [{"local":"check","profile":"developer","objective":"describe the requested command or fixed check","criteria":"report the actual result and exit code","requires":[]}]'
+            : main
+              ? 'Return only this one-task JSON array. Replace only the objective with a concrete task in the user’s language. End at the closing bracket. [{"local":"repair","profile":"developer","objective":"describe the requested change and checks","criteria":"pass unit","requires":[]}]'
+              : observation
+                ? observationPrompt
+                : workerPrompt;
       const agent = {
         id: assignment,
         identity: subject,
@@ -429,7 +446,7 @@ export async function build(
                 continueOnLimit: true,
                 requireToolUse: true,
                 requireFinalTool: true,
-                requiredTools: spec.verification ? ['test'] : ['edit', 'test'],
+                requiredTools: observation ? [observation] : spec.verification ? ['test'] : ['edit', 'test'],
               }),
         },
         gateway: gateway(hold ? heldSource : source, {
@@ -460,7 +477,12 @@ export async function build(
         revision: 1,
         workspace: ws,
         generation: db.generation,
-        tools: diagnostics(spec).length ? [...tools, 'shell'] : tools,
+        tools:
+          observation === 'bash'
+            ? ['bash', 'shell', 'read']
+            : diagnostics(spec).length
+              ? [...tools, 'shell']
+              : tools,
         expires,
         policy: manifestBinding([spec, binding]),
         read: spec.files,
@@ -483,15 +505,25 @@ export async function build(
         suites: { unit: spec.suite },
         ...(extendedRegression(spec.regression) && { extendedChecks: true }),
         ...(diagnostics(spec).length && { diagnosticOutput }),
+        ...(observation === 'bash' && {
+          observeDiagnostic: (item: ExecutionObservation) => commands.push(item),
+          emptyDiagnostic: spec.emptyDiagnostic === true,
+        }),
         additionalChecks: (files: string[]) =>
-          additionalChecks(files, spec.checkBase ?? spec.files, spec.regression),
+          additionalChecks(files, spec.checkBase ?? spec.files, spec.regression, execution),
       };
       const base =
-        spec.verification || spec.extras.length || spec.createRoots?.length || diagnostics(spec).length
+        !pack ||
+        spec.verification ||
+        spec.extras.length ||
+        spec.createRoots?.length ||
+        diagnostics(spec).length
           ? createCodingHost(options)
           : pack.attach(options);
       primary = base;
-      const bindings = [...base.bindings];
+      // CP checks file readability internally for a diagnostic. That does
+      // not expose a second user-callable tool to the observation Worker.
+      const bindings = base.bindings.filter((binding) => tools.includes(binding.spec.name));
       if (spec.extras.length) {
         const service = spec.extensions.find((e) => e.kind !== 'skill');
         const file = 'services/' + service?.id + '.mjs';
@@ -526,6 +558,14 @@ export async function build(
         },
       };
     });
+    function observations() {
+      if (observation === 'bash') return commands.slice();
+      requireThat(observation === 'test' && primary, 'REVIEW');
+      return primary.facts().map(({ key, operationId, digest, kind, test }) => {
+        requireThat(kind === 'test' && test, 'REVIEW');
+        return { key, operationId, digest, candidate: test.candidate, exit: test.exit };
+      });
+    }
     let verified: string | undefined;
     let failed: FailedTest | undefined;
     let incomplete: 'NO_CHANGE' | 'NO_PROGRESS' | undefined;
@@ -612,6 +652,7 @@ export async function build(
         creatable,
         journal: db,
         primary: () => primary,
+        observations,
         scope: () => scope,
         restore: (key, workerScope) => candidate.restore(key, workerScope),
         issued,
@@ -660,6 +701,20 @@ export async function build(
                 changed.every((file) => writablePaths.has(file) || (!prior.has(file) && creatable(file))),
                 'REVIEW',
               );
+              if (observation) {
+                requireThat(!changed.length && head.digest === spec.base, 'REVIEW');
+                return {
+                  candidate: head.digest,
+                  changed,
+                  actions: observations().map(({ key, operationId, digest, candidate }) => ({
+                    kind: 'read' as const,
+                    target: candidate,
+                    key,
+                    operationId,
+                    digest,
+                  })),
+                };
+              }
               const actions = observedActions(primary).map((a) =>
                 a.kind === 'test' && a.covers
                   ? { ...a, covers: a.covers.filter((file) => !prior.has(file)) }
@@ -712,7 +767,9 @@ export async function build(
       }
       const goal = c.createGoal(id, {
         objective: approved.reference,
-        criteria: developerCriteria,
+        criteria: observation
+          ? 'Observe and report the requested execution and exit code. No edits.'
+          : developerCriteria,
         deadline: expires,
         priority: 'normal',
         budget,
@@ -1012,7 +1069,7 @@ export async function build(
           'REVIEW',
         );
       }
-      return 'Verified isolated candidate ' + verified;
+      return observation ? 'Observed isolated execution' : 'Verified isolated candidate ' + verified;
     } finally {
       await host.close();
     }

@@ -1,12 +1,13 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { validate as command } from '@omnioperator/cp-contracts';
-import { developmentLimits, type FileEntry, pathMatcher } from '@omnioperator/cp-core';
+import { developmentLimits, isFixedProgram, type FileEntry, pathMatcher } from '@omnioperator/cp-core';
 import type { WorkspaceItem } from '@omnioperator/pd-contracts';
 import { publicPath, requireThat } from '@omnioperator/product-core';
 import { candidateFileLimit, candidateLimits } from '@omnioperator/wb-contracts';
 import { type BuildTarget, checkable, newTargets, plainName } from './build-target.js';
 import type { PathClaims } from './workspace-paths.js';
+import { supportsDevelopmentProgram, type AgentExecutionKind } from './agent-capabilities.js';
 
 export const maxBuildFileBytes = candidateLimits.fileBytes;
 const extendedSuiteTimeoutMs = developmentLimits.checkMs;
@@ -47,7 +48,7 @@ export function fitsCandidate(files: readonly (readonly string[])[]) {
 export function fixedSuite(input: unknown, regression?: Regression) {
   const suite = command('cp12', input);
   requireThat(
-    ['node', 'python', 'go', 'rustc', 'gcc'].includes(suite.program) &&
+    isFixedProgram(suite.program) &&
       suite.cwd === '.' &&
       !suite.shell &&
       !suite.environmentRefs.length &&
@@ -553,7 +554,12 @@ export function insideDirectories(roots: readonly string[] | undefined) {
 export function withinRoots(file: string, roots: readonly string[] | undefined) {
   return publicPath(file) && !!roots?.some((root) => root === '.' || file.startsWith(root + '/'));
 }
-export function additionalChecks(files: string[], initial: string[], regression?: Regression) {
+export function additionalChecks(
+  files: string[],
+  initial: string[],
+  regression?: Regression,
+  execution: AgentExecutionKind = 'linux-bash',
+) {
   const baseline = new Set(initial);
   const covers = files.filter((f) => !baseline.has(f));
   const tests = covers.filter((f) => behaviorTest(f, regression));
@@ -621,7 +627,15 @@ export function additionalChecks(files: string[], initial: string[], regression?
     );
   for (const batch of batches(tests.filter(nodeTest))) commands.push(nodeTestSuite(batch));
   if (extendedRegression(regression)) commands.push(...behaviorChecks(tests));
-  return { covers, commands: commands.map((cmd) => timedSuite(cmd, regression)) };
+  const checked = commands.map((cmd) => timedSuite(cmd, regression));
+  // The candidate can grow after admission through the create tool. Apply the
+  // same platform projection to every generated check, rather than checking
+  // only the originally selected suite in engineering-plan.ts.
+  requireThat(
+    checked.every((cmd) => supportsDevelopmentProgram(execution, cmd.program)),
+    'UNAVAILABLE',
+  );
+  return { covers, commands: checked };
 }
 // Keep a single unit action. The guest runs the fixed checks for other
 // languages before its primary command and returns one final receipt.

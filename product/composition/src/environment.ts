@@ -7,6 +7,7 @@ import type { Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { candidateFileLimit, type Readiness, readiness } from '@omnioperator/wb-contracts';
 import { checkSuite, fixedSuite, starterContent } from './build-files.js';
+import { executionKind, type AgentExecutionKind, supportsLanguageService } from './agent-capabilities.js';
 import type { DiagnosticShell } from './diagnostics.js';
 import { checksum, pins, restricted } from './link.js';
 import { httpsSettings } from './mcp.js';
@@ -190,7 +191,16 @@ export function developmentEngine(directory: string, d: Declaration, trust: numb
   const diagnostic: DiagnosticShell = engine?.kind === 'windows-powershell-v1' ? 'powershell-v1' : 'bash-v1';
   const terminal =
     automatic || !!(engine && managedDeclaration(d.cfg) && manualTerminal(db, d.raw, engine.stamp));
-  return { automatic, diagnostic, terminal };
+  // Readiness only authenticates the non-secret registration and checks
+  // that this declaration identifies a bridge. projectPins verifies the
+  // original credential binding separately at execution admission.
+  const bridge =
+    !!engine &&
+    engine.kind === undefined &&
+    typeof d.cfg['bridge'] === 'string' &&
+    /^[a-f0-9]{64}$/.test(d.cfg['bridge']);
+  const execution = executionKind(process.platform, engine, bridge);
+  return { automatic, diagnostic, terminal, execution, language: supportsLanguageService(execution) };
 }
 export function projectPins(directory: string, d: Declaration, trust: number) {
   const cfg = pins(boundEngine(directory, d, trust)?.path ?? directory);
@@ -217,7 +227,11 @@ export function validity(expires: number, now: number) {
 }
 // Only readiness crosses WB. The optional shell hint stays inside the
 // product host and does not grant a tool or connect to a bridge.
-export type EnvironmentSnapshot = { view: Readiness; diagnostic?: DiagnosticShell };
+export type EnvironmentSnapshot = {
+  view: Readiness;
+  diagnostic?: DiagnosticShell;
+  execution?: AgentExecutionKind;
+};
 export function environmentSnapshot(
   directory: string,
   project: string,
@@ -230,12 +244,14 @@ export function environmentSnapshot(
 ): EnvironmentSnapshot {
   let d: Declaration;
   let diagnostic: DiagnosticShell | undefined;
+  let execution: AgentExecutionKind | undefined;
   try {
     d = declaration(directory, project);
     if (d.cfg['managed'] === 'wb-1') {
       requireThat(trust && index && matchesIndex(d, index, delivered), 'DENIED');
       const engine = developmentEngine(directory, d, trust, db);
       if (engine.terminal) diagnostic = engine.diagnostic;
+      execution = engine.execution;
     }
   } catch (e) {
     return {
@@ -257,9 +273,11 @@ export function environmentSnapshot(
     writable: new Set(d.writable).size,
     skill: d.extensions.some((e) => e.kind === 'skill'),
     mcp: mcpKind(d.extensions),
-    language: d.cfg['language'] === 'clangd',
+    // Keep legacy external declarations visible in readiness. Managed native
+    // Windows declarations are corrected to the actual guest capability.
+    language: d.cfg['language'] === 'clangd' && (!execution || supportsLanguageService(execution)),
   });
-  return { view, ...(diagnostic && { diagnostic }) };
+  return { view, ...(diagnostic && { diagnostic }), ...(execution && { execution }) };
 }
 export function environmentView(...args: Parameters<typeof environmentSnapshot>) {
   return environmentSnapshot(...args).view;

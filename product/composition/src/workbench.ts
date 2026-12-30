@@ -515,7 +515,7 @@ export async function dispatch(
                 ? { inspect: true, files: d.inspection.files, writable: [], base: d.inspection.base }
                 : s
                   ? {
-                      files: s.files,
+                      files: s.emptyDiagnostic ? [] : s.files,
                       writable: s.writable,
                       ...(create && { create, createFiles: creationTargets(s) }),
                       ...(s.createRoots?.length && { createRoots: s.createRoots }),
@@ -523,7 +523,12 @@ export async function dispatch(
                       ...(s.mainReport && { mainReport: true }),
                       base: s.base,
                       image: s.image,
-                      program: s.suite.program,
+                      program:
+                        s.commandOnly === 'command'
+                          ? s.diagnostic === 'powershell-v1'
+                            ? 'PowerShell'
+                            : 'Bash'
+                          : s.suite.program,
                       suite: digest(s.suite),
                       bridge: !!s.bridge,
                     }

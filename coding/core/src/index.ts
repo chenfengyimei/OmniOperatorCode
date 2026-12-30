@@ -1,5 +1,6 @@
 export { developmentLimits } from './development-limits.js';
 export { DiagnosticArgumentFault, diagnosticArguments, diagnosticParameters } from './diagnostic-command.js';
+export { fixedPrograms, isFixedProgram, type FixedProgram } from './programs.js';
 export * from './operations.js';
 export { pathMatcher } from './path-matcher.js';
 export * from './scope.js';

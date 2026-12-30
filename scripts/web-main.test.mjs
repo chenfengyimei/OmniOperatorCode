@@ -278,6 +278,82 @@ try {
       assert.equal(spec.regression, undefined);
     }
   }
+  // Explicit shell work must fail before a model call when the saved manual
+  // declaration did not grant a terminal. Fixed unit checks remain available
+  // as a read-only path, and a granted terminal becomes a command-only OWA
+  // scope with no writable files or Worker team.
+  assert.throws(
+    () =>
+      plan(
+        directory,
+        p,
+        db.need('workspace', 'index'),
+        db.need('settings', 'model'),
+        db.need('workspace', 'revision'),
+        db.need('workspace', 'identities'),
+        db.get('workspace', 'chunks') ?? [],
+        undefined,
+        undefined,
+        '运行 ls -la',
+        undefined,
+        false,
+        { journal: db, mainReport: true },
+      ),
+    /UNAVAILABLE/,
+  );
+  const commandConfig = {
+    files: [0],
+    writable: [0],
+    check: 0,
+    stamp: setupView(db, p, directory).stamp,
+    duration: 'hour',
+    terminal: true,
+  };
+  configureBuild(db, p, directory, commandConfig, () => {});
+  const command = plan(
+    directory,
+    p,
+    db.need('workspace', 'index'),
+    db.need('settings', 'model'),
+    db.need('workspace', 'revision'),
+    db.need('workspace', 'identities'),
+    db.get('workspace', 'chunks') ?? [],
+    undefined,
+    undefined,
+    '运行 ls -la',
+    undefined,
+    false,
+    { journal: db, mainReport: true },
+  ).spec;
+  assert.equal(command.commandOnly, 'command');
+  assert.equal(command.diagnostic, 'bash-v1');
+  assert.deepEqual(command.writable, []);
+  assert.deepEqual(command.createRoots, []);
+  configureBuild(
+    db,
+    p,
+    directory,
+    { ...commandConfig, stamp: setupView(db, p, directory).stamp, terminal: undefined },
+    () => {},
+  );
+  const fixedTest = plan(
+    directory,
+    p,
+    db.need('workspace', 'index'),
+    db.need('settings', 'model'),
+    db.need('workspace', 'revision'),
+    db.need('workspace', 'identities'),
+    db.get('workspace', 'chunks') ?? [],
+    undefined,
+    undefined,
+    '运行单元测试',
+    undefined,
+    false,
+    { journal: db, mainReport: true },
+  ).spec;
+  assert.equal(fixedTest.commandOnly, 'test');
+  assert.equal(fixedTest.diagnostic, undefined);
+  assert.deepEqual(fixedTest.writable, []);
   configureBuild(
     db,
     p,

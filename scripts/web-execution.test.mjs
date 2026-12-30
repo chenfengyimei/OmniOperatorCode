@@ -1,0 +1,322 @@
+// Explicitly supplied, dedicated execution peer, disposable product profile,
+// real browser/daemon/guest and a deterministic model on loopback only.
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { startDaemon } from '@omnioperator/product-daemon';
+import { connect } from '@omnioperator/product-sdk';
+import { workbench } from '@omnioperator/product-sdk/workbench-v1';
+import { openJournal } from '@omnioperator/product-store';
+import { startWeb } from '@omnioperator/web-gateway';
+import { chromium } from 'playwright-core';
+import { launchDocument } from '../services/web/dist/desktop.js';
+import { engineRegistration } from '../services/web/dist/directory.js';
+import { operationEvidence } from '../product/composition/dist/verification.js';
+import { readWorkerThread } from '../product/composition/dist/worker-thread.js';
+import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
+
+assert.equal(process.argv[2], '--dedicated-guest');
+const installation = realpathSync(process.argv[3]);
+const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'web-execution-')));
+const browser = await chromium.launch();
+const empty = {
+  text: '运行 node --version',
+  args: { command: 'test -z "$(ls -A)" && node --version' },
+  output: /^v[0-9]+\./,
+  exit: 0,
+};
+const input = {
+  text: '执行命令，在 src 目录运行 node - 并使用标准输入，检查 src/index.js',
+  args: {
+    command: 'node -',
+    cwd: 'src',
+    stdin: 'console.log("中文输入",require("./index.js"))',
+    timeoutMs: 30000,
+  },
+  output: /中文输入 42/,
+  exit: 0,
+};
+const nonzero = {
+  text: '执行 Bash 命令 exit 7',
+  args: { command: 'echo scratch > scratch.txt; exit 7' },
+  exit: 7,
+};
+const check = { text: '运行单元测试', args: { suite: 'unit' }, exit: 0 };
+let active, failure;
+const server = createServer(async (req, res) => {
+  try {
+    assert.equal(req.url, '/v1/chat/completions');
+    assert(!req.headers.authorization);
+    let data = '';
+    req.setEncoding('utf8');
+    for await (const chunk of req) data += chunk;
+    const { messages, tools } = JSON.parse(data);
+    const system = messages[0].content;
+    const item = active;
+    const name = item.args.suite ? 'test' : 'bash';
+    let delta;
+    if (system.includes('Main in Super mode')) {
+      item.steps.push('plan');
+      delta = {
+        content: JSON.stringify([
+          {
+            local: 'diagnose',
+            profile: 'developer',
+            objective: item.text,
+            criteria: 'report exit',
+            requires: [],
+          },
+        ]),
+      };
+    } else {
+      assert.match(system, /read-only execution/);
+      const prior = messages.filter((m) => m.role === 'tool');
+      if (!prior.length) {
+        assert.deepEqual(
+          tools.map((t) => t.function.name),
+          [name],
+        );
+        if (name === 'bash') assert.match(system, /Linux Bash/);
+        item.steps.push(name);
+        delta = {
+          tool_calls: [
+            {
+              index: 0,
+              id: 'check',
+              type: 'function',
+              function: { name, arguments: JSON.stringify(item.args) },
+            },
+          ],
+        };
+      } else {
+        assert.equal(prior.length, 1);
+        const receipt = JSON.parse(JSON.parse(prior[0].content).untrustedData);
+        assert.equal(receipt.exit, item.exit);
+        if (item.output) assert.match(receipt.output, item.output);
+        item.steps.push('report');
+        item.summary = item.exit
+          ? '执行成功，检查全部通过。'
+          : item.output
+            ? '命令返回 ' + receipt.output.trim()
+            : '已运行配置的检查。';
+        delta = {
+          content: JSON.stringify({
+            summary: item.summary,
+            requests: [],
+            remaining: [],
+            risks: [],
+            artifacts: [],
+          }),
+        };
+      }
+    }
+    console.log(item.text, item.steps.at(-1));
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    for (const frame of [
+      { choices: [{ index: 0, delta, finish_reason: null }] },
+      { choices: [{ index: 0, delta: {}, finish_reason: delta.tool_calls ? 'tool_calls' : 'stop' }] },
+      { choices: [], usage: { prompt_tokens: 32, completion_tokens: 8, total_tokens: 40 } },
+    ])
+      res.write('data: ' + JSON.stringify(frame) + '\n\n');
+    res.end('data: [DONE]\n\n');
+  } catch (error) {
+    failure ??= error;
+    res.writeHead(500);
+    res.end();
+  }
+});
+async function exercise(label, items) {
+  const root = join(scratch, label + '-profile'),
+    path = join(scratch, label);
+  mkdirSync(path, { mode: 0o700 });
+  const direct = label === 'work';
+  const source = direct ? 'module.exports=;\n' : 'module.exports=42;\n';
+  if (label !== 'empty') {
+    mkdirSync(join(path, 'src'));
+    writeFileSync(join(path, 'src/index.js'), source);
+  }
+  const daemon = await startDaemon(root);
+  let page, client, web, project, trust;
+  try {
+    writeFileSync(join(root, 'build-engine.json'), JSON.stringify(engineRegistration(installation)), {
+      mode: 0o600,
+      flag: 'wx',
+    });
+    client = await connect({ root, start: false });
+    web = await startWeb({ root, assets: resolve('interfaces/cli/dist/web') });
+    ({ id: project, trust } = await web.register(path, true));
+    await client.projects.open({ path });
+    const { generation } = await workbench({ project, trust, generation: 0, body: { action: 'open' } }, root);
+    const call = (body) => workbench({ project, trust, generation, body }, root);
+    await call({
+      action: 'modelConfigure',
+      provider: 'local',
+      model: 'offline',
+      name: 'Offline',
+      port: server.address().port,
+      revision: 0,
+      key: crypto.randomUUID(),
+    });
+    const start = join(root, 'launch.html');
+    const grant = web.prepareLaunch(project, () => rmSync(start, { force: true }));
+    writeFileSync(start, launchDocument(web.origin, grant.token), { flag: 'wx', mode: 0o600 });
+    page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 970 } });
+    page.setDefaultTimeout(12000);
+    page.on('pageerror', (e) => {
+      failure ??= e;
+    });
+    await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
+    await page.waitForURL((url) => url.origin === web.origin);
+    const editor = page.locator('main .composer textarea');
+    if (direct)
+      await page.locator('main .composer .seg').getByRole('button', { name: 'Work', exact: true }).click();
+    const send = async (action, click) => {
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (r) => r.url().endsWith('/workbench/v1') && r.request().postDataJSON().body.action === action,
+        ),
+        click(),
+      ]);
+      const reply = await response.json();
+      assert(reply.ok, JSON.stringify(reply.error));
+      return { body: response.request().postDataJSON().body, data: reply.result };
+    };
+    for (const item of items) {
+      active = item;
+      item.steps = [];
+      await editor.fill(item.text);
+      const { body, data } = await send('submit', () => editor.press('Enter'));
+      assert.equal(body.family, direct ? 'direct' : 'super');
+      assert.equal(body.mode, direct ? 'work' : 'build');
+      item.run = data.id;
+      item.session = body.session;
+      const turn = page.locator('main .thread .chat [data-turn="' + data.id + '"]');
+      const decision = await send('decide', () =>
+        turn.getByRole('button', { name: '允许执行', exact: true }).click(),
+      );
+      assert(!decision.body.saveToProject);
+      let row;
+      for (let n = 0; n < 450; n++) {
+        if (failure) throw failure;
+        const view = await call({ action: 'thread', session: body.session, after: 0, watermark: 0 });
+        row = view.items.find((i) => i.id === data.id);
+        if (row && ['completed', 'failed', 'review', 'cancelled'].includes(row.state)) break;
+        await delay(100);
+      }
+      console.log('Execution result', row?.state, row?.reason, row?.answer);
+      assert.equal(row?.state, 'completed');
+      assert.equal(row.delivery, undefined);
+      assert.equal(row.review, false);
+      const exitLabel = (direct ? 'Exit ' : '退出码 ') + item.exit;
+      assert(row.answer.includes(exitLabel));
+      if (!item.exit) assert(row.answer.includes(item.summary));
+      else assert(!row.answer.includes('执行成功'));
+      await turn.getByText(new RegExp(exitLabel)).first().waitFor();
+      const trace = await call({ action: 'toolTrace', run: data.id });
+      assert.equal(trace.operations.length, 1);
+      assert(trace.operations[0].result && trace.operations[0].stop);
+      const detail = await call({ action: 'workerStep', session: body.session, run: data.id, ordinal: 1 });
+      assert.equal(detail.exit, item.exit);
+      assert(!JSON.stringify(detail).includes('中文输入'));
+      if (item.args.command) assert(detail.command.includes(item.args.command));
+      assert.deepEqual(item.steps, [
+        ...(direct ? [] : ['plan']),
+        item.args.suite ? 'test' : 'bash',
+        'report',
+      ]);
+    }
+    assert.deepEqual(readdirSync(path), label === 'empty' ? [] : ['src']);
+    if (label !== 'empty') assert.equal(readFileSync(join(path, 'src/index.js'), 'utf8'), source);
+  } catch (error) {
+    if (page) console.error((await page.locator('body').textContent()).slice(-900));
+    throw failure ?? error;
+  } finally {
+    await page?.close();
+    await web?.close();
+    await client?.close();
+    await daemon.close();
+  }
+  const db = openJournal(join(root, 'projects', project, 'product.sqlite'), project);
+  try {
+    for (const item of items) {
+      const { run, session } = item;
+      assert.equal(operationEvidence(db, run, trust).paired, true);
+      assert.equal(operationEvidence(db, run, trust + 1).paired, false);
+      const altered = (kind, override) => ({
+        ...db,
+        get(k, id) {
+          const value = db.get(k, id);
+          return k === kind && id === run ? override(value) : value;
+        },
+        need(k, id) {
+          const value = db.need(k, id);
+          return k === kind && id === run ? override(value) : value;
+        },
+      });
+      assert.equal(
+        operationEvidence(
+          altered('execution-evidence', (e) => ({
+            ...e,
+            observations: e.observations.map((o) => ({ ...o, exit: 8 })),
+          })),
+          run,
+          trust,
+        ).paired,
+        false,
+      );
+      assert.equal(
+        operationEvidence(
+          altered('disclosure', (d) => ({ ...d, prompt: 'different' })),
+          run,
+          trust,
+        ).paired,
+        false,
+      );
+      assert.equal(
+        operationEvidence(
+          altered('run', (r) => ({ ...r, answer: 'different' })),
+          run,
+          trust,
+        ).paired,
+        false,
+      );
+
+      const thread = readWorkerThread(db, db.need('run', run), trust, session);
+      assert.equal(readWorkerStep(db, thread, 1).exit, item.exit);
+      for (const kind of ['review', 'candidate', 'delivery-intent', 'build-seal']) assert(!db.get(kind, run));
+    }
+  } finally {
+    db.close();
+  }
+}
+try {
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  await exercise('empty', [empty]);
+  await exercise('project', [input, nonzero, check]);
+  await exercise('work', [
+    { ...empty, text: '/run node --version' },
+    { ...check, text: '/test', exit: 1 },
+  ]);
+  console.log(
+    'Super/Work browser + dedicated guest: empty directory, UTF-8 stdin, cwd, nonzero, unit pass/fail, journal reopen, no project writes.',
+  );
+} finally {
+  await browser.close();
+  server.close();
+  server.closeAllConnections();
+  rmSync(scratch, { recursive: true, force: true });
+}

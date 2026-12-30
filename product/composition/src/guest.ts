@@ -245,6 +245,7 @@ async function run() {
     });
     let outcome:
       | { failure: BuildStopped['reason'] }
+      | { observed: true }
       | { answer: string | FailedTest; candidate: unknown; review?: unknown };
     try {
       const answer = await build(
@@ -258,40 +259,52 @@ async function run() {
         abort.signal,
         source,
       );
-      const candidate = db.need<{ files: [string, string][]; report: unknown; base: string }>(
-        'candidate',
-        id,
-      );
-      const transfer = request['delta'] === true;
-      const original = new Map<string, Uint8Array>();
-      if (transfer) {
-        for (const [index, entry] of content.entries()) {
-          const name = spec.files[index],
-            bytes = chunks.get(entry.name);
-          requireThat(name && bytes, 'DENIED');
-          original.set(name, bytes);
+      if (spec.commandOnly) {
+        requireThat(
+          answer === 'Observed isolated execution' && !db.get('candidate', id) && !db.get('review', id),
+          'REVIEW',
+        );
+        outcome = { observed: true };
+      } else {
+        const candidate = db.need<{ files: [string, string][]; report: unknown; base: string }>(
+          'candidate',
+          id,
+        );
+        const transfer = request['delta'] === true;
+        const original = new Map<string, Uint8Array>();
+        if (transfer) {
+          for (const [index, entry] of content.entries()) {
+            const name = spec.files[index],
+              bytes = chunks.get(entry.name);
+            requireThat(name && bytes, 'DENIED');
+            original.set(name, bytes);
+          }
         }
+        outcome = {
+          answer,
+          ...(transfer
+            ? {
+                candidate: { report: candidate.report, base: candidate.base },
+                delta: candidateDelta(candidate.files, original, (index, bytes) =>
+                  writeFileSync(join(dir, 'change-' + index), bytes, {
+                    flag: 'wx',
+                    mode: 0o600,
+                    flush: true,
+                  }),
+                ),
+              }
+            : { candidate }),
+          // The receiving host reconstructs the patch from the pinned baseline
+          // and returned candidate. Avoid transporting the entire diff twice.
+          ...(typeof answer === 'string'
+            ? {
+                review: {
+                  payload: { tests: db.need<{ payload: { tests: unknown[] } }>('review', id).payload.tests },
+                },
+              }
+            : {}),
+        };
       }
-      outcome = {
-        answer,
-        ...(transfer
-          ? {
-              candidate: { report: candidate.report, base: candidate.base },
-              delta: candidateDelta(candidate.files, original, (index, bytes) =>
-                writeFileSync(join(dir, 'change-' + index), bytes, { flag: 'wx', mode: 0o600, flush: true }),
-              ),
-            }
-          : { candidate }),
-        // The receiving host reconstructs the patch from the pinned baseline
-        // and returned candidate. Avoid transporting the entire diff twice.
-        ...(typeof answer === 'string'
-          ? {
-              review: {
-                payload: { tests: db.need<{ payload: { tests: unknown[] } }>('review', id).payload.tests },
-              },
-            }
-          : {}),
-      };
     } catch (error) {
       if (!(error instanceof BuildStopped) || spec.verification) throw error;
       outcome = { failure: error.reason };

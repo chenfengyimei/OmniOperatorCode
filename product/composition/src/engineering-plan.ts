@@ -12,7 +12,15 @@ import {
 } from '@omnioperator/protocols/isolation-v4';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { fitsInstruction } from './build-budget.js';
-import { checkSuite, creationRoots, fixedSuite, starterFile, timedSuite } from './build-files.js';
+import {
+  additionalChecks,
+  checkSuite,
+  creationRoots,
+  fixedSuite,
+  starterFile,
+  timedSuite,
+} from './build-files.js';
+import { executionRequestKind, supportsDevelopmentProgram } from './agent-capabilities.js';
 import {
   type ApprovedInputs,
   type CandidateCheck,
@@ -72,14 +80,17 @@ export function prepareBuild(
 ) {
   const journal = host?.journal;
   const link = host?.continuation;
-  const requested = recheck
-    ? recheck.target
-    : link
-      ? moduleTarget(
-          link.units.flatMap((u) => u.required),
-          link.creates,
-        )
-      : requestedTarget(message, () => index);
+  const commandOnly = recheck || link ? undefined : executionRequestKind(message);
+  const requested = commandOnly
+    ? undefined
+    : recheck
+      ? recheck.target
+      : link
+        ? moduleTarget(
+            link.units.flatMap((u) => u.required),
+            link.creates,
+          )
+        : requestedTarget(message, () => index);
   // Rechecks consume the immutable candidate. Keep the original target only
   // as policy metadata and never reopen its creation scope here.
   const namedText = !recheck && requested && plainName(requested.file) ? requested : undefined;
@@ -101,7 +112,13 @@ export function prepareBuild(
   const { expires, admission, startBefore } = developmentWindow(config.expires, config.duration, continuing);
   requireThat(validForModel(config, model) && validity(admission, now) === 'declared', 'DENIED');
   const configDigest = checksum(raw);
-  const { automatic, diagnostic, terminal } = developmentEngine(directory, config, p.revision, journal);
+  const { automatic, diagnostic, terminal, execution, language } = developmentEngine(
+    directory,
+    config,
+    p.revision,
+    journal,
+  );
+  if (cfg['language'] === 'clangd') requireThat(language, 'UNAVAILABLE');
   if (link) {
     requireThat(
       journal &&
@@ -121,7 +138,7 @@ export function prepareBuild(
     process.platform === 'linux' || diagnostic === 'powershell-v1'
       ? undefined
       : projectPins(directory, config, p.revision).environment;
-  const allowCommands =
+  const diagnosticEligible =
     terminal &&
     !recheck &&
     !term &&
@@ -130,6 +147,14 @@ export function prepareBuild(
     cfg['language'] !== 'clangd' &&
     !mandate &&
     !cfg['independentReview'];
+  // An explicit shell request must never silently become a writable job when
+  // the user has not granted the terminal. Fixed unit checks are read-only and
+  // remain available without that grant. Both paths still use the authenticated
+  // candidate and the same final receipt validator.
+  const readOnlyEligible = !recheck && !term && !extensions.length && !mandate && !cfg['independentReview'];
+  if (commandOnly === 'command') requireThat(diagnosticEligible, 'UNAVAILABLE');
+  if (commandOnly === 'test') requireThat(readOnlyEligible && cfg['language'] !== 'clangd', 'UNAVAILABLE');
+  const allowCommands = diagnosticEligible;
   const development = automatic && allowCommands;
   const source = { project: p, index, identities };
   const {
@@ -146,7 +171,16 @@ export function prepareBuild(
     checkBase,
   } = recheck
     ? restoreInputs(source, recheck, journal, workspaceRevision, configDigest)
-    : selectInputs(source, { automatic, development, requested, target, config, link, message });
+    : selectInputs(source, {
+        automatic,
+        development,
+        requested,
+        target,
+        config,
+        link,
+        message,
+        ...(commandOnly && { commandOnly }),
+      });
   const chosen = explicit ? undefined : discoverSuites(entries, catalogRows, () => treeDigest(entries));
   if (chosen) requireThat(chosen.unresolved.length === 0 && chosen.suites.length === 1, 'CONFLICT');
   const selectedSuite =
@@ -156,6 +190,21 @@ export function prepareBuild(
       ? checkSuite(namedText.file, true, namedText.lines)
       : (explicit ?? fixedSuite(catalogRows.find((r) => r.id === chosen?.suites[0])?.command)));
   const suite = original ? selectedSuite : timedSuite(selectedSuite, regression);
+  // The native Windows kit deliberately contains Node/TypeScript and
+  // PowerShell only. Reject a Python/Go/Rust/C++ fixed check at admission so
+  // it cannot reach the guest and fail later as an opaque tool error. A
+  // registered WSL2 bridge is classified as linux-bash and keeps the complete
+  // Linux toolchain.
+  if (commandOnly !== 'command') {
+    requireThat(supportsDevelopmentProgram(execution, suite.program), 'UNAVAILABLE');
+    if (entries.length > checkBase.length)
+      additionalChecks(
+        entries.map(([file]) => file),
+        checkBase,
+        regression,
+        execution,
+      );
+  }
   const extras: string[] = [];
   if (extensions.length) {
     const inputs = new Map(entries.map((entry) => [entry[0], entry]));
@@ -186,7 +235,13 @@ export function prepareBuild(
   if (direct && (mandate || cfg['independentReview'] === true)) throw Error('SUPER_REQUIRED');
   const groups = recheck
     ? []
-    : taskGroups({ writable: permitted, direct }, message, link?.units.map((u) => u.files) ?? host?.assigned);
+    : commandOnly
+      ? []
+      : taskGroups(
+          { writable: permitted, direct },
+          message,
+          link?.units.map((u) => u.files) ?? host?.assigned,
+        );
   const units =
     !recheck &&
     !direct &&
@@ -197,12 +252,13 @@ export function prepareBuild(
     !sequential(message) &&
     !extras.length &&
     !cfg['independentReview'] &&
+    !commandOnly &&
     !term
       ? independentUnits(groups, requestedFiles)
       : undefined;
   const spec = {
     ...(units && { units }),
-    ...(allowCommands && permitted.length && { diagnostic }),
+    ...(allowCommands && (permitted.length || commandOnly === 'command') && { diagnostic }),
     ...(regression && { regression }),
 
     ...(supporting.length && { supporting }),
@@ -210,8 +266,10 @@ export function prepareBuild(
     ...(direct ? { direct: true as const } : {}),
     ...(!recheck && creationFiles.length ? { create: creationFiles[0], createFiles: creationFiles } : {}),
     ...(requested && { target: requested }),
-    ...(host?.mainReport && !direct && !recheck && { mainReport: true as const }),
+    ...(host?.mainReport && !direct && !recheck && !commandOnly && { mainReport: true as const }),
     ...(recheck ? { verification: recheck.check.run } : {}),
+    ...(commandOnly && { commandOnly }),
+    ...(commandOnly === 'command' && !checkBase.length && { emptyDiagnostic: true as const }),
     ...(mandate ? { mandate } : {}),
     configDigest,
     ...(chosen ? { testSelection: { catalog: chosen.catalogDigest, suites: chosen.suites } } : {}),
@@ -236,8 +294,8 @@ export function prepareBuild(
     executableDigest,
     files: entries.map(([name]) => name),
     writable: recheck ? [] : permitted,
-    createRoots: recheck || namedText || !automatic ? [] : creationRoots(permitted),
-    ...(checkBase && entries.length > checkBase.length && { checkBase }),
+    createRoots: commandOnly || recheck || namedText || !automatic ? [] : creationRoots(permitted),
+    ...(commandOnly !== 'command' && entries.length > checkBase.length && { checkBase }),
     base: treeDigest(entries),
     suite,
     expires,

@@ -1262,3 +1262,13 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 首次打包拦截到随包手册的仓库链接格式错误。修正后 `node scripts/product-package-guides.test.mjs` 和 `node scripts/app-package.mjs --dir` 通过。测试包为 Electron 45.8.2，kit `19d3ed77ef810885f9c8921baea7ba12dd3aa748a3d10328ed03718342a5c778`，Web `40545680b1a035bb5b40dce37f2b6e691d7953a1266befcf119da2b33c0cd78b`。实际打包在格式整理之前，整理后复跑本机回归。
 - 使用临时档案、专用 VZ Linux ARM64 镜像 `db97b201e5e4` 和新配对。按[离线模型实测](../specifications/WEB.md#离线模型实测)使用本机回环 Qwen3-4B-Instruct-2507 Q4_K_M、llama.cpp b13733，16,384 单槽、温度 0、种子 42，打开 Python 终端场景及桌面选项。在已打包的 App 从 Super 输入框发送一次。单一 Worker 在 backend 查询 Python 版本，展开显示 Bash、工作目录、命令及退出码 0。三次读取、两次编辑、单测失败后通过、独立复验、写回 76、原测试未变、Main 总结一次。用共享网关的 Chromium 和重启后新网关的 App 对照同一任务、Worker、主回复、Worker 回复、命令、退出码、文件和桥接回执。模型请求数未增加。
 - `pnpm run generate` 仅新增 WorkerThread 的可选标识，原 WB 1.0–1.45 锁不变。`check:protocols`、`check:web`、`test:contracts`（253 项）、`test:web`（419 项通过，Windows 专属 NTFS 用例跳过）、`test:web-main`、`test:web-modules`、`web:smoke`、`test:web-arcs`（选中 1 项，4 项未选）通过。包含两种解释器、未知工具、序号错配、跨页、降级、并发成员隔离和无回执请求的反例。PowerShell 投影测试使用内存数据，未把它当作 Windows 真机、WSL2 或原生 macOS 命令实测。
+
+## O10-C Agent 工具能力、平台投影与只读命令复验
+
+2026-12-31，基线 `8db7aea`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0，见 [ADR-409](../decisions/README.md#adr-409-只读命令工作模式与平台能力投影)。受测内容由本条记录所在的提交定位。覆盖 O01、O03、O05、O06、O07、O08、O09 和 O10-C。
+
+- **原问题与修正**　命令被要求提供编辑和交付证明。只改预览仍会被 CP 工具授权、桥接和结算拒绝。现复用 OWA 只读观察，命令与固定检查各自单独派发，审批显示“允许执行”，无额外编辑、强制测试或写回。修正“用 Python 写脚本”误分类、初次单文件开发过早露出测试、PowerShell 与 Linux 工具提示不一致、G++ 固定程序名不符合 P01 的问题。
+- **真实执行**　用 `product-pair.mjs --resume … --sync-runtime` 生成独立版本配对，保留旧记录。运行 `node scripts/web-execution.test.mjs --dedicated-guest <配对目录>`。Chromium 界面在临时项目提交 Super 和 Work 共六次。空目录返回 Node v24.16.0，子目录和中文标准输入返回 42，Bash 退出 7，固定检查分别退出 0 和 1。失败回合故意让脚本模型声称成功，最终答复仍为失败。检查每次只有一次操作、回执和停止证明，关闭守护进程后重开账本，拒绝被改写的结果、请求、答复和跨授信查询。没有候选、交付或项目文件变动。
+- **开发回归**　`OMNI_MODULE_PARALLEL=1 node --experimental-test-module-mocks scripts/web-modules.test.mjs --dedicated-guest <配对目录>` 通过。同一 Super 空目录三模块、原三个 Worker 并发续改、CSS 补充、Node 测试 1 → 0、Bash 7 → 0、62 秒构建、子代理命令、Main 查询与纠偏、10 次桥接和页面 HTTP/DOM/SVG 12 → 76。两组使用本地回环脚本模型、真实网关和专用 VZ Linux ARM64 客机。
+- **本机回归**　`pnpm run verify` 通过，171 个测试文件通过、7 个跳过，1,824 项通过、42 项跳过。工程声明和架构检查无锁变动。`pnpm run test:integration` 52 项通过、4 项跳过。`check:web`、`web:smoke`、`test:web-main`、`test:web-modules` 和 `test:web-arcs` 通过，含脚本执行端和合成回执。平台专用或按用例过滤的测试未计入通过数。
+- **证据边界**　已扩展 Windows 原生 Super 专项，待目标提交在 Windows 运行。实际 WSL2、Linux 图形桌面、消费版 Windows、新安装包、付费供应商自主决策、离线安装额外依赖和跨日运行均未由本节点验证。专用隔离客机无法直接使用宿主 Xcode、用户终端配置或常驻交互会话。

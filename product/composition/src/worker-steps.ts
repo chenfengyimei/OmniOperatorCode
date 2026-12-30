@@ -36,7 +36,7 @@ import {
 import { isDiagnosticShell, isDigest, validCheck, validCode } from './diagnostics.js';
 import { checksum } from './link.js';
 import { hunk, recentReviews, reviewChange } from './review.js';
-import { proofSnapshot } from './verification.js';
+import { observationSnapshot, proofSnapshot } from './verification.js';
 import { callPage, detailKey, detailSize, pageStart, storedMessages } from './worker-pages.js';
 import { sourceText } from './workspace.js';
 
@@ -48,6 +48,7 @@ type Scope = Parameters<typeof creationTarget>[0] & {
   suite: unknown;
   diagnostic?: string;
   verification?: string;
+  commandOnly?: 'command' | 'test';
   regression?: Regression;
   checkBase?: string[];
 };
@@ -495,6 +496,24 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
   const file = call.file;
   const inCreateRoots = (path: string) => !spec.files.includes(path) && withinRoots(path, spec.createRoots);
   if (file) requireThat(publicPath(file) && (spec.files.includes(file) || inCreateRoots(file)), 'DENIED');
+  if (spec.commandOnly && db.get('observation-seal', run)) {
+    // Only an operation paired by readWorkerThread may confirm a historical
+    // exit. Never trust an isolated, stale step page on its own.
+    requireThat(thread.page?.operations ?? operations.length, 'REVIEW');
+    const proof = observationSnapshot(db, run, trust).observations[ordinal - 1];
+    requireThat(proof, 'REVIEW');
+    if (spec.commandOnly === 'test') {
+      requireThat(call.name === 'test' && (!item || (item.test && item.testExit === proof.exit)), 'REVIEW');
+      result.command = commandFor(spec, item?.regressions);
+      if (proof.exit !== null) result.status = proof.exit === 0 ? 'passed' : 'failed';
+    } else {
+      requireThat(call.name === 'other' && (!item || item.bash?.exit === proof.exit), 'REVIEW');
+      if (item?.bash) result.command = cleanText(item.bash.command);
+      result.status = 'returned';
+    }
+    result.exit = proof.exit;
+    return workerStep(result);
+  }
   if (item?.auxiliary && ['symbols', 'skill', 'mcp_query'].includes(call.name)) result.status = 'returned';
   if (call.name === 'other' && item?.bash && isDiagnosticShell(spec.diagnostic)) {
     result.command = cleanText(item.bash.command);
@@ -515,6 +534,7 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
   // matching test or an exact returned test digest is required for an exit.
   if (!(thread.page?.operations ?? operations.length) || result.status === 'returned')
     return workerStep(result);
+  if (spec.commandOnly) return workerStep(result);
   const proof = proofSnapshot(db, run);
   const sameKind = proof.operations.filter((op) => op.kind === call.name);
   const single =

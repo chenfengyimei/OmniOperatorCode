@@ -35,13 +35,14 @@ export function fileOutline(paths: readonly string[]) {
   return { count: paths.length, sample, incomplete: true };
 }
 export function scopeSuffix(scope: {
+  emptyDiagnostic?: boolean;
   files: readonly string[];
   writable: readonly string[];
   createRoots?: readonly string[];
 }) {
   return (
     '\nScope: ' +
-    JSON.stringify(fileOutline(scope.files)) +
+    JSON.stringify(fileOutline(scope.emptyDiagnostic ? [] : scope.files)) +
     '; editable: ' +
     JSON.stringify(fileOutline(scope.writable)) +
     (scope.createRoots?.length ? '; new files under: ' + JSON.stringify(fileOutline(scope.createRoots)) : '')

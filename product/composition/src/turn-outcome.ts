@@ -9,6 +9,7 @@ import {
   type FailedTest,
   type Recheck,
   sealBuild,
+  sealObservation,
   sealStopped,
   sealVerification,
   verification,
@@ -23,6 +24,7 @@ type Outcome = {
   account: ReturnType<typeof turnMeter>;
   trust: number;
   check: Recheck | undefined;
+  observation?: Parameters<typeof sealObservation>[3];
   kind: 'local' | 'bridge' | 'inspect' | 'consult';
   answer: string | FailedTest | undefined;
   error: unknown;
@@ -60,7 +62,8 @@ export function finishTurn(db: Journal, id: string, change: Change, result: Outc
           run: id,
           revision: completed.revision,
         });
-      if (work && !check) {
+      if (work && !check && result.observation) sealObservation(db, completed, trust, result.observation);
+      else if (work && !check) {
         sealBuild(db, completed);
         if (summary) storeReport(db, completed, trust, summary);
       }

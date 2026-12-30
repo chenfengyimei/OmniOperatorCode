@@ -7,8 +7,10 @@ import {
 } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
+import { approvalDigest } from './turn-approval.js';
 import { bindingOf, type ExecutionRef } from '@omnioperator/protocols/isolation-v4';
 import type { ModelSource } from '@omnioperator/rt-gateway';
+import { type ExecutionObservation, matchObservations, type ObservationScope } from './execution-receipts.js';
 import type { BuildTarget } from './build-target.js';
 import { type DiagnosticShell, isDigest } from './diagnostics.js';
 import { candidateFacts, evidencePageSize, recentBuilds, recentReviews, type Suite } from './review.js';
@@ -20,7 +22,9 @@ import {
   type StopProof,
 } from './worker-receipts.js';
 
-type VerificationSpec = {
+type VerificationSpec = ObservationScope & {
+  files: string[];
+  project: string;
   target?: BuildTarget;
   diagnostic?: DiagnosticShell;
   extras?: string[];
@@ -50,6 +54,7 @@ export type Recheck = {
 };
 
 export function clearProofs(db: Journal, id: string) {
+  db.remove('observation-seal', id);
   db.remove('verification-seal', id);
   db.remove('build-seal', id);
   db.remove('stopped-seal', id);
@@ -80,7 +85,10 @@ function linkedReceipts(db: Journal, id: string) {
   const ticket = validate('pd12', db.need('approval', id));
   const { ref, binding } = db.need<{ ref: ExecutionRef; binding: string }>('execution-ref', id);
   const { spec } = db.need<{ spec: VerificationSpec }>('disclosure', id);
-  const facts = db.need<{ binding: string; proofs: StopProof[] }>('execution-evidence', id);
+  const facts = db.need<{ binding: string; proofs: StopProof[]; observations?: ExecutionObservation[] }>(
+    'execution-evidence',
+    id,
+  );
   const bridge = spec.bridge ? db.need<{ binding: string; digest: string }>('bridge-stop', id) : null;
   const expected = bindingOf(ref);
   requireThat(
@@ -105,6 +113,65 @@ function linkedReceipts(db: Journal, id: string) {
   const ops = db.list<Issued>('operation').filter((o) => o.id === id);
   const receipts = indexReceipts(id, ops, facts.proofs);
   return { ticket, binding, spec, facts, bridge, ops, receipts };
+}
+
+// A completed observation attests to the recorded exits only. It can
+// never be presented to the review, independent recheck or delivery path.
+export function observationSnapshot(db: Journal, id: string, trust: number) {
+  const { ticket, binding, spec, facts, bridge, ops, receipts } = linkedReceipts(db, id);
+  const scope = db.need<BuildBinding>('binding', id);
+  const { prompt } = db.need<{ prompt: string }>('disclosure', id);
+  requireThat(
+    spec.project === db.project &&
+      typeof prompt === 'string' &&
+      scope.trust === trust &&
+      !db.get('candidate', id) &&
+      !db.get('review', id) &&
+      !db.get('recheck', id) &&
+      !db.get('build-seal', id),
+    'REVIEW',
+  );
+  const observations = matchObservations(spec, receipts, facts.observations);
+  return {
+    spec,
+    observations,
+    seal: digest([
+      db.project,
+      id,
+      scope,
+      ticket,
+      binding,
+      spec,
+      prompt,
+      facts,
+      bridge,
+      ops.toSorted((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)),
+    ]),
+  };
+}
+function observationSeal(db: Journal, run: ProductRun, trust: number) {
+  requireThat(
+    run.project === db.project && run.state === 'completed' && run.mode === 'build' && run.answer,
+    'REVIEW',
+  );
+  const proof = observationSnapshot(db, run.id, trust);
+  return digest([run.id, run.session, run.key, run.answer, proof.seal]);
+}
+export function sealObservation(
+  db: Journal,
+  run: ProductRun,
+  trust: number,
+  model: Parameters<typeof approvalDigest>[2],
+) {
+  const { prompt, spec } = db.need<{ prompt: string; spec: VerificationSpec }>('disclosure', run.id);
+  const ticket = validate('pd12', db.need('approval', run.id));
+  // Re-check the actual approved input while the original model binding
+  // is still live. Historical reads must survive a later model switch.
+  requireThat(
+    !db.get('observation-seal', run.id) && ticket.digest === approvalDigest(run, prompt, model, trust, spec),
+    'REVIEW',
+  );
+  db.put('observation-seal', run.id, observationSeal(db, run, trust));
 }
 
 // A stopped attempt can prove its individual tool results without proving
@@ -154,6 +221,7 @@ export function sealStopped(db: Journal, run: ProductRun, trust: number) {
 }
 export function proofSnapshot(db: Journal, id: string, negative = false) {
   const { ticket, binding, spec, facts, bridge, ops, receipts } = linkedReceipts(db, id);
+  requireThat(!spec.commandOnly && !facts.observations, 'REVIEW');
   const candidate = db.need<{
     files: FileEntry[];
     base: string;
@@ -376,6 +444,11 @@ export function operationEvidence(db: Journal, id: string, trust: number) {
   const count = db.list<{ id: string }>('operation').filter((o) => o.id === id).length;
   let paired = false;
   try {
+    const observation = db.get<string>('observation-seal', id);
+    if (observation) {
+      const run = db.need<ProductRun>('run', id);
+      return { count, paired: run.id === id && observation === observationSeal(db, run, trust) };
+    }
     const stopped = db.get<string>('stopped-seal', id);
     if (stopped) {
       const run = db.need<ProductRun>('run', id);

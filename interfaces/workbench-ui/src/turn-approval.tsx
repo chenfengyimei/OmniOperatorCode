@@ -65,7 +65,8 @@ export function TurnApproval({
       ...(automatic && { automatic }),
       ...(decision === 'approve' &&
         projectResults &&
-        run.delivery === 'ask' && { saveToProject: true as const }),
+        run.delivery === 'ask' &&
+        !observe && { saveToProject: true as const }),
     });
   }
   const apply = useEffectEvent((original: Grant, check: Verified) => {
@@ -121,7 +122,15 @@ export function TurnApproval({
   const lines = details?.['lines'];
   const inspect = details?.['inspect'] === true;
   const inputs = inspect && Array.isArray(details?.['files']) ? details['files'].join('、') : '';
-  const save = projectResults && run.delivery === 'ask' && build && !inspect;
+  const observe =
+    build &&
+    !inspect &&
+    Array.isArray(details?.['writable']) &&
+    details['writable'].length === 0 &&
+    !create &&
+    !details['createRoots'] &&
+    !details['createFiles'];
+  const save = projectResults && run.delivery === 'ask' && build && !inspect && !observe;
   const created = Array.isArray(details?.['createFiles']) ? details['createFiles'] : create ? [create] : [];
   const targets = Array.isArray(details?.['writable'])
     ? details['writable'].filter((f) => !created.includes(f)).join(en ? ', ' : '、')
@@ -206,7 +215,7 @@ export function TurnApproval({
               <span>
                 {run.mode === 'work'
                   ? en
-                    ? ' · Work edits here'
+                    ? ' · Work runs here'
                     : ' · Work 在当前会话直接执行'
                   : en
                     ? ' · Super delegates to Work'
@@ -234,7 +243,13 @@ export function TurnApproval({
             </p>
             {build && !inspect && (
               <p>
-                {create ? (
+                {observe ? (
+                  en ? (
+                    'Runs in a disposable copy. The model receives the result. No project files will be changed.'
+                  ) : (
+                    '在隔离副本中执行，结果会返回给模型。不会修改项目文件。'
+                  )
+                ) : create ? (
                   <>
                     {paths}
                     {typeof lines === 'number' &&
@@ -262,7 +277,7 @@ export function TurnApproval({
             </code>
           </p>
         )}
-        {!save && details?.['mainReport'] === true && (
+        {!save && !observe && details?.['mainReport'] === true && (
           <p>
             {en
               ? 'After verification, Main may make one additional metered request with this message, a short Worker report and check results.'
@@ -306,7 +321,17 @@ export function TurnApproval({
           {en ? 'Reject' : '拒绝'}
         </button>
         <button type="button" className="primary" disabled={blocked} onClick={() => decide('approve')}>
-          {save ? (en ? 'Allow and save' : '允许并保存') : en ? 'Approve once' : '仅批准本次'}
+          {save
+            ? en
+              ? 'Allow and save'
+              : '允许并保存'
+            : observe
+              ? en
+                ? 'Allow execution'
+                : '允许执行'
+              : en
+                ? 'Approve once'
+                : '仅批准本次'}
         </button>
       </footer>
     </section>

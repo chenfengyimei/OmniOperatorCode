@@ -38,7 +38,6 @@ export function moduleTools(
   request: Request,
   member: Member,
   observed: ModuleRead | undefined,
-  edited: boolean,
   roots: string[],
   readOnly: string[],
 ) {
@@ -90,7 +89,11 @@ export function moduleTools(
     });
   const command = request.tools.find((t) => usableTool(t, 'bash'));
   if (command) tools.push(command);
-  if (edited && request.tools.some((t) => usableTool(t, 'test')))
+  // A module Worker may need to reproduce an existing failure before making
+  // its first edit. The host and team receipt validator still require the
+  // final check on the current candidate, so exposing this read-only test does
+  // not grant a write or success path.
+  if (request.tools.some((t) => usableTool(t, 'test')))
     add('test', 'Check the current candidate.', { suite: { type: 'string', enum: ['unit'] } });
   add('coordinate', 'Ask Main to align an interface with the owner of another target.', {
     target: string,
