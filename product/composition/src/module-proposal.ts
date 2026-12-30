@@ -25,12 +25,48 @@ export function locate(patch: Patch, body: string, page: ModuleRead) {
   if (offset >= 0) return { offset, limit: Buffer.byteLength(match) };
   return;
 }
+// Some local models copy the JSON spelling of the entire visible source.
+// Never reinterpret a literal match, partial context or a change to an
+// escape sequence. The only accepted difference is one plain source line.
+function encodedSource(source: string, before: string, after: string) {
+  if (
+    source.length > before.length + 2 ||
+    !before.includes('\\n') ||
+    !source.includes('\n') ||
+    source.includes(before)
+  )
+    return;
+  const encode = (text: string) => JSON.stringify(text).slice(1, -1);
+  const original = encode(source) === before ? source : source.replace(/\r?\n$/, '');
+  if (encode(original) !== before || !original.includes('\n')) return;
+  let updated: unknown;
+  try {
+    updated = JSON.parse('"' + after + '"');
+  } catch {
+    return;
+  }
+  if (typeof updated !== 'string' || encode(updated) !== after) return;
+  const newline = original.includes('\r\n') ? '\r\n' : '\n';
+  const lines = original.split(newline);
+  const next = updated.split(newline);
+  if (lines.length !== next.length) return;
+  let changes = 0;
+  for (const [i, line] of lines.entries()) {
+    const replacement = next[i];
+    if (line === replacement) continue;
+    if (replacement === undefined || ++changes > 1) return;
+    if (encode(line) !== line || encode(replacement) !== replacement) return;
+  }
+  return changes === 1 ? { before: original, after: updated } : undefined;
+}
+
 export function proposal(
   raw: string,
   files: string[],
   base: FileEntry[],
   join: Join,
   limit: { before: number; after: number },
+  completeLocalView = false,
 ) {
   const value = JSON.parse(raw);
   requireThat(
@@ -60,7 +96,8 @@ export function proposal(
         Array.from(after).length <= limit.after,
       'DENIED',
     );
-    const edit = { expected: textDigest(text), before, after };
+    const decoded = completeLocalView ? encodedSource(text, before, after) : undefined;
+    const edit = { expected: textDigest(text), ...(decoded ?? { before, after }) };
     // Keep a team proposal executable by the same exact-edit path as a direct
     // Worker call. A larger rewrite must be emitted as sequential edits after
     // fresh reads instead of creating a call that is guaranteed to fail at the

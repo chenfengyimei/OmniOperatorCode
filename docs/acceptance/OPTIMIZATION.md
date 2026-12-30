@@ -1366,3 +1366,21 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 使用 O10-J 的 llama.cpp 与 Qwen3-4B-Instruct-2507 Q4_K_M，单槽、16384 上下文、温度 0、种子 42。两次独立档案在 App 提交「更新前端、后端和可视化，让三个模块的订单数量都改为 76，不使用子代理。」每次各一批、三个不同的 Worker、一次 Main 总结，三份 JS 文件实际从 12 改为 76。原接口单测内容未变且通过。第二次逐个打开 Worker 会话，核对完整 ID、可输入、回复和展开后的编辑文件集合。选中最后一个 Worker 后从 Web 和重启的 App 核对其回复、编辑记录、Main 变更清单、三份文件、模型请求数和已验证的桥接，未见重放。模型对测试覆盖范围和 Worker 目标的描述有时过宽，不能替代逐项核对。
 - 测试辅助程序调整后，另用同一真实模型和独立档案重跑 `OMNI_MODULE_TERMINAL=1`、Python、`--desktop`。在 backend 调用 Bash 查询 Python，三次读取、两次编辑、测试先失败再成功，写回 76。打开 Web 和重启 App 后同一命令、工作目录、退出码 0、Main 与 Worker 正文一致，原测试和请求数均不变。`pnpm run test:web-modules` 通过，默认模拟执行端的恢复和拒绝用例与专用客机分开计证。
 - 以上只验证这些具体场景。未用真实模型从零自主交付大型项目，未测持续键盘交互、Xcode、真实 WSL2、原生 Linux 图形桌面、用户日常 Windows 桌面、付费模型或整日负载。
+
+### O10-M 同版平台验收
+
+以下三组手动运行均指向 `f90b8c3dbc3102acd51b1efe3e004d30b5263083`。桌面分工辅助程序由后续 `ad4208f` 落库，这些 CI 未使用本地 Qwen。
+
+- [三平台 52835074818](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52835074818) 通过。macOS 26 ARM64 分配成功，1826 通过、42 跳过。Ubuntu 24.04 x64 为 1802、66。Windows Server 2025 x64 为 1797、71。三端都运行了冻结安装、全仓验证和独立内核。Windows 另测首次 Super、命令、版本与已占用目录。
+- [Windows 安装专项 52835166320](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52835166320) 通过。AppContainer 原生 PowerShell 5.1、cmd.exe 10、Node 24.16.0、TypeScript 6.0.3、项目命名脚本、Node 测试及长输出、失败、超时通过。Edge 159 和临时 NSIS 安装的 Electron 使用回环脚本模型完成首条消息、读改测、写回、Main 总结和追问工具链。默认项目无选择目录提示，网关、守护和项目进程没有附着控制台。卸载移除应用和快捷方式，保留工作区。WSL2 验证只包括合成登记切换、恢复内置环境及伪造入口拒绝。
+- [专用 Ubuntu 52835161076](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52835161076) 通过。25 个只读工作台场景包含一次性伪终端、npm 和 pnpm 脚本、Rust 编译运行、Cargo 离线检查与测试、CMake 静态库和 zsh。另有 9 项产品、1 项工程测试通过，独立容器和镜像已释放。它不证明旧客机已更新或原生 Linux 桌面可用。
+
+## O10-N 多行提案与跨模块行为检查
+
+2026-12-31，基于 `ad4208f`，macOS ARM64，Node 24.16.0、pnpm 11.25.0。将三份单行样例替换为真实的多行模块，分别生成 JSON、标题和 SVG。共享的只读测试核对接口响应、标题、柱宽和三模块一致性。辅助程序检查最终的 Worker 测试回执、原测试未变、三个模块精确落盘以及从 Web 和重启 App 恢复的编辑记录。
+
+- 修改前在隔离的 App 测试档案复现了三份提案均被拒绝。整合 Worker 对候选重复插入了已有函数，联合测试失败。复核磁盘三份原文件仍为 12 后，主动停止这一轮的临时推理服务，本轮按失败计。新临时项目只诊断首轮提案，确认三份 JSON 各多一层转义，均无法匹配。模拟回归此时也失败，首个预期读取动作未发出。
+- 按 [ADR-415](../decisions/README.md#adr-415-本地模型多行修改的精确匹配) 修复后，原回归通过。保留 LF、CRLF、原文字面反斜杠、摘要失效、超限、越权、截断、不规范转义和多行差异拒绝用例。架构检查首次报出两份位于 temp 的诊断脚本，已移到仓库外的专用临时目录，未将测试入口加入产品。
+- 同一 VZ 专用客机，使用 O10-J 的真实 Qwen 参数。Chromium 一次、重新打包的 Electron 45.8.2 两次，各自独立项目、每次一批、三个不同 Worker 和一条 Main 总结。最后一次逐项复核测试命令 `node --test --test-concurrency=1 ./services/api/count.test.cjs`、状态通过、退出 0。三个 Workers 的实际编辑分别对应前端、后端、图表，原测试文件未改，未增加开窗副作用。新本地目录包 kit 为 `4b4e0be33a7a4a4361142a4ced353ac135d6af39af53a114a37711cd90ada492`，Web 同 O10-L，未公证或发布。
+- 单独使用脚本模型让后端先改到 13，引发联合测试失败。原 API Worker 回读、修正为 76，重新检查、保存并统一总结。专用 Chromium 实测通过。仅真实模型组使用本地推理，未调用外部供应商。
+- 主会话、Web 多模块、类型、格式、lint、文档、架构与范围检查通过。独立的提案回归覆盖两组允许与拒绝场景，已加入 verify。

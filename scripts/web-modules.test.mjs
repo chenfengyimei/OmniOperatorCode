@@ -31,6 +31,7 @@ import { engineeringSource } from '../product/composition/dist/main.js';
 import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
 import { observeMessages, readWorkerThread } from '../product/composition/dist/worker-thread.js';
 import { fileTools, fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
+import { api, areas, companion, seedModules, verifyModules } from './web-module-orders.mjs';
 import { loseSetupReply } from './web-setup-receipt.mjs';
 
 const initial =
@@ -272,15 +273,10 @@ async function browserTrial() {
   const installation = process.argv[3];
   const routing = dedicated && process.env.OMNI_MODULE_ROUTING === '1';
   const routeTask = '更新前端、后端和可视化，让三个模块的订单数量都改为 76，不使用子代理。';
-  const api = 'services/api/count.js';
-  const areas = ['apps/web/main.js', api, 'packages/charts/display.js'];
   const goals = new Map(
     areas.map((file, i) => [file, ['更新订单页面到 76', '修改接口计数并校验', '修改图表数据为 76'][i]]),
   );
   const initialOwners = new Set();
-  const companion = 'services/api/count.test.cjs';
-  const suiteBody =
-    "const {test}=require('node:test');test('count',()=>require('node:assert/strict').equal(require('./count').count,76));";
   const large = dedicated && ['1', 'max', 'multi', 'wide', 'many'].includes(process.env.OMNI_MODULE_LARGE);
   // Two independent assertions catch a hardcoded answer or a change
   // to the helper instead of the requested source.
@@ -1277,14 +1273,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     await once(server, 'listening');
     if (desktop) mkdirSync(root, { mode: 0o700 });
     else for (const dir of [path, guest]) mkdirSync(dir, { mode: 0o700 });
-    const seedModules = () => {
-      for (const file of areas) {
-        mkdirSync(join(path, file.slice(0, file.lastIndexOf('/'))), { recursive: true });
-        writeFileSync(join(path, file), seed, { flag: 'wx' });
-      }
-      writeFileSync(join(path, companion), suiteBody, { flag: 'wx' });
-    };
-    if (routing && !desktop) seedModules();
+    if (routing && !desktop) seedModules(path);
     const seedLanguage = () => {
       mkdirSync(join(path, 'backend'));
       writeFileSync(join(path, code), source, { flag: 'wx' });
@@ -1327,7 +1316,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       ({ client, page, project, trust } = installed);
       // The app creates and verifies its empty default workspace first.
       if (terminal) seedLanguage();
-      if (routing) seedModules();
+      if (routing) seedModules(path);
     } else {
       client = await connect({ root, start: false });
       web = await startWeb({ root, assets: resolve('interfaces/cli/dist/web') });
@@ -1536,8 +1525,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(summaries, 1);
       if (!localPort) assert.equal(repairs, 1);
       assert.equal(initialOwners.size, 3);
-      for (const file of areas) assert.equal(disk(file), seed.replace('12', '76'));
-      assert.equal(disk(companion), suiteBody);
+      verifyModules(disk);
       const team = await call({ action: 'developmentTeam', session: job.session, run: job.id });
       assert.equal(team.members.length, 3);
       const original = new Map(team.members.map((m) => [m.files[0], m.workerId]));
@@ -1550,6 +1538,12 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         const trace = await call({ action: 'workerThread', ...target });
         const unit = trace.operations.filter((op) => op.name === 'test').map((op) => op.test);
         assert.equal(unit.at(-1), 'passed');
+        const ordinal = trace.calls.findLastIndex((c) => c.name === 'test') + 1;
+        assert(ordinal > 0);
+        const receipt = await call({ action: 'workerStep', ...target, ordinal });
+        assert.equal(receipt.exit, 0);
+        assert.equal(receipt.status, 'passed');
+        assert.equal(receipt.command, 'node --test --test-concurrency=1 ./' + companion);
         checks.push(...unit);
         for (const file of trace.files) {
           const owner = members.members.find((m) => m.files.includes(file));
@@ -1574,8 +1568,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           page = await installed.reopenModules(browser, batches, team.members, capture);
           assert.equal(requests, settled, 'Opening a saved module ran the model again');
           assert.deepEqual((await opened.inspect()).bridges, bridges);
-          for (const file of areas) assert.equal(disk(file), seed.replace('12', '76'));
-          assert.equal(disk(companion), suiteBody);
+          verifyModules(disk);
         }
         await capture(page, 'routing');
         console.log(

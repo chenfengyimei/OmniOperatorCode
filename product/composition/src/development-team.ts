@@ -438,7 +438,12 @@ export function teamDriver(
             );
             return cleanText(report.summary);
           }
-          const draft = proposal(text, member.files, base, join, limit);
+          const completeLocalView =
+            s.provider === 'local' &&
+            !!objective &&
+            objective.units === undefined &&
+            !JSON.parse(objective.text).incomplete;
+          const draft = proposal(text, member.files, base, join, limit, completeLocalView);
           if (spec.units)
             requireThat(
               required.every((file) => draft.edits.has(file)),

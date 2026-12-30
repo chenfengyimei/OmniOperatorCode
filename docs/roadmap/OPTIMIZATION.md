@@ -54,6 +54,8 @@ O10 延续现有协议和安全边界，不新增平行状态机。代码重构�
 
 ### 本轮接续节点
 
+N177、N182、N189 修正[多行提案与跨模块行为检查](../acceptance/OPTIMIZATION.md#o10-n-多行提案与跨模块行为检查)。前版[平台验收](../acceptance/OPTIMIZATION.md#o10-m-同版平台验收)单列。
+
 N177、N182、N189 增加[打包 App 的真实模型分工与终端](../acceptance/OPTIMIZATION.md#o10-m-打包-app-的真实模型分工与终端)。真实模型的跨模块修改和脚本模型的空目录全流程分别计证。
 
 N177、N182、N189 补验[终端恢复与变更摘要](../acceptance/OPTIMIZATION.md#o10-l-终端恢复与变更摘要)。单列 macOS 本机、GitHub 托管环境和专用 Linux 客机。

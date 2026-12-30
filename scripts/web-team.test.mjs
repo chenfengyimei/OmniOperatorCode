@@ -1719,6 +1719,52 @@ for (const scenario of ['complete', 'paged', 'starter']) {
   db.close();
 }
 
+// A local model copied the JSON spelling of a multiline source into both
+// fields. It must still pass the same read, digest and exact-edit path.
+{
+  const code = 'module.exports = {\n  count: 12,\n  chart() { return "<svg/>"; }\n};\n';
+  const files = { 'apps/web/main.js': code, 'services/api/count.js': code };
+  const { job, plan, roster } = setup(files, '更新前后端');
+  plan.spec.units = roster.members.map(({ files }) => ({ files, required: files }));
+  const driver = prepareTeam(
+    db,
+    job.id,
+    plan,
+    { reserve: team.reserve },
+    { provider: 'local', rate: 1, model: 'fixture' },
+    () => true,
+  );
+  const calls = [];
+  const source = respond((id) => {
+    const file = roster.members.find((m) => m.workerId === id).files[0];
+    calls.push(file);
+    const before = JSON.stringify(code.trimEnd()).slice(1, -1);
+    return JSON.stringify({
+      summary: 'update',
+      edits: [{ file, before, after: before.replace('12', '76') }],
+    });
+  });
+  const step = { ...decision, touched: new Set(), source, request: { messages: [], tools: fileTools() } };
+  for (const file of Object.keys(files)) {
+    const read = await driver(step);
+    assert.deepEqual(read.motion, { name: 'read', args: { file } });
+    const edit = await driver({
+      ...step,
+      observed: { callId: read.callId, file, digest: textDigest(code), text: code },
+    });
+    assert.equal(edit.motion.name, 'edit');
+    assert.deepEqual(edit.motion.args, {
+      file,
+      expected: textDigest(code),
+      before: code.trimEnd(),
+      after: code.trimEnd().replace('12', '76'),
+    });
+    step.touched.add(file);
+  }
+  assert.deepEqual(calls.sort(), Object.keys(files));
+  db.close();
+}
+
 // A developer must see the actual CP limits. Give only that member a new
 // decision before submission, without reissuing any peer's private work.
 for (const scenario of [

@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N177、N182、N189 记录[同版三平台与安装专项](../acceptance/OPTIMIZATION.md#o10-m-同版平台验收)，追加[多行提案与跨模块行为检查](../acceptance/OPTIMIZATION.md#o10-n-多行提案与跨模块行为检查)。
+
 N177、N182、N189 补验[打包 App 的真实模型分工与终端](../acceptance/OPTIMIZATION.md#o10-m-打包-app-的真实模型分工与终端)。核对每个 Worker 的编辑文件以及 Web、App 重开后的回复和回执。
 
 N177、N182、N189 补验[终端恢复与变更摘要](../acceptance/OPTIMIZATION.md#o10-l-终端恢复与变更摘要)。记录七种语言的真实模型样例和三平台检查范围。
