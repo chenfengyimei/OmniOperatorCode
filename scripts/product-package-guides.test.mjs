@@ -13,19 +13,22 @@ const manual = guides['WEB.md'];
 assert.match(manual, /\]\(README\.md\)/);
 assert.match(manual, /\]\(#专用-vz-的在途失联试验\)/);
 assert.doesNotMatch(manual, /(?:web:check-candidate|test:web-arcs) R\d+/);
+// GitHub drops the ideographic comma as well as the punctuation used by
+// our older ADR headings. Preserve the words on both sides of the mark.
+const headingId = (line) =>
+  line
+    .replace(/^#+ /, '')
+    .toLowerCase()
+    .replace(/[.·、]/g, '')
+    .replaceAll(' ', '-');
+assert.equal(headingId('## ADR-1 消息、回执'), 'adr-1-消息回执');
 for (const [, path] of web.matchAll(/\]\(\.\.\/([^)]+)\)/g)) {
   assert(manual.includes('`docs/' + path + '`'), 'Lost repository reference ' + path);
   const [file, anchor] = path.split('#');
   if (anchor) {
     const text = readFileSync(new URL('../docs/' + file, import.meta.url), 'utf8');
     assert(
-      text
-        .split(/\r?\n/)
-        .some(
-          (line) =>
-            line.startsWith('#') &&
-            line.replace(/^#+ /, '').toLowerCase().replace(/[.·]/g, '').replaceAll(' ', '-') === anchor,
-        ),
+      text.split(/\r?\n/).some((line) => line.startsWith('#') && headingId(line) === anchor),
       'Missing repository heading ' + path,
     );
   }
