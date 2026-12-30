@@ -8,7 +8,6 @@ import {
   transition,
   validate,
 } from '@omnioperator/pd-contracts';
-import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
 import {
   cleanText,
   fault,
@@ -59,6 +58,7 @@ import { availableInput, engineeringExpiry, turnBudget } from './turn-budget.js'
 import { interruptCharge, projectUsage, turnMeter } from './turn-meter.js';
 import { finishTurn } from './turn-outcome.js';
 import { type FailedTest, pendingRecheck } from './verification.js';
+import { changeRun, saveRun } from './run-lifecycle.js';
 import {
   type FollowUp,
   liveGuidance,
@@ -92,24 +92,14 @@ export function coordinator(
   };
   const usage = () => projectUsage(db);
   function save(run: ProductRun) {
-    db.put('run', run.id, validateTurn('pd10', run));
-    db.event({
-      kind: 'run.' + run.state,
-      subject: run.id,
-      session: run.session,
-      run: run.id,
-      revision: run.revision,
-    });
-    return run;
+    return saveRun(db, run);
   }
   function change(
     old: ProductRun,
     state: ProductRun['state'],
     extra: { answer?: string; reason?: string } = {},
   ) {
-    requireThat(get(old.id).revision === old.revision, 'CONFLICT');
-    transition('RunStatus', old.state, state);
-    return save({ ...old, ...extra, state, revision: old.revision + 1 });
+    return changeRun(db, get, old, state, extra);
   }
   const home = (session: string) => db.get<{ session: string }>('worker-source', session)?.session ?? session;
   function submit(

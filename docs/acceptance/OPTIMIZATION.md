@@ -1082,6 +1082,16 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 
 本节点只完成本机短回归和静态边界复核。未重新取得真实供应商自主规划、消费版 Windows、原生 Linux 图形桌面、物理断电、整日运行和签名发行证据。O10 全量完成仍未宣称。
 
+## O10-B 运行状态生命周期职责拆分
+
+2026-12-30，基于 `df380006befba0e5527a6377cca1e3a0983c1b3f` 之后的 `optimize` 工作树，见 [ADR-398](../decisions/README.md#adr-398-运行状态生命周期适配器)。本节点继续降低 `product/composition/src/runs.ts` 的职责耦合，不改变公开协议、授权、预算、恢复、候选和写回语义。
+
+- 将 `pd10` 运行记录的校验、`RunStatus` 转换、乐观修订检查和 `run.<state>` 事件发布提取到 `product/composition/src/run-lifecycle.ts`。`coordinator` 仍保留提交、审批、模型执行、调度唤醒、交付和恢复逻辑，生命周期模块没有新增数据库表或第二套状态机。
+- `saveRun` 与 `changeRun` 只接受窄的 Journal 和当前运行查询。落盘前始终执行 `validateTurn('pd10', ...)`，陈旧修订在写入前拒绝，不可达状态沿用原有状态表错误。历史事件顺序和修订号不变。
+- `pnpm --filter @omnioperator/product-host run typecheck`、`pnpm run build`、产品集成与恢复回归、`pnpm run check:arch` 和 Biome 格式检查通过。当前 `runs.ts` 为 988 行，新增生命周期适配器 39 行。`git diff --check` 通过。
+
+本节点只完成本机短回归和静态边界复核。真实供应商自主规划、消费版 Windows、原生 Linux 图形桌面、物理断电、整日运行、签名发行和完整三平台旅程仍未取证，不能据此宣称 O10 全量完成。
+
 ## O10 全仓复验（当前 optimize）
 
 2026-12-30，基于 `1910e7a5f6e56d0b2aae6ff39c8b395521465de8`。在工程验证器和架构反例节点完成后重新运行完整 `pnpm run verify`，命令退出码为 0。
