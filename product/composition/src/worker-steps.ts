@@ -8,7 +8,7 @@ import {
 import { cleanText, publicPath, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
-import { matchesObservation } from '@omnioperator/rt-gateway/observation-v1';
+import { matchesCommandObservation, matchesObservation } from '@omnioperator/rt-gateway/observation-v1';
 import {
   type WorkerStep,
   type WorkerThread,
@@ -112,7 +112,7 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
         ordinal: number;
         call: Call;
         name: Call['name'] | 'create' | 'bash';
-        edit?: string;
+        original?: string;
       }
     | undefined;
   return {
@@ -129,7 +129,10 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
           call,
           name,
           hash: digest(JSON.parse(raw)),
-          ...(name === 'edit' && fitsEditArguments(raw) && { edit: raw }),
+          // Keep one bounded original in memory until the next exchange.
+          // Neither stdin nor the raw arguments are journalled here.
+          ...(((name === 'edit' && fitsEditArguments(raw)) ||
+            (name === 'bash' && raw.length >= 1024 && Array.from(raw).length <= 16384)) && { original: raw }),
         };
       } catch {
         // Invalid or incomplete calls have no attributable result.
@@ -155,11 +158,16 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
           return false;
         let args = JSON.parse(call.arguments);
         const receipt = JSON.parse(output.content);
-        if (receipt.callId !== ref.id || receipt.status !== 'ok' || receipt.effect === 'unknown')
+        if (
+          receipt.callId !== ref.id ||
+          receipt.status !== 'ok' ||
+          !['none', 'applied'].includes(receipt.effect)
+        )
           return false;
         if (digest(args) !== ref.hash) {
-          if (!ref.edit || !matchesObservation(ref.edit, call.arguments)) return false;
-          args = JSON.parse(ref.edit);
+          const matches = ref.name === 'bash' ? matchesCommandObservation : matchesObservation;
+          if (!ref.original || !matches(ref.original, call.arguments)) return false;
+          args = JSON.parse(ref.original);
         }
         const detail: Recorded = { binding: digest(ref.call) };
         const file = ref.call.file;

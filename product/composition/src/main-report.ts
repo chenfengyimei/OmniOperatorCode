@@ -124,6 +124,9 @@ export function explanation(reply: string, request = '') {
     length < 6 ||
     length > workerNoteLimit ||
     !allowedLinks(text, requestBody(request)) ||
+    // Internal proof fields are not a user-visible test result. In
+    // particular a final pass does not invalidate earlier failed checks.
+    /(?:failedChecks|finalIsolatedCheck|untrustedWorkerProposals|previouslySaved)/.test(text) ||
     /(?:[<>{}]|[\x60]{3}|\/Users\/|\/home\/|[A-Z]:\\|写回|提交|部署|发布|上线|推送|落盘|保存到|写入项目|已应用|验收通过|工作区|工作目录|本地磁盘|\b(?:applied|committed|deployed|published|pushed|saved|merged|writeback|workspace|repository|disk)\b)/i.test(
       text,
     )

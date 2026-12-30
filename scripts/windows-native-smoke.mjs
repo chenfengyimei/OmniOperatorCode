@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import * as SB from '@omnioperator/sb-contracts';
+import { diagnosticCommandArgs } from '../coding/host/dist/diagnostics.js';
 import { openWindows } from '../sandbox/providers/dist/index.js';
 import { offer } from '../sandbox/providers/dist/lease-v1.js';
 import { runtimeIdentity, snapshot } from '../sandbox/providers/dist/windows-input.js';
@@ -397,7 +398,7 @@ if (process.argv[2] === 'cancel') {
         shell: true,
         timeoutMs,
         cwd,
-        args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', text],
+        args: diagnosticCommandArgs(true, text),
       },
     });
   const diagnostic = await shell(
@@ -468,6 +469,16 @@ if (process.argv[2] === 'cancel') {
   );
   assert.equal(subdir.exit, 0);
   assert.equal(subdir.output.trim(), '标准输入 + "quotes"');
+  // Would overflow CreateProcess if embedded in an encoded command.
+  const tail =
+    "\nif (!(Test-Path -LiteralPath 'app.test.cjs')) { exit 6 }\n" +
+    "[Console]::Out.Write('长命令 🌾 ' + [IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.Encoding]::UTF8).ReadToEnd())\n" +
+    'cmd.exe /d /c exit 7';
+  const script = '#' + '🌾'.repeat(11999 - Array.from(tail).length) + tail;
+  const long = await shell(script, { cwd: 'test', stdin: '中文输入 "data"' });
+  assert.equal(long.exit, 7, long.output);
+  assert.equal(long.output.trim(), '长命令 🌾 中文输入 "data"');
+  console.log('Windows PowerShell: 12000 code points, UTF-8 stdin, cwd and native exit 7 passed');
   const packageRun = await shell('node --run check');
   assert.equal(packageRun.exit, 0, packageRun.output);
   assert.equal(packageRun.output.trim(), 'package-check 42');

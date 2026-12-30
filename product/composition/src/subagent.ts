@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { type diagnosticArguments, type FileEntry, fitDiagnostic, treeDigest } from '@omnioperator/cp-core';
 import type { ProductRun } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
-import { digest, type Journal } from '@omnioperator/product-store';
+import type { Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
 import {
@@ -14,6 +14,7 @@ import {
   validCheck,
 } from './diagnostics.js';
 import { subagentPrompt } from './harness-prompts.js';
+import { sameCommand } from './model-context.js';
 import { runProposals } from './team-proposals.js';
 import { type RecordStep, readSteps, writeStep } from './team-records.js';
 import {
@@ -523,16 +524,19 @@ export function subagents(
               result.callId === call,
             'DENIED',
           );
-          const args = JSON.parse(prior.calls[0].arguments);
+          const raw = prior.calls[0].arguments;
+          const args = JSON.parse(raw);
           requireThat(
             expected === 'bash'
-              ? leaf.command && digest(args) === digest(leaf.command)
+              ? leaf.command && sameCommand(leaf.command, raw)
               : Object.keys(args).length === 1 && args.suite === 'unit',
             'DENIED',
           );
           const receipt = JSON.parse(result.content);
           requireThat(
-            receipt.callId === call && receipt.status === 'ok' && receipt.effect !== 'unknown',
+            receipt.callId === call &&
+              receipt.status === 'ok' &&
+              ['none', 'applied'].includes(receipt.effect),
             'REVIEW',
           );
           const data = JSON.parse(receipt.untrustedData);

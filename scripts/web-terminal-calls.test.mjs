@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { digest, openJournal } from '@omnioperator/product-store';
+import { compactArguments } from '@omnioperator/rt-contracts/observation-v1';
 import { workerPageSize } from '@omnioperator/wb-contracts';
 import { observationReport } from '../product/composition/dist/execution-receipts.js';
 import { hunk } from '../product/composition/dist/review.js';
@@ -86,6 +87,66 @@ test('only an entirely successful read-only run may quote a Worker report', () =
 });
 
 for (const shell of ['bash', 'powershell']) {
+  test(shell + ' only displays the exact compressed command with a settled effect', () => {
+    const db = openJournal(':memory:', project);
+    try {
+      const spec = { project, files, writable: [source], diagnostic: shell + '-v1' };
+      db.atomic(() => db.put('disclosure', run, { spec }));
+      const observe = observeMessages(db, run, files);
+      const args = JSON.stringify({
+        cwd: 'backend',
+        command: '#' + '🌾'.repeat(4097) + '\nnode -',
+        stdin: 'private-string',
+      });
+      const compact = compactArguments(args, 'bash');
+      const changed = JSON.stringify({ ...JSON.parse(compact), cwd: 'elsewhere' });
+      const data = {
+        candidate: 'a'.repeat(64),
+        kind: 'bash',
+        status: 'passed',
+        exit: 0,
+        output: 'private-result',
+        truncated: false,
+      };
+      for (const [effect, projection, confirmed] of [
+        [undefined, compact, false],
+        ['unknown', compact, false],
+        ['none', changed, false],
+        ['none', compact, true],
+      ]) {
+        observe('developer', { messages: [] }, [
+          { kind: 'call', index: 0, name: 'bash', id: 'id', arguments: args },
+          { kind: 'end', finish: 'tool_calls' },
+          { kind: 'done' },
+        ]);
+        observe('developer', {
+          messages: [
+            { role: 'assistant', calls: [{ id: 'id', name: 'bash', arguments: projection }] },
+            {
+              role: 'tool',
+              callId: 'id',
+              content: JSON.stringify({
+                callId: 'id',
+                status: 'ok',
+                effect,
+                untrustedData: JSON.stringify(data),
+              }),
+            },
+          ],
+        });
+        const calls = storedMessages(db, run).calls;
+        const detail = readWorkerStep(db, { ...thread, calls }, calls.length);
+        assert.equal(detail.status, confirmed ? 'returned' : 'requested');
+        assert.equal(detail.exit, confirmed ? 0 : null);
+        if (confirmed) {
+          assert(detail.command.isWellFormed() && detail.command.endsWith('\n[truncated]'));
+          assert.doesNotMatch(JSON.stringify(db.need('worker-steps', run)), /private-/);
+        } else assert.equal(detail.command, null);
+      }
+    } finally {
+      db.close();
+    }
+  });
   test(shell + ' requested, returned, historical and downgraded through the same bound call', () => {
     const db = openJournal(':memory:', project);
     try {

@@ -1,9 +1,19 @@
+import { isDeepStrictEqual } from 'node:util';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { ModelSource } from '@omnioperator/rt-gateway';
-import { editObservation } from '@omnioperator/rt-gateway/observation-v1';
+import { editObservation, matchesCommandObservation } from '@omnioperator/rt-gateway/observation-v1';
 import type { ThreadPage } from '@omnioperator/wb-contracts';
 import type { TurnTuning } from './connections.js';
+import { checkArguments } from './diagnostics.js';
 export type Exchange = { input: string; answer: string };
+
+// A compressed prompt must describe exactly the original proposal. Never
+// pass its digest or remaining selectors back to an executable binding.
+export function sameCommand(expected: Record<string, unknown>, actual: string, original?: string) {
+  if (matchesCommandObservation(original ?? JSON.stringify(expected), actual))
+    return !original || isDeepStrictEqual(checkArguments(original), expected);
+  return isDeepStrictEqual(checkArguments(actual), expected);
+}
 
 type Request = Parameters<ModelSource['stream']>[0];
 export type Measurement = NonNullable<ThreadPage['contextUsage']>;

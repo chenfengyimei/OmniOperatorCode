@@ -20,7 +20,11 @@ const shellCommand =
   "if ((Get-Content -Raw index.js) -match '42' -and [IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.Encoding]::UTF8).ReadToEnd() -like '测试*') { Write-Output '已读取 index-42' } else { exit 2 }";
 
 const probe = '运行 PowerShell 命令，使用 cmd.exe 和 Node 检查版本';
-const nativeCommand = 'cmd.exe /d /c echo command-ok; node --version';
+// Exercise the full Super → AppContainer → Worker receipt path beyond
+// the Windows process command-line limit. Only the final line emits data.
+const nativeTail = '\ncmd.exe /d /c echo command-ok; node --version';
+const nativeCommand =
+  '# long-check ' + '🌾'.repeat(12000 - '# long-check '.length - nativeTail.length) + nativeTail;
 const nativeResult = '已在 PowerShell 中确认 cmd.exe 和 Node 可用。';
 const versionRequest = '/run node --version';
 
@@ -321,7 +325,12 @@ export async function exerciseSuper({ first, call, workspace, desktopPage, loseS
       ordinal: 1,
     });
     assert.equal(observed.exit, 0);
-    assert(observed.command.includes(nativeCommand));
+    assert(observed.command.startsWith('# timeoutMs=30000\n# long-check 🌾'));
+    assert(observed.command.endsWith('\n[truncated]'));
+    assert(observed.command.isWellFormed() && observed.command.length <= 3072);
+    const commandTrace = await call({ action: 'toolTrace', run: check.data.id });
+    assert.equal(commandTrace.operations.length, 1);
+    assert(commandTrace.operations[0].result && commandTrace.operations[0].stop);
     assert.equal(readFileSync(join(workspace, file), 'utf8'), source);
     await editor.fill('/tools');
     const scan = await send('submit', () => editor.press('Enter'));

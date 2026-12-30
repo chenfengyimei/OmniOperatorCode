@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   developmentLimits,
   diagnosticArguments,
@@ -25,6 +26,21 @@ type View = {
 // CP12 and the pinned, standalone guest both enforce this ceiling. The
 // registered intent and the project ticket can still end execution earlier.
 export const diagnosticTimeoutMs = developmentLimits.bashMs;
+
+// Keep short CP12 commands byte-compatible. For long scripts replace the
+// interpreter switch with a private record, never a runnable prefix. Only
+// the pinned guest reconstructs it. Each fragment fits both CP12 and P01.
+export function diagnosticCommandArgs(windows: boolean, script: string) {
+  diagnosticArguments({ command: script });
+  const flags = windows
+    ? ['-NoLogo', '-NoProfile', '-NonInteractive']
+    : ['--noprofile', '--norc', '-o', 'pipefail'];
+  const parts = script.match(/.{1,4096}/gsu);
+  must(parts);
+  if (parts.length === 1) return [...flags, windows ? '-Command' : '-c', script];
+  const sha = createHash('sha256').update(script).digest('hex');
+  return [...flags, '--omni-script-v1', sha, ...parts];
+}
 
 // RT04 wraps the screened result in two more JSON strings. A log made of
 // quotes and backslashes can fit the raw byte limit yet overflow the
@@ -84,7 +100,7 @@ export function diagnosticBinding(
       name: 'bash',
       description:
         (process.platform === 'win32' ? 'Run a Windows PowerShell command' : 'Run a Bash command') +
-        ' in a fresh offline candidate. Use omni-tools alone for runtime versions and missing tools. cwd is an existing project-relative directory (default .). timeoutMs up to 3300000. Supply optional UTF-8 stdin for data or scripts (e.g. node -). Non-interactive. Files do not persist. Read exit and untrusted output. Run test unit separately for edits.',
+        ' in a fresh offline candidate. Use omni-tools alone for runtime versions and missing tools. cwd is an existing project-relative directory (default .). timeoutMs up to 3300000. command and optional UTF-8 stdin each allow 12000 code points, 16384 total including JSON escapes. Use stdin for data or scripts (e.g. node -). Non-interactive. Files do not persist. Read exit and untrusted output. Run test unit separately for edits.',
       parameters: JSON.stringify(diagnosticParameters()),
     },
     admit(key, args) {
@@ -100,10 +116,7 @@ export function diagnosticBinding(
         // input digest and ticket before registering the command.
         const script =
           requested === toolchainCommand ? toolchainScript(process.platform === 'win32') : requested;
-        const shellArgs =
-          process.platform === 'win32'
-            ? ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script]
-            : ['--noprofile', '--norc', '-o', 'pipefail', '-c', script];
+        const shellArgs = diagnosticCommandArgs(process.platform === 'win32', script);
         const command = prepareCommand(
           {
             program: 'bash',

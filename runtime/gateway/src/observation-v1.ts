@@ -18,6 +18,17 @@ export function argumentProof(original: string, tool: string) {
   return variants;
 }
 
+// Only RT09's exact, shorter projection can stand in for a completed
+// command. A copied digest with omitted, added or reordered selectors is
+// not evidence. The executable request always uses the original bytes.
+export function matchesCommandObservation(original: string, projected: string) {
+  return (
+    original.length >= 1024 &&
+    projected.length < original.length &&
+    compactArguments(original, 'bash') === projected
+  );
+}
+
 /** Verify a compressed prompt against the exact tool request from this stream. */
 export function matchesObservation(original: string, projected: string) {
   const { truncated, argumentsDigest, ...selectors } = JSON.parse(projected);

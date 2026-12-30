@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { packageCheckProgress, requestedPackageCheck } from '../product/composition/dist/project-check.js';
 import { additionalChecks } from '../product/composition/dist/build-files.js';
+import { commandDirectory, commandInputs } from '../product/composition/dist/command-inputs.js';
 import { proposedCheck } from '../product/composition/dist/worker-repair.js';
 
 const command = 'node --run check';
@@ -9,6 +10,37 @@ const candidate = 'a'.repeat(64);
 const changed = 'b'.repeat(64);
 const files = ['package.json', 'api/src/count.js', 'ui/package.json', 'ui/src/count.js'];
 const tracker = (shell = 'bash-v1') => packageCheckProgress(command, files, shell);
+
+test('only an unambiguous requested command folder selects readable inputs, never manual grants', () => {
+  const message = '先用终端在 backend 子目录运行 python --version，再读源码';
+  assert.equal(commandDirectory(message), 'backend');
+  assert.equal(commandDirectory('在后端目录下执行单测'), '后端');
+  assert.equal(commandDirectory('in "src\\ui", run node --version'), 'src/ui');
+  assert.equal(commandDirectory('在 ./app/api/ 运行测试'), 'app/api');
+  for (const text of [
+    '在 api 运行，然后在 ui 执行',
+    '在 /home 运行',
+    '在 ../app 运行',
+    '在 .git 运行',
+    '在 app/../api 运行',
+    '在 a;whoami 运行',
+    '在 api 不要运行',
+    '说明\n\n[Source reference {}]\n' + message,
+  ])
+    assert.equal(commandDirectory(text), undefined, text);
+  const index = [
+    'backend/index.py',
+    'backend/test.py',
+    'backend/.env',
+    'backend/.git/a.js',
+    'ui/index.js',
+    'backend2/index.py',
+  ].map((file) => ({ file }));
+  const select = (auto) =>
+    commandInputs(message, ['index.js'], auto, index, (file) => file !== 'backend/test.py');
+  assert.deepEqual(select(true), ['index.js', 'backend/index.py']);
+  assert.deepEqual(select(false), ['index.js']);
+});
 
 function observe(track, args, exit = 0, patch = {}, current = candidate, touched = []) {
   const call = { index: 0, id: 'job', name: 'bash', arguments: JSON.stringify({ command, ...args }) };

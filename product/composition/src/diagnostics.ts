@@ -1,6 +1,11 @@
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { developmentLimits, diagnosticArguments, diagnosticParameters } from '@omnioperator/cp-core';
 import { privateText, requireThat, safeText } from '@omnioperator/product-core';
+import {
+  agentCapabilities,
+  type AgentExecutionKind,
+  type ExecutionRequestKind,
+} from './agent-capabilities.js';
 
 export type DiagnosticShell = 'bash-v1' | 'powershell-v1';
 
@@ -16,6 +21,34 @@ export function diagnostics(spec: { diagnostic?: DiagnosticShell; verification?:
   // records stay compatible while the user gets the native shell.
   return isDiagnosticShell(spec.diagnostic) && !spec.verification ? ['bash'] : [];
 }
+
+// The model and the bridge can narrow, never enlarge, the CP bindings.
+// A local inference endpoint can consume approved project extensions.
+// A remote provider may not receive them, even from a stale declaration.
+export function workerToolNames(
+  execution: AgentExecutionKind,
+  provider: string,
+  extras: readonly string[],
+  scope: {
+    createRoots?: string[];
+    diagnostic?: DiagnosticShell;
+    commandOnly?: ExecutionRequestKind;
+    verification?: string;
+  } = {},
+) {
+  const terminal =
+    diagnostics(scope).length > 0 &&
+    scope.diagnostic === (execution === 'windows-powershell' ? 'powershell-v1' : 'bash-v1');
+  return agentCapabilities(execution, {
+    create: !!scope.createRoots?.length,
+    extras: provider === 'local' ? extras : [],
+    terminal,
+    ...(scope.verification
+      ? { observation: 'test' }
+      : scope.commandOnly && { observation: scope.commandOnly }),
+  }).tools;
+}
+
 // Use exactly the closed schema advertised by this execution peer. A stale or
 // malformed child tool must not silently become a more powerful parent call.
 export function commandSchema(schema: unknown) {

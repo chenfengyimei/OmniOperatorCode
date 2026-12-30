@@ -1,5 +1,5 @@
 import { validate } from '@omnioperator/cp-contracts';
-import { isFixedProgram } from '@omnioperator/cp-core';
+import { isFixedProgram, toolchainPrograms } from '@omnioperator/cp-core';
 import {
   agentCapabilities,
   agentToolSurface,
@@ -56,6 +56,23 @@ test('the capability projection is shared by prompts and platform admission', ()
   expect(capabilityPrompt('linux-bash')).toContain('command -v');
   expect(capabilityPrompt('linux-bash')).not.toContain('Only read/edit');
   expect(capabilityPrompt('unavailable')).toContain('Do not claim');
+});
+
+test('shell command inventory stays aligned with the omni-tools probe', () => {
+  const linux = agentCapabilities('linux-bash');
+  const windows = agentCapabilities('windows-powershell');
+  for (const program of toolchainPrograms.bash) expect(linux.commandPrograms).toContain(program);
+  for (const program of toolchainPrograms.powershell) expect(windows.commandPrograms).toContain(program);
+  expect(linux.commandPrograms).toContain('clangd-18');
+  expect(linux.commandPrograms).toContain('pip3');
+  expect(windows.commandPrograms).toEqual(
+    expect.arrayContaining(['git', 'python', 'npm', 'pnpm', 'findstr.exe']),
+  );
+  expect(windows.commandPrograms).not.toContain('findstr');
+  expect(new Set(linux.commandPrograms).size).toBe(linux.commandPrograms.length);
+  expect(new Set(windows.commandPrograms).size).toBe(windows.commandPrograms.length);
+  expect(capabilityPrompt('windows-powershell')).toContain('findstr.exe');
+  expect(capabilityPrompt('linux-bash')).toContain('clangd-18');
 });
 
 test('tool projection matches the sealed guest instead of advertising unavailable compilers', () => {
@@ -117,6 +134,13 @@ test('only authorized observations are offered, with the same CP12 vocabulary as
       }).program,
     ).toBe(program);
   }
+});
+
+test('Worker extension selection cannot expand a single approved tool or grant a terminal', () => {
+  const extras = ['definition', 'definition', 'delegate', 'bash', 'create', 'unknown'];
+  expect(agentCapabilities('linux-bash', { extras }).tools).toEqual(['read', 'edit', 'test', 'definition']);
+  expect(agentCapabilities('windows-powershell', { extras }).tools).toEqual(['read', 'edit', 'test']);
+  expect(agentCapabilities('unavailable', { observation: 'command', terminal: true }).tools).toEqual([]);
 });
 
 test('the role inventory exposes the complete surface without granting subagents writes', () => {

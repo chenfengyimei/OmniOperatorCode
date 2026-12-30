@@ -23,7 +23,10 @@ try {
   const out = join(root, 'out');
   mkdirSync(out);
   const sample = join(root, 'start.mjs');
-  writeFileSync(sample, 'process.stdout.write(JSON.stringify(process.argv.slice(2)));\n');
+  writeFileSync(
+    sample,
+    'if (!import.meta.main) process.exit(126); process.stdout.write(JSON.stringify(process.argv.slice(2)));\n',
+  );
   const args = ['start.mjs', '', '中文$" \\ \n', ...Array(30).fill('x'.repeat(1800))];
   const attempt = {
     operationId: randomUUID(),

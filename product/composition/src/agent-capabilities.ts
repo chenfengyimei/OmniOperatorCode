@@ -1,4 +1,10 @@
-import { developmentLimits, type FixedProgram, fixedPrograms, isFixedProgram } from '@omnioperator/cp-core';
+import {
+  developmentLimits,
+  type FixedProgram,
+  fixedPrograms,
+  isFixedProgram,
+  toolchainPrograms,
+} from '@omnioperator/cp-core';
 import { requestBody } from './build-target.js';
 
 /**
@@ -96,48 +102,28 @@ export function supportsLanguageService(kind: AgentExecutionKind) {
 // behavior runner is Python based.
 export const linuxDevelopmentPrograms = fixedPrograms;
 
-/** Prompt metadata for the disposable Linux shell. This is not a grant. The
- * guest remains authoritative and a missing binary returns a failed receipt. */
+// Candidates for discovery only. Only the current guest's receipt proves
+// that a program is available. Use the exact names emitted by omni-tools.
 export const linuxCommandPrograms = Object.freeze([
-  'bash',
-  'sh',
-  'zsh',
-  'git',
-  'make',
-  'cmake',
-  'ctest',
-  'npm',
-  'pnpm',
-  'cargo',
-  'pip',
+  ...toolchainPrograms.bash,
+  'pip3',
   'grep',
   'find',
   'awk',
   'sed',
-  'node',
-  'tsc',
-  'python',
-  'python3',
-  'go',
-  'rustc',
-  'gcc',
-  'g++',
-  'java',
-  'javac',
-  'rg',
-  'jq',
-  'patch',
-  'tree',
+  'timeout',
+  'curl',
 ] as const);
 
 export const windowsCommandPrograms = Object.freeze([
-  'PowerShell',
-  'cmd.exe',
-  'node',
-  'tsc',
+  ...toolchainPrograms.powershell,
+  'pwsh',
+  'python3',
+  'pip',
+  'pip3',
+  'npx',
+  'corepack',
   'Get-Command',
-  'where.exe',
-  'findstr',
 ] as const);
 
 export type AgentCapabilitySnapshot = {
@@ -155,7 +141,12 @@ export type AgentCapabilitySnapshot = {
 
 export function agentCapabilities(
   kind: AgentExecutionKind,
-  options?: { create?: boolean; extras?: string[]; terminal?: boolean; observation?: ExecutionRequestKind },
+  options?: {
+    create?: boolean;
+    extras?: readonly string[];
+    terminal?: boolean;
+    observation?: ExecutionRequestKind;
+  },
 ) {
   const extras = options?.extras ?? [];
   const tools = agentToolSurface(kind, 'worker', {
@@ -295,7 +286,7 @@ export function capabilityPrompt(kind: AgentExecutionKind) {
   const shellCapability = snapshot.shellCapability;
   return (
     `Execution peer: ${shell}. The bash tool is the approved ${shell} adapter. ` +
-    `Supported fixed checks: ${fixed}. Expected commands (probe first on older images): ${commands}. ` +
+    `Supported fixed checks: ${fixed}. Commands to probe (availability varies): ${commands}. ` +
     `Image language services (only if offered): ${language}. ` +
     `Shell aliases: ${shellCapability.aliases.join(', ')}. ` +
     `Discovery uses ${shellCapability.discovery}. Use command omni-tools alone for a version inventory. ` +

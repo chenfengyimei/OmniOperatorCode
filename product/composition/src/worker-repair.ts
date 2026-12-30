@@ -5,6 +5,7 @@ import { digest } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { checkArguments, validCheck } from './diagnostics.js';
 import { workerRepairPrompt } from './harness-prompts.js';
+import { sameCommand } from './model-context.js';
 import { developerContext, fitTeamObjective, type Motion, runTeam, type TeamRuntime } from './team-tasks.js';
 
 type Check = {
@@ -12,6 +13,10 @@ type Check = {
   exit: number | null;
   diagnostic?: { status: string; exit: number | null; output: string; truncated: boolean };
 };
+
+// Direct provider JSON can differ from the normalized motion in spacing
+// and key order. Do not attach that private payload to a persisted motion.
+const originalCommands = new WeakMap<Motion, string>();
 
 // Only the just-issued CP motion can trigger intervention. The host binds
 // the owner and original arguments before the model sees the next step.
@@ -33,8 +38,13 @@ export function checkReceipt(
       call?.name !== tool ||
       call.id !== id ||
       result?.role !== 'tool' ||
-      result.callId !== id ||
-      digest(checkArguments(call.arguments)) !== digest(motion.args)
+      result.callId !== id
+    )
+      return;
+    if (
+      tool === 'bash'
+        ? !sameCommand(motion.args, call.arguments, originalCommands.get(motion))
+        : digest(checkArguments(call.arguments)) !== digest(motion.args)
     )
       return;
     const receipt = JSON.parse(result.content);
@@ -104,11 +114,13 @@ export function proposedCheck(calls: { index?: number; id?: string; name?: strin
   if (!id || calls.some((c) => c.id && c.id !== id)) return;
   try {
     const raw = calls.map((c) => c.arguments ?? '').join('');
+    if (Array.from(raw).length > 16384) return;
     const args = checkArguments(raw);
     if (name === 'test') {
       if (Object.keys(args).length !== 1 || args['suite'] !== 'unit') return;
     }
     const motion: Motion = { name, args: name === 'test' ? { suite: 'unit' } : diagnosticArguments(args) };
+    if (name === 'bash' && raw.length >= 1024) originalCommands.set(motion, raw);
     return { id, motion };
   } catch {
     return;

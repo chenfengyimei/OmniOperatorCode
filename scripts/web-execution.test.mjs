@@ -81,6 +81,20 @@ const input = {
   output: /中文输入 42/,
   exit: 0,
 };
+// The last line must run once, with stdin independent of the long script.
+// The displayed excerpt has a smaller, UTF-16-safe bound than CP12.
+const tail = '\nread -r v && test "$v" = "中文输入" && test -f index.js && printf "%s\\n" "long-ok 🌾"';
+const longCommand = {
+  text: '执行多行长命令，在 src 目录核对标准输入与脚本末行',
+  args: {
+    command: '#' + '🌾'.repeat(11999 - Array.from(tail).length) + tail,
+    cwd: 'src',
+    stdin: '中文输入\n',
+    timeoutMs: 30000,
+  },
+  output: /^long-ok 🌾\s*$/,
+  exit: 0,
+};
 const packageScript = {
   text: '/run node --run check',
   english: true,
@@ -422,7 +436,11 @@ async function exercise(label, items) {
       assert.equal(detail.exit, item.exit);
       assert(!JSON.stringify(detail).includes('中文输入'));
       assert(!JSON.stringify(detail).includes('456'.repeat(100)));
-      if (item.args.command) assert(detail.command.includes(item.args.command));
+      if (item === longCommand) {
+        assert.equal(Array.from(item.args.command).length, 12000);
+        assert(detail.command.includes(item.args.command.slice(0, 65)));
+        assert(detail.command.isWellFormed() && detail.command.endsWith('[truncated]'));
+      } else if (item.args.command) assert(detail.command.includes(item.args.command));
       assert.deepEqual(item.steps, [
         ...(direct ? [] : ['plan']),
         ...(item.inventory || item.version || item.nodeTests
@@ -515,7 +533,13 @@ async function exercise(label, items) {
       const damaged = altered('observation-seal', () => 'invalid');
       assert.equal(readWorkerThread(damaged, db.need('run', run), trust, session).developer.report, null);
       assert.equal(history(damaged), undefined);
-      assert.equal(readWorkerStep(db, thread, 1).exit, item.exit);
+      const reopened = readWorkerStep(db, thread, 1);
+      assert.equal(reopened.exit, item.exit);
+      if (item === longCommand) {
+        assert(reopened.command.includes(item.args.command.slice(0, 65)));
+        assert(reopened.command.endsWith('[truncated]'));
+        assert(!reopened.command.includes('中文输入'));
+      }
       for (const kind of ['review', 'candidate', 'delivery-intent', 'build-seal']) assert(!db.get(kind, run));
     }
   } finally {
@@ -531,6 +555,7 @@ try {
     inventory,
     version,
     input,
+    longCommand,
     tty,
     ttyFailure,
     wide,

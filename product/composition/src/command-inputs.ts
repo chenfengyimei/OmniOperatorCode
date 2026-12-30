@@ -13,6 +13,29 @@ function commandFile(name: string) {
   return !excluded.test(name) && (checkable.test(name) || scriptFile.test(name) || supportFile.test(name));
 }
 
+// A directory hint is data, never a command. Ignore quoted sources, paths
+// with shell syntax and ambiguous instructions involving multiple folders.
+export function commandDirectory(message: string) {
+  const text = requestBody(message);
+  if (executionDeclined(text)) return;
+  const matches = text.matchAll(
+    /(?:在|进入|\bin\b)[ \t]*[`"']?([\p{L}\p{N}_.\-\\/]{1,514}?)[`"']?(?:[ \t]*(?:子?目录(?:下|中)?|文件夹(?:下|中)?|(?:sub)?directory\b))?(?:[ \t]*[,，])?[ \t]*(?:运行|执行|调用|跑|run\b|execute\b)/giu,
+  );
+  const names = new Set(
+    Array.from(matches, (m) => m[1]?.replaceAll('\\', '/').replace(/^\.\//, '').replace(/\/$/, '')),
+  );
+  const [name] = names;
+  if (
+    names.size !== 1 ||
+    !name ||
+    name.length > 512 ||
+    name.split('/').some((p) => !p || p.startsWith('.')) ||
+    excluded.test(name + '/')
+  )
+    return;
+  return name;
+}
+
 // Select inputs, never construct a command from chat text. A launcher's
 // imports need not appear in the message. Treat script invocations like
 // package tasks even when the path uses Windows separators or quotes.
@@ -84,6 +107,7 @@ export function commandInputs(
       text,
     );
   const selected = new Set(probe ? [] : files);
+  const directory = !probe && commandDirectory(text);
   // Public indexed sources only. A shell never gets a workspace mount,
   // local packages, Git data, user profiles or an inferred write scope.
   const project =
@@ -95,7 +119,13 @@ export function commandInputs(
   for (const item of probe ? [] : index) {
     const name = item.file;
     if (selected.has(name) || !readable(name) || !commandFile(name)) continue;
-    if (project || text.includes(name) || text.includes(name.split('/').at(-1) ?? name)) selected.add(name);
+    if (
+      project ||
+      (directory && name.startsWith(directory + '/')) ||
+      text.includes(name) ||
+      text.includes(name.split('/').at(-1) ?? name)
+    )
+      selected.add(name);
   }
   return [...selected];
 }

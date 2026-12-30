@@ -15,6 +15,7 @@ import { engineeringLimits } from '../product/composition/dist/build-budget.js';
 import { moduleChecks } from '../product/composition/dist/build-files.js';
 import { buildCapacity, expandPlan } from '../product/composition/dist/engineering.js';
 import { engineeringSource } from '../product/composition/dist/main.js';
+import { workerToolNames } from '../product/composition/dist/diagnostics.js';
 import {
   attachHistory,
   packHistory,
@@ -461,7 +462,11 @@ globalThis.fetch = async (url, options) => {
       usage: { prompt_tokens: 5, completion_tokens: 5, total_tokens: 10 },
     });
   }
-  assert.equal(url.href, 'https://api.openai.com/v1/chat/completions');
+  assert(
+    ['https://api.openai.com/v1/chat/completions', 'http://127.0.0.1:11434/v1/chat/completions'].includes(
+      url.href,
+    ),
+  );
   assert.equal(body.stream, true);
   assert(!('thinking' in body));
   const events = chunks.map((delta) => ({ choices: [{ index: 0, delta, finish_reason: null }] }));
@@ -508,6 +513,89 @@ async function step(expected, frames = [{ content: 'done' }], adapter = source) 
   return result;
 }
 try {
+  {
+    const extras = ['skill', 'mcp_query', 'symbols', 'definition'];
+    const base = ['read', 'edit', 'test'];
+    const extended = [...base, ...extras];
+    const poisoned = [...extras, 'delegate', 'coordinate', 'create', 'bash', 'search', 'unknown', 'skill'];
+    assert.deepEqual(workerToolNames('linux-bash', 'local', poisoned), extended);
+    assert.deepEqual(workerToolNames('windows-powershell', 'local', poisoned), [
+      ...base,
+      'skill',
+      'mcp_query',
+    ]);
+    for (const provider of ['go', 'deepseek', 'openai']) {
+      assert.deepEqual(workerToolNames('linux-bash', provider, poisoned), base);
+      assert.deepEqual(
+        workerToolNames('linux-bash', provider, poisoned, { diagnostic: 'bash-v1', createRoots: ['src'] }),
+        [...base, 'create', 'bash'],
+      );
+    }
+    for (const [execution, diagnostic] of [
+      ['windows-powershell', 'powershell-v1'],
+      ['linux-bash', 'bash-v1'],
+    ]) {
+      const scope = { diagnostic, createRoots: ['src'] };
+      for (const commandOnly of ['command', 'test']) {
+        assert.deepEqual(workerToolNames(execution, 'local', poisoned, { ...scope, commandOnly }), [
+          commandOnly === 'test' ? 'test' : 'bash',
+        ]);
+      }
+      assert.deepEqual(workerToolNames(execution, 'local', poisoned, { ...scope, verification: 'run' }), [
+        'test',
+      ]);
+      assert.deepEqual(
+        workerToolNames(execution, 'local', [], {
+          commandOnly: 'command',
+          diagnostic: diagnostic === 'powershell-v1' ? 'bash-v1' : 'powershell-v1',
+        }),
+        [],
+      );
+    }
+    const exercise = (provider, execution, name) => {
+      const adapter = engineeringSource(
+        {
+          provider,
+          endpoint: provider === 'local' ? 'http://127.0.0.1:11434/v1' : 'https://api.deepseek.com/v1',
+          model,
+          tokens: 500000,
+          cost: 1000,
+          rate: 1,
+        },
+        'project',
+        'session',
+        extras,
+        { execution, files: [file], writable: [file], direct: true },
+        () => 'fixture-only',
+      );
+      const selected = [
+        ...tools,
+        {
+          name,
+          description: name,
+          parameters: JSON.stringify({ type: 'object', properties: {}, additionalProperties: false }),
+        },
+      ];
+      return Array.fromAsync(
+        adapter.stream({ model, messages, tools: selected, maxTokens: 2048 }, new AbortController().signal),
+      );
+    };
+    for (const name of extras) {
+      const before = body;
+      await assert.rejects(exercise('deepseek', 'linux-bash', name), /DENIED/);
+      if (name === 'symbols' || name === 'definition')
+        await assert.rejects(exercise('local', 'windows-powershell', name), /DENIED/);
+      assert.equal(body, before);
+      chunks = [
+        {
+          tool_calls: [{ index: 0, id: 'extension', type: 'function', function: { name, arguments: '{}' } }],
+        },
+      ];
+      const reply = await exercise('local', 'linux-bash', name);
+      assert(body.tools.some((t) => t.function.name === name));
+      assert(reply.some((f) => f.kind === 'call' && f.name === name));
+    }
+  }
   // Length and path count are independent. Twelve long paths used to break
   // RT08 even before the first scoped read was sent to the provider.
   for (const count of [12, 65, 4608]) {

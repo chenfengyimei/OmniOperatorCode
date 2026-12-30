@@ -142,6 +142,8 @@ assert.equal(explanation(urlReply, '参考 ' + website), urlReply);
 assert.equal(explanation(urlReply, '完成项目'), undefined);
 assert.equal(explanation(urlReply, '参考 ' + website + '/extra'), undefined);
 assert.equal(explanation(urlReply, '完成项目\n\n[Source reference {}]\n' + website), undefined);
+assert.equal(explanation('没有失败检查，failedChecks 的原数据为 1 可能为误记录。'), undefined);
+assert.equal(explanation('修正后检查通过。'), '修正后检查通过。');
 const brief = '生成了十条独立的文本。';
 let note = brief;
 const summary = '每一行都是独立的中文短句，内容按顺序编号。';

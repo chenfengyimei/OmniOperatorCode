@@ -11,7 +11,7 @@ import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { creationTargets } from './build-files.js';
 import { type Delta, receiveDelta } from './candidate-transfer.js';
 import { type CaseView, readCases } from './cases.js';
-import { diagnostics } from './diagnostics.js';
+import { workerToolNames } from './diagnostics.js';
 import {
   BuildStopped,
   checkReference,
@@ -520,6 +520,7 @@ export async function remoteBuild(
   const { spec, content } = plan;
   requireThat(
     spec.bridge?.proof === cfg.environment.proof &&
+      (!spec.diagnostic || spec.diagnostic === 'bash-v1') &&
       (s.provider === 'local' ||
         ('disclose' in spec && spec.disclose === (s.provider === 'go' ? 'go' : 'remote'))),
     'DENIED',
@@ -532,12 +533,15 @@ export async function remoteBuild(
     Date.now() < Math.min(spec.expires, ticket.expires) &&
     db.get('workspace', 'revision') === spec.workspaceRevision;
   const started = Date.now();
+  // Both VZ and WSL2 terminate in a Linux guest, even on Windows.
+  if (spec.commandOnly) observationTool(spec);
+  const allowed = workerToolNames('linux-bash', s.provider, spec.extras, spec);
   const source = engineeringSource(
     s,
     db.project,
     id,
     spec.extras,
-    spec,
+    { ...spec, execution: 'linux-bash' },
     meter.credential,
     meter.failure,
     spec.verification
@@ -623,18 +627,7 @@ export async function remoteBuild(
           req.model === s.model &&
             req.maxTokens > 0 &&
             req.maxTokens <= engineeringOutputLimit(s.provider) &&
-            req.tools.every((t) =>
-              spec.commandOnly
-                ? t.name === observationTool(spec)
-                : [
-                    'read',
-                    'edit',
-                    ...(spec.createRoots?.length ? ['create'] : []),
-                    'test',
-                    ...spec.extras,
-                    ...diagnostics(spec),
-                  ].includes(t.name),
-            ),
+            req.tools.every((t) => allowed.includes(t.name)),
           'DENIED',
         );
         const frames = [];

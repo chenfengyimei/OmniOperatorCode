@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { digest, openJournal } from '@omnioperator/product-store';
 import { RuntimeFault } from '@omnioperator/rt-contracts';
+import { compactArguments } from '@omnioperator/rt-contracts/observation-v1';
 import { localSession } from '@omnioperator/rt-providers/catalogue-v1';
 import {
   additionalChecks,
@@ -2240,6 +2241,28 @@ function returnedCheck({ motion: { name, args }, callId }, exit, changes = {}) {
   ])
     assert.equal(proposedCheck([a, { ...b, ...other }]), undefined);
 }
+{
+  // Preserve the provider's original JSON spelling across RT09 compaction.
+  const raw = JSON.stringify({ stdin: '私'.repeat(1200), cwd: 'src', command: 'node -' }, null, 2);
+  const prior = proposedCheck([{ index: 0, id: 'long', name: 'bash', arguments: raw }]);
+  const projected = compactArguments(raw, 'bash');
+  const receive = (actual) => {
+    const messages = returnedCheck({ motion: prior.motion, callId: 'long' }, 7);
+    messages[0].calls[0].arguments = actual;
+    return checkReceipt({ messages }, prior.motion, 'long');
+  };
+  assert.equal(receive(projected).exit, 7);
+  assert.equal(receive(raw).exit, 7);
+  const parsed = JSON.parse(projected);
+  for (const forged of [
+    { ...parsed, cwd: 'elsewhere' },
+    { ...parsed, cwd: undefined },
+    { ...parsed, argumentsDigest: 'a'.repeat(64) },
+    { ...parsed, stdin: 'different' },
+    { ...parsed, truncated: false },
+  ])
+    assert.equal(receive(JSON.stringify(forged)), undefined);
+}
 // The same instruction runs in each batch. Only a sealed earlier child of
 // this exact task prevents automatic duplication. Explicit new work is live.
 for (const previous of ['none', 'completed', 'failed', 'other-task']) {
@@ -3003,7 +3026,7 @@ assert.equal(usableTool({ name: 'test', parameters: '{}' }, 'test'), false);
     description: 'Run a bounded disposable Bash investigation.',
     parameters: JSON.stringify({
       type: 'object',
-      properties: { command: { type: 'string', minLength: 1, maxLength: 4096 } },
+      properties: { command: { type: 'string', minLength: 1, maxLength: 12000 } },
       required: ['command'],
       additionalProperties: false,
     }),
@@ -3112,7 +3135,10 @@ for (const failure of [false, true]) {
   assert.equal(readSteps(db, job.id)[0].state, 'completed');
   db.close();
 }
-for (const [overWindow, engine, extended = false, wrongInput = false] of [
+for (const [overWindow, engine, extended = false, wrongInput = false, compact = false] of [
+  [false, 'powershell-v1', true, false, true],
+  [false, 'bash-v1', true, false, true],
+  [false, 'bash-v1', true, true, true],
   [false, 'bash-v1'],
   [true, 'bash-v1'],
   [false, 'powershell-v1', true],
@@ -3121,7 +3147,9 @@ for (const [overWindow, engine, extended = false, wrongInput = false] of [
 ]) {
   const win = engine === 'powershell-v1';
   const shell = win ? 'PowerShell' : 'Bash';
-  const command = win ? "Write-Output 'subagent output'" : 'printf subagent output';
+  const command =
+    (compact ? '#' + '界'.repeat(4600) + '\n' : '') +
+    (win ? "Write-Output 'subagent output'" : 'printf subagent output');
   const { driver, job, plan } = setup(
     { 'file.js': '//ok' },
     '让子代理运行 ' + shell + ' 调查',
@@ -3186,6 +3214,9 @@ for (const [overWindow, engine, extended = false, wrongInput = false] of [
   });
   assert.deepEqual(first.motion, { name: 'bash', args: input });
   const candidate = treeDigest([['file.js', '//ok']]);
+  const returned = JSON.stringify(
+    wrongInput ? { ...first.motion.args, stdin: '其他文本' } : first.motion.args,
+  );
   const second = await driver({
     ...decision,
     source: toolSource,
@@ -3198,7 +3229,7 @@ for (const [overWindow, engine, extended = false, wrongInput = false] of [
             {
               name: 'bash',
               id: first.callId,
-              arguments: JSON.stringify(wrongInput ? { ...input, stdin: '其他文本' } : input),
+              arguments: compact ? compactArguments(returned, 'bash') : returned,
             },
           ],
         },

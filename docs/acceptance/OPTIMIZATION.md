@@ -1412,3 +1412,17 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - `product-guest-runtime.test.mjs` 覆盖实际执行代码、依赖和 Schema 改变会请求同步，网页 UI 或声明文件改变不会请求同步，摘要、架构、Node 版本、归档和路径不匹配会拒绝。拒绝不会删除旧客机、凭证、历史回执或用户手工环境。
 - `product-integrity.test.mjs`、Web Gateway 构建、全仓 lint、架构和文档检查、桥接回归及 Agent capability 用例通过。手动 GitHub Windows 原生专项 [52845288469](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52845288469) 已通过。Ubuntu 专用隔离专项 [52845294397](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52845294397) 已完成验证步骤，远程作业收尾状态需在交付前再次读取。
 - 本机没有可复用的 Linux ARM64 客机 Node，因此未把随包 VZ 重连、首次更新和重复启动标为真实通过。该项仍需在 macOS ARM64 专用 VZ 客机中用同一包实测。未使用付费模型、外部供应商或用户项目目录。
+
+## O10-R Agent 工具链清单与平台投影统一
+
+2026-12-31，起点 `f5cfc318`，macOS ARM64，Node 24.16.0，pnpm 11.25.0。对应 [ADR-418](../decisions/README.md#adr-418-agent-工具链清单与平台投影统一) 和[工具手册](../specifications/AGENT_TOOLS.md)。原 Windows 和 Ubuntu 作业 52845288469、52845294397 已确认成功，均属于 `5bce5d0c`。
+
+- **角色与平台**　工程装配、桥接和模型准入复用同一工具筛选。PowerShell 和 Linux Bash 共用内部名 `bash`，WSL2 按 Linux 处理。离线用例核对 Main 的会话、活动、外部事件、检查与待处理查询，Worker 的读、改、建、测试、命令、模块搜索、接口协调和委派。内存 SSE 验证本地可选 Skill、MCP 与 clangd，远程拒绝不发请求。临时子代理只获本次调查工具。
+- **长命令**　原命令声明限制 4096 个码点。调整为 12000，保留标准输入、目录、总报文和原授权边界。Bash 与 PowerShell 经过真实 CP12 准备和独立 Guest 解码，覆盖 1、4096、4097、8192、8193、12000、12001、中文、非 BMP、换行、引号、反斜杠、NUL、缺片、乱序和坏摘要。Windows 传输测试另核对启动模块、参数、签名租约与文件边界。
+- **回执缺失复现**　首次浏览器实测脚本末行输出 `long-ok 🌾` 且退出 0，但 Worker 详情为空。RT09 已压缩此前参数。改为核对原调用及严格一致的投影，拒绝改动目录、输入、摘要和缺失效果的回执。验证 Worker、子代理、失败纠正与重开。显示截断不影响命令执行，步骤详情未保存标准输入与原始输出。
+- **专用执行端**　源码同步后由 Chromium、实际守护进程与 VZ Linux ARM64 运行 `web-execution.test.mjs`，25 个 Super/Work 场景通过。用脚本模型核对空项目、工具探测、子目录、长命令、一次性伪终端、脚本、非零退出、超时、单测与重开。原项目无写入。该镜像报告 Node、TypeScript、Python、Go、Rust、GCC/G++、JDK、Make、Git、clangd，缺 zsh、npm、pnpm、yarn、pip、Cargo、CMake、CTest、rg、jq、patch 和 tree。
+- **同一 Super**　修正压缩回执后，脚本模型、真实浏览器与客机，`OMNI_MODULE_PARALLEL=1`。从空目录开发和续改，三个原 Worker，Worker 与临时子代理分别执行 Bash，Node 单测 1 → 0、Bash 7 → 0、62 秒构建，Main 查询并协调，单独恢复未完成模块。复验、保存与 HTTP、DOM、SVG 12 → 76，通过 10 条桥接核对。
+- **真实本机模型**　按 O10-J 使用独立回环 llama.cpp 和 Qwen3-4B-Instruct-2507 Q4_K_M。最初 Python 任务已写回，但模型在根目录查版本，Main 把已恢复的失败解释为误记，目录断言失败。补充已批准子目录提示、自动范围只读输入和总结字段检查。原用例在 Chromium 复跑，首条命令在 backend 查询 Python，单测先失败再通过，原测试未改，写回 76。另以 `OMNI_MODULE_ROUTING=1` 在已有项目一次分派三个不同 Worker，跨模块修改、共享测试、复验、写回和一次 Main 总结通过。
+- **随包执行端**　补验 O10-Q。使用 Linux ARM64 Node 摘要 `3a988781edde7f1c76751f771cf402e0866fb4a81fbcd0852a2ce2f5bd2ccd37` 生成 Electron 45.8.2 目录包，kit `c9e52d27d9ce26102142a025a8312b87da02b4a34756e2f797d544da4ef52693`。在专用 VZ 用随包 Node 和配对程序执行 `--resume --sync-installed`。旧运行时返回 `updated:true`，同一配对重复核对未生成新目录。更新后复跑上述 25 项命令场景通过。用此目录包实际从 Super 输入框提交 Python 任务，真实 Qwen 首先在 backend 下执行版本检查，单测失败后修复并保存。Web 和重启后的 App 恢复相同的命令回执与两份回复，未重放。未替换编译器镜像或重启物理机。
+- **本机回归**　`verify` 的 Vitest 1830 项通过、42 项跳过，`test:integration` 52 项通过、4 项跳过。目录修复后复跑 `test:web` 421 项通过、1 项跳过，`test:web-main`、`test:web-modules`、17 项角色与参数回归、19 项命令与项目脚本回归通过。另跑 `check:web`、`web:smoke`、`test:web-arcs`（1 项通过、4 项未选）、工程、架构、Sandbox、Runtime、格式和静态检查。
+- **边界**　本机未运行消费版 Windows、用户 WSL2、原生 Linux 图形桌面、Xcode、付费供应商、持续交互终端、联网安装依赖或跨日任务。真实模型的小型改动和脚本模型的完整项目旅程分列。

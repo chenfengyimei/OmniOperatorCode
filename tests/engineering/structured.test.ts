@@ -16,7 +16,7 @@ const array = { type: 'array', minItems: 1, maxItems: 2, items: item };
 test('diagnostic correction reports only a field and cannot hide a denied selector or path', () => {
   for (const [args, field] of [
     [{}, 'command'],
-    [{ command: 'a'.repeat(4097) }, 'command'],
+    [{ command: 'a'.repeat(12001) }, 'command'],
     [{ command: 'probe', stdin: 'a'.repeat(12001) }, 'stdin'],
     [{ command: 'probe', timeoutMs: 0 }, 'timeoutMs'],
   ] as const) {
@@ -110,7 +110,7 @@ test('N80 a corrupt restored intent stops the whole engineering batch before eff
 });
 
 test('managed Bash accepts only a registered closed command declaration', () => {
-  const command = { type: 'string', minLength: 1, maxLength: 4096 };
+  const command = { type: 'string', minLength: 1, maxLength: 12000 };
   const registered = { ...port };
   attach(registered, () => undefined);
   const catalog = (name: string, properties: object, backend: Binding['port'] = registered) =>
@@ -127,14 +127,14 @@ test('managed Bash accepts only a registered closed command declaration', () => 
   expect(() => catalog('run', { command })).toThrow();
   expect(() => catalog('bash', { command, other: command })).toThrow();
   expect(() => catalog('bash', { nested: object({ command }) })).toThrow();
-  expect(() => catalog('bash', { command: { ...command, maxLength: 4097 } })).toThrow();
+  expect(() => catalog('bash', { command: { ...command, maxLength: 12001 } })).toThrow();
   const c = catalog('bash', { command });
   const plan = (args: object) =>
     c.plan([{ id: 'check', name: 'bash', arguments: JSON.stringify(args) }], ['bash'], 'run', 1);
   expect(plan({ command: 'node --test' })).toHaveLength(1);
   expect(() => plan({ command: 'node --test', cwd: '/' })).toThrow();
   expect(() => plan({ command: '' })).toThrow();
-  expect(() => plan({ command: 'x'.repeat(4097) })).toThrow();
+  expect(() => plan({ command: 'x'.repeat(12001) })).toThrow();
 });
 
 test('managed commands carry only approved arguments through RT and CP', () => {
@@ -199,4 +199,33 @@ test('managed commands carry only approved arguments through RT and CP', () => {
     expect(() => diagnosticArguments({ ...args, cwd })).toThrow();
   for (const invalid of [{ stdin: 'x\0' }, { command: '  ' }, { stdin: '\ud800' }])
     expect(() => diagnosticArguments({ ...args, ...invalid })).toThrow();
+});
+
+test('managed command boundaries count Unicode code points and preserve the full request envelope', () => {
+  const registered = { ...port };
+  attach(registered, () => undefined);
+  const schema = diagnosticParameters();
+  const catalog = new Catalog([
+    {
+      spec: { name: 'bash', description: 'offline shell', parameters: JSON.stringify(schema) },
+      mode: 'exclusive',
+      identity: 'trusted',
+      workspace: 'ws',
+      port: registered,
+    },
+  ]);
+  for (const command of ['a'.repeat(12000), '界'.repeat(12000), '🌾'.repeat(12000)]) {
+    expect(diagnosticArguments({ command })).toEqual({ command });
+    expect(
+      catalog.plan(
+        [{ id: 'boundary', name: 'bash', arguments: JSON.stringify({ command }) }],
+        ['bash'],
+        'run',
+        1,
+      ),
+    ).toHaveLength(1);
+  }
+  expect(() => diagnosticArguments({ command: '🌾'.repeat(12001) })).toThrow(
+    expect.objectContaining({ field: 'command' }),
+  );
 });

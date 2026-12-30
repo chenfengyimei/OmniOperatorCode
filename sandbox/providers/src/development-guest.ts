@@ -39,6 +39,33 @@ const compiler = windows
   ? join(nodeDirectory, '..', 'compiler', 'lib', 'tsc.js')
   : '/usr/share/typescript/lib/tsc.js';
 
+// Standalone decoder for the host's CP12 diagnostic invocation. Never pass
+// fragments as positional arguments or accept a partial script as a command.
+export function diagnosticArgs(args: unknown, windows: boolean): string[] {
+  const flags = windows
+    ? ['-NoLogo', '-NoProfile', '-NonInteractive']
+    : ['--noprofile', '--norc', '-o', 'pipefail'];
+  if (!Array.isArray(args) || !isDeepStrictEqual(args.slice(0, flags.length), flags)) throw Error();
+  const [mode, ...payload] = args.slice(flags.length);
+  const run = windows ? '-Command' : '-c';
+  const split = mode === '--omni-script-v1';
+  const digest = split ? payload.shift() : undefined;
+  if (split ? payload.length < 2 || payload.length > 3 : mode !== run || payload.length !== 1) throw Error();
+  for (const [i, part] of payload.entries()) {
+    if (typeof part !== 'string' || !part.isWellFormed() || part.includes('\0')) throw Error();
+    const size = Array.from(part).length;
+    if (!size || size > 4096 || (i < payload.length - 1 && size !== 4096)) throw Error();
+  }
+  const script = payload.join('');
+  if (
+    !script.trim() ||
+    Array.from(script).length > 12000 ||
+    (split && createHash('sha256').update(script).digest('hex') !== digest)
+  )
+    throw Error();
+  return [...flags, run, script];
+}
+
 // Older paired images contain the pinned compiler but no PATH entry.
 // Keep the wrappers in this isolated command, without changing the host,
 // mounting other installations or writing to the source tree.
@@ -473,33 +500,37 @@ async function runWindowsCheck(
     // Use the two inbox modules directly. Cold module discovery can scan
     // other providers or wait for a desktop profile that does not exist in
     // this job. The working copy is bound before any project input runs.
-    const command = shell
-      ? [
-          ...args.slice(0, -2),
-          '-OutputFormat',
-          'Text',
-          '-EncodedCommand',
-          Buffer.from(
-            "try { $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); " +
-              "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1') -ErrorAction Stop; " +
-              "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop; " +
-              // Resolve relative paths below this PSDrive. Setting a full
-              // C:\Users\... location probes each private ancestor instead.
-              '$null=New-PSDrive -Name Work -PSProvider FileSystem -Root ([Environment]::CurrentDirectory) -ErrorAction Stop; ' +
-              "Set-Location -LiteralPath 'Work:\\' -ErrorAction Stop; " +
-              "if ($PWD.ProviderPath.TrimEnd([char]92) -ne [Environment]::CurrentDirectory) { throw 'Location' }; " +
-              "[IO.File]::WriteAllText($env:OMNI_START,'1') } catch { [Console]::Error.WriteLine('Shell initialization failed: '+$_.Exception.GetType().Name); exit 1 };\n" +
-              // PowerShell -Command otherwise collapses nonzero native exit codes to 1.
-              "$ErrorActionPreference='Stop'; $global:LASTEXITCODE=0; $OutputEncoding=[Console]::OutputEncoding;\n" +
-              (hasCompiler
-                ? "function tsc { & node $env:OMNI_TSC @args; if ($LASTEXITCODE -ne 0) { throw 'TypeScript check failed' } }\n"
-                : '') +
-              args.at(-1) +
-              '\nif (!$?) { if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; exit 1 }',
-            'utf16le',
-          ).toString('base64'),
-        ]
-      : args;
+    let command = args;
+    if (shell) {
+      const script =
+        "try { $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); " +
+        "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1') -ErrorAction Stop; " +
+        "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop; " +
+        // Resolve relative paths below this PSDrive. Setting a full
+        // C:\\Users\\... location probes each private ancestor instead.
+        '$null=New-PSDrive -Name Work -PSProvider FileSystem -Root ([Environment]::CurrentDirectory) -ErrorAction Stop; ' +
+        "Set-Location -LiteralPath 'Work:\\' -ErrorAction Stop; " +
+        "if ($PWD.ProviderPath.TrimEnd([char]92) -ne [Environment]::CurrentDirectory) { throw 'Location' }; " +
+        "[IO.File]::WriteAllText($env:OMNI_START,'1') } catch { [Console]::Error.WriteLine('Shell initialization failed: '+$_.Exception.GetType().Name); exit 1 };\n" +
+        // PowerShell -Command otherwise collapses nonzero native exit codes to 1.
+        "$ErrorActionPreference='Stop'; $global:LASTEXITCODE=0; $OutputEncoding=[Console]::OutputEncoding;\n" +
+        (hasCompiler
+          ? "function tsc { & node $env:OMNI_TSC @args; if ($LASTEXITCODE -ne 0) { throw 'TypeScript check failed' } }\n"
+          : '') +
+        args.at(-1) +
+        '\nif (!$?) { if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; exit 1 }';
+      // Keep the Windows command line constant in size. A long UTF-16
+      // command encoded as base64 would exceed CreateProcess limits. Read
+      // only the private job input, leaving stdin and execution policy alone.
+      writeFileSync(join(dir, 'command.txt'), script, { flag: 'wx', mode: 0o600 });
+      command = [
+        ...args.slice(0, -2),
+        '-OutputFormat',
+        'Text',
+        '-Command',
+        ". ([ScriptBlock]::Create([IO.File]::ReadAllText([IO.Path]::Combine([IO.Path]::GetDirectoryName($env:OMNI_START),'command.txt'),[Text.Encoding]::UTF8)))",
+      ];
+    }
     const child = spawn(program, command, {
       cwd,
       env: shell ? { ...env, OMNI_START: started, ...(hasCompiler && { OMNI_TSC: compiler }) } : env,
@@ -831,11 +862,6 @@ async function execute() {
       (plan.diagnostic !== (windows ? 'powershell-v1' : 'bash-v1') ||
         plan.command.shell !== true ||
         plan.command.program !== 'bash' ||
-        typeof plan.command.args.at(-1) !== 'string' ||
-        !plan.command.args.at(-1).trim() ||
-        Array.from(plan.command.args.at(-1)).length > 4096 ||
-        plan.command.args.at(-1).includes('\0') ||
-        !plan.command.args.at(-1).isWellFormed() ||
         (plan.stdin !== undefined &&
           (typeof plan.stdin !== 'string' ||
             !plan.stdin.isWellFormed() ||
@@ -845,27 +871,16 @@ async function execute() {
           (typeof plan.command.cwd !== 'string' ||
             /[\\:\0]/.test(plan.command.cwd) ||
             !files.some(([path]: [string, string]) => path.startsWith(plan.command.cwd + '/')))) ||
-        (windows
-          ? !isDeepStrictEqual(plan.command.args.slice(0, -1), [
-              '-NoLogo',
-              '-NoProfile',
-              '-NonInteractive',
-              '-Command',
-            ])
-          : !isDeepStrictEqual(plan.command.args.slice(0, -1), [
-              '--noprofile',
-              '--norc',
-              '-o',
-              'pipefail',
-              '-c',
-            ])) ||
         !Number.isSafeInteger(plan.command.timeoutMs) ||
         plan.command.timeoutMs < 1 ||
         plan.command.timeoutMs > diagnosticTimeoutMs ||
-        plan.command.environmentRefs.length ||
+        !isDeepStrictEqual(plan.command.environmentRefs, []) ||
         !(plan.state || plan.snapshot))
     )
       throw Error();
+    const executionCommand = diagnostic
+      ? { ...plan.command, args: diagnosticArgs(plan.command.args, windows) }
+      : plan.command;
     const checks = plan.kind === 'test' ? (plan.checks ?? []) : [];
     const expanded =
       plan.kind === 'test' && plan.testWindowMs === extendedTestWindowMs && !!(plan.snapshot || plan.state);
@@ -873,7 +888,7 @@ async function execute() {
     const output = createHash('sha256');
     // A regression can run arbitrary project code in this disposable copy.
     // Never let such a test rewrite the input to a fixed compiler or checker.
-    const commands = [...checks, plan.command];
+    const commands = [...checks, executionCommand];
     const regression = (cmd: { program: string; args: string[] }) =>
       (cmd.program === 'node' && cmd.args[0] === '--test') ||
       (expanded &&
@@ -1016,13 +1031,15 @@ async function execute() {
   writeFileSync(join(outputRoot, plan.key), text, { flag: 'wx', flush: true });
   process.stdout.write(text);
 }
-try {
-  await execute();
-} catch (error) {
-  if (windows) {
-    const code = (error as NodeJS.ErrnoException)?.code;
-    if (code && ['ENOENT', 'EPERM', 'EACCES', 'EINVAL', 'EEXIST', 'ENOSPC', 'EBUSY'].includes(code))
-      process.stderr.write('OMNI_GUEST_' + code);
+if (import.meta.main) {
+  try {
+    await execute();
+  } catch (error) {
+    if (windows) {
+      const code = (error as NodeJS.ErrnoException)?.code;
+      if (code && ['ENOENT', 'EPERM', 'EACCES', 'EINVAL', 'EEXIST', 'ENOSPC', 'EBUSY'].includes(code))
+        process.stderr.write('OMNI_GUEST_' + code);
+    }
+    process.exitCode = 1;
   }
-  process.exitCode = 1;
 }

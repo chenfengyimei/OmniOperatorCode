@@ -57,7 +57,7 @@ export function parameters(declaration: Record<string, unknown>, structured: boo
           ensure(
             value['type'] === 'string' &&
               value['minLength'] === 1 &&
-              value['maxLength'] === 4096 &&
+              value['maxLength'] === 12000 &&
               Array.isArray(node['required']) &&
               node['required'].length === 1 &&
               node['required'][0] === key,

@@ -4,14 +4,16 @@ import { must, pathOf } from './scope.js';
 // CP owns the model-facing scalar arguments. The program, its flags,
 // environment, and the engineering snapshot always come from the host.
 export function diagnosticParameters(extended = true) {
-  const text = { type: 'string', minLength: 1, maxLength: 4096 };
+  // The complete escaped call still has to fit RT07 and the guest packet.
+  const commandText = { type: 'string', minLength: 1, maxLength: 12000 };
+  const pathText = { type: 'string', minLength: 1, maxLength: 4096 };
   return {
     type: 'object',
     additionalProperties: false,
     properties: {
-      command: text,
+      command: commandText,
       ...(extended && {
-        cwd: { ...text },
+        cwd: pathText,
         timeoutMs: { type: 'integer', minimum: 1, maximum: developmentLimits.bashMs },
         stdin: { type: 'string', maxLength: 12000 },
       }),

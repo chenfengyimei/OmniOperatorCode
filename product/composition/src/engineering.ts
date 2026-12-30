@@ -24,13 +24,12 @@ import { additionalChecks, extendedRegression, insideDirectories } from './build
 import { manifestBinding } from './build-inputs.js';
 import { summarizeCases } from './cases.js';
 import { teamDriver } from './development-team.js';
-import { diagnosticOutput, diagnostics } from './diagnostics.js';
+import { diagnosticOutput, diagnostics, workerToolNames } from './diagnostics.js';
 import { BuildStopped, buildCapacity, pinnedEntries } from './engineering-capacity.js';
 import { jobPlatform, prepareJob } from './engineering-isolation.js';
 import { inputBinding, outputBinding, type Plan } from './engineering-plan.js';
 import { acquireJobRuntime } from './engineering-runtime.js';
 import { engineeringValidator } from './engineering-validator.js';
-import { agentCapabilities } from './agent-capabilities.js';
 import { observationTool, type ExecutionObservation } from './execution-receipts.js';
 import { observationPrompt, workerPrompt } from './harness-prompts.js';
 import { engineeringSource } from './main.js';
@@ -256,16 +255,11 @@ export async function build(
     scope: WorkerScope | undefined;
   const baseTools = observation ? [] : ['read', 'edit', 'test'];
   const execution = platform.kind === 'windows-appcontainer' ? 'windows-powershell' : 'linux-bash';
-  const tools = spec.verification
-    ? ['test']
-    : [
-        ...agentCapabilities(execution, {
-          create: !!spec.createRoots?.length,
-          extras: spec.extras,
-          terminal: !!diagnostics(spec).length,
-          ...(spec.commandOnly && { observation: spec.commandOnly }),
-        }).tools,
-      ];
+  const tools = [...workerToolNames(execution, s.provider, spec.extras, spec)];
+  requireThat(
+    spec.extras.every((name) => tools.includes(name)),
+    'DENIED',
+  );
   const resources = new AsyncDisposableStack();
   try {
     const { journal, pack, candidate, kernel } = acquireJobRuntime(resources, job, spec, {
@@ -356,7 +350,7 @@ export async function build(
           db.project,
           id,
           spec.extras,
-          spec,
+          { ...spec, execution },
           instrument.credential,
           instrument.failure,
           observeMessages(db, id, spec.files, true, instrument.assigned, initialEntries),
@@ -534,7 +528,7 @@ export async function build(
               : candidate.ledger.pending(ws).length
                 ? spec.base
                 : base.candidate().digest,
-          allowed: (name) => live() && spec.extras.includes(name),
+          allowed: (name) => live() && tools.includes(name) && spec.extras.includes(name),
           ...(service
             ? {
                 mcp: {
@@ -546,7 +540,11 @@ export async function build(
               }
             : {}),
         });
-        bindings.push(...workbench.bindings.filter((b) => spec.extras.includes(b.spec.name)));
+        bindings.push(
+          ...workbench.bindings.filter(
+            (b) => tools.includes(b.spec.name) && spec.extras.includes(b.spec.name),
+          ),
+        );
         requireThat(bindings.length === tools.length, 'DENIED');
       }
       return {

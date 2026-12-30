@@ -16,9 +16,14 @@ import {
   withinRoots,
 } from './build-files.js';
 import { type BuildTarget, pageRequest, plainName, requestBody, targetFiles } from './build-target.js';
+import { commandDirectory } from './command-inputs.js';
 import type { TeamDriver } from './development-team.js';
-import { type DiagnosticShell, diagnostics } from './diagnostics.js';
-import { toolchainRequest, executionTool, type ExecutionRequestKind } from './agent-capabilities.js';
+import { type DiagnosticShell, workerToolNames } from './diagnostics.js';
+import {
+  toolchainRequest,
+  type AgentExecutionKind,
+  type ExecutionRequestKind,
+} from './agent-capabilities.js';
 import { sequential } from './dispatch-budget.js';
 import {
   mainDispatchPrompt,
@@ -107,6 +112,8 @@ export type WorkerScope = {
   createFiles?: string[];
   createRoots?: string[];
   diagnostic?: DiagnosticShell;
+  execution?: AgentExecutionKind;
+  verification?: string;
   emptyDiagnostic?: boolean;
   base?: string;
   regression?: Regression;
@@ -148,6 +155,11 @@ export function workerModel({
   const main = agent('main'),
     developer = agent('developer'),
     reviewer = agent('reviewer');
+  // Both production callers supply the verified execution peer explicitly.
+  // A WSL2 session on Windows stays Linux even without a terminal grant.
+  const execution =
+    scope?.execution ?? (scope?.diagnostic === 'powershell-v1' ? 'windows-powershell' : 'linux-bash');
+  const allowed = workerToolNames(execution, s.provider, extras, scope);
   const inventory = scope?.commandOnly === 'command' && toolchainRequest(currentInput ?? '');
   const version = scope?.commandOnly === 'command' && currentInput && versionProbe(currentInput);
   const nodeTests = scope?.commandOnly === 'command' && currentInput && nodeTestRequest(currentInput);
@@ -177,6 +189,11 @@ export function workerModel({
     scope?.files.length === 1 && scope.writable.length === 1 && scope.writable[0] === 'index.html';
   const writable = new Set(scope?.writable);
   const approved = new Set(scope?.files);
+  const requestedDir = scope?.diagnostic && commandDirectory(currentInput ?? '');
+  const commandCwd =
+    requestedDir && scope?.files.some((name) => name.startsWith(requestedDir + '/'))
+      ? requestedDir
+      : undefined;
   const acceptsChange = (file: string, kind: 'edit' | 'create', touched: ReadonlySet<string>) =>
     (kind === 'edit' && writable.has(file)) ||
     (!approved.has(file) &&
@@ -216,18 +233,7 @@ export function workerModel({
       requireThat(
         req.model === s.model &&
           req.maxTokens <= engineeringOutputLimit(s.provider) &&
-          req.tools.every((t) =>
-            scope?.commandOnly
-              ? t.name === executionTool(scope.commandOnly)
-              : [
-                  'read',
-                  'edit',
-                  ...(scope?.createRoots?.length ? ['create'] : []),
-                  'test',
-                  ...(s.provider === 'local' ? extras : []),
-                  ...(scope ? diagnostics(scope) : []),
-                ].includes(t.name),
-          ),
+          req.tools.every((t) => allowed.includes(t.name)),
         'DENIED',
       );
       const view = structuredClone(req);
@@ -439,7 +445,7 @@ export function workerModel({
             '\n' +
             shellPrompt(scope.diagnostic) +
             ' ' +
-            executionPrompt(scope.diagnostic === 'powershell-v1' ? 'windows-powershell' : 'linux-bash') +
+            executionPrompt(execution) +
             (scope.commandOnly ? '' : ' Use edit for existing files. Run the final unit check separately.');
         }
         if (read) {
@@ -711,6 +717,11 @@ export function workerModel({
           return;
         }
       }
+      if (commandCwd && view.tools.some((t) => t.name === 'bash'))
+        system.content +=
+          '\nFor the command requested in this subdirectory, include ' +
+          JSON.stringify({ cwd: commandCwd }) +
+          ' alongside command in the same tool call, even for a version check. Each call starts at the project root. Keep file tool paths project-relative.';
       let whole: string | undefined;
       const tool = view.tools.find((t) => t.name === 'edit');
       // All OpenAI-compatible providers see the same read binding. A local
