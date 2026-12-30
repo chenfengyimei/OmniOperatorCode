@@ -189,6 +189,10 @@ test('explicit shell requests, negation and quoted source are independent from d
   ])
     expect(executionRequestKind(input), input).toBeUndefined();
   for (const input of [
+    'zsh --version',
+    'ctest --version',
+    'pip3 --version',
+    'node --run check',
     '/tools',
     '/toolchain',
     '检查当前环境的工具链',

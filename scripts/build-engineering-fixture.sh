@@ -12,13 +12,37 @@ typescript="${OMNI_FIXTURE_TYPESCRIPT:-$PWD/node_modules/typescript}"
 typescript="$(realpath "$typescript")"
 test "$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1])).version' "$typescript/package.json")" = 6.0.3
 test -r "$typescript/lib/tsc.js"
+# Provision once, outside the offline execution image. Do not inherit a
+# registry token, package-manager settings, plugins or host package caches.
+# Install the complete pinned upstream distributions including the licenses.
+install_package_cli() {
+ local name="$1" version="$2" digest="$3" entry="$4"
+ local archive="$root/$name.tgz" dest="usr/share/omni-cli/$name"
+ env -i PATH=/usr/bin:/bin /usr/bin/curl --disable --proto '=https' --fail --silent --show-error \
+   --retry 2 --max-time 90 --max-filesize 12582912 \
+   "https://registry.npmjs.org/$name/-/$name-$version.tgz" --output "$archive"
+ printf '%s  %s\n' "$digest" "$archive" | sha512sum --check --status
+ mkdir -p "$dest"
+ tar -xzf "$archive" --strip-components=1 --no-same-owner --no-same-permissions -C "$dest"
+ rm "$archive"
+ test -s "$dest/LICENSE" && test -s "$dest/bin/$entry" || return 1
+ test -z "$(find "$dest" ! -type f ! -type d -print -quit)"
+ printf '%s\n' '#!/bin/sh' "exec /usr/bin/node /$dest/bin/$entry \"\$@\"" >"usr/bin/$name"
+ chmod 755 "usr/bin/$name"
+}
 buildroot(){
+ # Command substitution normally clears errexit. A failed digest, package
+ # installation or copy must stop before any image can be imported.
+ set -euo pipefail
  cd "$root"
+ # Sources and executables are public inside the read-only image. Its
+ # staging directory on the provisioning host stays private.
+ umask 022
  mkdir -p usr/bin usr/lib tmp work
  ln -s usr/bin bin
  chmod 1777 tmp
  tools=( "$binary" /usr/bin/{bash,awk,basename,cut,dirname,make,pwd,sha256sum,tee,tr,uniq,xargs,dash,ls,cat,grep,find,sort,sleep,timeout,wc,env,mkdir,printf,rm,mv,cp,diff,head,tail,sed,git,python3,go,rustc,gcc,g++,as,ld,script,clangd-18} /usr/lib/git-core/git-{receive,upload}-pack "$(gcc -print-prog-name=cc1)" "$(g++ -print-prog-name=cc1plus)" "$(gcc -print-prog-name=collect2)" )
- tools+=( /usr/bin/{rg,jq,patch,tree,base64,chmod,cmp,date,du,gzip,nl,od,paste,readlink,realpath,seq,split,stat,tar,touch} )
+ tools+=( /usr/bin/{rg,jq,patch,tree,zsh,cargo,cmake,ctest,ar,ranlib,nm,strip,base64,chmod,cmp,date,du,gzip,nl,od,paste,readlink,realpath,seq,split,stat,tar,touch} )
  for tool in "${tools[@]}"; do
    test -x "$tool"
    cp -L --parents "$tool" .
@@ -28,6 +52,17 @@ buildroot(){
  mv usr/bin/node.tmp usr/bin/node
  ln -s dash usr/bin/sh
  ln -s python3 usr/bin/python
+ install_package_cli npm 11.13.0 7119a16a0843580d65160977520e3f5710c974f04afd4fad36d9eb97d917ba716a856c35c78c4be6dc64367eeaccfb957ef5ce997ca31e9330b2e936ba2b1b92 npm-cli.js
+ install_package_cli pnpm 11.25.0 5cde925b4f075f725eb71fbae18a42ffe784524789f19b61c731cb8721ec28aaee160e01a8d5af4fedb2a42cdbf300efe23db356b0d4a17b4d63e11f8ab7c956 pnpm.mjs
+ printf '%s\n' '#!/bin/sh' 'exec /usr/bin/node /usr/share/omni-cli/npm/bin/npx-cli.js "$@"' >usr/bin/npx
+ printf '%s\n' '#!/bin/sh' 'exec /usr/bin/python3 -m pip "$@"' >usr/bin/pip
+ chmod 755 usr/bin/{npx,pip}
+ ln -s pip usr/bin/pip3
+ mkdir -p usr/share usr/lib/python3/dist-packages
+ cp -R /usr/share/cmake-*/ usr/share/
+ cp -R /usr/lib/python3/dist-packages/pip usr/lib/python3/dist-packages/
+ cp -RL --parents /usr/lib/"$(gcc -dumpmachine)"/zsh .
+ if [[ -d /usr/share/python-wheels ]]; then cp -R /usr/share/python-wheels usr/share/; fi
  # Pin only the JDK runtime, compiler and configuration. Keep the same
  # paths across Debian architecture suffixes. No Maven, downloads or host mounts.
  jdk="/usr/lib/jvm/java-21-openjdk-$(dpkg --print-architecture)"

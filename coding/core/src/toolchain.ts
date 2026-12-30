@@ -5,6 +5,7 @@ export const toolchainPrograms = Object.freeze({
   bash: Object.freeze([
     'bash',
     'sh',
+    'zsh',
     'node',
     'tsc',
     'npm',
@@ -22,6 +23,7 @@ export const toolchainPrograms = Object.freeze({
     'javac',
     'make',
     'cmake',
+    'ctest',
     'git',
     'rg',
     'jq',

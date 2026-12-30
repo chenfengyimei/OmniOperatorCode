@@ -98,8 +98,15 @@ export const linuxDevelopmentPrograms = fixedPrograms;
 export const linuxCommandPrograms = Object.freeze([
   'bash',
   'sh',
+  'zsh',
   'git',
   'make',
+  'cmake',
+  'ctest',
+  'npm',
+  'pnpm',
+  'cargo',
+  'pip',
   'grep',
   'find',
   'awk',
@@ -291,7 +298,7 @@ export function capabilityPrompt(kind: AgentExecutionKind) {
     `UTF-8 stdin is supported, cwd is project-relative and timeoutMs is at most ${shellCapability.timeoutMs}. ` +
     'Commands are non-interactive, have no PTY, run offline and their writes disappear with the disposable candidate. ' +
     'Only edit/create change the candidate. Inspect the exit code and screened output. ' +
-    'Probe package managers and optional binaries before using them. Do not infer availability from a runtime.'
+    'Probe optional binaries first. With Node 24 use node --run <name> for package.json scripts when dependencies are present. This does not run pre/post hooks.'
   );
 }
 
@@ -348,7 +355,7 @@ export function executionRequestKind(input: string): ExecutionRequestKind | unde
     return;
 
   const command =
-    /\b(?:bash|shell|powershell|pwsh|cmd|npm|pnpm|yarn|npx|bun|pytest|cargo|cmake|make|git|node|python3?|go|javac?|rustc|gcc|tsc|ls|pwd|dir|rg|grep|find|cat|sed|awk|jq|echo|whoami|uname|which|where|printf)\b|g\+\+|(?:Get|Test|Measure|Select|Write)-[a-z]+\b/i;
+    /\b(?:bash|sh|zsh|shell|powershell|pwsh|cmd|npm|pnpm|yarn|npx|bun|pip3?|pytest|cargo|cmake|ctest|make|git|node|python3?|go|javac?|rustc|gcc|tsc|ls|pwd|dir|rg|grep|find|cat|sed|awk|jq|echo|whoami|uname|which|where|printf)\b|g\+\+|(?:Get|Test|Measure|Select|Write)-[a-z]+\b/i;
   const run = /^(?:运行|执行|调用|跑|run\b|execute\b)/i.test(request);
   if (
     run ||

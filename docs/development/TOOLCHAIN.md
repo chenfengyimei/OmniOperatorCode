@@ -66,3 +66,7 @@ N19–N32 新增 17 个 rt 工作区包。沿用 Node.js 24.16.0、pnpm 11.25.0�
 锁定 Electron 45.8.2，仅作为 app-shell 的开发依赖。沿用 pnpm 的 `--ignore-scripts`，普通安装不下载 Chromium。开发机显式运行 `pnpm run app:setup`，通过锁定包的官方安装器及其校验表下载当前平台二进制。生产包内置固定 Node 24.16.0，禁止将 Electron 内置 Node 当作产品守护进程。升级需要重新验证沙盒预加载、签名与安装包，供应链检查覆盖锁文件及独立运行时。
 
 A7 锁定 electron-builder 26.18.0（MIT）为分发工具，仅用于开发期显式生成 DMG、NSIS 与 AppImage。新增打包、压缩、签名工具和可选的传递依赖，保留冻结安装与禁用生命周期脚本。Electron 与 Vite 的可选 peer 解析随锁文件更新。打包时可能下载平台 Electron、图标、安装器和磁盘镜像工具。普通验证不运行打包或发布。升级时复核传递依赖弃用提示、平台工具、原生签名和安装后的完整性。回退时配套恢复 app-shell 清单、锁文件与打包脚本。
+
+## 专用 Ubuntu 镜像中的命令工具
+
+适用于 [O10-F](../acceptance/OPTIMIZATION.md#o10-f-项目脚本与镜像工具)。[制备脚本](../../scripts/build-engineering-fixture.sh)在创建隔离镜像时获取 npm 11.13.0（Artistic-2.0）和 pnpm 11.25.0（MIT）官方归档。二者支持已固定的 Node 24.16.0。保留包内许可与通知，固定 SHA-512，使用前校验归档，不执行安装脚本。不在工作台进程中加载这些包。更新版本须重新核对上游来源、许可、完整性和离线脚本实测。CMake、Cargo、zsh 和 pip 使用专用 Ubuntu 24.04 环境的发行版软件包。项目依赖不从宿主复制。现有工程的 pnpm 锁和运行时依赖图没有变化。

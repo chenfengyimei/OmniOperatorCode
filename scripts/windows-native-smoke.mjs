@@ -307,6 +307,8 @@ if (process.argv[2] === 'cancel') {
   const initial = JSON.stringify({
     files: [
       ['app.js', 'module.exports = 1;'],
+      ['package.json', JSON.stringify({ scripts: { check: 'node check.cjs' } })],
+      ['check.cjs', "console.log('package-check', require('./app.js'));"],
       ['main.ts', 'export const ok: number = 42;'],
     ],
   });
@@ -435,6 +437,9 @@ if (process.argv[2] === 'cancel') {
   );
   assert.equal(subdir.exit, 0);
   assert.equal(subdir.output.trim(), '标准输入 + "quotes"');
+  const packageRun = await shell('node --run check');
+  assert.equal(packageRun.exit, 0);
+  assert.equal(packageRun.output.trim(), 'package-check 42');
   const nativeFailure = await shell("node -e 'process.exit(7)'");
   assert.equal(nativeFailure.exit, 7);
   const missing = await shell(

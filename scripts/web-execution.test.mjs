@@ -31,7 +31,8 @@ import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
 assert.equal(process.argv[2], '--dedicated-guest');
 const installation = realpathSync(process.argv[3]);
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'web-execution-')));
-const browser = await chromium.launch();
+const hosted = process.platform === 'linux' && process.env.OMNI_PRODUCT_ACCEPTANCE === 'hosted-ubuntu-x64';
+const browser = await chromium.launch(hosted ? { channel: 'chrome' } : {});
 const empty = {
   text: '运行 node --version',
   args: { command: 'test -z "$(ls -A)" && node --version' },
@@ -53,6 +54,28 @@ const input = {
     timeoutMs: 30000,
   },
   output: /中文输入 42/,
+  exit: 0,
+};
+const packageScript = {
+  text: '/run node --run check',
+  english: true,
+  args: { command: 'node --run check' },
+  output: /package-check 42/,
+  exit: 0,
+};
+const packages = {
+  text: '/run npm 和 pnpm 依次运行 check',
+  args: { command: 'npm --offline --silent run check && npm_config_offline=true pnpm --silent run check' },
+  output: /package-check 42[\s\S]+package-check 42/,
+  exit: 0,
+};
+const nativeBuild = {
+  text: '/run cargo 和 cmake 检查当前项目，然后运行 zsh',
+  args: {
+    command:
+      "cargo check --offline --quiet && cmake -S . -B out >/dev/null && cmake --build out && zsh -fc 'print native-build-ok'",
+  },
+  output: /native-build-ok/,
   exit: 0,
 };
 const nonzero = {
@@ -111,7 +134,7 @@ const server = createServer(async (req, res) => {
       } else {
         assert.equal(prior.length, 1);
         const receipt = JSON.parse(JSON.parse(prior[0].content).untrustedData);
-        assert.equal(receipt.exit, item.exit);
+        assert.equal(receipt.exit, item.exit, receipt.output);
         if (item.output) assert.match(receipt.output, item.output);
         item.steps.push('report');
         item.summary = item.exit
@@ -155,6 +178,26 @@ async function exercise(label, items) {
     mkdirSync(join(path, 'src'));
     writeFileSync(join(path, 'src/index.js'), source);
   }
+  const inputs =
+    label === 'scripts'
+      ? {
+          'package.json': JSON.stringify({
+            name: 'demo',
+            version: '1.0.0',
+            private: true,
+            scripts: { check: 'node check.cjs' },
+          }),
+          'check.cjs': "console.log('package-check',require('./src/index.js'));",
+          'Cargo.toml': '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n',
+          'src/main.rs': 'fn main() { println!("ok"); }\n',
+          'CMakeLists.txt':
+            'cmake_minimum_required(VERSION 3.16)\nproject(demo C)\nadd_library(demo STATIC src/app.c)\n',
+          'src/app.c': '#include "app.h"\nint read_answer(void) { return ANSWER; }\n',
+          'src/app.h': '#define ANSWER 42\n',
+        }
+      : {};
+  for (const [name, content] of Object.entries(inputs)) writeFileSync(join(path, name), content);
+  const before = readdirSync(path, { recursive: true }).sort();
   const daemon = await startDaemon(root);
   let page, client, web, project, trust;
   try {
@@ -227,12 +270,28 @@ async function exercise(label, items) {
       assert.equal(row?.state, 'completed');
       assert.equal(row.delivery, undefined);
       assert.equal(row.review, false);
-      const exitLabel = (direct && !item.inventory ? 'Exit ' : '退出码 ') + item.exit;
+      const exitLabel = ((direct || item.english) && !item.inventory ? 'Exit ' : '退出码 ') + item.exit;
       assert(row.answer.includes(exitLabel));
       if (item.inventory) {
         assert.match(row.answer, /已确认版本.*node 24\.16\.0/);
         for (const name of ['bash', 'python3', 'go', 'tsc', 'rustc', 'gcc', 'javac'])
           assert.match(row.answer, new RegExp(name + ' [0-9]+[.][0-9]+'));
+        if (hosted)
+          for (const tool of [
+            'zsh',
+            'cargo',
+            'cmake',
+            'ctest',
+            'npm',
+            'pnpm',
+            'pip',
+            'rg',
+            'jq',
+            'patch',
+            'tree',
+          ]) {
+            assert.match(row.answer, new RegExp('(?:　|、)' + tool + ' [0-9]+[.][0-9]+'));
+          }
         assert.doesNotMatch(row.answer, /\/usr\/|\/tmp\/|\/home\//);
       } else if (!item.exit) assert(row.answer.includes(item.summary));
       else assert(!row.answer.includes('执行成功'));
@@ -249,7 +308,9 @@ async function exercise(label, items) {
         ...(item.inventory ? [] : [item.args.suite ? 'test' : 'bash', 'report']),
       ]);
     }
-    assert.deepEqual(readdirSync(path), label === 'empty' ? [] : ['src']);
+    assert.deepEqual(readdirSync(path, { recursive: true }).sort(), before);
+    for (const [name, content] of Object.entries(inputs))
+      assert.equal(readFileSync(join(path, name), 'utf8'), content);
     if (label !== 'empty') assert.equal(readFileSync(join(path, 'src/index.js'), 'utf8'), source);
   } catch (error) {
     if (page) console.error((await page.locator('body').textContent()).slice(-900));
@@ -324,6 +385,7 @@ try {
   await once(server, 'listening');
   await exercise('empty', [empty]);
   await exercise('project', [inventory, input, nonzero, check]);
+  await exercise('scripts', [packageScript, ...(hosted ? [packages, nativeBuild] : [])]);
   await exercise('work', [
     { ...inventory, text: '/toolchain' },
     { ...empty, text: '/run node --version' },

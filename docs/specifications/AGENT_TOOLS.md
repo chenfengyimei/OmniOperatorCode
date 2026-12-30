@@ -44,6 +44,7 @@
 | --- | --- |
 | `运行 node --version` 或 `/run node --version` | 交给当前隔离解释器，自动模式下单独的版本探测无需提供项目源码 |
 | `/run Get-Command node,tsc,cmd.exe` | Windows 原生环境的 PowerShell 命令。切换解释器请用设置中的工程环境选择器 |
+| `/run node --run check` | 由 Node 24 直接运行 package.json 的 check 脚本。适合内置 PowerShell 及没有 npm 的旧镜像。不会自动执行 pre/post 钩子或安装依赖 |
 | `/run bash scripts/check.sh` | Bash 读取获准的脚本和项目输入。脚本需要的依赖必须已在客机或本轮清单内 |
 | `/test` 或「运行单元测试」 | 运行当前配置的固定检查，自动模式可附带已识别的配套测试。检查范围见预览，空项目不会生成虚假的通过结果 |
 | 「修复接口并运行测试」 | 进入开发流程。可以先复现已有问题，完成后仍需检查实际变更 |
@@ -64,6 +65,8 @@
 | --- | --- | --- |
 | Windows PowerShell | `Get-Command node,tsc,cmd.exe` | `tsc --version`、`cmd.exe /d /c echo ok` |
 | Linux Bash | `command -v node tsc python3 git rg jq javac` | `python -V`、`tsc --version`、`git diff --no-index a.txt b.txt` |
+
+新建的专用 Ubuntu 环境在制作镜像时加入 zsh、npm、pnpm、pip、Cargo、CMake、CTest 与常用构建工具。默认仍是 Bash。可以发 `/run zsh -fc 'print $ZSH_VERSION'` 核对 zsh。命令只能访问隔离镜像和获准的输入，包管理器可运行脚本和离线检查。构建产物只在同一次命令内可用，多个相互依赖的步骤可以用 `&&` 串联。现有配对不会被自动替换。内置 PowerShell 不会使用其他盘里的包管理器或用户缓存。
 
 新版执行端把已配对的 TypeScript 编译器提供为 `tsc`。Windows 在受管 PowerShell 内提供此函数。Bash 在已有镜像缺少入口时调用镜像内的编译器和 Python 3。函数只在当次命令中生效。新构建的 Linux 镜像还提供独立的 `tsc`、`python`、`rg`、`jq`、`patch`、`tree` 和常用文件工具。更新运行时不会自动替换既有镜像。Windows 内置环境不假定已安装 Git、Python、JDK 或 WSL。
 

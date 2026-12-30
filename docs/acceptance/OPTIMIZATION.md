@@ -1288,3 +1288,11 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - VZ Linux ARM64 原有专用镜像实测 Bash 5.2.21、Node 24.16.0、tsc 6.0.3、Python 3.12.3、Go 1.22.2、rustc 1.75.0、GCC 和 G++ 13.3.0、Java 和 javac 21.0.13.1、Git 2.43.0。未找到 npm、pnpm、yarn、pip、cargo、cmake、rg、jq、patch 和 tree。不能由此推断其他镜像的内容。
 - `OMNI_MODULE_PARALLEL=1 node --experimental-test-module-mocks scripts/web-modules.test.mjs --dedicated-guest <独立配对>` 通过。相同 Super 从空目录构建并复用三个 Worker 并行续改，Node 测试 1 → 0，Bash 7 → 0，62 秒构建，自动子代理命令、Main 查询和引导、纠正三次命令和三次编辑，十次桥接，写回后 HTTP、DOM 与 SVG 从 12 变为 76。两组均用回环脚本模型和真实客机。
 - `pnpm run verify` 通过，171 个文件通过、7 个跳过，1,825 项通过、42 项跳过。`check:web`、`check:engineering`、`node --test scripts/web-terminal-calls.test.mjs`（7 项）和定向工具及提示测试（9 项）通过。新增 Windows 原生 Super 专项，未用本机 PowerShell 合成回执替代 Windows 的运行结果。本次未验证 WSL2、宿主 Xcode、付费模型或通用交互终端。
+
+## O10-F 项目脚本与镜像工具
+
+2026-12-31，基于 `e56596b`，macOS ARM64、Node 24.16.0、pnpm 11.25.0。受测内容随本记录提交。沿用 ADR-410 和现有 CP12、WB 1.46，仅调整新镜像内容、提示和已有只读命令的自动输入。新输入仍须经过项目公开文件筛查、预览、清单摘要与授权。手动范围不扩展。原配对和原始证据保留，无需迁移。回退须选择原配对并重新确认范围。
+
+- 在原专用 VZ Linux ARM64 镜像、真实 Chromium 与回环脚本模型运行 `scripts/web-execution.test.mjs --dedicated-guest`。新增 Super 执行 `node --run check`，从 package.json 启动 check.cjs 并导入 src/index.js，实际输出 package-check 42。首次断言把英文请求期待为中文退出标记，修正后整组九个场景通过，含原始文件不变、重开和回执。此后追加部分版本查询的空副本识别与命令名分类，复跑定向测试。
+- 核对 npm、pnpm 官方归档完整性与文件类型，三份制备脚本做 Bash 语法检查。通过工具和提示定向测试 9 项、终端脚本 7 项、离线 Main、工程、Web、架构、格式、lint 与范围扫描。九项专用平台测试未在本地开启。
+- 新镜像和原生 PowerShell 的新增脚本用例需分别用独立 Ubuntu runner 与 Windows runner 取证。未在用户电脑升级镜像，未让工程命令联网安装依赖。macOS 宿主的原生 zsh、Xcode 与交互终端仍不在该客机内。
