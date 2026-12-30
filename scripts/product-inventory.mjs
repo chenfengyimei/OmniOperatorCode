@@ -117,6 +117,7 @@ export function inventory({ base, platform, packages, edges, web }) {
     'scripts/web-build.mjs',
     'scripts/product-package.mjs',
     'scripts/product-runtime-files.mjs',
+    'scripts/product-guest-runtime.mjs',
     'scripts/product-package-guides.mjs',
     'docs/specifications/PRODUCT.md',
     'docs/specifications/WEB.md',

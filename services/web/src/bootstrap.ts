@@ -93,12 +93,14 @@ function launcher() {
     import.meta.dirname === join(install, 'lib', 'node_modules', '@omnioperator', 'web-gateway', 'dist');
   ensure(packaged || import.meta.dirname === join(source, 'services', 'web', 'dist'));
   const scripts = packaged ? join(install, 'environment') : join(source, 'scripts');
-  const manifest = packaged ? JSON.parse(readFileSync(join(install, 'manifest.json'), 'utf8')) : undefined;
+  const rawManifest = packaged ? readFileSync(join(install, 'manifest.json')) : undefined;
+  const manifest = rawManifest && JSON.parse(rawManifest.toString('utf8'));
   if (packaged) {
     ensure(manifest.name === 'omnicode' && manifest.platform === process.platform + '-' + process.arch);
     for (const name of [
       'product-environment.mjs',
       'product-pair.mjs',
+      ...(process.platform === 'darwin' ? ['product-guest-runtime.mjs'] : []),
       'omnicode-vz.yaml',
       'build-engineering-fixture.sh',
       'product-guest.sh',
@@ -205,15 +207,20 @@ function launcher() {
       await execute('product-environment.mjs', ['install', dest, archive, sha]);
     },
     async resume(dest: string, current: string, next: string) {
-      // Only automatic VZ installations in a source checkout synchronize
-      // the compiled execution code. Manual registrations never enter here.
-      const sync = !packaged && process.platform === 'darwin' && process.arch === 'arm64';
+      // Only launcher-managed VZ installations reach this path. Installed
+      // apps use the sealed Linux kit, with no repository or external Node.
+      const sync = process.platform === 'darwin' && process.arch === 'arm64';
+      const options = !sync
+        ? []
+        : packaged
+          ? ['--sync-installed', hash(rawManifest ?? '')]
+          : ['--sync-runtime'];
       const node = process.env['OMNI_GUEST_NODE'];
       const result = JSON.parse(
         await execute(
           'product-pair.mjs',
-          [dest, next, '--resume', current, ...(sync ? ['--sync-runtime'] : [])],
-          sync && node ? { OMNI_GUEST_NODE: node } : {},
+          [dest, next, '--resume', current, ...options],
+          sync && !packaged && node ? { OMNI_GUEST_NODE: node } : {},
         ),
       );
       return result.changedBoot || result.updated ? next : current;

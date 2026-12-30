@@ -9,7 +9,12 @@ import { dirname, isAbsolute, join } from 'node:path';
 
 const [source, dest, ...extra] = process.argv.slice(2);
 const sync = extra.length === 3 && extra[2] === '--sync-runtime' && process.platform === 'darwin';
-const resume = (extra.length === 2 || sync) && extra[0] === '--resume' && isAbsolute(extra[1]);
+const installed =
+  process.platform === 'darwin' &&
+  extra.length === 4 &&
+  extra[2] === '--sync-installed' &&
+  /^[a-f0-9]{64}$/.test(extra[3]);
+const resume = (extra.length === 2 || sync || installed) && extra[0] === '--resume' && isAbsolute(extra[1]);
 assert((!extra.length || resume) && !process.env.CI && isAbsolute(source) && isAbsolute(dest));
 const windows = process.platform === 'win32';
 assert(windows ? process.arch === 'x64' : process.platform === 'darwin' && process.arch === 'arm64');
@@ -126,7 +131,7 @@ const sample=setInterval(()=>{
     'UNAVAILABLE: unstable guest clock',
   );
 }
-// Source builds can advance the trusted Worker independently of the
+// Automatic VZ installations can advance the trusted Worker independently of the
 // desktop UI. Keep the VM, immutable installation and old receipts intact.
 const guest = (script, input) =>
   execFileSync(
@@ -144,7 +149,7 @@ function manifest(pair) {
   assert.equal(m.platform, 'linux-arm64');
   return m;
 }
-function upgrade() {
+function sourceKit() {
   const source = dirname(import.meta.dirname);
   assert.equal(import.meta.dirname, join(source, 'scripts'));
   const built = JSON.parse(
@@ -159,11 +164,15 @@ function upgrade() {
       },
     }),
   );
+  assert.equal(hash(readFileSync(join(built.path, 'manifest.json'))), built.manifestSha256);
+  return built;
+}
+function upgrade(built) {
   const { sha, manifestSha256: digest } = built;
   const archive = readFileSync(built.archive);
   assert.equal(hash(archive), sha);
   assert(/^[a-f0-9]{64}$/.test(digest));
-  assert.equal(hash(readFileSync(join(built.path, 'manifest.json'))), digest);
+  assert(/^[a-f0-9]{64}$/.test(sha));
   const pair = { ...old, boot, versioned: true, packageDigest: digest };
   guest(
     `
@@ -217,16 +226,34 @@ if (resume) {
     pairing = { ...pairing, versioned: true, packageDigest: current.packageDigest };
   }
   assert.deepEqual({ ...pairing, boot: current.boot }, current);
-  if (current.versioned || sync) {
+  if (current.versioned || sync || installed) {
     const existing = manifest(current);
-    if (sync) {
-      // Installed applications ship the pairing script without repository
-      // build tools. Only a source installation can request this comparison.
+    if (installed) {
+      const root = dirname(import.meta.dirname);
+      assert.equal(import.meta.dirname, join(root, 'environment'));
+      assert.equal(process.execPath, join(root, 'bin', 'node'));
+      const bytes = readFileSync(join(root, 'manifest.json'));
+      assert.equal(hash(bytes), extra[3]);
+      const { platform, files } = JSON.parse(bytes);
+      assert.equal(platform, 'darwin-arm64');
+      for (const name of ['product-pair.mjs', 'product-guest-runtime.mjs']) {
+        const file = join(import.meta.dirname, name);
+        assert.equal(realpathSync(file), file);
+        assert.equal(hash(readFileSync(file)), files['environment/' + name]);
+      }
+      const { installedGuest } = await import('./product-guest-runtime.mjs');
+      const built = installedGuest(import.meta.dirname, files, existing.files, executableDigest);
+      if (built) {
+        pairing = upgrade(built);
+        manifest(pairing);
+        updated = true;
+      }
+    } else if (sync) {
       const root = dirname(import.meta.dirname);
       assert.equal(import.meta.dirname, join(root, 'scripts'));
       const { guestRuntimeChanged } = await import('./product-runtime-files.mjs');
       if (guestRuntimeChanged(root, existing.files)) {
-        pairing = upgrade();
+        pairing = upgrade(sourceKit());
         assert(!guestRuntimeChanged(root, manifest(pairing).files));
         updated = true;
       }

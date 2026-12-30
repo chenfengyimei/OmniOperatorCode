@@ -1403,3 +1403,12 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 打包 Electron 45.8.2，kit `7971fe3f38f48800cee842338794cd9971b8f0f487048381995cc74729f78fc1`，Web 同 O10-L。专用客机与 O10-J 的本机 Qwen，`OMNI_MODULE_SCRIPT=1`、`OMNI_MODULE_LANGUAGE=node`、回环端口和 `--desktop`。从 Super 输入框发送，实际顺序为读取、编辑、根目录脚本一次、单测一次。磁盘 12 → 76，主会话一次总结。展开 Worker 命令核对 Bash 与退出码 0。Web 与重启 App 保留相同两份回复和命令详情，桥接、模型请求数及文件未变。本次真实模型没有发生脚本失败。
 - `node scripts/web-execution.test.mjs --dedicated-guest "$PAIR"` 以脚本模型在专用客机跑完 24 个只读场景。含空项目、仅有脚本的项目、命令别名、Shell 引用辅助脚本、一次性伪终端、UTF-8、子目录、非零退出、超时、长输出和重开。没有项目写入。`pnpm run verify` 通过，Vitest 1827 通过、42 跳过。`test:web-main`、`test:web-modules`、文档与范围检查通过。前次[三平台 52838757225](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52838757225) 对应 cc922a9e，仅作基线。
 - 没有使用外部模型、真实 WSL2 或原生 Linux 桌面。没有验证任意包管理器、任意脚本的传递依赖、跨多 Worker 的强制脚本顺序或全天候开发。没有发布安装包。
+
+## O10-Q 已安装 App 的客机运行时同步
+
+2026-12-31，工作树提交 `5bce5d0c3dd5367017f64413495693117a63b1bb` 之后继续。产品包、桌面启动器、配对脚本和随包运行时清单共同核对。
+
+- macOS ARM64 安装包现在包含 `environment/linux-manifest.json` 和 `product-guest-runtime.mjs`。打包完整性检查确认两份文件由产品清单固定摘要，启动器只在自动管理的 VZ `resume` 路径传入安装包摘要。Windows 默认 PowerShell 路径和源码检出路径不进入该分支。
+- `product-guest-runtime.test.mjs` 覆盖实际执行代码、依赖和 Schema 改变会请求同步，网页 UI 或声明文件改变不会请求同步，摘要、架构、Node 版本、归档和路径不匹配会拒绝。拒绝不会删除旧客机、凭证、历史回执或用户手工环境。
+- `product-integrity.test.mjs`、Web Gateway 构建、全仓 lint、架构和文档检查、桥接回归及 Agent capability 用例通过。手动 GitHub Windows 原生专项 [52845288469](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52845288469) 已通过。Ubuntu 专用隔离专项 [52845294397](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52845294397) 已完成验证步骤，远程作业收尾状态需在交付前再次读取。
+- 本机没有可复用的 Linux ARM64 客机 Node，因此未把随包 VZ 重连、首次更新和重复启动标为真实通过。该项仍需在 macOS ARM64 专用 VZ 客机中用同一包实测。未使用付费模型、外部供应商或用户项目目录。

@@ -134,6 +134,12 @@ if (windows || platform === 'darwin-arm64') {
   const included = join(bootstrap, 'linux.tar.gz');
   copyFileSync(guest.archive, included);
   assert.equal(hash(readFileSync(included)), guest.sha);
+  if (platform === 'darwin-arm64') {
+    const copy = join(bootstrap, 'linux-manifest.json');
+    copyFileSync(join(guest.path, 'manifest.json'), copy);
+    assert.equal(hash(readFileSync(copy)), guest.manifestSha256);
+    copyFileSync('scripts/product-guest-runtime.mjs', join(bootstrap, 'product-guest-runtime.mjs'));
+  }
   for (const file of [
     'product-environment.mjs',
     'product-pair.mjs',

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { guestFile } from './product-guest-runtime.mjs';
 
 const prefix = 'lib/node_modules/';
 const browser = prefix + '@omnioperator/omnicode/dist/web/';
@@ -86,10 +87,6 @@ export function visitRuntime(root, emit) {
   for (const name of ['omnicode', 'product-daemon', 'product-delivery'])
     dependency('@omnioperator/' + name, root);
   return { packages, edges };
-}
-
-function guestFile(key) {
-  return key.startsWith(prefix) && !key.startsWith(browser) && !/\.d\.[cm]?ts$/.test(key);
 }
 
 export function guestRuntimeChanged(root, files) {

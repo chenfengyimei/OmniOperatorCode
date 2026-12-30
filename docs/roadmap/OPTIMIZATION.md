@@ -1,5 +1,7 @@
 # 全链路优化与重构
 
+2026-12-31 追加 O10-Q：安装形态的 macOS VZ 客机运行时按包摘要自动同步。离线拒绝、重复同步保护和 Windows 默认路径已覆盖，真实 ARM64 客机重连仍需单独取证。
+
 起点为 `snapshot/pre-optimize-81acf23`，工作分支为 `optimize`。范围依据[架构依赖表](../architecture/DEPENDENCIES.md)、[第八阶段](PHASE8.md)和 [ADR-319](../decisions/README.md#adr-319-全链路优化分支与证据)。[逐项验证记录](../acceptance/OPTIMIZATION.md)区分当前实测、历史结果和待测项。各阶段原验收结论保持原样。
 
 ## 范围与进度
