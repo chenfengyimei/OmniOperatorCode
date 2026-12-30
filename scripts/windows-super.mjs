@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
+import { loseSetupReply } from './web-setup-receipt.mjs';
 
 const file = 'index.js';
 const objective = '创建 index.js 输出数字 42';
@@ -82,7 +83,7 @@ function reply(body, actions) {
   };
 }
 
-export async function exerciseSuper({ first, call, workspace, desktopPage }) {
+export async function exerciseSuper({ first, call, workspace, desktopPage, loseSetup = false }) {
   const actions = [],
     writes = [],
     preparations = [];
@@ -145,6 +146,7 @@ export async function exerciseSuper({ first, call, workspace, desktopPage }) {
       assert(result.ok, result.error);
       return { body: workbenchRequest(response), data: result.result };
     };
+    const recovered = loseSetup ? await loseSetupReply(page) : undefined;
     if (desktopPage) await page.reload({ waitUntil: 'commit' });
     else {
       await page.goto(pathToFileURL(first.file).href, { waitUntil: 'commit' });
@@ -153,6 +155,7 @@ export async function exerciseSuper({ first, call, workspace, desktopPage }) {
     const editor = page.locator('main .composer textarea');
     await editor.fill(objective);
     const { body, data } = await send('submit', () => editor.press('Enter'));
+    await recovered?.();
     assert.equal(body.family, 'super');
     assert.equal(body.mode, 'build');
     const turn = page.locator('main .thread .chat [data-turn="' + data.id + '"]');

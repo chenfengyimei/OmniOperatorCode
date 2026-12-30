@@ -264,13 +264,21 @@ export function bindWrite(project: { id: string; trust: number }, command: Write
 }
 export type WriteBinding = ReturnType<typeof bindWrite>;
 
+async function boundIntent(original: Pending, binding: WriteBinding, reply: RecentIntent) {
+  return (
+    reply.action === original.action &&
+    reply.key === original.key &&
+    reply.trust === binding.trust &&
+    Number.isSafeInteger(reply.at) &&
+    hasId(reply.hash) &&
+    reply.hash === (await binding.digest)
+  );
+}
+
 export async function verifiedIntent(original: Pending, binding: WriteBinding, reply: RecentIntent | null) {
   if (
     !reply ||
     !resolvedIntent(original, reply) ||
-    reply.trust !== binding.trust ||
-    !hasId(reply.hash) ||
-    !Number.isSafeInteger(reply.at) ||
     (reply.reference !== undefined && !hasId(reply.reference)) ||
     (reply.revision !== undefined && !Number.isSafeInteger(reply.revision))
   )
@@ -284,24 +292,45 @@ export async function verifiedIntent(original: Pending, binding: WriteBinding, r
     // The journal captures creation, not the current revision of the run.
     if (['create', 'submit', 'feedback'].includes(original.action) && reply.revision !== 1) return;
   }
-  return reply.hash === (await binding.digest) ? reply : undefined;
+  return (await boundIntent(original, binding, reply)) ? reply : undefined;
 }
 
 // The page may lose a response after the host has already accepted it.
 // Never repeat the command, guess by message text, or accept another key.
-export async function recoverIntent(request: Request, original: Pending, binding: WriteBinding) {
-  for (const delay of [0, 250, 750]) {
+export async function recoverIntent(
+  request: Request,
+  original: Pending,
+  binding: WriteBinding,
+  setup?: AbortSignal,
+) {
+  // The initial scan can commit before its reply makes it back to a new
+  // window. Keep observing that exact key during startup, never the write.
+  const preparing = original.action === 'prepareBuild' && !!setup;
+  const delays = preparing ? [0, 250, 750, 1500, 3000, 6000, 12000] : [0, 250, 750];
+  for (const delay of delays) {
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-    const { intent } = await request<{ intent: RecentIntent | null }>({
-      action: 'lookup',
-      intent: original.key,
-    }).catch((error: unknown) => {
+    if (setup?.aborted) return;
+    const { intent } = await request<{ intent: RecentIntent | null }>(
+      { action: 'lookup', intent: original.key },
+      setup,
+    ).catch((error: unknown) => {
       // Only retry a transient failed read. A refusal or a changed binding
       // must stop recovery immediately.
       if (error instanceof Error && error.message === 'UNAVAILABLE') return { intent: null };
+      if (
+        preparing &&
+        (error instanceof TypeError ||
+          (error instanceof Error && ['TimeoutError', 'NetworkError'].includes(error.name)))
+      )
+        return { intent: null };
       throw error;
     });
-    if (!intent || intent.state === 'checking') continue;
+    if (setup?.aborted) return;
+    if (!intent) continue;
+    if (intent.state === 'checking') {
+      if (preparing && !(await boundIntent(original, binding, intent))) return;
+      continue;
+    }
     return verifiedIntent(original, binding, intent);
   }
   return;

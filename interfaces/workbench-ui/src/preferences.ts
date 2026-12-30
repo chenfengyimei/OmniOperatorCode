@@ -24,11 +24,12 @@ type Original = { action: Change['action']; key: string; binding: WriteBinding }
 export function usePreferences(project: Project, request: Request, enabled: boolean) {
   const [value, set] = useState<Preferences>();
   const [problem, report] = useState('');
-  const [busy, working] = useState(false);
+  const [writing, working] = useState<Change['action']>();
   const [pending, review] = useState(false);
   const [epoch, reload] = useState(0);
   const running = useRef(false);
   const original = useRef<Original | undefined>(undefined);
+  const lifetime = useRef<AbortController | undefined>(undefined);
   const read = useCallback(() => request<Preferences>({ action: 'preferences' }), [request]);
   const update = useCallback(
     (next: Preferences) => set((old) => (!old || old.revision <= next.revision ? next : old)),
@@ -36,32 +37,34 @@ export function usePreferences(project: Project, request: Request, enabled: bool
   );
   useEffect(() => {
     if (!enabled) return;
-    let live = true;
+    const controller = new AbortController();
+    lifetime.current = controller;
     const sync = () => {
       if (document.hidden || running.current) return;
       void read().then(
         (next) => {
-          if (live) {
+          if (!controller.signal.aborted) {
             update(next);
             report((current) => (current === 'UNAVAILABLE' ? '' : current));
           }
         },
         () => {
-          if (live) report('UNAVAILABLE');
+          if (!controller.signal.aborted) report('UNAVAILABLE');
         },
       );
     };
     sync();
     document.addEventListener('visibilitychange', sync);
     return () => {
-      live = false;
+      controller.abort();
       document.removeEventListener('visibilitychange', sync);
     };
   }, [enabled, read, update]);
   async function write(command?: Change) {
     if (!enabled || running.current || (command && original.current)) throw Error('REVIEW');
     running.current = true;
-    working(true);
+    working(command?.action ?? original.current?.action);
+    const setup = command?.action === 'prepareBuild' ? lifetime.current?.signal : undefined;
     try {
       if (command) {
         original.current = { action: command.action, key: command.key, binding: bindWrite(project, command) };
@@ -76,14 +79,14 @@ export function usePreferences(project: Project, request: Request, enabled: bool
       }
       const prior = original.current;
       if (!prior) throw Error('REVIEW');
-      const receipt = await recoverIntent(request, prior, prior.binding).catch(() => undefined);
+      const receipt = await recoverIntent(request, prior, prior.binding, setup).catch(() => undefined);
       if (!receipt) throw Error('REVIEW');
       original.current = undefined;
       if (receipt.state === 'declined') throw Error(receipt.reason ?? 'INVALID');
       return receipt;
     } finally {
       review(!!original.current);
-      working(false);
+      working(undefined);
       running.current = false;
     }
   }
@@ -117,7 +120,18 @@ export function usePreferences(project: Project, request: Request, enabled: bool
       await read().then(update, () => {});
     }
   }
-  return { enabled, value, problem, busy: busy || pending, change, write, check, pending, epoch };
+  return {
+    enabled,
+    value,
+    problem,
+    busy: !!writing || pending,
+    preparing: writing === 'prepareBuild',
+    change,
+    write,
+    check,
+    pending,
+    epoch,
+  };
 }
 export type ProfileControls = ReturnType<typeof usePreferences> & {
   build: AutoBuild;

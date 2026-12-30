@@ -205,13 +205,15 @@ export function Composer({
                   title={en ? 'Check again' : '重新核对'}
                   disabled={preparation.buildCheck.status === 'checking'}
                   onClick={() => {
+                    if (props.build.checkReceipt) return void props.build.checkReceipt();
                     if (props.build.enabled) preparation.recheckDefaults();
                     void preparation.checkBuild();
                   }}
                 >
                   <Icon name="refresh" size={15} />
+                  {props.build.checkReceipt && (en ? 'Check again' : '重新核对')}
                 </button>
-                {buildState === 'model' ? (
+                {props.build.checkReceipt ? null : buildState === 'model' ? (
                   <button type="button" className="outline" onClick={props.connectModel}>
                     {en ? 'Connect model' : '连接模型'}
                   </button>

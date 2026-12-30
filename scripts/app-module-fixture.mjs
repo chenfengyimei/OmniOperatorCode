@@ -88,16 +88,29 @@ export async function openModuleDesktop(root, executable, workspace) {
       'web',
       build,
     );
-    async function reopen(browser, turn, summary, capture) {
+    async function reopen(browser, turn, summary, capture, expected) {
       async function verify(tab, source) {
         assert.equal(await tab.locator('meta[name=workbench]').getAttribute('content'), build);
         const session = tab.locator('.rail [data-session="' + turn.session + '"]');
         await session.waitFor();
         if ((await session.getAttribute('aria-current')) !== 'page') await session.click();
-        const answer = tab
-          .locator('main .chat [data-turn="' + turn.run + '"]')
-          .getByText(summary, { exact: false });
+        const current = tab.locator('main .chat [data-turn="' + turn.run + '"]');
+        const answer = current.getByText(summary, { exact: false });
         await answer.waitFor({ timeout: 12000 });
+        // Main's answer may arrive before either the file summary or the
+        // independently restored Worker pane. Verify the actual assignment.
+        const changes = current.locator('.change-summary li bdi');
+        await changes.first().waitFor({ timeout: 12000 });
+        if (expected.files)
+          assert.deepEqual((await changes.allTextContents()).sort(), [...expected.files].sort());
+        const worker = tab.locator('#inspector .pane-worker:visible .worker-chat');
+        await worker.locator('.worker-identity').getByTitle(expected.workerId, { exact: true }).waitFor();
+        const report = worker.locator('[data-turn="' + expected.run + '"]').getByText(expected.report);
+        await report.waitFor({ timeout: 12000 });
+        await worker.locator('.composer textarea:enabled').waitFor();
+        await report.scrollIntoViewIfNeeded();
+        const latest = tab.locator('main button.latest');
+        if (await latest.isVisible()) await latest.click();
         await answer.scrollIntoViewIfNeeded();
         await capture(tab, source + '-restored');
       }

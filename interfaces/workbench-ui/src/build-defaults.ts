@@ -28,7 +28,7 @@ export function useBuildDefaults(
   const model = snapshot?.model?.revision;
   // biome-ignore lint/correctness/useExhaustiveDependencies: model and receipt revisions invalidate the host projection.
   useEffect(() => {
-    if (!enabled || index === undefined || profile.pending) return;
+    if (!enabled || index === undefined || profile.pending || profile.preparing) return;
     let stopped = false,
       mismatches = 0,
       timer: number | undefined;
@@ -63,6 +63,7 @@ export function useBuildDefaults(
           try {
             await prepare(next.stamp);
           } catch {
+            if (stopped) return;
             // Another window may have installed the exact same defaults.
             // Look up the new state once, without issuing another write.
             const current = await request<BuildDefaults>({ action: 'buildDefaults' });
@@ -82,7 +83,7 @@ export function useBuildDefaults(
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [request, enabled, index, model, revision, profile.epoch, profile.pending]);
+  }, [request, enabled, index, model, revision, profile.epoch, profile.pending, profile.preparing]);
   async function rescan() {
     if (
       !enabled ||
@@ -103,5 +104,13 @@ export function useBuildDefaults(
       show('error');
     }
   }
-  return { enabled, state: profile.pending ? 'review' : state, check, rescan };
+  // A scan event can publish a new index before the original setup receipt.
+  // Neither composer may use that new index as acknowledgement of the write.
+  return {
+    enabled,
+    state: profile.pending ? 'review' : profile.preparing ? 'prepare' : state,
+    check,
+    checkReceipt: profile.pending ? profile.check : undefined,
+    rescan,
+  };
 }

@@ -128,5 +128,6 @@ export type AutoBuild = {
   enabled: boolean;
   state: BuildDefaults['state'] | 'starter' | 'error' | undefined;
   check: () => void;
+  checkReceipt: (() => Promise<void>) | undefined;
   rescan: () => Promise<void>;
 };

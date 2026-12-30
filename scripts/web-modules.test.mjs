@@ -31,6 +31,7 @@ import { engineeringSource } from '../product/composition/dist/main.js';
 import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
 import { observeMessages, readWorkerThread } from '../product/composition/dist/worker-thread.js';
 import { fileTools, fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
+import { loseSetupReply } from './web-setup-receipt.mjs';
 
 const initial =
   process.argv[2] === '--dedicated-guest'
@@ -1251,6 +1252,10 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     const opened = await client.projects.open({ path });
     const { generation } = await workbench({ project, trust, generation: 0, body: { action: 'open' } }, root);
     const call = (body) => workbench({ project, trust, generation, body }, root);
+    // The desktop is already open and can prepare the project as soon as
+    // modelConfigure publishes its event, before the browser even starts.
+    const loseSetup = dedicated && process.env.OMNI_MODULE_LOST_SETUP === '1';
+    let recovered = desktop && loseSetup ? await loseSetupReply(page) : undefined;
     await call({
       action: 'modelConfigure',
       provider: 'local',
@@ -1284,8 +1289,10 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         } catch {}
       });
     const editor = page.locator('main .composer textarea');
-    if (desktop) await page.reload({ waitUntil: 'load' });
-    else {
+    if (desktop) {
+      if (!loseSetup) await page.reload({ waitUntil: 'load' });
+    } else {
+      if (loseSetup) recovered = await loseSetupReply(page);
       await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
       // The one-time launch file transfers to the HTTP workbench.
       await page.waitForURL((url) => url.origin === web.origin, { waitUntil: 'load' });
@@ -1313,6 +1320,10 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         editor.press('Enter').then(beforeSubmit),
       ]);
       assert.equal(command.family, 'super');
+      if (recovered) {
+        await recovered();
+        recovered = undefined;
+      }
       const { ok, result } = await response.json();
       assert(ok && result);
       if (response.request().postDataJSON().body.action === 'lookup') {
@@ -1807,7 +1818,12 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert(info.bridges.every((b) => b.verified));
       if (installed) {
         const settled = requests;
-        page = await installed.reopen(browser, next, summary, capture);
+        page = await installed.reopen(browser, next, summary, capture, {
+          workerId: probeOwner,
+          run: origin.id,
+          report: '页面样式已更新',
+          files: parallel ? [front, theme] : undefined,
+        });
         assert.deepEqual((await opened.inspect()).bridges, info.bridges);
         assert.equal(requests, settled, 'Opening a saved conversation ran the model again');
         for (const file of [...paths, theme]) assert.equal(disk(file), second[file]);

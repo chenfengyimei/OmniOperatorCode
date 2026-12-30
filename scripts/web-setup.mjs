@@ -21,6 +21,7 @@ import { startWeb } from '@omnioperator/web-gateway';
 import { chromium } from 'playwright-core';
 import { launchDocument } from '../services/web/dist/desktop.js';
 import { engineRegistration } from '../services/web/dist/directory.js';
+import { loseSetupReply } from './web-setup-receipt.mjs';
 
 for (const name of [
   'OPENCODE_GO_API_KEY',
@@ -649,8 +650,18 @@ try {
   await page.locator('.composer .send').click();
   await page.getByText(/等待时间太长/).waitFor();
   assert.equal(await field.inputValue(), '保持输入并等待自动配置');
+  stage = 'lost first setup response';
+  const recovered = await loseSetupReply(page, !empty);
   progress('ready');
-  await page.locator('.composer .send[data-preparing=false]:enabled').waitFor();
+  if (!empty) {
+    await page.locator('.build-preflight').filter({ hasText: '消息已保留' }).waitFor();
+    assert(await page.locator('.composer .send').isDisabled());
+    assert.equal(await button('配置构建环境').count(), 0);
+    await page.locator('.build-preflight').getByRole('button', { name: '重新核对' }).click();
+  }
+  await page.locator('.composer .send[data-preparing=false]:enabled').waitFor({ timeout: 10000 });
+  await recovered();
+  assert.equal(writes.filter((name) => name === 'prepareBuild').length, 1);
   assert.equal(await field.inputValue(), '保持输入并等待自动配置');
   assert(!writes.includes('submit') && !writes.includes('create'));
   assert.equal(await button('Super').getAttribute('aria-pressed'), 'true');

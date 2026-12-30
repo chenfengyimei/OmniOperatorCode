@@ -506,6 +506,55 @@ console.log('Web intent and delivery receipt correlation passed');
   );
   assert.equal(reads, 3);
   assert.equal(receipt?.state, 'accepted');
+  const setup = new AbortController();
+  for (const mismatch of [
+    { trust: 3 },
+    { action: 'scan' },
+    { key: randomUUID() },
+    { hash: '0'.repeat(64) },
+    { at: null },
+  ]) {
+    let attempts = 0;
+    const refused = await recoverIntent(
+      async () => {
+        assert.equal(++attempts, 1);
+        return { intent: { ...row, state: 'checking', ...mismatch } };
+      },
+      command,
+      binding,
+      setup.signal,
+    );
+    assert.equal(refused, undefined);
+  }
+  let networkReads = 0;
+  const accepted = await recoverIntent(
+    async (body) => {
+      assert.deepEqual(body, { action: 'lookup', intent: command.key });
+      if (++networkReads === 1) throw new TypeError('Failed to fetch');
+      return { intent: { ...row, state: 'accepted' } };
+    },
+    command,
+    binding,
+    setup.signal,
+  );
+  assert.equal(networkReads, 2);
+  assert.equal(accepted?.state, 'accepted');
+  // Closing the project while a lookup is in flight invalidates even an
+  // accepted result and must not continue reading from a different window.
+  const late = await recoverIntent(
+    async () => {
+      setup.abort();
+      return { intent: { ...row, state: 'accepted' } };
+    },
+    command,
+    binding,
+    setup.signal,
+  );
+  assert.equal(late, undefined);
+  assert.equal(
+    await recoverIntent(async () => assert.fail('read after close'), command, binding, setup.signal),
+    undefined,
+  );
   assert.equal(
     await recoverIntent(async () => ({ intent: { ...row, state: 'accepted', trust: 3 } }), command, binding),
     undefined,

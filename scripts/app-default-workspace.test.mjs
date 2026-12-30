@@ -238,7 +238,7 @@ try {
       checkConsole({ daemonPid, webPid: child.pid, execPath });
       if (superTest) {
         const { exerciseSuper } = await import('./windows-super.mjs');
-        await exerciseSuper({ first, call, workspace });
+        await exerciseSuper({ first, call, workspace, loseSetup: packaged });
         await stopWindow();
         break;
       }
