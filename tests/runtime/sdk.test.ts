@@ -1,24 +1,25 @@
 import { spawnSync } from 'node:child_process';
-import { test, expect } from 'vitest';
-import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRuntime, type HostConfig } from '@omnioperator/rt-composition';
-import { gateway } from '@omnioperator/rt-gateway';
 import type { ModelRequest, ToolPort } from '@omnioperator/rt-contracts';
+import { gateway } from '@omnioperator/rt-gateway';
+import { expect, test } from 'vitest';
 import {
-  mock,
+  answer,
+  assignment,
+  calls,
   definition,
   limits,
-  price,
+  mock,
   owner,
-  assignment,
-  tool,
   port,
-  answer,
-  calls,
+  price,
   settled,
+  tool,
 } from './fixtures.ts';
+
 function host(id: string, provider = mock(), client?: ToolPort): HostConfig {
   return {
     id,
@@ -389,7 +390,11 @@ test('a crashed Worker recovers an exclusive effect once across two new processe
   const run = () =>
     spawnSync(process.execPath, ['tests/runtime/worker-crash.mjs', directory, deadline], {
       encoding: 'utf8',
-      timeout: 10000,
+      // Windows hosted runners may cold-load the complete runtime while the
+      // full matrix is under CPU pressure. A timed-out child has status null,
+      // which hides whether recovery itself worked.
+      timeout: 30000,
+      windowsHide: true,
     });
   try {
     const first = run();
@@ -411,4 +416,4 @@ test('a crashed Worker recovers an exclusive effect once across two new processe
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-}, 35000);
+}, 95000);
