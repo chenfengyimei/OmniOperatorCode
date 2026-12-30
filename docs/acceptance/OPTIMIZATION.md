@@ -852,4 +852,4 @@ macOS ARM64、Node 24.16.0。工作流 7 项和候选及更新 14 项通过。�
 
 `52653316814` 在最新的 `b971dea` 上已通过 Windows 安装、默认工作区、无控制台后台进程、Super 读改命令测试、写回和 Main 总结。唯一失败发生在清理阶段，Playwright 的 Electron `app.close()` 未在 15 秒内返回，安装后的应用已经完成并保存目标文件。`scripts/app-fixture.mjs` 现在把关闭调用与有界等待分开，关闭 RPC 失去响应时按同一子进程执行强制回收，避免卸载和快捷方式检查被悬挂的测试传输阻塞。macOS `pnpm run app:smoke` 及脚本格式和检查通过。
 
-该修复需要在 `eda1498` 之后的最新提交上重新运行 Windows 原生安装专项。未把 `52653316814` 计为完整通过，也未把清理阶段失败改写为应用功能通过。
+随后在 [ad7057f Windows 专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52654972164) 重新运行并通过，Windows 2025 x64 用时 8 分 23 秒。安装器、Unicode 安装目录、桌面与开始菜单快捷方式、无终端 Electron、默认工作区、PowerShell 工具、读改测试、Main 总结、关闭、卸载和快捷方式清理全部通过。`52653316814` 保留为旧提交的清理失败记录，没有被改写。
