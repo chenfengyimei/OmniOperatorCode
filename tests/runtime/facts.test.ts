@@ -318,11 +318,20 @@ test('loopback SSE rejects the whole long call, meters its correction and reopen
   try {
     const client = (await rt.createAgent(cfg)).openSession('long');
     const id = client.submit('edit');
-    expect(await client.inspect(id)).toMatchObject({ state: 'completed', answer: 'checked' });
+    const result = await client.inspect(id);
+    const facts = readRunFacts(client, id);
+    const diagnostic = {
+      reason: result.reason,
+      step: result.step,
+      requests: server.seen.length,
+      attempts: facts.attempts.map((a) => a.state),
+      calls: facts.calls.map((c) => c.state),
+      submissions: submit.mock.calls.length,
+    };
+    expect(result, JSON.stringify(diagnostic)).toMatchObject({ state: 'completed', answer: 'checked' });
     expect(submit).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'same', { after: 'replacement' });
     expect(server.seen[1]?.messages.at(-1)?.content).toContain('16384');
     expect(JSON.stringify(server.seen)).not.toContain(oversized);
-    const facts = readRunFacts(client, id);
     expect(facts.usage.known).toMatchObject({ requests: 3, tokens: 36 });
     expect(facts.calls).toMatchObject([
       { state: 'not-submitted', rejected: 'LIMIT', rule: 'maxLength' },

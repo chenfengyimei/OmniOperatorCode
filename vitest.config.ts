@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
 const measurements = 'tests/performance/**/*.test.ts';
+const collaboration = 'tests/product/collaboration.test.ts';
 // On Windows runners the archive, terminal and signed web suites compete
 // for process startup and named pipes. Limit parallel test files, not coverage.
 const hostedWindows = process.platform === 'win32' && process.env['GITHUB_ACTIONS'] === 'true';
@@ -10,15 +11,21 @@ export default defineConfig({
     environment: 'node',
     // Preserve the fixed-load measurements in the same test run as the acceptance suite.
     reporters: process.env['GITHUB_ACTIONS'] === 'true' ? ['verbose'] : ['default'],
-    // Keep SQLite timing samples separate from one another and from the crash/restart suite.
+    // The full CLI/IPC collaboration suite holds several project hosts and
+    // a terminal open. Keep it apart from deadline-sensitive loopback I/O,
+    // then measure SQLite with no other projects running.
     projects: [
       {
         extends: true,
-        test: { name: 'checks', include: ['tests/**/*.test.ts'], exclude: [measurements] },
+        test: { name: 'checks', include: ['tests/**/*.test.ts'], exclude: [measurements, collaboration] },
       },
       {
         extends: true,
-        test: { name: 'performance', include: [measurements], sequence: { groupOrder: 1 }, maxWorkers: 1 },
+        test: { name: 'collaboration', include: [collaboration], sequence: { groupOrder: 1 } },
+      },
+      {
+        extends: true,
+        test: { name: 'performance', include: [measurements], sequence: { groupOrder: 2 }, maxWorkers: 1 },
       },
     ],
     // The Windows suite opens several independent project hosts in one

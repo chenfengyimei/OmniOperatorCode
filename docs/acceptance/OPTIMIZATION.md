@@ -888,3 +888,12 @@ macOS ARM64、Node 24.16.0。工作流 7 项和候选及更新 14 项通过。�
 
 - 在 `3c5320d` 上仅调整测试。GitHub 托管 Windows 的子进程上限改为 30 秒，用例总时限仍为 45 秒。其余环境保持 10 秒。增加固定阶段与耗时诊断，隐藏控制台，拒绝缺失退出码。未调整 3 秒调度检查、生产期限、强停条件或两次重开的任务、派遣、回执与账本断言。
 - macOS ARM64，Node.js 24.16.0、pnpm 11.25.0。改前和改后运行 `pnpm exec vitest run tests/owa/intervention.test.ts tests/resilience/restart.test.ts --maxWorkers=2 --reporter verbose` 均通过 24 项。根类型检查、`check:owa`、格式及 lint 通过。仅使用临时目录与脚本模型，未用本机结果推断 Windows 时延。
+
+## O05 与 O10-C 三平台接管和模型回环
+
+2026-12-30。两轮均为 `optimize` 默认手动矩阵，使用 Node.js 24.16.0 和 pnpm 11.25.0。Windows 安装专项另见[桌面关闭](#o08-windows-安装收尾与桌面关闭)。
+
+- [52661101867](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52661101867) 在 `c25c8b7` 三端通过。macOS ARM64、Linux x64、Windows 2025 x64 分别通过 1,766、1,742、1,737 项，跳过 42、66、71 项。Windows 两个接管切点耗时 1,975 和 2,481 毫秒，原生 PowerShell、默认工作区和 Edge 首轮 Super 写回与 Main 回复通过。
+- `61b8311` 在本机 macOS ARM64 的 `pnpm run verify` 通过 1,772 项，跳过 42 项。[52664188672](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52664188672) 的 macOS 和 Linux 分别通过 1,772 和 1,748 项，跳过 42 和 66 项。Windows 通过 1,742 项，跳过 71 项。接管用例都已通过，唯一失败出现在超长工具参数的 SSE 回环。执行状态为 failed，日志没有原因码，后续 Windows 原生工作台未运行。
+- Windows 上该回环耗时从 447 增至 17,743 毫秒，同组另一个持久化用例耗时 13,556 毫秒，两者均与 42,912 毫秒的终端协作用例重叠。为隔离竞争，常规检查完成后单独运行协作文件，再串行执行现有固定负载。失败诊断增加原因码、步骤、请求与提交次数及状态，不打印参数。保留 10 秒请求时限、调用次数、持久化、拒绝和重开断言。
+- 本机改动前后运行 `pnpm exec vitest run tests/runtime/facts.test.ts tests/runtime/loop.test.ts tests/product/collaboration.test.ts tests/owa/intervention.test.ts tests/performance --maxWorkers=2` 均为 6 个文件 112 项通过。根类型、格式与 lint 通过。未修改生产代码。
