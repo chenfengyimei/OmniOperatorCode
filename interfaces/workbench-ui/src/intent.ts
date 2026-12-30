@@ -256,7 +256,7 @@ export function bindWrite(project: { id: string; trust: number }, command: Write
     digest: sha256([
       project.id,
       project.trust,
-      command.action === 'modelConfigure'
+      command.action === 'modelConfigure' || command.action === 'externalSourceSave'
         ? { action: command.action, key: command.key, revision: command.revision }
         : command,
     ]).catch(() => undefined),

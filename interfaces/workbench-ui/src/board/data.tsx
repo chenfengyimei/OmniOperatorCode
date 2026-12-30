@@ -70,7 +70,7 @@ export const destinations: [Page, IconName, string, string][] = [
   ['collaboration', 'arcs', '协作', 'Collaboration'],
 ];
 export function parent(page: Page): Page {
-  return page === 'chat' ? 'chat' : 'board';
+  return page === 'chat' || page === 'events' ? page : 'board';
 }
 export function usePage<T extends Filter>(
   ctx: Pick<Board, 'request' | 'epoch' | 'cursor' | 'project' | 'generation'>,

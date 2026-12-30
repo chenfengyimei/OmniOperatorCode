@@ -202,7 +202,7 @@ export function createGitHubWebhookAdapter(options: { source: string; secret: st
   };
 }
 
-async function readBody(request: IncomingMessage, max: number) {
+export async function readBody(request: IncomingMessage, max: number) {
   const declared = request.headers['content-length'];
   if (declared !== undefined) {
     requireThat(typeof declared === 'string' && /^(?:0|[1-9]\d*)$/.test(declared), 'INVALID');

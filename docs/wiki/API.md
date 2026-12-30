@@ -2,13 +2,14 @@
 
 ## 入口选择
 
-产品提供三类入口，它们的权限和用途不同。
+按用途选择入口。工作台和渠道使用独立的认证机制。
 
 | 入口 | 用途 | 是否适合网页直连 |
 | --- | --- | --- |
 | 本机 IPC 和 `@omnioperator/product-sdk` | 产品会话、运行、事件、审批、模型和项目操作 | 由工作台或受信本机客户端使用 |
 | `workbench.v1` | 工作台分页、差异、工具链、布局和状态投影 | 通过本机网关使用 |
 | 临时 HTTP API | 有限的脱敏只读查询和事件流 | 只监听 `127.0.0.1`，默认关闭 |
+| [外部委托事件](Webhooks.md) | 签名回调或本机 SDK `webhook.v1`，支持同一来源投给多个会话 | 供服务端使用，不接受浏览器跨域请求 |
 
 浏览器和桌面 App 不持有宿主凭证。请不要把守护进程 IPC、一次性令牌或本机端口暴露到局域网。
 
@@ -56,6 +57,8 @@ const response = await fetch(apiUrl + '/rpc', {
 事件流使用 Server-Sent Events。`Last-Event-ID` 必须是非负整数，服务端会从该序号后继续读取。事件采用 `visibleEvent` 投影，不包含原始正文。TTL 到期、调用 `close` 或连接断开后，服务端结束流。
 
 ## 工作台协议
+
+WB 1.44 在本机直连工作台增加信息源目录 `externalSources` 和按游标读取的 `externalEvents`。创建、编辑、暂停、删除、订阅和立即运行分别由项目宿主核对操作键和版本。接入指引见[留言板推送示例](Webhooks.md#留言板推送示例)，字段见 [WB 1.44](../roadmap/phase7/CONTRACTS.md#wb-144--外部委托事件)。
 
 `workbench.v1` 使用项目 ID、授信修订和代次绑定请求。工作台 SDK 的 `workbench(params, root)` 只负责构造 JSON-RPC 请求并通过本机传输发送。页面、差异、工具链和布局命令的完整联合类型位于 `@omnioperator/wb-contracts`，不要手写未登记的命令。
 

@@ -249,6 +249,7 @@ export async function startDaemon(root = home()) {
     return p;
   }
   const shared = globalModels(root);
+  const resumeExternal = new Set<string>();
   function dormant(project: string, migrate = false) {
     const p = registered(project);
     const directory = join(root, 'projects', p.id);
@@ -258,6 +259,8 @@ export async function startDaemon(root = home()) {
     );
     return storedProject(join(directory, 'product.sqlite'), p.id, (saved, reader) => {
       requireThat(saved.id === p.id && saved.path === p.path && saved.identity === p.identity, 'DENIED');
+      if (migrate && saved.trusted && reader.get<number>('external-runtime', 'active') === saved.revision)
+        resumeExternal.add(p.id);
       if (migrate && saved.trusted) importLegacyModels(shared, p.id, saved.revision, reader);
     });
   }
@@ -434,6 +437,13 @@ export async function startDaemon(root = home()) {
       }
     }
     stop = await listen(root, key(root, true), dispatch);
+    for (const project of resumeExternal) {
+      try {
+        route(project);
+      } catch {
+        lastDiagnostics.set(project, 'external listener unavailable');
+      }
+    }
   } catch (e) {
     db.close();
     throw e;

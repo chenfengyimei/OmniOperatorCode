@@ -227,6 +227,20 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     const body = JSON.parse(data);
     assert.equal(req.url, '/v1/chat/completions');
     assert(!req.headers.authorization);
+    if (data.includes('【外部事件 · 模块留言】')) {
+      assert(!body.tools);
+      assert.match(body.messages[0].content, /developer/);
+      assert.match(body.messages[0].content, /untrusted external notification/);
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      for (const frame of [
+        { choices: [{ index: 0, delta: { content: '已在开发会话中收到留言。' }, finish_reason: null }] },
+        { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+        { choices: [], usage: { prompt_tokens: 32, completion_tokens: 8, total_tokens: 40 } },
+      ])
+        res.write('data: ' + JSON.stringify(frame) + '\n\n');
+      res.end('data: [DONE]\n\n');
+      return;
+    }
     const lookups = body.tools?.some((t) => t.function.name === 'list_worker_sessions');
     if (lookups) {
       assert.match(body.messages[0].content, /Main in Super mode, answering/);
@@ -2169,6 +2183,59 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       'Independent Worker reports before integration, unchanged files mid-run, actionable badges across pages, and per-Worker running filters until completion passed.',
     );
     await capture('budget-six');
+    {
+      const { dispatchWebhook } = await import('@omnioperator/product-sdk/webhook-v1');
+      const listWorkers = async () =>
+        (await call({ action: 'sessionDirectory', after: 0, watermark: 0 })).workers;
+      const member = (await listWorkers()).find(
+        (w) => w.run === many.job.id && w.role === 'developer' && w.workerId && !w.recycled,
+      );
+      assert(member);
+      const source = await call({
+        action: 'externalSourceSave',
+        key: crypto.randomUUID(),
+        name: '模块留言',
+        adapter: 'custom',
+        kind: 'board',
+        source: 'reviews',
+        path: '/module',
+        description: '交付反馈',
+      });
+      await call({
+        action: 'externalSubscribe',
+        source: source.id,
+        key: crypto.randomUUID(),
+        session: member.id,
+        revision: 0,
+      });
+      const recipient = (await listWorkers()).find((w) => w.id === member.id);
+      assert(recipient.linked && recipient.linked !== member.session);
+      const delivery = {
+        kind: 'board',
+        source: 'reviews',
+        deliveryId: 'module-1',
+        event: { text: '请查看论坛中的留言' },
+        receivedAt: Date.now(),
+      };
+      const firstDelivery = await dispatchWebhook(root, { project, delivery });
+      const target = firstDelivery.submissions[0];
+      assert.equal(target.session, recipient.linked);
+      assert.equal((await p.run(target.run).result(AbortSignal.timeout(8000))).state, 'completed');
+      assert.deepEqual(firstDelivery, await dispatchWebhook(root, { project, delivery }));
+      const [message] = (await call({ action: 'externalEvents', after: 0 })).items;
+      assert.equal(message.targets[0].worker, member.id);
+      assert.equal(message.targets[0].state, 'completed');
+      await button('外部委托事件', page.locator('.rail')).click();
+      const eventPage = page.getByTestId('external-events');
+      await button('接收记录', eventPage).click();
+      await eventPage.locator('article button').filter({ hasText: '已完成' }).click();
+      await page
+        .locator('.pane-worker:visible')
+        .getByText('已在开发会话中收到留言。', { exact: true })
+        .first()
+        .waitFor();
+      console.log('External event routed once to an existing development Worker and opened its own thread.');
+    }
     console.log(
       'Full permission still asked for 5 to 6. Main answered while waiting, only one decision was submitted on loss, six module streams overlapped, and all files were saved.',
     );

@@ -105,6 +105,7 @@ export type WebCommand =
       };
       family?: 'super' | 'direct';
       budgetPrompt?: true;
+      externalAccess?: true;
     }
   | {
       action: 'control';
@@ -1324,6 +1325,58 @@ export type WebCommand =
       session: string;
       after: number;
       watermark: number;
+    }
+  | {
+      action: 'externalSources';
+    }
+  | {
+      action: 'externalEvents';
+      after: number;
+    }
+  | {
+      action: 'externalSourceSave';
+      key: string;
+      id?: string;
+      revision?: number;
+      name: string;
+      kind: string;
+      source: string;
+      adapter: 'github' | 'hmac' | 'qq' | 'feishu' | 'agent' | 'custom' | 'url';
+      path: string;
+      description: string;
+      state?: 'active' | 'paused';
+      schedule?: string;
+      worker?: string;
+      task?: string;
+      url?: string;
+      secret?: string;
+    }
+  | {
+      action: 'externalSourceChange';
+      key: string;
+      id: string;
+      revision: number;
+      state: 'pause' | 'resume' | 'delete';
+    }
+  | {
+      action: 'externalSubscribe';
+      key: string;
+      source: string;
+      session: string;
+      revision: number;
+    }
+  | {
+      action: 'externalUnsubscribe';
+      key: string;
+      source: string;
+      session: string;
+      revision: number;
+    }
+  | {
+      action: 'externalRun';
+      key: string;
+      id: string;
+      revision: number;
     };
 
 export interface ModelScope {
@@ -1488,6 +1541,100 @@ export interface ModelScope {
     promptUnits: number;
     contextUnits: number | null;
   } | null;
+}
+
+export interface ExternalRegistry {
+  project: string;
+  trust: number;
+  generation: number;
+  /**
+   * @minItems 0
+   * @maxItems 4096
+   */
+  sources: {
+    name: string;
+    kind: string;
+    source: string;
+    adapter: 'github' | 'hmac' | 'qq' | 'feishu' | 'agent' | 'custom' | 'url';
+    path: string;
+    description: string;
+    state: 'active' | 'paused';
+    schedule?: string;
+    worker?: string;
+    task?: string;
+    url?: string;
+    id: string;
+    revision: number;
+    secretConfigured: boolean;
+    endpoint?: string;
+    producer?: string;
+    lastRun?: string;
+    lastState?:
+      | 'queued'
+      | 'approval'
+      | 'paused'
+      | 'running'
+      | 'completed'
+      | 'cancelled'
+      | 'failed'
+      | 'review';
+    issue?: string;
+    nextAt?: number;
+  }[];
+  /**
+   * @minItems 0
+   * @maxItems 16384
+   */
+  subscriptions: {
+    id: string;
+    source: string;
+    session: string;
+    revision: number;
+    worker?: string;
+  }[];
+}
+
+export interface ExternalHistory {
+  project: string;
+  trust: number;
+  generation: number;
+  cursor: number;
+  /**
+   * @minItems 0
+   * @maxItems 16
+   */
+  items: {
+    id: string;
+    source: string;
+    name: string;
+    description: string;
+    kind: string;
+    provider: string;
+    deliveryId: string;
+    receivedAt: number;
+    content: string;
+    state: 'received' | 'delivered' | 'failed' | 'partial';
+    truncated: boolean;
+    producer?: string;
+    /**
+     * @minItems 0
+     * @maxItems 16384
+     */
+    targets: {
+      session: string;
+      worker?: string;
+      run?: string;
+      state?: 'queued' | 'approval' | 'paused' | 'running' | 'completed' | 'cancelled' | 'failed' | 'review';
+      reason?: string;
+    }[];
+  }[];
+  next: number | null;
+}
+
+export interface ExternalReceipt {
+  id: string;
+  revision: number;
+  duplicate?: boolean;
 }
 
 export interface SessionDirectory {

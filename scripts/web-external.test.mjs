@@ -1,0 +1,427 @@
+// Real SQLite, project host and loopback HTTP. Only the vault and the
+// upstream HTTPS document are fixtures. Never contact a provider in CI.
+import assert from 'node:assert/strict';
+import { createHash, createHmac, createPrivateKey, randomUUID, sign, verify } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { parseLocal } from '@omnioperator/product-core';
+import { projectHost, identify } from '@omnioperator/product-host';
+import { externalHttp } from '../services/daemon/dist/external-http.js';
+import { agentCommand } from '../product/composition/dist/external-tools.js';
+import { changeExternal, nextTime } from '../product/composition/dist/external-events.js';
+import { openJournal } from '@omnioperator/product-store';
+
+const secret = 'temporary-only-' + randomUUID();
+const source = (adapter = 'hmac', options = {}) => ({
+  action: 'externalSourceSave',
+  key: randomUUID(),
+  adapter,
+  name: '留言板',
+  source: 'site',
+  kind: 'website',
+  description: '网站留言',
+  path: '/hooks/posts',
+  ...options,
+});
+const inbox = { action: 'externalEvents', after: 0 };
+const directory = { action: 'externalSources' };
+const change = (s, state) => ({
+  action: 'externalSourceChange',
+  key: randomUUID(),
+  id: s.id,
+  revision: s.revision,
+  state,
+});
+const execute = (s) => ({ action: 'externalRun', key: randomUUID(), id: s.id, revision: s.revision });
+const subscribe = (s, session) => ({
+  action: 'externalSubscribe',
+  key: randomUUID(),
+  source: s.id,
+  session,
+  revision: 0,
+});
+async function fixture(
+  fn,
+  read = async () => {
+    throw Error('unexpected network');
+  },
+) {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'external-test-')));
+  const root = join(base, 'state'),
+    path = join(base, 'workspace');
+  mkdirSync(root);
+  mkdirSync(path);
+  const initial = { ...identify(path, root), id: randomUUID(), revision: 1, trusted: false };
+  const vault = new Map();
+  let host, trust, generation;
+  const request = async (method, params) =>
+    host.handle(
+      parseLocal({ method, params: { project: initial.id, ...params }, id: randomUUID(), jsonrpc: '2.0' }),
+    );
+  const web = async (body) => request('workbench.v1', { body, trust, generation });
+  async function restart() {
+    await host?.close();
+    host = projectHost(
+      root,
+      root,
+      initial,
+      {
+        read: (key) => vault.get(key),
+        store: (key, value) => vault.set(key, value),
+        remove: (key) => vault.delete(key),
+      },
+      { ...externalHttp, read },
+    );
+    if (!trust)
+      trust = (await request('projects.trust', { trusted: true, revision: 1, key: randomUUID() })).revision;
+    generation = 0;
+    generation = (await web({ action: 'open' })).generation;
+  }
+  try {
+    await restart();
+    await fn({ web, request, restart, vault, trust, root });
+  } finally {
+    await host?.close();
+    rmSync(base, { recursive: true, force: true });
+  }
+}
+const post = async (url, headers, body) =>
+  fetch(url, {
+    method: 'POST',
+    headers: { ...headers, 'content-type': 'application/json', connection: 'close' },
+    body,
+  });
+function send(url, id, text, key = secret) {
+  const body = JSON.stringify({ text });
+  const mac = createHmac('sha256', key)
+    .update(id + '\n' + body)
+    .digest('hex');
+  return post(url, { 'x-signature-256': 'sha256=' + mac, 'x-delivery-id': id }, body);
+}
+test('active signed routes survive restart, preserve delivery identity and stop on pause, delete or grant loss', async () => {
+  await fixture(async ({ web, request, restart, vault, trust, root }) => {
+    const first = await web(source('hmac', { secret }));
+    const registry = await web(directory);
+    assert(!JSON.stringify(registry).includes(secret));
+    const { endpoint } = registry.sources[0];
+    assert.match(endpoint, /^http:\/\/127\.0\.0\.1:\d+\/hooks\/posts$/);
+    assert.equal((await send(endpoint, '001', 'hello', 'wrong')).status, 401);
+    assert.equal((await send(endpoint, '001', 'hello')).status, 200);
+    const edited = await web(source('hmac', { ...first, name: '留言板更新' }));
+    assert.equal((await web(directory)).sources[0].secretConfigured, true);
+    await assert.rejects(web(change(first, 'pause')), /CONFLICT/);
+    await restart();
+    assert.equal((await web(directory)).sources[0].endpoint, endpoint);
+    assert.equal((await send(endpoint, '001', 'hello')).status, 200);
+    assert.equal((await send(endpoint, '001', 'different')).status, 400);
+    assert.equal((await web(inbox)).items.length, 1);
+    const paused = await web(change(edited, 'pause'));
+    await assert.rejects(send(endpoint, '002', 'after pause'));
+    const resumed = await web(change(paused, 'resume'));
+    assert.equal((await web(directory)).sources[0].endpoint, endpoint);
+    const rotated = await web(source('hmac', { ...resumed, secret: secret + '-2' }));
+    assert.equal(vault.size, 1);
+    assert.equal((await send(endpoint, '002', 'old')).status, 401);
+    assert.equal((await send(endpoint, '002', 'new', secret + '-2')).status, 200);
+    await web(change(rotated, 'delete'));
+    assert.equal(vault.size, 0);
+    await assert.rejects(send(endpoint, '003', 'after deletion'));
+    assert.equal((await web(inbox)).items.length, 2);
+    await assert.rejects(
+      request('webhook.v1', {
+        key: randomUUID(),
+        delivery: {
+          kind: 'website',
+          source: 'site',
+          deliveryId: '004',
+          receivedAt: Date.now(),
+          event: { text: 'no fallback' },
+        },
+      }),
+      /DENIED/,
+    );
+    await web(source('hmac', { secret, source: 'other' }));
+    await request('projects.trust', { revision: trust, trusted: false, key: randomUUID() });
+    await assert.rejects(send(endpoint, '005', 'revoked'));
+    await assert.rejects(web(inbox), /DENIED/);
+    for (const file of ['product.sqlite', 'product.sqlite-wal'])
+      assert(!readFileSync(join(root, file)).includes(Buffer.from(secret)));
+  });
+});
+test('a closed target is recorded separately and cannot block another session or duplicate a run', async () => {
+  await fixture(async ({ web, request }) => {
+    const item = await web(source('custom', { secret }));
+    const create = (title) => request('conversations.create', { key: randomUUID(), title });
+    const first = await create('First'),
+      second = await create('Second');
+    const sub = await web(subscribe(item, first.id));
+    await web(subscribe(item, second.id));
+    await request('conversations.change', {
+      key: randomUUID(),
+      session: first.id,
+      revision: first.revision,
+      action: 'archive',
+    });
+    const { endpoint } = (await web(directory)).sources[0];
+    const replies = await Promise.all([send(endpoint, 'one', 'hello'), send(endpoint, 'one', 'hello')]);
+    assert.deepEqual(
+      replies.map((r) => r.status),
+      [200, 200],
+    );
+    const history = await web(inbox);
+    assert.equal(history.items.length, 1);
+    assert.equal(history.items[0].state, 'partial');
+    assert.equal(history.items[0].targets.find((t) => t.session === first.id).reason, 'CONFLICT');
+    assert(history.items[0].targets.find((t) => t.session === second.id).run);
+    assert.equal((await request('runs.list', {})).length, 1);
+    await web({ ...subscribe(item, first.id), action: 'externalUnsubscribe', revision: sub.revision });
+    assert.equal((await web(directory)).subscriptions.length, 1);
+  });
+});
+test('signed GitHub, Feishu and QQ fixtures normalize to the same inbox, challenges do not dispatch', async () => {
+  await fixture(async ({ web }) => {
+    for (const adapter of ['github', 'feishu', 'qq'])
+      await web(source(adapter, { kind: adapter, source: adapter, path: '/hooks/' + adapter, secret }));
+    const registry = await web(directory);
+    const url = (key) => registry.sources.find((s) => s.adapter === key).endpoint;
+    const gh = JSON.stringify({
+      action: 'opened',
+      repository: { full_name: 'test/example' },
+      pull_request: { title: 'Pull request', number: 42, body: 'Changes' },
+    });
+    const headers = {
+      'x-github-event': 'pull_request',
+      'x-hub-signature-256': 'sha256=' + createHmac('sha256', secret).update(gh).digest('hex'),
+    };
+    assert.equal((await post(url('github'), headers, gh)).status, 200);
+    assert.equal((await post(url('github'), { ...headers, 'x-github-event': 'issues' }, gh)).status, 200);
+    const ts = String(Math.floor(Date.now() / 1000));
+    const lark = (row) => {
+      const data = JSON.stringify(row),
+        nonce = randomUUID();
+      const signature = createHash('sha256')
+        .update(ts + nonce + secret)
+        .update(data)
+        .digest('hex');
+      return post(
+        url('feishu'),
+        { 'x-lark-signature': signature, 'x-lark-request-nonce': nonce, 'x-lark-request-timestamp': ts },
+        data,
+      );
+    };
+    assert.deepEqual(await (await lark({ type: 'url_verification', challenge: 'proof' })).json(), {
+      challenge: 'proof',
+    });
+    assert.equal(
+      (
+        await lark({
+          header: { event_id: 'message-1', event_type: 'im.message.receive_v1' },
+          event: { message: { content: JSON.stringify({ text: '飞书留言' }) } },
+        })
+      ).status,
+      200,
+    );
+    const key = createPrivateKey({
+      format: 'der',
+      type: 'pkcs8',
+      key: Buffer.concat([
+        Buffer.from('302e020100300506032b657004220420', 'hex'),
+        Buffer.from(secret.slice(0, 32)),
+      ]),
+    });
+    const fromQQ = (body) =>
+      post(
+        url('qq'),
+        {
+          'x-signature-timestamp': ts,
+          'x-signature-ed25519': sign(null, Buffer.from(ts + body), key).toString('hex'),
+        },
+        body,
+      );
+    const validate = JSON.stringify({ op: 13, d: { event_ts: ts, plain_token: 'challenge' } });
+    assert.equal((await post(url('qq'), {}, validate)).status, 401);
+    const challenge = await fromQQ(validate);
+    assert.deepEqual(await (await fromQQ(JSON.stringify({ op: 1, d: 5 }))).json(), { op: 11, d: 5 });
+    assert(
+      verify(
+        null,
+        Buffer.from(ts + 'challenge'),
+        key,
+        Buffer.from((await challenge.json()).signature, 'hex'),
+      ),
+    );
+    const qq = JSON.stringify({ op: 0, t: 'C2C_MESSAGE_CREATE', d: { id: 'qq-msg', content: 'QQ 留言' } });
+    const signature = sign(null, Buffer.from(ts + qq), key).toString('hex');
+    const qqHeaders = { 'x-signature-timestamp': ts, 'x-signature-ed25519': signature };
+    assert.equal((await post(url('qq'), qqHeaders, qq + ' ')).status, 401);
+    assert.deepEqual(await (await post(url('qq'), qqHeaders, qq)).json(), { op: 12, d: 0 });
+    const items = (await web(inbox)).items;
+    assert.deepEqual(
+      items.map((x) => x.content),
+      ['QQ 留言', '飞书留言', 'test/example #42 opened\nPull request\nChanges'],
+    );
+  });
+});
+test('HTTPS pulls deduplicate documents and discard stale reads across pause and restart', async () => {
+  let reads = 0;
+  const gate = Promise.withResolvers();
+  await fixture(
+    async ({ web, restart }) => {
+      const s = await web(source('url', { url: 'https://example.com/board' }));
+      for (const url of ['http://example.org', 'https://example.org/?token=test', 'https://a:b@example.com'])
+        await assert.rejects(web(source('url', { ...s, url })));
+      for (let i = 0; i < 2; i++) {
+        await web(execute(s));
+        await delay(20);
+        assert.equal((await web(inbox)).items.length, 1);
+        assert.equal((await web(directory)).sources[0].issue, undefined);
+      }
+      await web(execute(s));
+      const paused = await web(change(s, 'pause'));
+      gate.resolve('late result');
+      await delay(20);
+      assert.equal((await web(inbox)).items.length, 1);
+      const resumed = await web(change(paused, 'resume'));
+      await web(execute(resumed));
+      await restart();
+      await delay(20);
+      assert.equal(reads, 4);
+      assert.equal((await web(directory)).sources[0].issue, 'INTERRUPTED');
+    },
+    async () => {
+      reads++;
+      if (reads === 3) return gate.promise;
+      if (reads === 4) return new Promise(() => {});
+      return 'first';
+    },
+  );
+  for (const address of ['127.0.0.1', '169.254.169.254', '192.168.1.1', '10.0.0.1', '172.16.0.2', '[::1]'])
+    await assert.rejects(externalHttp.read('https://' + address, AbortSignal.timeout(500)), /DENIED/);
+  const now = new Date(2026, 2, 1, 9, 0).getTime();
+  assert.equal(nextTime(now, 'every:10'), now + 600000);
+  assert.equal(new Date(nextTime(now, '09:00')).getDate(), 2);
+});
+test('a restored website is an update, and nested JSON credentials never enter the inbox', async () => {
+  const values = ['one', 'two', 'two', 'one', JSON.stringify([{ api_key: secret }])];
+  await fixture(
+    async ({ web, restart }) => {
+      const s = await web(source('url', { url: 'https://example.com/news' }));
+      for (let i = 0; i < 5; i++) {
+        if (i === 2) await restart();
+        await web(execute(s));
+        await delay(10);
+      }
+      const history = await web(inbox);
+      assert.deepEqual(
+        history.items.map((e) => e.content),
+        ['[内容已脱敏]', 'one', 'two', 'one'],
+      );
+      assert.equal(new Set(history.items.map((e) => e.id)).size, 4);
+      assert(!JSON.stringify(history).includes(secret));
+    },
+    async () => values.shift(),
+  );
+});
+
+test('a reporter reads only deliveries in its current subscription, even across restart and unrelated traffic', async () => {
+  await fixture(async ({ web, request, restart }) => {
+    const report = await web(source('agent', { task: '汇总订阅消息' }));
+    const { producer } = (await web(directory)).sources[0];
+    await assert.rejects(web(subscribe(report, producer)), /CONFLICT/);
+    const board = await web(source('custom', { source: 'board' }));
+    await web(source('custom', { source: 'other', path: '/hooks/other' }));
+    const post = (source, text) =>
+      request('webhook.v1', {
+        key: randomUUID(),
+        delivery: {
+          kind: 'website',
+          source,
+          deliveryId: randomUUID(),
+          event: { text },
+          receivedAt: Date.now(),
+        },
+      });
+    const subscription = await web(subscribe(board, producer));
+    await post('board', 'old subscription');
+    await web({
+      ...subscribe(board, producer),
+      action: 'externalUnsubscribe',
+      revision: subscription.revision,
+    });
+    await web(subscribe(board, producer));
+    await post('board', 'current observation');
+    for (let i = 0; i < 17; i++) await post('other', 'unrelated');
+    await restart();
+    await web(execute(report));
+    const thread = await web({ action: 'thread', session: producer, after: 0, watermark: 0 });
+    const input = thread.items.find((t) => t.input.includes('汇总订阅消息')).input;
+    assert.match(input, /current observation/);
+    assert.doesNotMatch(input, /unrelated|old subscription/);
+    await web(change(report, 'delete'));
+    assert.equal((await web(directory)).subscriptions.length, 0);
+  });
+});
+test('Main management validates arguments and revisions, freezes credentials, and replays an action once', () => {
+  const base = mkdtempSync(join(tmpdir(), 'external-intent-'));
+  const p = { id: randomUUID(), revision: 1, trusted: true };
+  const db = openJournal(join(base, 'test.sqlite'), p.id);
+  try {
+    const command = (raw) => agentCommand(db, p, 'main', raw);
+    const raw = {
+      operation: 'create',
+      provider: 'daily',
+      adapter: 'agent',
+      name: 'Morning',
+      kind: 'digest',
+      task: 'Write a report',
+      path: '/daily',
+    };
+    for (const extra of [{ secret }, { credential: secret }, { token: secret }])
+      assert.throws(() => command({ ...raw, ...extra }));
+    const create = command(raw);
+    const act = (b) => changeExternal(db, p, b, true);
+    const created = act(create);
+    assert.deepEqual(act(create), created);
+    assert.equal(db.list('external-source').length, 1);
+    const resume = command({ operation: 'resume', source: created.id, revision: 1 });
+    assert.throws(() => act(resume), /DENIED/);
+    const approved = changeExternal(db, p, change(created, 'resume'));
+    assert.throws(() => act(resume), /CONFLICT/);
+    const pause = command({ operation: 'pause', source: created.id, revision: approved.revision });
+    assert.equal(act(pause).revision, 3);
+    assert.equal(act(pause).revision, 3);
+  } finally {
+    db.close();
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('the inbox pages by immutable sequence and redacts structured credentials and large text', async () => {
+  await fixture(async ({ web, request }) => {
+    await web(source('custom'));
+    const deliver = (id, event) =>
+      request('webhook.v1', {
+        key: randomUUID(),
+        delivery: { kind: 'website', source: 'site', deliveryId: String(id), event, receivedAt: Date.now() },
+      });
+    await deliver(1, { data: { token: 'sensitive-credential' } });
+    await deliver(2, { text: '界'.repeat(24010) });
+    for (let i = 3; i <= 18; i++) await deliver(i, { text: String(i) });
+    const page = await web(inbox);
+    assert.equal(page.items.length, 16);
+    assert(page.next);
+    await deliver(19, { text: 'new' });
+    const tail = await web({ ...inbox, after: page.next });
+    assert.deepEqual(
+      tail.items.map((r) => r.deliveryId),
+      ['2', '1'],
+    );
+    assert.equal(tail.next, null);
+    assert(tail.items[0].truncated);
+    assert.equal(tail.items[0].content.length, 24000);
+    assert.equal(tail.items[1].content, '[内容已脱敏]');
+  });
+});

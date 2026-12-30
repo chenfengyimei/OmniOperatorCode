@@ -542,3 +542,19 @@ WB19 的 `buildOptions.platform` 增加 `windows`，表示 Windows x64 默认的
 ## WB 1.43 · Work 独立评审预检
 
 WB19 的只读 `turnPreview` 新增阻断原因 `superRequired`。仅当 `mode=work`、`kind=change` 且工程准入返回 `SUPER_REQUIRED` 时使用。1.19–1.42 的网关投影仍为 `environment`。新版共享工作台按实际会话允许的模式提供切换或新建会话的提示。切换只编辑草稿，不允许客户端代替宿主批准、提交或重新分派。本次保留全部旧锁、写命令和工程执行门禁。见 [ADR-392](../../decisions/README.md#adr-392-独立评审预检与模型中断后的草稿)。
+
+## WB 1.44 · 外部委托事件
+
+[ADR-404](../../decisions/README.md#adr-404-外部委托事件与会话订阅) 扩展 WB20 和本轮会话入口。仅当前项目的本机直连工作模式开放。生成定义见 [WB Schema](../../../product/web/src/schema.ts)。1.43 及以前保持原目录和锁，不接受新增动作或 `externalAccess`。
+
+| 动作 | 关键输入和结果 |
+| --- | --- |
+| `externalSources` | 返回当前授信下的来源、订阅、配置状态、下次运行和故障提示，不返回密钥 |
+| `externalEvents` | 从 `after: 0` 开始，每次最多 16 条，使用 `next` 沿旧记录前进。事件的投递结果与会话运行的当前状态分开 |
+| `externalSourceSave` | 创建时提供名称、说明、适配器、类型、来源标识和路径。更新必须带 ID 和原修订。省略密钥保留原凭据，核查回执只使用原始键 |
+| `externalSourceChange` | 按 ID 和修订暂停、恢复或删除。旧修订与旧授信不允许生效 |
+| `externalSubscribe`、`externalUnsubscribe` | 使用来源 ID 和会话或 Worker ID。新增传修订 0，取消传当前订阅修订 |
+| `externalRun` | 对已启用的网址或报告来源，按当前修订登记一次手动任务 |
+| `submit` | `externalAccess: true` 仅用于无文件引用的事件咨询。Main 可管理，已关联的开发 Worker 可查自己的来源与收件记录 |
+
+写命令使用既有意图、回执和未知结果核查流程。来源订阅不授予开发、审批或写回权限。自定义渠道接入与签名示例见[渠道手册](../../wiki/Webhooks.md)。

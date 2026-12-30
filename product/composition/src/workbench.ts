@@ -22,6 +22,9 @@ import { currentDraft, operate, reviewDelivery } from './control.js';
 import { budgetCenter, decideBudget, setBudgetPolicy } from './dispatch-budget.js';
 import type { Plan } from './engineering.js';
 import { environmentView } from './environment.js';
+import { changeExternal } from './external-events.js';
+import { readExternalEvents } from './external-delivery.js';
+import type { externalRuntime } from './external-runtime.js';
 import { diffReference } from './feedback.js';
 import { createConversation, recordTitle } from './history.js';
 import { interventions } from './interventions.js';
@@ -75,7 +78,10 @@ export async function dispatch(
     followUp?: FollowUp,
     family?: Family,
     budgetPrompt?: true,
+    externalAccess?: true,
   ) => ProductRun,
+  vault: Parameters<typeof changeExternal>[4],
+  external: ReturnType<typeof externalRuntime>,
   approveSave: (command: Extract<Params['body'], { action: 'decide' }>) => ProductRun,
   wake: () => void,
   route: (command: Extract<Params['body'], { action: 'routeMessage' | 'moveMessage' }>) => {
@@ -257,6 +263,22 @@ export async function dispatch(
         return decideBudget(db, trust, b);
       case 'setBudget':
         return models.budget(b, trust);
+      case 'externalSources':
+        await external.reconcile();
+        verify();
+        return external.registry(trust);
+      case 'externalEvents':
+        return readExternalEvents(db, trust, b.after);
+      case 'externalSourceSave':
+      case 'externalSourceChange':
+      case 'externalSubscribe':
+      case 'externalUnsubscribe':
+      case 'externalRun': {
+        const receipt = changeExternal(db, verify(), b, false, vault);
+        external.tick();
+        await external.reconcile();
+        return receipt;
+      }
       case 'buildOptions':
         return setupView(db, p, directory);
       case 'buildDefaults':
@@ -672,6 +694,7 @@ export async function dispatch(
               followUp,
               b.family,
               b.budgetPrompt,
+              b.action === 'submit' ? b.externalAccess : undefined,
             ),
           );
         return publicRun(
@@ -806,7 +829,16 @@ export async function dispatch(
     requireThat(
       fits(value) ||
         // Large manifests and patches are bounded independently of the candidate.
-        (['turnPreview', 'inbox', 'developmentTeam', 'workerThread', 'review', 'source'].includes(b.action) &&
+        ([
+          'externalSources',
+          'externalEvents',
+          'turnPreview',
+          'inbox',
+          'developmentTeam',
+          'workerThread',
+          'review',
+          'source',
+        ].includes(b.action) &&
           Buffer.byteLength(JSON.stringify(value)) <= 16 * 1024 * 1024 - 4096) ||
         (['thread', 'branchHistory', 'mergedHistory'].includes(b.action) &&
           Buffer.byteLength(JSON.stringify(value)) <= conversationLimit),
@@ -821,11 +853,16 @@ export async function dispatch(
   const hash = digest([
     p.id,
     trust,
-    b.action === 'modelConfigure' ? { action: b.action, key: b.key, revision: b.revision } : b,
+    b.action === 'modelConfigure' || b.action === 'externalSourceSave'
+      ? { action: b.action, key: b.key, revision: b.revision }
+      : b,
   ]);
   const old = intent(b.key);
   if (old) {
-    requireThat(b.action !== 'modelConfigure' && old.hash === hash, 'CONFLICT');
+    requireThat(
+      b.action !== 'modelConfigure' && b.action !== 'externalSourceSave' && old.hash === hash,
+      'CONFLICT',
+    );
     requireThat(old.state === 'accepted', 'REVIEW');
     return { id: old.reference, revision: old.revision, duplicate: true };
   }
@@ -859,7 +896,8 @@ export async function dispatch(
   } catch (error) {
     entry.reason = fault(error);
     if (
-      (b.action === 'modelConfigure' && error instanceof VaultUnavailable) ||
+      ((b.action === 'modelConfigure' || b.action === 'externalSourceSave') &&
+        error instanceof VaultUnavailable) ||
       // The native read can also run inside automatic setup or during
       // validation of selected files. Neither path has saved the declaration
       // at this point. A transport error with the same name is not proof.

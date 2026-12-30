@@ -25,6 +25,9 @@ import { closeNtfs } from './ntfs.js';
 import { recentReviews } from './review.js';
 import { coordinator } from './runs.js';
 import { clearProofs } from './verification.js';
+import { deliverEvent, managedRoute, type Enqueue } from './external-delivery.js';
+import { externalRuntime, type ExternalPort } from './external-runtime.js';
+export type { ExternalPort } from './external-runtime.js';
 import { projectWebhooks, webhookRequestKey } from './webhook.js';
 import { inventory, publishIndex, readItem, verifyRoot } from './workspace.js';
 
@@ -51,7 +54,13 @@ export {
 } from './team-observation.js';
 export { bridgeWindow, developmentWindow, engineeringExpiry, engineeringLeaseMs } from './turn-budget.js';
 export { disjointRoots, identify, verifyRoot } from './workspace.js';
-export function projectHost(root: string, directory: string, initial: ProductProject, vault?: Vault) {
+export function projectHost(
+  root: string,
+  directory: string,
+  initial: ProductProject,
+  vault?: Vault,
+  externalPort?: ExternalPort,
+) {
   verifyRoot(initial, root);
   const id = initial.id;
   const db = openJournal(join(directory, 'product.sqlite'), id);
@@ -64,7 +73,22 @@ export function projectHost(root: string, directory: string, initial: ProductPro
     return p;
   };
   const models = connections(db, vault, globalModels(root));
-  const runs = coordinator(db, project, directory, models);
+  const runs = coordinator(db, project, directory, models, vault, () => external.tick());
+  const enqueue: Enqueue = (input, worker) =>
+    runs.submit(
+      input,
+      undefined,
+      undefined,
+      false,
+      true,
+      undefined,
+      undefined,
+      worker ? 'direct' : 'super',
+      undefined,
+      undefined,
+      true,
+    );
+  const external = externalRuntime(db, project, enqueue, models.sync, runs.wake, vault, externalPort);
   const sessions = () => db.list<Conversation>('conversation');
   const session = (s: string) => db.need<Conversation>('conversation', s);
   function handle(r: LocalRequest, beforeClear?: (current: Conversation) => void): unknown {
@@ -82,13 +106,14 @@ export function projectHost(root: string, directory: string, initial: ProductPro
             return runs.get(id);
           },
           models,
-          (input, binding, direct, saveToProject, followUp, family, budgetPrompt) => {
+          (input, binding, direct, saveToProject, followUp, family, budgetPrompt, externalAccess) => {
             const intent: unknown[] = direct
               ? ['work.submit', input, binding ?? null]
               : binding
                 ? ['runs.submit', input, binding]
                 : ['runs.submit', input];
             if (family) intent.push({ family });
+            if (externalAccess) intent.push({ externalAccess });
             if (budgetPrompt) intent.push({ budgetPrompt });
             const id = db.command(
               input.key,
@@ -106,11 +131,14 @@ export function projectHost(root: string, directory: string, initial: ProductPro
                   followUp,
                   family,
                   budgetPrompt,
+                  externalAccess,
                 ),
             );
             if (saveToProject === undefined) runs.wake();
             return runs.get(id);
           },
+          vault,
+          external,
           (command) => {
             const id = db.command(command.key, ['approve.save', command], () =>
               runs.decide(command.approval, command.revision, true, command.key),
@@ -123,6 +151,14 @@ export function projectHost(root: string, directory: string, initial: ProductPro
       );
     if (r.method === 'webhook.v1') {
       requireThat(r.params.project === id, 'DENIED');
+      const p = project();
+      const source = managedRoute(db, p, r.params.delivery, r.params.rule);
+      if (source) {
+        models.sync(p.revision);
+        const receipt = deliverEvent(db, p, source, r.params.delivery, enqueue);
+        runs.wake();
+        return receipt;
+      }
       return webhooks.dispatch(r.params.delivery, r.params.rule, r.params.key);
     }
     if (r.method === 'collaboration.v1')
@@ -139,7 +175,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
     if (m === 'projects.status') return p;
     if (m === 'projects.trust') {
       const a = params(r, m);
-      return command(a.key, () => {
+      const updated = command(a.key, () => {
         requireThat(a.revision === p.revision, 'CONFLICT');
         const value = { ...p, trusted: a.trusted, revision: p.revision + 1 };
         if (!a.trusted) {
@@ -152,6 +188,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
             db.remove('session-permission', c.id);
             db.remove('session-family', c.id);
           }
+          db.remove('external-runtime', 'active');
           db.remove('workspace', 'index');
           db.remove('workspace', 'identities');
           db.remove('workspace', 'chunks');
@@ -164,6 +201,8 @@ export function projectHost(root: string, directory: string, initial: ProductPro
         });
         return value;
       });
+      void external.reconcile().catch(() => {});
+      return updated;
     }
     if (m === 'conversations.list') return sessions();
     if (m === 'conversations.get') {
@@ -487,6 +526,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
     async close() {
       clearInterval(timer);
       try {
+        await external.close();
         await webhooks.close();
         await runs.close();
         db.checkpoint(checkpointFilter(db));

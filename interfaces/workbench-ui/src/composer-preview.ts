@@ -9,7 +9,7 @@ import {
 import { reviewNotes } from './change-feedback.js';
 import type { Run } from './channel.js';
 import { engineeringMode } from '@omnioperator/workbench-client';
-import { discussion } from './request-text.js';
+import { discussion, eventRequest } from './request-text.js';
 import { useTurnPreview } from './turn-preview.js';
 import type { ChatProps, ChatHistory } from './conversation-types.js';
 import type { DraftEditor } from './composer-draft.js';
@@ -148,12 +148,13 @@ export function useComposerPreview(
     mode === 'build' &&
     !worker &&
     !anchor &&
-    discussion(value) &&
+    (discussion(value) || (tools.externalEvents && eventRequest(value))) &&
     (tools.families ||
       !!targetWork ||
       headPage?.items.some((r) => r.session === session && r.delivery === 'working'))
   );
-  const sendMode = discussing ? 'ask' : mode;
+  const sendMode =
+    discussing || (tools.externalEvents && worker && !anchor && eventRequest(value)) ? 'ask' : mode;
   const preflight = useTurnPreview(
     request,
     props.turnPreview &&

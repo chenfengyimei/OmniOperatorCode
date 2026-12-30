@@ -522,11 +522,32 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
     requireThat(base && target?.ready, 'UNAVAILABLE');
     return { ...base, provider: target.provider, model: target.model, endpoint: target.endpoint };
   }
-  function bind(run: string, session: string, choice: Selection, trust: number) {
+  // A notification follows the recipient's confirmed model. A stale custom
+  // selection must not silently switch an external message to another provider.
+  function eventSelection(session: string, trust: number): Selection {
+    const previous = permission(session, trust);
+    const tuning = db.get<SavedTuning>('session-tuning', session);
+    if (!previous.revision && tuning?.trust !== trust && !db.sessionRuns(session, trust, 0, 1).total) return;
+    const connection = db.get<string>('session-model', session);
+    const model = connection ? db.get<string>('session-model-id', session) : undefined;
+    const state = shared.read();
+    if (!state.model) return;
+    const choice = { revision: state.revision, ...(connection && { connection }), ...(model && { model }) };
+    const target = resolve(state, choice, () => false);
+    if (!target || tuning?.trust !== trust || tuning.modelKey !== target.modelKey) return choice;
+    const { contextWindow, contextPreset, reasoning } = tuning.options;
+    return {
+      ...choice,
+      ...(contextWindow && { contextWindow }),
+      ...(contextPreset && { contextPreset }),
+      ...(reasoning && { reasoning }),
+    };
+  }
+  function bind(run: string, session: string, choice: Selection, trust: number, background = false) {
     const target = resolve(shared.read(), choice);
     if (!target) return;
     const tuning = turnTuning(target, choice, target.reported);
-    if (choice) {
+    if (choice && !background) {
       select(session, choice);
       if (choice.contextWindow !== undefined || choice.reasoning !== undefined) {
         const ordinal =
@@ -559,7 +580,7 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
       db.put('turn-model', run, { ...settings(), provider, model, endpoint });
       db.put('turn-connection', run, { id: row.id, slot: row.slot });
     } else if (choice && provider === 'go') requireThat(target.ready, 'CONFLICT');
-    if (!choice) return;
+    if (!choice || background) return;
     const previous = permission(session, trust);
     if (choice.initialPermission) {
       requireThat(target.ready && !previous.revision && !db.hasSessionRuns(session), 'CONFLICT');
@@ -612,6 +633,7 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
     preview,
     change,
     bind,
+    eventSelection,
     automatic,
     setPermission,
     key,

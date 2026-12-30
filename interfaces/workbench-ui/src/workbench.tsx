@@ -36,6 +36,7 @@ import { home, type Location, locate, type Page, pathFor, projectPath, useAddres
 import { usePersonalProfile } from './personal-profile.js';
 import { usePreferences } from './preferences.js';
 import { Diagnostics } from './privacy.js';
+import { ExternalEvents } from './external-events.js';
 import { Projects } from './projects.js';
 import { useBranchCreation, useChatCommands, useDelivery, useOperationReceipt } from './receipt.js';
 import { conversationName } from './request-text.js';
@@ -54,6 +55,7 @@ const commandsList: [Page, IconName, string, string][] = [
   ['intervention', 'branch', '动态介入', 'Intervention'],
   ['recovery', 'history', '核查与恢复', 'Recovery'],
   ['team', 'arcs', '团队观察', 'Team observation'],
+  ['events', 'bell', '外部委托事件', 'External events'],
 ];
 
 function LaunchHelp({ en, projectId }: { en: boolean; projectId?: string | undefined }) {
@@ -230,6 +232,7 @@ function ProjectView({
     build,
     workMode: channel.workMode,
     budgets: channel.budgets,
+    externalEvents: channel.externalEvents,
     routing: channel.routing,
   };
   const compact = preferences.value?.compact ?? localCompact;
@@ -346,6 +349,7 @@ function ProjectView({
     teams: channel.teams,
     families: channel.families,
     budgets: channel.budgets,
+    externalEvents: channel.externalEvents,
     openBudget: () => openSettings('budget'),
     routing: channel.routing,
     workerStep: channel.workerStep,
@@ -940,6 +944,25 @@ function ProjectView({
           (!w.workerId || (source.workerId ?? place.memberId) === w.workerId)),
     );
   }
+  function openWorker(w: WorkerRow) {
+    const found = workerTab(w);
+    if (found) focusWorker(found.tab.id);
+    else
+      shortcuts.openView('worker', {
+        session: w.session,
+        run: w.run,
+        ...(w.workerId && { workerId: w.workerId }),
+        ...(w.role === 'reviewer' && { reviewer: true }),
+      });
+    if (page !== 'chat') navigate({ ...home, session: w.group ?? session, panel: 'tabs' });
+    else if (!inspectorOpen || panel !== 'tabs') showInspector();
+    drawer(false);
+  }
+  function openEventChat(id: string) {
+    const worker = directory.rows?.workers.find((w) => w.linked === id && !w.recycled);
+    if (worker) openWorker(worker);
+    else openChat(id);
+  }
   function focusWorker(id: number) {
     shortcuts.select(id);
     if (!inspectorOpen || panel !== 'tabs') showInspector();
@@ -1167,7 +1190,10 @@ function ProjectView({
             {en ? 'New conversation' : '新建会话'}
           </button>
         </div>
-        <div className="links">{button(['board', 'board', '工作台', 'Workbench'], true)}</div>
+        <div className="links">
+          {button(['board', 'board', '工作台', 'Workbench'], true)}
+          {channel.externalEvents && button(['events', 'bell', '外部委托事件', 'External events'])}
+        </div>
         <div className="bar label">
           <b>{older ? (en ? 'Archived' : '已归档') : en ? 'Project' : '项目'}</b>
           <button type="button" onClick={() => archive(!older)}>
@@ -1196,20 +1222,7 @@ function ProjectView({
                 shortcuts.groups.some((g) => g.id === shortcuts.activeGroup && g.current?.id === found.tab.id)
               );
             }}
-            openWorker={(w) => {
-              const found = workerTab(w);
-              if (found) focusWorker(found.tab.id);
-              else
-                shortcuts.openView('worker', {
-                  session: w.session,
-                  run: w.run,
-                  ...(w.workerId && { workerId: w.workerId }),
-                  ...(w.role === 'reviewer' && { reviewer: true }),
-                });
-              if (page !== 'chat') navigate({ ...home, session: w.group ?? session, panel: 'tabs' });
-              else if (!inspectorOpen || panel !== 'tabs') showInspector();
-              drawer(false);
-            }}
+            openWorker={openWorker}
           />
           {!directory.rows && snapshot?.next != null && (
             <button type="button" onClick={() => void more()} disabled={loading}>
@@ -1661,6 +1674,26 @@ function ProjectView({
                   attach={addReference}
                 />
               )}
+              {page === 'events' && !channel.externalEvents && (
+                <p className="empty">
+                  {en ? 'Open this project from the local workbench.' : '请从本机工作台打开项目。'}
+                </p>
+              )}
+              {page === 'events' && channel.externalEvents && !covered && (
+                <ExternalEvents
+                  key={project.id + ':' + project.trust}
+                  directory={directory.rows}
+                  openChat={openEventChat}
+                  cursor={snapshot.cursor}
+                  request={request}
+                  project={project}
+                  generation={generation}
+                  epoch={epoch}
+                  en={en}
+                  session={session}
+                  refresh={refresh}
+                />
+              )}
               {page === 'approval' &&
                 !covered &&
                 (!run || selectedApproval.data || selectedApproval.error) && (
@@ -1802,6 +1835,7 @@ function ProjectView({
                 onChange={(e) => search(e.target.value)}
               />
               {commandsList
+                .filter(([key]) => key !== 'events' || channel.externalEvents)
                 .filter((n) => n.join(' ').toLowerCase().includes(query.toLowerCase()))
                 .map((row) => button(row))}
               {snapshot && (

@@ -527,6 +527,7 @@ test.each([
   '1.41.0',
   '1.42.0',
   '1.43.0',
+  '1.44.0',
 ] as const)(
   'WB %s restores the target first and reserves setup for current signed direct windows',
   (version) => {
@@ -587,6 +588,25 @@ test.each([
         stamp: 'a'.repeat(64),
       },
     ];
+    if (minor >= 44) {
+      const manage = {
+        action: 'submit',
+        key: randomUUID(),
+        text: '查看外部事件',
+        mode: 'ask',
+        session: randomUUID(),
+        revision: 1,
+        family: 'super',
+        externalAccess: true,
+      } as const;
+      commands.push(
+        { action: 'externalSources' },
+        { action: 'externalEvents', after: 0 },
+        { action: 'externalSourceChange', key: randomUUID(), id: 'inbox', revision: 1, state: 'pause' },
+        manage,
+      );
+      expect(() => tab.ordered(++n, { ...manage, mode: 'build' }, target)).toThrow('DENIED');
+    }
     if (minor < 18) delete (commands[3] as { permission?: string }).permission;
     if (minor >= 31) {
       commands.push(

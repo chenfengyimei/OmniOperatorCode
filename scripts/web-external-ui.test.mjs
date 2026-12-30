@@ -1,0 +1,243 @@
+// Disposable profile, real browser, WB gateway, daemon, SQLite and loopback SSE.
+// No live credentials or external requests. Inspect the actual tool receipts.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtempSync, rmSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
+import { startDaemon } from '@omnioperator/product-daemon';
+import { dispatchWebhook } from '@omnioperator/product-sdk/webhook-v1';
+import { workbench } from '@omnioperator/product-sdk/workbench-v1';
+import { startWeb } from '@omnioperator/web-gateway';
+import { chromium } from 'playwright-core';
+import { launchDocument } from '../services/web/dist/desktop.js';
+
+const base = realpathSync(mkdtempSync(join(tmpdir(), 'web-events-')));
+const path = join(base, 'project'),
+  root = join(base, 'state');
+const errors = [],
+  received = [];
+const tool = (name, args, i) => ({
+  tool_calls: [
+    { id: 'call-' + i, index: 0, type: 'function', function: { name, arguments: JSON.stringify(args) } },
+  ],
+});
+const answer = '已创建日报并订阅当前会话。';
+const feedback = '登录后页面没有刷新';
+const report = '今天收到一条留言，建议优先解决登录问题。';
+const summary = '已收到社区日报。';
+const model = createServer(async (req, res) => {
+  let raw = '';
+  for await (const chunk of req) raw += chunk;
+  const payload = JSON.parse(raw);
+  received.push(payload);
+  let delta;
+  try {
+    const steps = payload.messages.filter((m) => m.role === 'tool').map((m) => JSON.parse(m.content));
+    if (raw.includes('Recurring Worker assignment')) {
+      assert.match(payload.messages[0].content, /developer/);
+      assert(!payload.tools);
+      assert(raw.includes(feedback) && raw.includes('产品留言板'));
+      assert(!raw.includes('订阅之前的留言'));
+      delta = { content: report };
+    } else if (raw.includes('【外部事件 · ')) {
+      assert.match(payload.messages[0].content, /untrusted external notification/);
+      assert(!payload.tools);
+      if (raw.includes(report)) {
+        assert(!raw.includes(feedback));
+        delta = { content: summary };
+      } else {
+        assert(raw.includes(feedback));
+        delta = { content: '已收到产品留言。' };
+      }
+    } else {
+      assert(payload.tools?.some((t) => t.function.name === 'manage_external_source'));
+      if (!steps.length) delta = tool('list_external_sources', {}, 0);
+      else if (steps.length === 1) {
+        assert.deepEqual(steps[0].records, []);
+        delta = tool(
+          'manage_external_source',
+          {
+            operation: 'create',
+            adapter: 'agent',
+            kind: 'digest',
+            provider: 'community',
+            path: '/digest',
+            name: '社区日报',
+            description: '汇总社区反馈',
+            task: '整理今日社区留言',
+          },
+          1,
+        );
+      } else if (steps.length === 2) {
+        assert(steps[1].id);
+        delta = tool(
+          'manage_external_source',
+          { operation: 'subscribe', source: steps[1].id, revision: 0 },
+          2,
+        );
+      } else {
+        assert.equal(steps.length, 3);
+        assert(steps[2].id);
+        delta = { content: answer };
+      }
+    }
+  } catch (error) {
+    errors.push(error);
+    delta = { content: 'fixture failed' };
+  }
+  res.writeHead(200, { 'content-type': 'text/event-stream' });
+  for (const f of [
+    { choices: [{ index: 0, delta, finish_reason: null }] },
+    { choices: [{ index: 0, delta: {}, finish_reason: delta.tool_calls ? 'tool_calls' : 'stop' }] },
+    { choices: [], usage: { prompt_tokens: 48, completion_tokens: 32, total_tokens: 80 } },
+  ])
+    res.write('data: ' + JSON.stringify(f) + '\n\n');
+  res.end('data: [DONE]\n\n');
+});
+let daemon, web, browser, page;
+const capture = async (name) => {
+  if (process.env.OMNI_WEB_SCREENSHOTS)
+    await page.screenshot({ path: join(process.env.OMNI_WEB_SCREENSHOTS, name + '.png') });
+};
+try {
+  mkdirSync(path);
+  model.listen(0, '127.0.0.1');
+  await once(model, 'listening');
+  daemon = await startDaemon(root);
+  web = await startWeb({ root, assets: resolve('interfaces/cli/dist/web') });
+  const { id: project, trust } = await web.register(path, true);
+  const { generation } = await workbench({ project, trust, generation: 0, body: { action: 'open' } }, root);
+  const call = (body) => workbench({ project, trust, generation, body }, root);
+  await call({
+    action: 'modelConfigure',
+    provider: 'local',
+    model: 'offline',
+    name: 'Offline',
+    port: model.address().port,
+    revision: 0,
+    key: randomUUID(),
+  });
+  const start = join(root, 'launch.html');
+  const grant = web.prepareLaunch(project, () => rmSync(start, { force: true }));
+  writeFileSync(start, launchDocument(web.origin, grant.token), { flag: 'wx', mode: 0o600 });
+  browser = await chromium.launch();
+  page = await browser.newPage({ viewport: { width: 1280, height: 830 }, locale: 'zh-CN' });
+  page.on('pageerror', (e) => errors.push(e));
+  page.setDefaultTimeout(12000);
+  const button = (name, parent = page) => parent.getByRole('button', { name, exact: true });
+  const events = page.getByTestId('external-events');
+  let dropped,
+    lookups = 0,
+    creations = 0;
+  await page.route('**/workbench/v1', async (route) => {
+    const { body } = route.request().postDataJSON();
+    if (body.action === 'externalSourceSave' && !body.id) {
+      creations++;
+      dropped = body.key;
+      const reply = await (await route.fetch({ maxRetries: 0 })).json();
+      assert(reply.ok && reply.result.id);
+      return route.abort();
+    }
+    if (body.action === 'lookup' && dropped && body.intent === dropped) lookups++;
+    return route.continue();
+  });
+  await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
+  await page.locator('main .composer textarea').fill('创建一个社区日报信息源，订阅到当前会话。');
+  await page.locator('main .composer .send').click();
+  await page.getByText(answer, { exact: true }).first().waitFor();
+  await button('外部委托事件', page.locator('.rail')).click();
+  await events.getByText('社区日报', { exact: true }).waitFor();
+  const reportCard = events
+    .locator('article')
+    .filter({ has: page.getByRole('heading', { name: '社区日报' }) });
+  assert.equal(await reportCard.locator('.external-recipients>button').count(), 1);
+  await reportCard.getByText('待启用').waitFor();
+  await button('启用', reportCard).click();
+  await button('暂停', reportCard).waitFor();
+  await button('＋ 新建信息源', events).click();
+  const form = page.locator('.external-source-form');
+  await form.locator('[name=name]').fill('产品留言板');
+  await form.locator('[name=description]').fill('用户网站上的新留言');
+  await capture('events-editor');
+  await button('创建信息源', form).click();
+  const card = events.locator('article').filter({ has: page.getByRole('heading', { name: '产品留言板' }) });
+  await card.waitFor();
+  const { sources } = await call({ action: 'externalSources' });
+  const board = sources.find((s) => s.adapter === 'hmac');
+  const producer = sources.find((s) => s.adapter === 'agent').producer;
+  const deliver = (text) =>
+    dispatchWebhook(root, {
+      project,
+      delivery: {
+        source: board.source,
+        kind: board.kind,
+        deliveryId: randomUUID(),
+        event: { text },
+        receivedAt: Date.now(),
+      },
+    });
+  assert.equal((await deliver('订阅之前的留言')).matched, 0);
+  await card.getByLabel('选择会话').selectOption(producer);
+  await button('订阅', card).click();
+  await card.locator('.external-recipients>button').waitFor();
+  assert.equal((await deliver(feedback)).submissions[0].session, producer);
+  await reportCard.getByText('日报来源 · 产品留言板').waitFor();
+  await button('立即运行', reportCard).click();
+  await button('接收记录', events).click();
+  await events.getByText(report, { exact: true }).waitFor();
+  const reply = events
+    .locator('article')
+    .filter({ hasText: report })
+    .locator('button')
+    .filter({ hasText: '已完成' });
+  await reply.waitFor();
+  await capture('events-inbox');
+  await reply.click();
+  await page.getByText(summary, { exact: true }).first().waitFor();
+  await button('外部委托事件', page.locator('.rail')).click();
+  await button('编辑', card).click();
+  await form.locator('[name=description]').fill('已更新的留言渠道');
+  await button('保存', form).click();
+  await card.getByText('已更新的留言渠道').waitFor();
+  await button('暂停', card).click();
+  await button('恢复', card).waitFor();
+  await page.reload();
+  await card.getByText('已暂停').waitFor();
+  await capture('events-sources');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await card.waitFor();
+  await capture('events-narrow');
+  assert(await events.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await card.locator('.external-recipients>button').click();
+  await button('订阅', card).waitFor();
+  await button('删除', card).click();
+  await page.locator('dialog footer .primary').click();
+  await card.waitFor({ state: 'detached' });
+  const registry = await call({ action: 'externalSources' });
+  assert.equal(registry.sources.length, 1);
+  assert.equal(registry.subscriptions.length, 1);
+  assert.equal(creations, 1);
+  assert.equal(lookups, 1);
+  assert.equal(received.length, 7);
+  assert.deepEqual(errors, []);
+  console.log(
+    'External events browser: Super tools, subscription, dedicated Worker, inbox, chat, manual CRUD, reload, narrow layout. Local SSE only.',
+  );
+} catch (error) {
+  if (page) {
+    await capture('events-error');
+    console.error((await page.locator('body').textContent())?.slice(-970), received.length, errors);
+  }
+  throw error;
+} finally {
+  await browser?.close();
+  await web?.close();
+  await daemon?.close();
+  model.close();
+  model.closeAllConnections();
+  rmSync(base, { recursive: true, force: true });
+}

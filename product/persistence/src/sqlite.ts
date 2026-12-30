@@ -462,6 +462,22 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       throw e;
     }
   }
+  // Isolate one recipient within a single atomic fan-out. A rejected member
+  // must not leave a partial family lock, model binding or run behind.
+  function savepoint<T>(fn: () => T): T {
+    requireThat(db.isTransaction, 'CONFLICT');
+    db.exec('SAVEPOINT recipient');
+    try {
+      const result = fn();
+      requireThat(!(result instanceof Promise));
+      db.exec('RELEASE recipient');
+      return result;
+    } catch (error) {
+      heads.clear();
+      if (db.isTransaction) db.exec('ROLLBACK TO recipient; RELEASE recipient');
+      throw error;
+    }
+  }
   function put(kind: string, id: string, value: unknown) {
     requireThat(db.isTransaction, 'CONFLICT');
     if (kind !== 'system' && kind !== 'checkpoint' && get<boolean>('system', 'current'))
@@ -634,6 +650,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     now: clock,
     id: randomUUID,
     atomic,
+    savepoint,
     command,
     get,
     need,

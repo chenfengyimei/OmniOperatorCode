@@ -14,7 +14,7 @@ import {
   consultationSystem,
   queryDiscussion,
 } from './main-consultation.js';
-import { queryTools } from './main-queries.js';
+import { offeredQueries } from './main-queries.js';
 import { attachHistory, type PromptContext, PromptOverflow, promptBytes } from './model-context.js';
 import { modelCheck } from './settings.js';
 import { auxiliaryTokens, engineeringTimeouts } from './turn-budget.js';
@@ -256,7 +256,10 @@ function createMain(projectId: string, reservation = 16384) {
             defaults.requestMs,
           );
     const directory =
-      current.discussion && !current.role && !current.inspect && !current.report && current.context
+      ((current.discussion && !current.role) || current.external) &&
+      !current.inspect &&
+      !current.report &&
+      current.context
         ? current.records
         : undefined;
     let removed = 0;
@@ -282,7 +285,10 @@ function createMain(projectId: string, reservation = 16384) {
       allow: (r) =>
         r.model === s.model &&
         !signal.aborted &&
-        (!r.tools.length || (!!directory && JSON.stringify(r.tools) === JSON.stringify(queryTools))),
+        (!r.tools.length ||
+          (!!directory &&
+            JSON.stringify(r.tools) ===
+              JSON.stringify(offeredQueries(!!current.external, !!current.role, !!current.manageExternal)))),
     });
     return {
       id,
@@ -309,11 +315,14 @@ function createMain(projectId: string, reservation = 16384) {
         ...gate,
         async decide(request, inner, delta) {
           try {
-            // Query calls stay inside the read-only Main gateway. No CP port,
+            // Queries and scoped event operations stay inside the host. No CP port,
             // dispatch capability, or mutable project handle reaches this loop.
             if (directory && current.context) {
               const result = await queryDiscussion(request, directory, current.context, {
                 supers: current.supers,
+                external: current.external,
+                worker: !!current.role,
+                ...(current.manageExternal ? { manageExternal: current.manageExternal } : {}),
                 queried: current.queried,
                 reserve: current.reserveQuery,
                 decide: (prepared) => {

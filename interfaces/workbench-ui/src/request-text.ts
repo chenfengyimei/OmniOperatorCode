@@ -1,5 +1,18 @@
 import { uuid } from './channel.ts';
 
+export function eventRequest(text: string) {
+  const value = text.trim();
+  if (/^\/events?(?:\s|$)/i.test(value)) return true;
+  return (
+    !/(?:写代码|改代码|开发|重构|修复|部署|提交代码|修改文件|实现|搭建|\b(?:implement|refactor|deploy|code|fix)\b)/i.test(
+      value,
+    ) &&
+    /(?:外部委托|外部事件|事件订阅|接收事件|(?:创建|新建|暂停|恢复|删除|查看|运行|更新|生成|每天|定时).{0,32}(?:日报|定时报告)|事件记录|事件源|信息源|接收渠道|日报渠道|(?:订阅|取消订阅|接收|查看|关注).{0,32}(?:外部消息|事件|渠道|日报|issue|pull request|\bpr\b|飞书|qq|留言板|网站更新|网址|https:\/\/)|订阅.{0,24}消息|webhook|event sources?|external events?|subscribe to|daily (?:digest|report))/i.test(
+      value,
+    )
+  );
+}
+
 // Only unambiguous discussion in a Super conversation can bypass the
 // build lane. Mixed instructions stay in the ordinary approval flow.
 export function discussion(text: string) {

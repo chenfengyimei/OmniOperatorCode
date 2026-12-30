@@ -35,6 +35,24 @@ function modelTool(kind: string): Tool | undefined {
 }
 
 const queries = {
+  'main.external-sources': [
+    '查询信息源',
+    'Listed sources',
+    '查看渠道和订阅关系。',
+    'Reviewed channels and subscriptions.',
+  ],
+  'main.external-events': [
+    '查询外部事件',
+    'Listed events',
+    '核对消息和投递状态。',
+    'Checked message delivery.',
+  ],
+  'main.external-manage': [
+    '管理外部委托',
+    'Managed event sources',
+    '变更来源或订阅。',
+    'Updated a source or subscription.',
+  ],
   'main.supers': [
     '查询 Super 会话',
     'Listed Super conversations',

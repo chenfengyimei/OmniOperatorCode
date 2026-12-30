@@ -4,7 +4,14 @@ import type { Bookmark, LayoutPanel as Panel, ReviewPoint, Reference } from './c
 import type { ComposerDraft } from './conversation-types.js';
 import type { SourceItem as Item } from './channel.js';
 import type { Page, View } from './navigation.js';
-export type Destination = Page | View | 'settings' | 'details' | 'environment' | 'projects' | 'web';
+export type Destination =
+  | Exclude<Page, 'events'>
+  | View
+  | 'settings'
+  | 'details'
+  | 'environment'
+  | 'projects'
+  | 'web';
 export type Selection = { index: number; item: Item };
 export type Place = {
   bookmark?: Bookmark | undefined;

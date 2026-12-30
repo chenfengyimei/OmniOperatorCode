@@ -1,5 +1,8 @@
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import type {
+  ExternalRegistry,
+  ExternalHistory,
+  ExternalReceipt,
   ActivityPage,
   BranchPage,
   BudgetCenter,
@@ -35,6 +38,9 @@ import type {
 } from './generated.js';
 import origins from './provider-ids.json' with { type: 'json' };
 import {
+  externalRegistrySchema,
+  externalHistorySchema,
+  externalReceiptSchema,
   activitySchema,
   branchPageSchema,
   branchPageSchema36,
@@ -88,6 +94,9 @@ import {
 } from './schema.js';
 
 export type {
+  ExternalRegistry,
+  ExternalHistory,
+  ExternalReceipt,
   ActivityPage,
   BranchPage,
   BudgetCenter,
@@ -211,6 +220,9 @@ export function envelope(raw: unknown) {
   if (!parse) throw Error('INVALID');
   return parse(raw);
 }
+export const externalRegistry = checker<ExternalRegistry>(externalRegistrySchema);
+export const externalHistory = checker<ExternalHistory>(externalHistorySchema);
+export const externalReceipt = checker<ExternalReceipt>(externalReceiptSchema);
 const legacyDirectory = checker<SessionDirectory>(sessionDirectorySchema40);
 const activeDirectory = checker<SessionDirectory>(sessionDirectorySchema);
 export function sessionDirectory(raw: unknown, activity = false): SessionDirectory {

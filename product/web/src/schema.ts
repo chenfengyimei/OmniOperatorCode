@@ -1945,10 +1945,137 @@ export const catalogue41 = catalogue40.map((command) =>
       }
     : command,
 );
-export const currentCatalogue = catalogue41;
+// WB 1.44 adds the external-delegation event registry. The registry is a
+// presentation and intent surface only. Provider authentication, source
+// ownership, subscriptions and delivery are still checked by the product
+// host against the project grant and Journal.
+const externalAdapter = choice('github', 'hmac', 'qq', 'feishu', 'agent', 'custom', 'url');
+const externalState = choice('active', 'paused');
+const externalSlug = { type: 'string', pattern: '^[a-z][a-z0-9_.-]{0,63}$' };
+const externalFields = {
+  name: text(120),
+  kind: externalSlug,
+  source: externalSlug,
+  adapter: externalAdapter,
+  path: {
+    type: 'string',
+    maxLength: 240,
+    pattern: '^/[A-Za-z0-9_-][A-Za-z0-9._~-]*(/[A-Za-z0-9_-][A-Za-z0-9._~-]*)*$',
+  },
+  description: text(512, 0),
+  state: externalState,
+  schedule: { type: 'string', pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$|^every:[1-9][0-9]{0,4}$' },
+  worker: id,
+  task: text(4096),
+  url: text(2048),
+};
+const optionalExternal = ['schedule', 'worker', 'task', 'url'];
+const externalScope = { project: id, trust: pos, generation: pos };
+const executionState = choice(
+  'queued',
+  'approval',
+  'paused',
+  'running',
+  'completed',
+  'cancelled',
+  'failed',
+  'review',
+);
+export const externalRegistrySchema = record({
+  ...externalScope,
+  sources: list(
+    record(
+      {
+        ...externalFields,
+        id,
+        revision,
+        secretConfigured: yes,
+        endpoint: text(320),
+        producer: session,
+        lastRun: run,
+        lastState: executionState,
+        issue: text(64),
+        nextAt: until,
+      },
+      [...optionalExternal, 'endpoint', 'producer', 'lastRun', 'lastState', 'issue', 'nextAt'],
+    ),
+    4096,
+  ),
+  subscriptions: list(record({ id, source: id, session, revision, worker: id }, ['worker']), 16384),
+});
+export const externalHistorySchema = record({
+  ...externalScope,
+  cursor: nat,
+  items: list(
+    record(
+      {
+        id,
+        source: id,
+        name: text(120),
+        description: text(512, 0),
+        kind: externalSlug,
+        provider: externalSlug,
+        deliveryId: text(256),
+        receivedAt: num(0, Number.MAX_SAFE_INTEGER),
+        content: longText(1),
+        state: choice('received', 'delivered', 'failed', 'partial'),
+        truncated: yes,
+        producer: run,
+        targets: list(
+          record({ session, worker: id, run, state: executionState, reason: text(128) }, [
+            'worker',
+            'run',
+            'state',
+            'reason',
+          ]),
+          16384,
+        ),
+      },
+      ['producer'],
+    ),
+    16,
+  ),
+  next: { anyOf: [pos, { type: 'null' }] },
+});
+export const externalReceiptSchema = record({ id, revision, duplicate: yes }, ['duplicate']);
+const externalCommand = (action: string, fields: Shape = {}, write = false, optional: string[] = []) => ({
+  protocol: 'WB20',
+  action,
+  write,
+  schema: record({ action: { const: action }, ...(write ? { key: uuid } : {}), ...fields }, optional),
+});
+const externalCommands = [
+  externalCommand('externalSources'),
+  externalCommand('externalEvents', { after }),
+  externalCommand(
+    'externalSourceSave',
+    { id, revision, ...externalFields, secret: { type: 'string', pattern: '^[A-Za-z0-9_./+=:-]{16,512}$' } },
+    true,
+    ['id', 'revision', 'state', 'secret', ...optionalExternal],
+  ),
+  externalCommand('externalSourceChange', { id, revision, state: choice('pause', 'resume', 'delete') }, true),
+  externalCommand('externalSubscribe', { source: id, session, revision: nat }, true),
+  externalCommand('externalUnsubscribe', { source: id, session, revision }, true),
+  externalCommand('externalRun', { id, revision }, true),
+];
+export const catalogue44 = [
+  ...catalogue41.map((command) =>
+    command.action === 'submit'
+      ? {
+          ...command,
+          schema: {
+            ...command.schema,
+            properties: { ...command.schema.properties, externalAccess: { const: true } },
+          },
+        }
+      : command,
+  ),
+  ...externalCommands,
+];
+export const currentCatalogue = catalogue44;
 // Each public wire version has a pinned command catalogue. Only these exact
 // keys can be negotiated, accepted or used for capability checks.
-export const latestWebVersion = '1.43.0';
+export const latestWebVersion = '1.44.0';
 export const protocolCatalogues = Object.freeze({
   '1.0.0': original,
   '1.1.0': second,
@@ -1993,6 +2120,7 @@ export const protocolCatalogues = Object.freeze({
   '1.40.0': catalogue40,
   '1.41.0': catalogue41,
   '1.42.0': catalogue41,
+  '1.43.0': catalogue41,
   [latestWebVersion]: currentCatalogue,
 });
 export const requestSchema = wire(latestWebVersion, currentCatalogue);

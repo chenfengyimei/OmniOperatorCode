@@ -58,7 +58,7 @@ Models, tools, channels, plugins and desktop capabilities enter through versione
 | Models and context | Provider reasoning levels are preferred. Context supports four presets and exact token values. `0` follows the slider |
 | Budget center | Five concurrent Workers by default and five Subagents per Worker. Main can request a one-turn increase |
 | Shared workbench | Web, macOS, Windows and Linux reuse protocols, state selectors, design tokens and core UI |
-| External channels | Normalized Webhook events enter the same product host, Main, approval, budget, isolation and delivery chain |
+| [External events](docs/wiki/Webhooks.md) | Subscribe Super and Worker conversations to GitHub, Feishu, QQ, a website, or a public HTTPS feed. A scheduled Worker can send a digest back to the team. Available on `optimize`. |
 | Plugin ecosystem | Versioned `market/1.0.0` contracts, author SDK, local catalog, review, yank, revoke and controlled installation |
 
 ## Architecture

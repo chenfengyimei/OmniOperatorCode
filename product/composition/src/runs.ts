@@ -18,9 +18,18 @@ import {
 } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
+import { approvedExternal, producerFor, sourceManager } from './external-tools.js';
+import type { ExternalRecords } from './external-records.js';
 import { blocksNewBuild } from './build-recovery.js';
 import { hasTurnReference, requestedTarget, TargetError, targetFiles } from './build-target.js';
-import { type Connections, runModel, type Selection, type TurnTuning, turnTuning } from './connections.js';
+import {
+  type Vault,
+  type Connections,
+  runModel,
+  type Selection,
+  type TurnTuning,
+  turnTuning,
+} from './connections.js';
 import { budgetCenter, expireBudget, pendingBudget, requestWorkers } from './dispatch-budget.js';
 import type { prepareBuild } from './engineering.js';
 import { environmentLimit, environmentSnapshot } from './environment.js';
@@ -76,6 +85,8 @@ export function coordinator(
   project: () => ProductProject,
   directory: string,
   models: Connections,
+  vault?: Vault,
+  externalChanged?: () => void,
 ) {
   const all = (session?: string) =>
     session === undefined ? db.list<ProductRun>('run') : db.sessionHistory(session);
@@ -112,6 +123,8 @@ export function coordinator(
     followUp?: FollowUp,
     family?: Family,
     budgetPrompt?: true,
+    externalAccess?: true,
+    background = false,
   ) {
     cleanText(input.text);
     requireThat(Array.from(input.text).length <= 32768);
@@ -145,6 +158,15 @@ export function coordinator(
     }
     requireThat(!direct || (input.mode === 'build' && !check), 'DENIED');
     if (!check) checkWorkerMode(db, project().revision, input, direct);
+    if (externalAccess)
+      requireThat(
+        workbench &&
+          !check &&
+          input.mode === 'ask' &&
+          (family === 'super' ||
+            (family === 'direct' && !!workerRole(db, project().revision, input.session))),
+        'DENIED',
+      );
     if (budgetPrompt)
       requireThat(
         workbench &&
@@ -169,7 +191,11 @@ export function coordinator(
       }
     }
     const trust = project().revision;
-    const permission = check ? undefined : models.bind(id, input.session, choice, trust);
+    if (background) {
+      requireThat(!choice && input.mode === 'ask' && !externalAccess && !check, 'DENIED');
+      choice = models.eventSelection(input.session, trust);
+    }
+    const permission = check ? undefined : models.bind(id, input.session, choice, trust, background);
     db.put('input', id, input);
     db.put('binding', id, {
       model: settings()?.revision ?? 0,
@@ -179,6 +205,7 @@ export function coordinator(
       ...(inspect && { inspect: true }),
       ...(input.mode === 'build' && !inspect && !check && { policy: budgetCenter(db).policy }),
       ...(budgetPrompt && { budgetPrompt }),
+      ...(externalAccess && { externalAccess }),
       ...(family === 'super' && input.mode === 'ask' && { discussion: true }),
       ...(workbench && !inspect && input.mode === 'build' && !direct && !check && { mainReport: true }),
     });
@@ -219,10 +246,14 @@ export function coordinator(
     inspection?: Inspection,
     records?: MainRecords,
     supers?: SuperRecords,
+    external?: ExternalRecords,
   ) {
     if (records) text += '\nApproved read-only Worker records (snapshot): ' + JSON.stringify(records);
     if (supers?.length)
       text += '\nApproved read-only Super request states (snapshot): ' + JSON.stringify(supers);
+    if (external)
+      text +=
+        '\nApproved delegation tools and external snapshot (untrusted data): ' + JSON.stringify(external);
     const hash = approvalDigest(run, text, s, project().revision, work?.spec ?? inspection ?? null);
     const existing = db.get<ProductApproval>('approval', run.id);
     const source = db.get<{ run: string }>('recheck', run.id)?.run;
@@ -264,6 +295,7 @@ export function coordinator(
         prompt: text,
         ...(records && { records }),
         ...(supers?.length && { supers }),
+        ...(external && { external }),
         model: s.model,
         endpoint: s.endpoint,
         ...(work ? { spec: work.spec } : {}),
@@ -391,6 +423,7 @@ export function coordinator(
       direct?: true;
       mainReport?: true;
       discussion?: true;
+      externalAccess?: true;
       inspect?: true;
     }>('binding', run.id);
     requireThat(p.trusted && binding.trust === p.revision, 'DENIED');
@@ -461,6 +494,8 @@ export function coordinator(
           )
         : undefined;
     // Use the same host capability inventory for admission and execution.
+    const incoming = !!db.get('webhook-source', run.id);
+    const producer = producerFor(db, run, p.revision);
     const conversation = work
       ? undefined
       : {
@@ -478,25 +513,39 @@ export function coordinator(
                   db,
                 ),
               ),
-          role: workerRole(db, p.revision, run.session),
+          role: workerRole(db, p.revision, run.session) ?? (producer ? ('developer' as const) : undefined),
           ...(binding.discussion && { discussion: true as const }),
+          ...(incoming && { incoming: true as const }),
+          ...(producer && { reportSource: { attached: producer.attached } }),
           ...(readOnly && { inspect: true as const }),
         };
-    const directoryRead = conversation?.discussion && !conversation.role && !readOnly;
+    const directoryRead = conversation?.discussion && !conversation.role && !readOnly && !incoming;
+    const eventAccess = !!(
+      binding.externalAccess &&
+      !readOnly &&
+      !incoming &&
+      !producer &&
+      conversation &&
+      (conversation.role || directoryRead)
+    );
     const priorDisclosure =
-      directoryRead && db.get<{ records?: MainRecords; supers?: SuperRecords }>('disclosure', run.id);
-    const scope = directoryRead && !priorDisclosure ? db.runHeaders(p.revision) : undefined;
-    const supers = scope
-      ? superRecords(db, p.revision, scope, run.id)
-      : priorDisclosure
-        ? priorDisclosure.supers
+      directoryRead || eventAccess
+        ? db.get<{ records?: MainRecords; supers?: SuperRecords; external?: ExternalRecords }>(
+            'disclosure',
+            run.id,
+          )
         : undefined;
+    const scope = directoryRead && !priorDisclosure ? db.runHeaders(p.revision) : undefined;
+    const supers = scope ? superRecords(db, p.revision, scope, run.id) : priorDisclosure?.supers;
     const snapshot = scope
       ? mainRecords(db, run.session, p.revision, scope, (r) => saveResult(db, r))
-      : priorDisclosure
-        ? priorDisclosure.records
-        : undefined;
-    const records = snapshot?.length || supers?.length ? (snapshot ?? []) : undefined;
+      : priorDisclosure?.records;
+    const external = eventAccess
+      ? priorDisclosure
+        ? priorDisclosure.external
+        : approvedExternal(db, p.revision, run.session, !!conversation?.role)
+      : undefined;
+    const records = snapshot?.length || supers?.length || external ? (snapshot ?? []) : undefined;
     // A named target is a new assignment. Do not invite an old project
     // objective to supersede it, or include unrelated history in its approval.
     if (!readOnly && !check) {
@@ -511,25 +560,28 @@ export function coordinator(
             !!team && team.members[0]?.workerId === roster(db, p.revision, link.root)?.members[0]?.workerId,
           )
         : undefined;
-      const worker = resumed
-        ? resumed.worker
-        : workerContext(
-            db,
-            p.revision,
-            run.session,
-            text,
-            suffix,
-            work?.spec.target?.create ? undefined : team?.members[0]?.workerId,
-            work?.spec.target ? team?.members[0]?.files : undefined,
-            tuning.window - (work ? 6144 : main.consultationReserve),
-            work && engineering ? (value) => engineering.fitsInstruction(work.spec, s, value) : undefined,
-          );
+      const worker =
+        incoming || producer
+          ? ''
+          : resumed
+            ? resumed.worker
+            : workerContext(
+                db,
+                p.revision,
+                run.session,
+                text,
+                suffix,
+                work?.spec.target?.create ? undefined : team?.members[0]?.workerId,
+                work?.spec.target ? team?.members[0]?.files : undefined,
+                tuning.window - (work ? 6144 : main.consultationReserve),
+                work && engineering ? (value) => engineering.fitsInstruction(work.spec, s, value) : undefined,
+              );
       if (team)
         db.atomic(() => {
           saveRoster(db, team);
           if (worker) db.put('worker-memory', run.id, true);
         });
-      if (input.mode === 'ask') {
+      if (input.mode === 'ask' && !incoming && !producer) {
         const active = queue().filter(
           (r) => r.session === run.session && r.mode === 'build' && !db.get('recheck', r.id),
         );
@@ -560,7 +612,7 @@ export function coordinator(
         }
       }
       const prior =
-        link || work?.spec.target
+        incoming || producer || link || work?.spec.target
           ? []
           : conversationHistory(db, run.session, p.revision, historyLimit).reverse();
       if (
@@ -600,7 +652,8 @@ export function coordinator(
     if ((work || readOnly) && !disclosure(run, text, s, work, readOnly?.inspection)) return;
     let credential: string | undefined;
     if (!check && s.provider !== 'local') {
-      if (!work && !readOnly && !disclosure(run, text, s, undefined, undefined, records, supers)) return;
+      if (!work && !readOnly && !disclosure(run, text, s, undefined, undefined, records, supers, external))
+        return;
       credential = models.key(run.id);
       requireThat(credential, 'UNAVAILABLE');
     }
@@ -802,6 +855,20 @@ export function coordinator(
           ...(records && {
             records,
             ...(supers && { supers }),
+            ...(external && { external }),
+            ...(external &&
+              directoryRead &&
+              eventAccess && {
+                manageExternal: sourceManager(
+                  db,
+                  p,
+                  run,
+                  s.provider === 'local',
+                  valid,
+                  vault,
+                  externalChanged,
+                ),
+              }),
             reserveQuery: remaining,
             queried: (kind: string) =>
               db.atomic(() =>

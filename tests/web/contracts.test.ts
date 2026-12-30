@@ -109,6 +109,22 @@ test.each(descriptions())(
     const current = { ...command(body), version: '1.34.0' };
     const longVersion = { ...current, version: '1.36.0' };
     const paged = { ...current, version: '1.37.0' };
+    if (body.action.startsWith('external') || body.action === 'submit') {
+      if (body.action === 'externalSourceSave') {
+        body.path = '/hooks/site';
+        body.schedule = '09:15';
+        body.secret = 'test-only-signing-secret';
+      }
+      const latest = { ...current, version: '1.44.0' };
+      expect(write).toBe('key' in body);
+      expect(envelope(latest)).toEqual(latest);
+      expect(() => envelope({ ...latest, version: '1.43.0' })).toThrow('INVALID');
+      expect(() => envelope({ ...latest, body: { ...body, extra: true } })).toThrow('INVALID');
+      if (body.action !== 'submit') return;
+      expect(() => envelope({ ...latest, body: { ...body, externalAccess: false } })).toThrow('INVALID');
+      delete body.externalAccess;
+      expect(envelope({ ...latest, version: '1.43.0' }).body).toEqual(body);
+    }
     if (['sessionDirectory', 'mergedHistory', 'mergeSessions', 'organizeSessions'].includes(action)) {
       if (body.action === 'organizeSessions')
         body.update = { kind: 'collapse', session: 'ok', collapsed: true };

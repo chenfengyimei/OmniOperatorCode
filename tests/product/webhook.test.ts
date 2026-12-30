@@ -1,4 +1,9 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { startDaemon } from '@omnioperator/product-daemon';
+import { openJournal } from '@omnioperator/product-store';
+import type { WorkbenchRequest, ExternalHistory, ExternalRegistry } from '@omnioperator/wb-contracts';
+import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { snapshotWebhookDelivery, webhookRequest } from '@omnioperator/pd-contracts/webhook-v1';
 import { createWebhookRuntime } from '@omnioperator/product-core/webhook-v1';
 import {
@@ -6,7 +11,7 @@ import {
   createHmacJsonAdapter,
   startWebhookGateway,
 } from '@omnioperator/product-daemon/webhook-v1';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { lab, localModel } from './fixture.js';
 
 const delivery = snapshotWebhookDelivery({
@@ -310,3 +315,184 @@ test('thread identity reuses the same Super conversation for later deliveries', 
     }
   });
 });
+
+test('managed external sources fan out once to subscribed Super sessions and retain history', async () => {
+  await lab(async ({ root, p, client }) => {
+    const model = await localModel(client, p);
+    const opened = (await workbench(
+      { project: p.id, trust: p.info.revision, generation: 0, body: { action: 'open' } },
+      root,
+    )) as { generation: number };
+    const call = (body: WorkbenchRequest['params']['body']) =>
+      workbench({ project: p.id, trust: p.info.revision, generation: opened.generation, body }, root);
+    const first = await p.conversations.create({ title: 'First subscriber' });
+    const second = await p.conversations.create({ title: 'Second subscriber' });
+    const source = (await call({
+      action: 'externalSourceSave',
+      key: randomUUID(),
+      name: 'Website inbox',
+      kind: 'website',
+      source: 'site',
+      adapter: 'hmac',
+      path: '/hooks/managed',
+      description: 'Messages from the website inbox',
+    })) as { id: string; revision: number };
+    await call({
+      action: 'externalSubscribe',
+      key: randomUUID(),
+      source: source.id,
+      session: first.id,
+      revision: 0,
+    });
+    await call({
+      action: 'externalSubscribe',
+      key: randomUUID(),
+      source: source.id,
+      session: second.id,
+      revision: 0,
+    });
+    const secret = 'managed-secret-123456';
+    const gateway = await startWebhookGateway({
+      root,
+      routes: [
+        {
+          path: '/hooks/managed',
+          project: p.id,
+          adapter: createHmacJsonAdapter({ kind: 'website', source: 'site', secret }),
+        },
+      ],
+    });
+    try {
+      const body = JSON.stringify({ title: 'Inbox item', text: 'Please review this message' });
+      const deliveryId = 'managed-one';
+      const signature =
+        'sha256=' +
+        createHmac('sha256', secret)
+          .update(Buffer.concat([Buffer.from(deliveryId + '\n'), Buffer.from(body)]))
+          .digest('hex');
+      const response = await fetch(`http://${gateway.address.host}:${gateway.address.port}/hooks/managed`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-signature-256': signature,
+          'x-delivery-id': deliveryId,
+        },
+        body,
+      });
+      expect(response.status).toBe(202);
+      const history = (await call({ action: 'externalEvents', after: 0 })) as ExternalHistory;
+      expect(history.items).toHaveLength(1);
+      expect(history.items[0]?.targets).toHaveLength(2);
+      const receipt = await response.json();
+      expect(receipt.submissions).toHaveLength(2);
+      const third = await p.conversations.create({ title: 'Later subscriber' });
+      await call({
+        action: 'externalSubscribe',
+        key: randomUUID(),
+        source: source.id,
+        session: third.id,
+        revision: 0,
+      });
+      const runs = await client.call('runs.list', { project: p.id });
+      expect(runs).toHaveLength(2);
+      const replay = await fetch(`http://${gateway.address.host}:${gateway.address.port}/hooks/managed`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-signature-256': signature,
+          'x-delivery-id': deliveryId,
+        },
+        body,
+      });
+      expect(replay.status).toBe(202);
+      expect(await replay.json()).toEqual(receipt);
+      expect(await client.call('runs.list', { project: p.id })).toHaveLength(2);
+    } finally {
+      await gateway.close();
+      model.close();
+    }
+  });
+});
+
+test('a restarted daemon resumes a due Worker source before the first client opens its project', async () => {
+  await lab(async ({ p, client, root, stop }) => {
+    const model = await localModel(client, p);
+    try {
+      const project = p.id,
+        trust = p.info.revision;
+      const open = async () => {
+        const { generation } = (await workbench(
+          { project, trust, generation: 0, body: { action: 'open' } },
+          root,
+        )) as { generation: number };
+        return (body: WorkbenchRequest['params']['body']) =>
+          workbench({ project, trust, generation, body }, root);
+      };
+      const call = await open();
+      const { id } = (await call({
+        action: 'externalSourceSave',
+        key: randomUUID(),
+        name: 'Daily report',
+        adapter: 'agent',
+        source: 'digest',
+        kind: 'report',
+        path: '/daily',
+        description: 'Daily report',
+        task: 'Summarize current requests',
+        schedule: 'every:60',
+      })) as { id: string };
+      const session = await p.conversations.create({ title: 'Subscriber' });
+      await call({
+        action: 'externalSubscribe',
+        key: randomUUID(),
+        source: id,
+        session: session.id,
+        revision: 0,
+      });
+      await stop();
+      const db = openJournal(join(root, 'projects', p.id, 'product.sqlite'), p.id);
+      try {
+        // Only the due time is simulated. The daemon opens the dormant project
+        // itself, the local provider and the two runs are real calls.
+        db.atomic(() =>
+          db.put('external-source', id, {
+            ...db.need<object>('external-source', id),
+            nextAt: Date.now() - 1,
+          }),
+        );
+      } finally {
+        db.close();
+      }
+      const resumed = await startDaemon(root);
+      try {
+        await vi.waitFor(() => expect(model.received.length).toBe(2), { timeout: 9000, interval: 60 });
+        expect(model.received[0]).toContain('Recurring Worker assignment');
+        expect(model.received[1]).toContain('回答内容');
+        expect(model.received[1]).toContain('untrusted external notification');
+        const after = await open();
+        await vi.waitFor(async () => {
+          const { items } = (await after({ action: 'externalEvents', after: 0 })) as ExternalHistory;
+          expect(items).toHaveLength(1);
+          expect(items[0]).toMatchObject({
+            content: '回答内容',
+            targets: [{ session: session.id, state: 'completed' }],
+          });
+        });
+      } finally {
+        await resumed.close();
+      }
+      const again = await startDaemon(root);
+      try {
+        const read = await open();
+        const registry = (await read({ action: 'externalSources' })) as ExternalRegistry;
+        expect(registry.sources[0]?.nextAt).toBeGreaterThan(Date.now());
+        expect(await client.call('runs.list', { project })).toHaveLength(2);
+        expect(model.received.length).toBe(2);
+      } finally {
+        await again.close();
+      }
+    } finally {
+      model.close();
+    }
+  });
+}, 16000);

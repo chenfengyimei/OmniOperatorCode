@@ -1,5 +1,6 @@
 import type { BuildOptions, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { eventRequest } from './request-text.js';
 import { buildPreflightIssue } from './build-preflight.js';
 import { type Conversation, key, matchesSource, NotSent, type SourcePage, type Tools } from './channel.js';
 import { bindWrite, matchesRun, recoverIntent } from './intent.js';
@@ -390,6 +391,11 @@ export function useComposerSend(
         key: key(),
         text: messageText,
         mode: sendMode,
+        ...(sendMode === 'ask' &&
+          tools.externalEvents &&
+          !anchor &&
+          (mode === 'build' || worker) &&
+          eventRequest(value) && { externalAccess: true as const }),
         ...(tools.families && { family: mode === 'build' ? ('super' as const) : ('direct' as const) }),
         revision: target.revision,
         session: target.id,

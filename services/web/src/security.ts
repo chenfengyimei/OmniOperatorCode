@@ -503,6 +503,10 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       if ('budgetPrompt' in e.body)
         ensure(e.body.family === 'super' && e.body.mode === 'build' && e.body.saveToProject !== undefined);
     }
+    if (e.body.action.startsWith('external') || 'externalAccess' in e.body) {
+      ensure(minor >= 44 && p.direct?.sequence && p.mode === 'work');
+      if ('externalAccess' in e.body) ensure(e.body.mode === 'ask' && !!e.body.family && !e.body.anchor);
+    }
     if (e.body.action === 'moveMessage') ensure(minor >= 26 && p.direct?.sequence && p.mode === 'work');
     if (minor >= 26 && (e.body.action === 'submit' || e.body.action === 'feedback')) {
       if (e.body.family === 'super') ensure(e.body.mode === 'build' || e.body.mode === 'ask');

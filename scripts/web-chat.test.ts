@@ -45,6 +45,7 @@ import {
   assignmentText,
   conversationName,
   discussion,
+  eventRequest,
   requestText,
 } from '../interfaces/workbench-ui/src/request-text.ts';
 import { pairOperations } from '@omnioperator/workbench-client';
@@ -928,6 +929,28 @@ test('long Worker histories pair without constructing a call by receipt matrix',
   );
   assert.equal(pairs?.size, 10000);
   assert.equal(pairs?.get(19999), 9999);
+});
+
+test('external event management is distinct from implementing project callbacks', () => {
+  for (const input of [
+    '每天九点生成一份社区日报',
+    '创建一个社区日报信息源，订阅到当前会话。',
+    '关注 GitHub Issue',
+    '订阅我的留言板',
+    '订阅 https://example.org/feed',
+    '暂停飞书事件订阅',
+    '/events 帮我把消息发给这个 Worker',
+    'Subscribe to the daily report',
+  ])
+    assert(eventRequest(input), input);
+  for (const input of [
+    '开发一个留言板',
+    '修复 webhook 的接收问题',
+    'Implement event sources',
+    '查看项目进度',
+    '检查代码',
+  ])
+    assert(!eventRequest(input), input);
 });
 
 test('Super keeps short questions and mixed edit requests in separate lanes', () => {

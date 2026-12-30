@@ -298,7 +298,7 @@ function Pane(props: LivePane) {
         const local = target.session === main && props.reviewIds.includes(target.run);
         return group.openView(local ? 'changes' : 'results', target);
       }
-      visit(destination, target);
+      if (destination !== 'events') visit(destination, target);
     },
     inspect: ({ run, session, task, tab }) =>
       visit('details', { run, session, ...(task && { task }), ...(tab !== undefined && { tab }) }),
@@ -361,7 +361,9 @@ function Pane(props: LivePane) {
   function content() {
     switch (page) {
       case 'projects':
-        return props.projects(visit, true);
+        return props.projects((p) => {
+          if (p !== 'events') visit(p);
+        }, true);
       case 'changes':
       case 'evidence': {
         // A retained review is usable only in its original conversation and

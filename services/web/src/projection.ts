@@ -1,4 +1,7 @@
 import {
+  externalHistory,
+  externalRegistry,
+  externalReceipt,
   type Envelope,
   type WebCommand,
   webMinor,
@@ -49,6 +52,19 @@ function legacyInput(row: { input: string }) {
 function projection(body: WebCommand, value: unknown, minor: number) {
   const fileLimit = minor >= 39 ? candidateFileLimit : minor === 38 ? 1024 : 128;
   switch (body.action) {
+    case 'externalSources':
+      return externalRegistry(value);
+    case 'externalEvents': {
+      const page = externalHistory(value);
+      ensure(!body.after || page.next === null || page.next < body.after, 'CONFLICT');
+      return page;
+    }
+    case 'externalSourceSave':
+    case 'externalSourceChange':
+    case 'externalSubscribe':
+    case 'externalUnsubscribe':
+    case 'externalRun':
+      return externalReceipt(value);
     case 'review':
       // Older clients cannot distinguish a page manifest from a complete diff.
       ensure(minor >= 39 || !(value && typeof value === 'object' && 'patchPages' in value), 'VERSION');
@@ -333,6 +349,8 @@ export function projectReply(e: Envelope, value: unknown) {
   }
   if (
     [
+      'externalSources',
+      'externalEvents',
       'sessionDirectory',
       'mergedHistory',
       'overview',

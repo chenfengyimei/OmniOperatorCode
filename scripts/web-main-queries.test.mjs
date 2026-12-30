@@ -14,7 +14,7 @@ const query = (id, name, args) => ({
 const owner = { workerId: 'frontend', run: 'work' };
 const peer = { workerId: 'backend', run: 'work' };
 const records = [owner, peer].map((row) => ({ ...row, checkLog: [], activityLog: [] }));
-async function ask(snapshot, batches, firstUsage = 96, failure = () => {}) {
+async function ask(snapshot, batches, firstUsage = 96, failure = () => {}, access = {}) {
   const sent = [],
     events = [],
     charged = [],
@@ -48,6 +48,7 @@ async function ask(snapshot, batches, firstUsage = 96, failure = () => {}) {
       workerContext: '',
       discussion: true,
       records: snapshot,
+      ...access,
       credential: () => {
         throw Error('local only');
       },
@@ -149,4 +150,40 @@ test('a malformed read cannot disclose a record or make a new tool available', a
   assert.equal(result.tool_call_id, 'bad');
   assert.match(result.content, /No record returned/);
   assert(!result.content.includes('frontend'));
+});
+
+test('external tools are scoped to the approved turn and Worker sessions have no management lane', async () => {
+  const external = { session: 'main', sources: [], events: [], older: false };
+  const management = query('a', 'manage_external_source', {
+    operation: 'pause',
+    source: 'site',
+    revision: 1,
+  });
+  const read = query('b', 'list_external_sources', {});
+  const calls = [];
+  const manageExternal = (args) => {
+    calls.push(args);
+    return { id: args.source, revision: 2 };
+  };
+  const ordinary = await ask(records, [[management]]);
+  assert(!ordinary.sent[0].tools.some((t) => t.function.name === 'manage_external_source'));
+  assert.equal(ordinary.events[0], 'model.step');
+  const worker = await ask([], [[read, management]], 96, undefined, {
+    external,
+    role: 'developer',
+    manageExternal,
+  });
+  assert.deepEqual(
+    worker.sent[0].tools.map((t) => t.function.name),
+    ['list_external_sources', 'list_external_events'],
+  );
+  assert.deepEqual(worker.events, ['main.external-sources', 'model.step']);
+  const denied = query('c', 'manage_external_source', { operation: 'create', secret: 'must-not-pass' });
+  const unsafe = await ask([], [[denied]], 96, undefined, { external, manageExternal });
+  assert.equal(unsafe.events[0], 'model.step');
+  assert.equal(calls.length, 0);
+  const main = await ask([], [[management]], 96, undefined, { external, manageExternal });
+  assert.deepEqual(main.events, ['main.external-manage']);
+  assert.equal(calls.length, 1);
+  assert.equal(JSON.parse(main.sent[1].messages.at(-1).content).revision, 2);
 });

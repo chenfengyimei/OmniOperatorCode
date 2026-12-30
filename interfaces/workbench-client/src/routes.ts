@@ -14,6 +14,7 @@ const paths = {
   collaboration: 'arcs',
   recovery: 'recovery',
   intervention: 'intervention',
+  events: 'events',
 } as const;
 export type Page = keyof typeof paths;
 export function isPage(page: string): page is Page {
