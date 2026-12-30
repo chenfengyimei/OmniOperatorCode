@@ -1150,5 +1150,16 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 传输层原本只把少数读取动作加入 `wait` 信号白名单，回执恢复传入的 `lookup` 截止信号因此可能没有进入浏览器 `fetch`。现在 `lookup` 明确列入只读动作。自动准备从首次发起时刻计算不超过 115 秒的总窗口，初始请求和回执恢复不会叠加超过作曲器的待发期限。每次恢复读取仍绑定原始意图键、项目、授信和摘要，页面关闭或剩余窗口耗尽会中止读取，不会重复提交写入。
 - 共用设置控制器新增未决动作分类。`setPreferences`、个人资料和预算等普通设置在工程环境已经 `ready` 时不再被投影成构建 `review`。`prepareBuild`、`configureBuild` 和 `scan` 仍保持原有阻断。宿主确认拒绝使用 `NotSent` 语义释放同一 stamp，用户显式核对后才能再试。未知回执继续保留原键，不允许自动重发。
 - Worker 的 `read` 和 `create` 工具在文件枚举使 JSON Schema 超过 4,096 字符时不再静默消失，只去掉展示用 `enum`。宿主仍按当前 Worker 文件集合、创建根目录、项目授信和候选范围做权威校验。新增回归覆盖 320 个文件的读写工具投影。
-- 本轮实测结果如下。`pnpm run check:web`、`pnpm run typecheck`、`pnpm run lint`、`pnpm run format:check` 和全仓构建通过。`pnpm run test:engineering` 为 33 个测试文件通过、3 个文件按环境跳过，共 223 项通过、19 项跳过，其中新增大模块工具回归通过。随后执行完整 `pnpm run verify`，Vitest 为 170 个测试文件通过、7 个跳过，共 1,795 项通过、42 项跳过，后续 Runtime、OWA、产品、桌面传输和离线冒烟也通过。`git diff --check` 通过。
+- 本轮实测结果如下。`pnpm run check:web`、`pnpm run typecheck`、`pnpm run lint`、`pnpm run format:check` 和全仓构建通过。`pnpm run test:engineering` 为 33 个测试文件通过、3 个文件按环境跳过，共 223 项通过、19 项跳过，其中大模块工具回归由 `scripts/web-team.test.mjs` 覆盖。随后执行完整 `pnpm run verify`，Vitest 为 170 个测试文件通过、7 个跳过，共 1,795 项通过、42 项跳过，后续 Runtime、OWA、产品、桌面传输和离线冒烟也通过。`git diff --check` 通过。
 - 以上均为 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、本地合成模型或测试宿主的结果。没有把这些结果当作真实外部模型、消费版 Windows、原生 Linux 图形桌面、物理断电或整日长稳的证据。大型项目的可行性已由 4,096 文件、3 MiB 文件、跨页编辑、并行 Worker、失败续接和独立验证的既有旅程支持，真实模型自主规划成功率仍需专项取证。
+
+## O10-C 组合短链复验
+
+2026-12-30，基于提交 `335b7e986c3490a3b45bafd25033e77f10cead16` 的 `optimize` 工作树。本节点补跑 O10-C 在完整 `verify` 之外的工作台、ARCS、模块旅程和 App 短链，验证当前分支的组合入口没有回归。
+
+- `pnpm run web:smoke` 通过。覆盖配对、原地重试、冲突终止、未支持宿主阻断、索引与源码引用、只读撤权、Chat/SSE/IPC、OWA/ARCS、布局恢复和浏览器重连。环境为 macOS ARM64、浏览器 149.0.7827.55、本地网关，`live: false`，脚本输出的本地回环调用计数为 1，未调用外部供应商。
+- `pnpm run test:web-arcs` 通过。浏览器协作关系、协商、分组和交接筛选项通过，另外 4 个未被本次浏览器筛选选中，不能计作失败或专用环境跳过。
+- `pnpm run test:web-modules` 通过。离线本地模型与合成客机完成丢失提交恢复、3 次保存、Worker ID 复用、Main 报告、HTTP/DOM/SVG 从 12 更新到 76，另完成 12 模块、8 Worker、两次重启、队列顺序、失败和反向撤销复验。67 分钟和 23 小时 53 分钟是模拟时钟结果。
+- `pnpm run app:smoke` 通过。覆盖桌面重启、Web 跟随、离线缓存、重连、重新加载、Markdown 和本地模型，未打包发行包，未替代三平台安装验收。
+- `pnpm run test:web-main` 随后通过，覆盖工作台补丁、会话活动、团队调度、查询、计量、排队/引导、Worker 与子代理恢复、预算和交付等组合回归。该脚本使用本地合成模型与测试宿主。
+- 这些短链使用本地合成模型、测试宿主或本机本地模型。它们证明组合链路可运行，不证明真实外部供应商的自然语言拆解成功率，也不覆盖消费版 Windows、原生 Linux 图形桌面、物理断电或整日持续运行。

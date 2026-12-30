@@ -2187,3 +2187,5 @@ CP12 固定参数按文件路径运行 `node --test`。客机先执行原有检�
 - **工具投影**　Worker 工具 Schema 的文件 `enum` 只是模型提示，不是权限来源。若 `read` 或 `create` 的完整 Schema 超过 4,096 字符，移除该枚举并保留工具。模块准入、Worker 文件集合、创建根目录、授信和候选范围继续由宿主权威校验。不能把无枚举 Schema 解释成扩大权限。
 - **兼容与回退**　不改变公开 WB、PD、CP 或 Runtime Schema，不新增持久化字段。回退时必须同时恢复传输白名单、动作分类、拒绝语义和回归测试，不能只恢复其中一处。未知写入和迟到回执按既有审计记录保留。
 - **验证**　`pnpm run check:web`、`pnpm run typecheck`、`pnpm run lint`、`pnpm run format:check`、全仓构建和 `git diff --check` 通过。`pnpm run test:engineering` 为 223 项通过、19 项跳过，新增 320 文件工具投影回归通过。随后完整 `pnpm run verify` 为 1,795 项通过、42 项跳过，包含产品、隔离、桌面传输和离线冒烟。真实供应商、消费版 Windows、原生 Linux 图形桌面、物理断电和整日长程运行仍按 O10-C/O10-D 单列。
+
+ADR-403 已修订 ADR-401 的独立 65 秒恢复窗口实现。旧记录保留为历史决策，当前规范以首次发起时刻的 115 秒总窗口为准。
