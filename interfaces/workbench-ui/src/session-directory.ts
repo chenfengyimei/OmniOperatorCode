@@ -106,6 +106,12 @@ export function useSessionDirectory(
   }
   return {
     rows,
+    async linkedWorker(id: string, session: string, signal: AbortSignal) {
+      // A subscription can create the continuation after the last sidebar
+      // snapshot. Revalidate both identifiers on a single directory cursor.
+      const current = await read(tools, signal, activity);
+      return current.workers.find((row) => row.id === id && row.linked === session && !row.recycled);
+    },
     failed,
     receipt,
     edit: (update: Update) => {

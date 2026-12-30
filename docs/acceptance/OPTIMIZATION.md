@@ -1182,3 +1182,7 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 改动前构建通过，工程与运行时、设置定向测试共 113 项通过、11 项条件跳过，团队回归通过。改动后闭合工具、提示与循环 86 项通过，团队测试覆盖旧声明、新参数、重复键、错误输入回执、超窗和不重放。全仓 `pnpm run verify` 170 个文件通过、7 个跳过，1806 项通过、42 项跳过。`pnpm run test:integration` 52 项通过、4 项跳过。
 - `scripts/web-modules.test.mjs --dedicated-guest` 由本地脚本模型驱动真实 Chromium、网关、专用 VZ 客机及隔离 Linux 容器。同一个 Super 从空目录创建项目，3 个 Worker 原身份续改，8 次桥接通过。单测 1→0、Bash 7→0、子代理和 Main 查询均有回执。后端在 `backend` 运行 62 秒命令，期限 105 秒，Node 从标准输入读取脚本，输出超过 2 MiB 后保留 build-ok。步骤详情未暴露输入。合并候选重新验证并写回，HTTP、DOM 和 SVG 的订单数 12→76。
 - `pnpm run test:web-modules` 离线恢复与浏览器通过。`test:web-main` 的团队、消息和交付通过，独立 UI 末段出现外部事件已送达但错误地打开普通聊天页的现象，跟进记录另列。Windows 新增的子目录、标准输入、退出码、单行与超时专项待对应平台运行。未使用真实供应商，不能据此认定任意大型项目可自主完成。
+
+### 外部事件打开开发 Worker
+
+基于 `547ff6b`，两次复现订阅刚创建的开发会话在目录刷新前被当成普通聊天打开，页面能看见回复但没有对应的 Worker 标签。共享工作台点击时重新核对当次目录水位、Worker 行和会话关联。切页、撤销或回收后不再用旧结果跳转。独立日报仍走本身会话。macOS ARM64 上工作台类型检查、构建、`scripts/web-main-ui.test.mjs` 的原失败用例及整条浏览器旅程、`scripts/web-external-ui.test.mjs` 和 `pnpm run check:web` 通过。使用本机模型夹具，无外部账号和平台回调。

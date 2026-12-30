@@ -958,10 +958,23 @@ function ProjectView({
     else if (!inspectorOpen || panel !== 'tabs') showInspector();
     drawer(false);
   }
-  function openEventChat(id: string) {
-    const worker = directory.rows?.workers.find((w) => w.linked === id && !w.recycled);
-    if (worker) openWorker(worker);
-    else openChat(id);
+  const eventVisit = useRef<AbortController | undefined>(undefined);
+  useLayoutEffect(() => () => eventVisit.current?.abort(), [page, project.id, project.trust, generation]);
+  async function openEventChat(id: string, workerId?: string) {
+    eventVisit.current?.abort();
+    // Dedicated report sessions have no development roster.
+    if (!workerId || workerId === id) return openChat(id);
+    const original = visit.current;
+    const controller = new AbortController();
+    eventVisit.current = controller;
+    try {
+      const worker = await directory.linkedWorker(workerId, id, controller.signal);
+      if (controller.signal.aborted || original !== visit.current) return;
+      if (!worker) throw Error('CONFLICT');
+      openWorker(worker);
+    } catch (e) {
+      if (!controller.signal.aborted && original === visit.current) error(e);
+    }
   }
   function focusWorker(id: number) {
     shortcuts.select(id);

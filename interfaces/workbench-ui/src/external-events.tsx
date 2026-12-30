@@ -21,7 +21,7 @@ type Props = {
   refresh: () => void;
   directory: SessionDirectory | undefined;
   cursor: number;
-  openChat: (id: string) => void;
+  openChat: (id: string, worker?: string) => void;
 };
 const states: Record<string, [string, string]> = {
   active: ['已启用', 'Active'],
@@ -311,7 +311,7 @@ export function ExternalEvents({
                 )}
                 {s.url && <p>{s.url}</p>}
                 {producer && (
-                  <button type="button" onClick={() => openChat(producer)}>
+                  <button type="button" onClick={() => openChat(producer, s.worker)}>
                     {en ? 'Open Worker' : '查看 Worker'} {s.lastState && ' · ' + status(s.lastState, en)}
                   </button>
                 )}
@@ -492,7 +492,7 @@ export function ExternalEvents({
                     key={t.session}
                     type="button"
                     className="outline"
-                    onClick={() => openChat(t.session)}
+                    onClick={() => openChat(t.session, t.worker)}
                   >
                     <span>{title(t.worker ?? t.session)}</span> ·{' '}
                     {status(t.state ?? t.reason ?? 'failed', en)}
