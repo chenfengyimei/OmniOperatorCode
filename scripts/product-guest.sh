@@ -31,7 +31,7 @@ for (const [file,hash] of Object.entries(m.files)) {
 CHECK
 # Lima may copy the desktop proxy into the login environment. Do not
 # propagate it or any host credentials into the privileged package manager.
-packages=(docker.io build-essential golang-go golang-1.22-go rustc openjdk-21-jdk-headless clangd-18 git python3 bubblewrap ripgrep jq patch tree curl ca-certificates zsh cargo cmake python3-pip)
+packages=(docker.io build-essential golang-go golang-1.22-go rustc openjdk-21-jdk-headless clangd-18 git python3 bubblewrap ripgrep jq patch tree curl ca-certificates zsh cargo cmake python3-pip ninja-build zip unzip)
 apt=(sudo -n env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root DEBIAN_FRONTEND=noninteractive
   /usr/bin/apt-get -q -o Acquire::Retries=3 -o Acquire::http::Timeout=30)
 "${apt[@]}" -o APT::Update::Error-Mode=any update

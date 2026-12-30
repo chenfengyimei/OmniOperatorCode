@@ -42,7 +42,8 @@ buildroot(){
  ln -s usr/bin bin
  chmod 1777 tmp
  tools=( "$binary" /usr/bin/{bash,awk,basename,cut,dirname,make,pwd,sha256sum,tee,tr,uniq,xargs,dash,ls,cat,grep,find,sort,sleep,timeout,wc,env,mkdir,printf,rm,mv,cp,diff,head,tail,sed,git,python3,go,rustc,gcc,g++,as,ld,script,clangd-18} /usr/lib/git-core/git-{receive,upload}-pack "$(gcc -print-prog-name=cc1)" "$(g++ -print-prog-name=cc1plus)" "$(gcc -print-prog-name=collect2)" )
- tools+=( /usr/bin/{rg,jq,patch,tree,zsh,cargo,cmake,ctest,ar,ranlib,nm,strip,base64,chmod,cmp,date,du,gzip,nl,od,paste,readlink,realpath,seq,split,stat,tar,touch} )
+ tools+=( /usr/bin/{rg,jq,patch,tree,zsh,cargo,cmake,ctest,ninja,ar,ranlib,nm,strip,objdump,readelf,base64,chmod,cmp,date,du,gzip,nl,od,paste,readlink,realpath,seq,split,stat,tar,touch} )
+ tools+=( /usr/bin/{zip,unzip,curl,uname,whoami,id,which,ln,mktemp,rmdir,false,true,dd,expr,join,comm,expand,fold,fmt,pr,truncate,sha1sum,sha512sum,md5sum} )
  for tool in "${tools[@]}"; do
    test -x "$tool"
    cp -L --parents "$tool" .
@@ -63,21 +64,20 @@ buildroot(){
  cp -R /usr/lib/python3/dist-packages/pip usr/lib/python3/dist-packages/
  cp -RL --parents /usr/lib/"$(gcc -dumpmachine)"/zsh .
  if [[ -d /usr/share/python-wheels ]]; then cp -R /usr/share/python-wheels usr/share/; fi
- # Pin only the JDK runtime, compiler and configuration. Keep the same
+ # Pin the JDK runtime, compiler, archive tools and configuration. Keep the same
  # paths across Debian architecture suffixes. No Maven, downloads or host mounts.
  jdk="/usr/lib/jvm/java-21-openjdk-$(dpkg --print-architecture)"
  mkdir -p usr/lib/jvm/omni/bin
- cp -L "$jdk"/bin/{java,javac} usr/lib/jvm/omni/bin/
+ cp -L "$jdk"/bin/{java,javac,jar,javap} usr/lib/jvm/omni/bin/
  cp -RL "$jdk"/conf usr/lib/jvm/omni/
  mkdir -p usr/lib/jvm/omni/lib
  for part in "$jdk"/lib/*; do
    [[ "${part##*/}" = src.zip ]] || cp -RL "$part" usr/lib/jvm/omni/lib/
  done
- for tool in "$jdk"/bin/{java,javac} "$jdk"/lib/{libjava,libjli,libzip,server/libjvm}.so; do
+ for tool in "$jdk"/bin/{java,javac,jar,javap} "$jdk"/lib/{libjava,libjli,libzip,server/libjvm}.so; do
    ldd "$tool" | awk '{for(i=1;i<=NF;i++)if($i ~ /^\/(usr\/)?lib\// && $i !~ /\/jvm\//)print $i}' | xargs -r cp -L --parents -t .
  done
- ln -s ../lib/jvm/omni/bin/java usr/bin/java
- ln -s ../lib/jvm/omni/bin/javac usr/bin/javac
+ for name in java javac jar javap; do ln -s "../lib/jvm/omni/bin/$name" "usr/bin/$name"; done
  ln -s gcc usr/bin/cc
  ln -s g++ usr/bin/c++
  arch="$(gcc -dumpmachine)"

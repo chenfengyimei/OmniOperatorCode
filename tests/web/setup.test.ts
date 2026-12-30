@@ -1135,6 +1135,13 @@ test('script commands include project dependencies but never widen writable file
       expect(await preview(text), text).toMatchObject({ files: ['index.js'] });
     for (const text of ['/run cat ./scripts/check.sh', '/run Get-Content .\\scripts\\check.sh'])
       expect(await preview(text), text).toMatchObject({ files: ['index.js', 'scripts/check.sh'] });
+    for (const text of ['在 scripts 子目录运行 node --version', 'In scripts run node --version']) {
+      const view = await preview(text);
+      expect(view, text).toMatchObject({ issue: 'none', writable: [], required: [], check: 'terminal' });
+      expect(view.files.slice().sort()).toEqual(
+        ['index.js', ...scripts.map((name) => 'scripts/' + name)].sort(),
+      );
+    }
     for (const text of [
       '修改 index.js 并运行 bash scripts/check.sh',
       '修改 index.js 后运行 node --run check',
@@ -1169,6 +1176,9 @@ test('a script, manifest or test can start a terminal before the project has a s
       ['check.test.cjs', 'require("node:test").test("ok", () => {});', '/run node --test'],
       ['check.sh', 'echo ok', '/run bash check.sh'],
       ['check.ps1', 'Write-Output ok', '/run ./check.ps1'],
+      ['pom.xml', '<project/>', '/run cat pom.xml'],
+      ['build.gradle.kts', 'plugins { java }', '/run cat build.gradle.kts'],
+      ['build.ninja', 'build demo: phony', '/run ninja -n'],
     ] as const;
     for (const [file, content, text] of inputs) {
       writeFileSync(join(path, file), content);

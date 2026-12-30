@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { packageCheckProgress, requestedPackageCheck } from '../product/composition/dist/project-check.js';
 import { additionalChecks } from '../product/composition/dist/build-files.js';
-import { commandDirectory, commandInputs } from '../product/composition/dist/command-inputs.js';
+import { commandDirectory } from '../product/composition/dist/command-request.js';
+import { commandInputs, scriptInputs } from '../product/composition/dist/command-inputs.js';
 import { proposedCheck } from '../product/composition/dist/worker-repair.js';
 
 const command = 'node --run check';
@@ -10,6 +11,47 @@ const candidate = 'a'.repeat(64);
 const changed = 'b'.repeat(64);
 const files = ['package.json', 'api/src/count.js', 'ui/package.json', 'ui/src/count.js'];
 const tracker = (shell = 'bash-v1') => packageCheckProgress(command, files, shell);
+
+test('JVM and native command inputs include manifests, helpers and headers without user configuration', () => {
+  const jvm = ['pom.xml', 'build.gradle', 'settings.gradle.kts', 'gradle/libs.versions.toml'];
+  const native = ['build.ninja', 'lib/rules.mk', 'CMakePresets.json', 'src/value.hh', 'src/helper.inl'];
+  const sources = ['App.java', 'src/Value.java'];
+  const index = [
+    ...jvm,
+    ...native,
+    ...sources,
+    'settings.xml',
+    'gradle.properties',
+    'vendor/pom.xml',
+    '.m2/pom.xml',
+    'node_modules/x/build.ninja',
+  ].map((file) => ({ file }));
+  const pick = (message, auto = true) => commandInputs(message, ['App.java'], auto, index, () => true);
+  for (const text of [
+    '/run javac App.java',
+    '/run mvn -o test',
+    '/run gradle --offline build',
+    '/run ninja',
+  ]) {
+    assert.deepEqual(pick(text).sort(), [...jvm, ...native, ...sources].sort());
+    assert.deepEqual(pick(text, false), ['App.java']);
+  }
+  assert.deepEqual(pick('/run cat pom.xml'), ['App.java', 'pom.xml']);
+  for (const bin of ['make', 'jar', 'javap', 'curl', 'ninja', 'gradle', 'mvn'])
+    assert.deepEqual(pick('/run ' + bin + ' --version'), []);
+  assert.deepEqual(
+    scriptInputs('修改 App.java 并运行 mvn test', index, () => true),
+    jvm,
+  );
+  assert.deepEqual(
+    scriptInputs('修改 main.cpp 并运行 cmake', index, () => true),
+    native,
+  );
+  assert.deepEqual(
+    scriptInputs('修改 main.cpp 不要运行 ninja', index, () => true),
+    [],
+  );
+});
 
 test('only an unambiguous requested command folder selects readable inputs, never manual grants', () => {
   const message = '先用终端在 backend 子目录运行 python --version，再读源码';

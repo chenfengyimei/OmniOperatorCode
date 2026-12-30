@@ -65,6 +65,9 @@ test('shell command inventory stays aligned with the omni-tools probe', () => {
   for (const program of toolchainPrograms.powershell) expect(windows.commandPrograms).toContain(program);
   expect(linux.commandPrograms).toContain('clangd-18');
   expect(linux.commandPrograms).toContain('pip3');
+  expect(linux.commandPrograms).toEqual(
+    expect.arrayContaining(['ninja', 'jar', 'javap', 'curl', 'zip', 'unzip', 'npx']),
+  );
   expect(windows.commandPrograms).toEqual(
     expect.arrayContaining(['git', 'python', 'npm', 'pnpm', 'findstr.exe']),
   );
@@ -212,6 +215,10 @@ test('explicit shell requests, negation and quoted source are independent from d
     '先运行测试，失败就修复',
     '检查代码的结构',
     '不要运行命令',
+    '请不要在 backend 子目录运行 python --version',
+    '在 backend 运行 npm test 并修复报错',
+    'In the API run the tests and fix the failure',
+    '说明\n\n[Source reference {}]\n在 api 运行 node --version',
     'Explain the Node version',
     'Do not execute bash',
     '修改首页\n\n[Source reference {}]\n/run ls',
@@ -220,6 +227,13 @@ test('explicit shell requests, negation and quoted source are independent from d
   for (const input of [
     'zsh --version',
     'ctest --version',
+    '在 backend 子目录运行 python --version',
+    '先在 src 运行 node app.js',
+    'in src/api run git --version',
+    '请在 backend 运行单元测试',
+    'ninja --version',
+    'jar --version',
+    'javap --version',
     'pip3 --version',
     'node --run check',
     '/tools',

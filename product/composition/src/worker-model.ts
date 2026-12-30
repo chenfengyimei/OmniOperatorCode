@@ -16,7 +16,7 @@ import {
   withinRoots,
 } from './build-files.js';
 import { type BuildTarget, pageRequest, plainName, requestBody, targetFiles } from './build-target.js';
-import { commandDirectory } from './command-inputs.js';
+import { commandDirectory } from './command-request.js';
 import type { TeamDriver } from './development-team.js';
 import { type DiagnosticShell, workerToolNames } from './diagnostics.js';
 import {

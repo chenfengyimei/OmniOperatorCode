@@ -414,6 +414,20 @@ test('version requests select one fixed invocation, reject extra arguments and e
   }
   assert.equal(result('bash-v1', 'go version', 'go version go1.22.2 linux/arm64'), 'go 1.22.2');
   assert.equal(result('bash-v1', 'cmake --version', 'cmake version 3.28.3\n\nOther line'), 'cmake 3.28.3');
+  for (const [name, output, version] of [
+    ['make', 'GNU Make 4.3\nBuilt for x86_64', '4.3'],
+    ['ninja', '1.11.1', '1.11.1'],
+    ['curl', 'curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0', '8.5.0'],
+    ['jar', 'jar 21.0.9', '21.0.9'],
+    ['javap', '21.0.9', '21.0.9'],
+  ]) {
+    assert.equal(result('bash-v1', name + ' --version', output), name + ' ' + version);
+    assert.equal(result('bash-v1', name + ' --version', output, true), name + ' · Version unconfirmed');
+    assert.throws(
+      () => toolchainTurn('bash-v1', base, '/run ' + name + ' --version && echo other'),
+      /DENIED/,
+    );
+  }
 });
 
 import { nodeTestAnswer, nodeTestReport } from '../product/composition/dist/fixed-probes.js';

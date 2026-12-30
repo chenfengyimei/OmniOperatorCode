@@ -5,7 +5,9 @@ import {
   isFixedProgram,
   toolchainPrograms,
 } from '@omnioperator/cp-core';
-import { requestBody } from './build-target.js';
+import type { ExecutionRequestKind } from './command-request.js';
+export type { ExecutionRequestKind } from './command-request.js';
+export { executionDeclined, executionRequestKind, toolchainRequest } from './command-request.js';
 
 /**
  * The product host has one source of truth for the execution surface exposed
@@ -14,7 +16,6 @@ import { requestBody } from './build-target.js';
  * model is never offered a compiler that the selected guest cannot start.
  */
 export type AgentExecutionKind = 'linux-bash' | 'windows-powershell' | 'unavailable';
-export type ExecutionRequestKind = 'command' | 'test';
 export const maxCommandTimeoutMs = developmentLimits.bashMs;
 
 export const mainQueryToolNames = Object.freeze([
@@ -113,6 +114,12 @@ export const linuxCommandPrograms = Object.freeze([
   'sed',
   'timeout',
   'curl',
+  'npx',
+  'ninja',
+  'jar',
+  'javap',
+  'zip',
+  'unzip',
 ] as const);
 
 export const windowsCommandPrograms = Object.freeze([
@@ -311,61 +318,6 @@ export function developmentProgramDescription(kind: AgentExecutionKind) {
   if (kind === 'linux-bash')
     return programNames(linuxDevelopmentPrograms) + ' and the pinned Linux command tools';
   return 'no execution tools until a supported isolated environment is registered';
-}
-
-export function toolchainRequest(input: string) {
-  return /^(?:\/(?:tools|toolchain)|(?:请|帮我)?(?:检查|查询|检测)(?:当前)?(?:环境的)?工具链[。？！?!]?)$/i.test(
-    requestBody(input),
-  );
-}
-
-export function executionDeclined(text: string) {
-  return /(?:不要|不用|不必|禁止|无需|别|不允许)\s*(?:运行|执行|跑|调用)|\b(?:do not|don't|never|without)\s+(?:run|execut)/i.test(
-    text,
-  );
-}
-
-// Classify the current instruction only. A pasted source reference or a
-// mention of a language, shell or version in a development goal isn't an
-// authorization to run that text. The model still proposes structured calls.
-export function executionRequestKind(input: string): ExecutionRequestKind | undefined {
-  const text = requestBody(input);
-  if (!text || executionDeclined(text)) return;
-  if (toolchainRequest(text)) return 'command';
-  if (/^\/(?:shell|bash|powershell|run)\b/i.test(text)) return 'command';
-  if (/^\/test(?:\s|$)/i.test(text)) return 'test';
-  const request = text.replace(
-    /^(?:(?:请你?|帮我|麻烦你?|直接|仅|只|先|在终端中?|能否|please\b|can you\b)\s*)+/i,
-    '',
-  );
-  const goal = request
-    .replace(/\bWrite-(?:Output|Host|Error|Warning|Verbose|Debug|Information)\b/gi, '')
-    .replace(/\bgit\s+(?:add|remove|restore|patch)\b/gi, 'git')
-    .replace(
-      /(?:不要|无需|不用|不必|不允许|禁止|别|不)\s*(?:修改|改动?|编辑|写入|写|创建|修复)|\b(?:do not|don't|without|no)\s+(?:changes?|edit(?:ing)?|modif(?:y|ying)|writ(?:e|ing)|fix(?:es)?)/gi,
-      '',
-    );
-  if (
-    /修改|修复|开发|实现|新增|创建|新建|编辑|重写|改为|改成|改动|改一下|删除|添加|增加|优化|重构|更新|升级|调整|替换|完善|写|搭建|制作|设计|做一|生成|修正|修一下|\b(?:implement|fix|edit|create|rewrite|develop|modify|change|add|remove|delete|update|upgrade|refactor|write|patch|improve)\b|^build\s+(?:a|an|me)\b/i.test(
-      goal,
-    )
-  )
-    return;
-
-  const command =
-    /\b(?:bash|sh|zsh|shell|powershell|pwsh|cmd|npm|pnpm|yarn|npx|bun|pip3?|pytest|cargo|cmake|ctest|make|git|node|python3?|go|javac?|rustc|gcc|tsc|ls|pwd|dir|rg|grep|find|cat|sed|awk|jq|echo|whoami|uname|which|where|printf)\b|g\+\+|(?:Get|Test|Measure|Select|Write)-[a-z]+\b/i;
-  const run = /^(?:运行|执行|调用|跑|run\b|execute\b)/i.test(request);
-  if (
-    run ||
-    /^(?:使用|用|检查|测试|验证|查看|查询|显示|列出|check\b|test\b|verify\b|show\b|use\b)/i.test(request)
-  ) {
-    if (command.test(request) || /终端|命令|脚本|版本|\b(?:commands?|scripts?|version)\b/i.test(request))
-      return 'command';
-    if (/测试|校验|验证|\b(?:tests?|check|verify)\b/i.test(request)) return 'test';
-    if (run) return 'command';
-  }
-  if (request.search(command) === 0) return 'command';
-  return;
 }
 
 export function executionTool(kind: ExecutionRequestKind) {

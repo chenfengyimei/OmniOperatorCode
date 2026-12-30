@@ -48,6 +48,7 @@
 | `/run node --test` | 在授权副本里用 Node 24 自带的测试工具发现并执行测试。显示测试工具报告的总数、通过、失败、取消、跳过和待办。零项会单独标出。输出不完整时不推断测试数量 |
 | `/run Get-Command node,tsc,cmd.exe` | Windows 原生环境的 PowerShell 命令。切换解释器请用设置中的工程环境选择器 |
 | `/run node --run check` | 运行最近的 package.json 中的 check 脚本。内置 PowerShell 支持单独的 `node --run 名称` 和 `node --run=名称`，在项目副本内解析后用系统 cmd.exe 执行单行脚本。Linux 使用 Node 24 自带入口。不会自动运行 pre/post 钩子或安装依赖 |
+| `在 src 子目录运行 node 检查 index.js 的数值` | 只读命令。会在批准清单内寻找 src 的输入。带有明确修改目标时进入开发流程 |
 | `/run bash scripts/check.sh` | Bash 读取获准的脚本和项目输入。脚本需要的依赖必须已在客机或本轮清单内 |
 | `/test` 或「运行单元测试」 | 运行当前配置的固定检查，自动模式可附带已识别的配套测试。检查范围见预览，空项目不会生成虚假的通过结果 |
 | 「修复接口并运行测试」 | 进入开发流程。可以先复现已有问题，完成后仍需检查实际变更 |
@@ -92,11 +93,25 @@ cmake -S . -B "$OMNI_BUILD_DIR/build" && cmake --build "$OMNI_BUILD_DIR/build" &
 
 以上为独立示例。执行前用 `/tools` 核对镜像，确保源码和构建清单在授权范围内。编译器版本、编译成功、实际运行与测试通过各自需要对应的回执。
 
+### 构建清单和归档工具
+
+新制备的专用 Ubuntu 镜像包含 Ninja、JDK 的 `jar` 和 `javap`、`zip`、`unzip`、`curl` 及常用文件工具。使用 `/run jar --version`、`/run ninja --version` 或 `/run curl --version` 查询实际配对。终端仍然离线。以下命令可在一次 Bash 调用中编译源码、核对入口并运行临时归档。
+
+```bash
+set -eu
+javac -d "$OMNI_BUILD_DIR" src/App.java src/Value.java
+jar --create --file demo.jar --main-class App -C "$OMNI_BUILD_DIR" App.class -C "$OMNI_BUILD_DIR" Value.class
+javap -cp demo.jar App
+java -jar demo.jar
+```
+
+自动范围能识别常见的 `pom.xml`、Gradle 构建脚本、`CMakePresets.json`、Make 片段、Ninja 文件和头文件。它们可作为项目输入，仍需核对运行所需的命令和依赖。缺少 Maven、Gradle 或包缓存时，单有清单无法构建项目。手动范围使用已选文件。临时生成的归档不会自动保存到用户目录。
+
 ## 工具链怎么查
 
 在 Super 或 Work 发送 **`/tools`**、`/toolchain` 或「检查当前环境的工具链」。使用已授权的终端在空副本运行一次，不读取项目内容。Super 保留 Main 计划步骤，Worker 根据回执直接生成工具清单，不把探测结果交给模型改写。开发 Worker 在正常任务中也可用 `bash` 的 `{"command":"omni-tools"}` 查询当前副本里的工具。
 
-结果按已确认版本、已运行、未找到、启动或检查失败、超时和版本未确认分组。整体退出码 0 表示核对已完成，缺少的工具会单独列出。报告覆盖 `omni-tools` 的固定清单，Worker 提示里的常用命令清单还包括 `pip3`、`grep`、`find`、`awk`、`sed`、`timeout`、`curl`，以及 Windows 的 `pwsh`、`python3`、`pip`、`pip3`、`npx` 和 `corepack`。这些名称只是当前执行端的可探测命令，不能把提示中的名称当成已安装证明。要核对特定依赖，请继续用 `/run` 在项目副本运行检查。切换执行环境后请重新查询。
+结果按已确认版本、已运行、未找到、启动或检查失败、超时和版本未确认分组。整体退出码 0 表示核对已完成，缺少的工具会单独列出。报告覆盖 `omni-tools` 的固定清单，Worker 提示里的常用命令清单还包括 `pip3`、`grep`、`find`、`awk`、`sed`、`timeout`、`curl`、`npx`、`ninja`、`jar`、`javap`、`zip`、`unzip`，以及 Windows 的 `pwsh`、`python3`、`pip`、`pip3`、`npx` 和 `corepack`。这些名称只是当前执行端的可探测命令，不能把提示中的名称当成已安装证明。要核对特定依赖，请继续用 `/run` 在项目副本运行检查。切换执行环境后请重新查询。
 
 模型看到的平台提示根据本轮执行端生成。固定检查支持的程序由 CP 的 `fixedPrograms`、已登记平台和实际镜像共同决定。Linux 使用 Node、Python、Go、Rust、GCC/G++ 和 Java。CP12 内部标识 `gxx` 对应命令行的 `g++`。Windows 原生用 Node 运行固定检查和随包 TypeScript 编译器，受管 PowerShell 可以调用清单内的系统命令和项目随附命令，但不会假定 Git、Python、JDK 或用户包管理器已经安装。需要 Linux 编译器或完整 GNU 工具链时，从设置切换到已配对的 WSL2 环境，切换后执行端会重新投影为 Linux Bash。
 

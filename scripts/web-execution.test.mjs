@@ -81,6 +81,12 @@ const input = {
   output: /中文输入 42/,
   exit: 0,
 };
+const inDirectory = {
+  text: '在 src 子目录运行 node 检查 index.js 的数值',
+  args: { command: 'node -p "require(\'./index.js\')"', cwd: 'src' },
+  output: /^42\s*$/,
+  exit: 0,
+};
 // The last line must run once, with stdin independent of the long script.
 // The displayed excerpt has a smaller, UTF-16-safe bound than CP12.
 const tail = '\nread -r v && test "$v" = "中文输入" && test -f index.js && printf "%s\\n" "long-ok 🌾"';
@@ -136,6 +142,37 @@ const nativeBuild = {
       'cargo check --offline --quiet && cargo test --offline --quiet && cmake -S . -B "$OMNI_BUILD_DIR/build" >/dev/null && cmake --build "$OMNI_BUILD_DIR/build" >/dev/null && test -s "$OMNI_BUILD_DIR/build/libdemo.a" && zsh -fc \'print native-build-ok\'',
   },
   output: /native-build-ok/,
+  exit: 0,
+};
+const javaArchive = {
+  text: '/run javac 编译项目，用 jar 打包、javap 检查并运行，用 zip 和 unzip 检查源码压缩包',
+  args: {
+    command: [
+      'set -eu',
+      'test -s pom.xml && test -s build.gradle.kts',
+      'javac -d "$OMNI_BUILD_DIR" src/App.java src/Value.java',
+      'jar --create --file demo.jar --main-class App -C "$OMNI_BUILD_DIR" App.class -C "$OMNI_BUILD_DIR" Value.class',
+      'javap -cp demo.jar App | grep -F "public static void main" >/dev/null',
+      'test "$(java -jar demo.jar)" = "42"',
+      'zip -q sources.zip src/App.java src/Value.java',
+      'unzip -p sources.zip src/App.java | cmp - src/App.java',
+      'printf archive-ok',
+    ].join('\n'),
+  },
+  output: /^archive-ok$/,
+  exit: 0,
+};
+const ninja = {
+  text: '/run ninja 构建并用 curl 检查本次副本内的产物',
+  args: {
+    command: [
+      'set -eu',
+      'ninja -f build.ninja >/dev/null',
+      'test "$(curl --disable --fail --silent --proto =file "file://$PWD/result.txt")" = 42',
+      'printf ninja-ok',
+    ].join('\n'),
+  },
+  output: /^ninja-ok$/,
   exit: 0,
 };
 const wide = {
@@ -223,6 +260,7 @@ const server = createServer(async (req, res) => {
         if (name === 'bash') {
           assert.match(system, /Linux Bash/);
           assert.match(system, /omni-tty/);
+          if (item === inDirectory) assert(system.includes('{"cwd":"src"}'));
         }
         item.steps.push(name);
         delta = {
@@ -304,6 +342,14 @@ async function exercise(label, items) {
             'cmake_minimum_required(VERSION 3.16)\nproject(demo C)\nadd_library(demo STATIC src/app.c)\n',
           'src/app.c': '#include "app.h"\nint read_answer(void) { return ANSWER; }\n',
           'src/app.h': '#define ANSWER 42\n',
+          ...(hosted && {
+            'pom.xml': '<project><modelVersion>4.0.0</modelVersion></project>',
+            'build.gradle.kts': 'plugins { java }\n',
+            'src/App.java':
+              'public class App { public static void main(String[] args) { System.out.println(Value.answer); } }',
+            'src/Value.java': 'class Value { public static final int answer = 42; }',
+            'build.ninja': 'rule answer\n  command = printf 42 > $out\nbuild result.txt: answer\n',
+          }),
         }
       : label === 'bootstrap'
         ? {
@@ -527,8 +573,10 @@ async function exercise(label, items) {
 
       const thread = readWorkerThread(db, db.need('run', run), trust, session);
       assert.equal(thread.developer.report.summary, item.answer);
+      // This scenario can exceed the default twelve-exchange prompt view.
+      // Reopen every requested turn, including the original inventory.
       const history = (journal) =>
-        conversationHistory(journal, session, trust).find((row) => row.input === item.text);
+        conversationHistory(journal, session, trust, items.length).find((row) => row.input === item.text);
       assert.equal(history(db)?.answer, item.answer);
       const damaged = altered('observation-seal', () => 'invalid');
       assert.equal(readWorkerThread(damaged, db.need('run', run), trust, session).developer.report, null);
@@ -554,6 +602,7 @@ try {
   await exercise('project', [
     inventory,
     version,
+    inDirectory,
     input,
     longCommand,
     tty,
@@ -570,7 +619,7 @@ try {
     nodeTests,
     packageScript,
     rust,
-    ...(hosted ? [packages, nativeBuild] : []),
+    ...(hosted ? [packages, nativeBuild, javaArchive, ninja] : []),
   ]);
   await exercise('work', [
     { ...inventory, text: '/toolchain' },

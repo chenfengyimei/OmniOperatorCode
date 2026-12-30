@@ -1426,3 +1426,14 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - **随包执行端**　补验 O10-Q。使用 Linux ARM64 Node 摘要 `3a988781edde7f1c76751f771cf402e0866fb4a81fbcd0852a2ce2f5bd2ccd37` 生成 Electron 45.8.2 目录包，kit `c9e52d27d9ce26102142a025a8312b87da02b4a34756e2f797d544da4ef52693`。在专用 VZ 用随包 Node 和配对程序执行 `--resume --sync-installed`。旧运行时返回 `updated:true`，同一配对重复核对未生成新目录。更新后复跑上述 25 项命令场景通过。用此目录包实际从 Super 输入框提交 Python 任务，真实 Qwen 首先在 backend 下执行版本检查，单测失败后修复并保存。Web 和重启后的 App 恢复相同的命令回执与两份回复，未重放。未替换编译器镜像或重启物理机。
 - **本机回归**　`verify` 的 Vitest 1830 项通过、42 项跳过，`test:integration` 52 项通过、4 项跳过。目录修复后复跑 `test:web` 421 项通过、1 项跳过，`test:web-main`、`test:web-modules`、17 项角色与参数回归、19 项命令与项目脚本回归通过。另跑 `check:web`、`web:smoke`、`test:web-arcs`（1 项通过、4 项未选）、工程、架构、Sandbox、Runtime、格式和静态检查。
 - **边界**　本机未运行消费版 Windows、用户 WSL2、原生 Linux 图形桌面、Xcode、付费供应商、持续交互终端、联网安装依赖或跨日任务。真实模型的小型改动和脚本模型的完整项目旅程分列。
+
+## O10-S 子目录命令与构建输入
+
+2026-12-31，起点 `9dfd05d8`，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-419](../decisions/README.md#adr-419-子目录命令与构建输入)。
+
+- **基线**　起点的 Electron 目录包在同一专用 VZ 上通过真实 Qwen 三模块修改、复验与保存。另在宿主函数复现「在 backend 子目录运行 python --version」和「in src/api run git --version」返回未分类，`/run mvn -o test`、`/run ninja -C obj` 和 `/run cat pom.xml` 遗漏构建输入。
+- **修复**　命令分类从能力清单拆出，目录前置且无修改要求时选择只读终端。自动范围可选取 JVM 和原生工具的项目清单及头文件。未把机器配置、依赖目录和任何手动范围外输入自动加入。补充 Make、Ninja、curl、jar 和 javap 版本查询。
+- **本机检查**　角色与参数 17 项、工程命令和终端回执 20 项通过。设置及预览 27 项通过、1 项跳过。架构、工程检查、静态检查及三个制备脚本的 Bash 语法检查通过。浏览器项目用例扩至 13 轮后，验证器只读取默认最近 12 轮，遗漏最早的工具链查询。改为显式读取本次全部轮次，保留对原回执、损坏封印及项目无写入的逐项断言。
+- **平台范围**　专用 Ubuntu 的制备脚本与 `web-execution.test.mjs` 增加 Java 编译、打包、检查、运行、压缩比对和 Ninja 构建、本地文件读取。已有旧镜像不替换。这些新增程序需要新制备的 Ubuntu 专项实测。
+- **复跑**　`pnpm run verify` 通过，Vitest 1830 通过、42 跳过。格式、Web、文档与范围检查通过，82 个组件、81 个包、741 份生产源码、163 份 Schema、70 份锁。专用 VZ Linux ARM64、Chromium、脚本模型和实际守护进程复跑 26 项只读场景，含前置 src 子目录、长命令、测试失败和重开，原项目无写入。另用 `OMNI_MODULE_PARALLEL=1` 从空目录创建三模块，原三个 Worker 续改，子代理执行命令，单测与 Bash 分别从退出 1 和 7 恢复到 0，62 秒构建、单独恢复、10 条桥接和 HTTP、DOM、SVG 12 → 76 通过。
+- **真实模型**　在独立临时项目使用本机 Qwen、Chromium、VZ 和 `OMNI_MODULE_LANGUAGE=python OMNI_MODULE_TERMINAL=1`。Worker 首先在 backend 查询 Python，修改后单测首次失败，重新读取、编辑后通过，完成复验和写回。本机未使用付费模型。

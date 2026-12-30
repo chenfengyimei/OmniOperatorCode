@@ -17,6 +17,11 @@ const versions = [
   ['cargo --version', /^cargo ([.\d]+)(?: |$)/],
   ['cmake --version', /^cmake version ([.\d]+)$/],
   ['ctest --version', /^ctest version ([.\d]+)$/],
+  ['make --version', /^GNU Make ([.\d]+)$/],
+  ['ninja --version', /^([.\d]+)$/],
+  ['curl --version', /^curl ([.\d]+)(?: |$)/],
+  ['jar --version', /^jar ([.\d]+)(?: |$)/],
+  ['javap --version', /^([.\d]+)$/],
   ['javac --version', /^javac ([.\d]+)$/],
 ] as const;
 
