@@ -1355,3 +1355,5 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 [Windows 项目脚本查找](../acceptance/OPTIMIZATION.md#o10-h-windows-项目脚本查找)只覆盖项目副本内单独调用的命名单行脚本。不为复合命令、额外参数、用户全局依赖或清单外内容放宽 AppContainer 权限。
 
 [只读命令的完整结果](../acceptance/OPTIMIZATION.md#o10-i-只读命令的完整结果)可核实同一任务的各次调用，不能推断一条复合命令中所有子程序的状态。Bash 126、127 的常见原因只作提示，程序也可自行返回这些数值。超时或不完整回执不会触发自动重放。
+
+[固定命令和测试计数](../acceptance/OPTIMIZATION.md#o10-j-固定命令和测试计数)中的统计由 Node 报告，项目也能打印相同格式的文本。只读检查不计作交付证据。Windows 的 Node 进程内测试共享全局状态，适用范围与逐文件启动不同。一次性伪终端依赖隔离镜像内的 `script`，只支持预设输入。

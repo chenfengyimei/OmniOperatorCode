@@ -1,0 +1,103 @@
+import { requestBody } from './build-target.js';
+
+// Closed, argument-free probes. Browser text can select a known invocation
+// but never supplies the program, flags, environment or script contents.
+const versions = [
+  ['node --version', /^v([.\d]+)$/],
+  ['node -v', /^v([.\d]+)$/],
+  ['tsc --version', /^Version ([.\d]+)$/],
+  ['tsc -v', /^Version ([.\d]+)$/],
+  ['npm --version', /^([.\d]+)$/],
+  ['pnpm --version', /^([.\d]+)$/],
+  ['python --version', /^Python ([.\d]+)$/],
+  ['python3 --version', /^Python ([.\d]+)$/],
+  ['git --version', /^git version ([.\d]+)$/],
+  ['go version', /^go version go([.\d]+) \w+\/\w+$/],
+  ['rustc --version', /^rustc ([.\d]+)(?: |$)/],
+  ['cargo --version', /^cargo ([.\d]+)(?: |$)/],
+  ['cmake --version', /^cmake version ([.\d]+)$/],
+  ['ctest --version', /^ctest version ([.\d]+)$/],
+  ['javac --version', /^javac ([.\d]+)$/],
+] as const;
+
+export function versionProbe(input: string) {
+  const text = requestBody(input);
+  return versions.find(([command]) => text === '/run ' + command);
+}
+
+export function nodeTestRequest(input: string) {
+  return requestBody(input) === '/run node --test';
+}
+
+// Node 24 reports a footer in the spec or TAP format. The child can
+// print arbitrary text. Show counters as reported, never as proof of
+// coverage, and keep raw output out of the transcript and conversation.
+const noCounts = 'Node test counts unconfirmed.';
+const zero = 'Node reported 0 tests. No tests ran.';
+export function nodeTestReport(output: string, exit: number | null) {
+  // The spec reporter appends failure details *after* the counts.
+  const failed = exit !== null && exit !== 0 ? output.lastIndexOf('\n\n✖ failing tests:\n') : -1;
+  const footer = (failed < 0 ? output : output.slice(0, failed)).trimEnd().split('\n').slice(-8);
+  if (footer.length !== 8 || !/^(?:ℹ|#) duration_ms [0-9]+(?:\.[0-9]+)?$/.test(footer[7] ?? ''))
+    return noCounts;
+  const counts: number[] = [];
+  for (const [index, label] of [
+    'tests',
+    'suites',
+    'pass',
+    'fail',
+    'cancelled',
+    'skipped',
+    'todo',
+  ].entries()) {
+    const parts = /^(?:ℹ|#) ([a-z]+) ([0-9]{1,9})$/.exec(footer[index] ?? '');
+    if (!parts || parts[1] !== label) return noCounts;
+    counts.push(Number(parts[2]));
+  }
+  return countSummary(counts[0], counts.slice(2), exit);
+}
+
+function countSummary(total: number | undefined, counters: number[], exit: number | null) {
+  const [passed, failed, cancelled, skipped, todo] = counters;
+  if (
+    total === undefined ||
+    counters.length !== 5 ||
+    total !== counters.reduce((a, b) => a + b, 0) ||
+    exit === null ||
+    (exit === 0 && (failed || cancelled)) ||
+    (exit !== 0 && !failed && !cancelled)
+  )
+    return noCounts;
+  if (!total) return zero;
+  return (
+    'Node reported ' +
+    total +
+    (total === 1 ? ' test, ' : ' tests, ') +
+    passed +
+    ' passed, ' +
+    failed +
+    ' failed, ' +
+    cancelled +
+    ' cancelled, ' +
+    skipped +
+    ' skipped, ' +
+    todo +
+    ' todo.'
+  );
+}
+
+// Retain a checked counter line on failure too, without admitting a
+// free-form note into the authoritative status or re-sealing older jobs.
+export function nodeTestAnswer(note: string, exit: number | null, status: string) {
+  const line = note.split('\n', 1)[0];
+  const matched =
+    /^Node reported (\d{1,9}) tests?, (\d{1,9}) passed, (\d{1,9}) failed, (\d{1,9}) cancelled, (\d{1,9}) skipped, (\d{1,9}) todo\.$/.exec(
+      line ?? '',
+    );
+  const report = matched
+    ? countSummary(Number(matched[1]), matched.slice(2).map(Number), exit)
+    : line === zero && exit === 0
+      ? zero
+      : noCounts;
+  return report + '\n\n' + status;
+}

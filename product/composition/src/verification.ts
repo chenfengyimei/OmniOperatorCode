@@ -16,6 +16,7 @@ import {
   observationReport,
   type ObservationScope,
 } from './execution-receipts.js';
+import { nodeTestAnswer, nodeTestRequest } from './fixed-probes.js';
 import type { BuildTarget } from './build-target.js';
 import { type DiagnosticShell, isDigest } from './diagnostics.js';
 import { candidateFacts, evidencePageSize, recentBuilds, recentReviews, type Suite } from './review.js';
@@ -179,7 +180,13 @@ export function observationView(db: Journal, run: ProductRun, trust: number, req
     const { passed, status } = observationReport(proof.spec, proof.observations, request);
     // Older signed answers may contain a success claim after a failed probe.
     // Keep the original seal intact and derive the visible text from exits.
-    return { spec: proof.spec, observations: proof.observations, answer: passed ? run.answer : status };
+    const answer =
+      proof.spec.commandOnly === 'command' && proof.observations.length === 1 && nodeTestRequest(request)
+        ? nodeTestAnswer(run.answer, proof.observations[0]?.exit ?? null, status)
+        : passed
+          ? run.answer
+          : status;
+    return { spec: proof.spec, observations: proof.observations, answer };
   } catch {
     return null;
   }

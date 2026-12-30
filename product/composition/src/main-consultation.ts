@@ -140,7 +140,7 @@ export function workerCapabilityContext({
       ? [
           `- Eligible Workers may get offline ${diagnostic === 'powershell-v1' ? 'Windows PowerShell' : 'Bash'} in a temporary copy. No persistent terminal or host tools. Use /tools to check versions in the selected environment before claiming availability.`,
           `- Supported fixed checks and command families: ${developmentProgramDescription(kind)}.`,
-          `- Shell: ${capability.shellCapability.discovery}, UTF-8 stdin, project-relative cwd, timeoutMs<=${capability.shellCapability.timeoutMs}, no PTY. Command writes are discarded.`,
+          `- Shell: ${capability.shellCapability.discovery}, UTF-8 stdin, project-relative cwd, timeoutMs<=${capability.shellCapability.timeoutMs}, ${capability.shellCapability.oneShotPty ? 'one-shot PTY via omni-tty if present' : 'no PTY'}. Command writes are discarded.`,
           ...(kind === 'windows-powershell'
             ? ['- Select a paired WSL2 · Bash environment for Python, Go, Rust or C/C++ work on Windows.']
             : []),

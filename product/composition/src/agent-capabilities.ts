@@ -63,6 +63,9 @@ export type AgentShellCapability = {
   timeoutMs: number;
   interactive: false;
   pty: false;
+  // The transport itself uses pipes. A tool inside a Linux guest can
+  // optionally create a terminal for just one child process.
+  oneShotPty?: 'omni-tty';
   network: 'offline';
   writes: 'candidate-discarded' | 'none';
 };
@@ -198,6 +201,7 @@ function snapshot(kind: AgentExecutionKind, tools: string[]) {
       timeoutMs: kind === 'unavailable' ? 0 : maxCommandTimeoutMs,
       interactive: false as const,
       pty: false as const,
+      ...(kind === 'linux-bash' && { oneShotPty: 'omni-tty' as const }),
       network: 'offline' as const,
       writes: kind === 'unavailable' ? 'none' : ('candidate-discarded' as const),
     }),
@@ -296,7 +300,10 @@ export function capabilityPrompt(kind: AgentExecutionKind) {
     `Shell aliases: ${shellCapability.aliases.join(', ')}. ` +
     `Discovery uses ${shellCapability.discovery}. Use command omni-tools alone for a version inventory. ` +
     `UTF-8 stdin is supported, cwd is project-relative and timeoutMs is at most ${shellCapability.timeoutMs}. ` +
-    'Commands are non-interactive, have no PTY, run offline and their writes disappear with the disposable candidate. ' +
+    'Commands are non-interactive and offline. Writes disappear after each call. ' +
+    (shellCapability.oneShotPty
+      ? 'Pipes by default. For TTY checks probe command -v omni-tty, then use omni-tty program args with a short timeout. No later input. '
+      : 'There is no PTY. Use node --test --test-isolation=none for Node tests. ') +
     'Only edit/create change the candidate. Inspect the exit code and screened output. ' +
     'Probe optional binaries first. With Node 24 use node --run <name> for package.json scripts when dependencies are present. This does not run pre/post hooks.'
   );

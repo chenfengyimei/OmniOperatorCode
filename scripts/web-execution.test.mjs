@@ -46,6 +46,30 @@ const inventory = {
   inventory: true,
   exit: 0,
 };
+const version = {
+  text: '/run node --version',
+  args: { command: 'node --version' },
+  english: true,
+  version: true,
+  summary: 'node 24.16.0',
+  exit: 0,
+};
+const tty = {
+  text: '执行命令，用一次性终端验证标准输入、标准输出、错误流和参数边界',
+  args: {
+    command:
+      'omni-tty bash --noprofile --norc -c \'test -t 0 && test -t 1 && test -t 2 && read -r value && test "$value" = 12345 && test "$1" = "a b; echo x" && printf tty-ok\' _ \'a b; echo x\'',
+    timeoutMs: 10000,
+    stdin: '12345\n',
+  },
+  output: /^tty-ok\s*$/,
+  exit: 0,
+};
+const ttyFailure = {
+  text: '执行命令，验证一次性终端退出码',
+  args: { command: "omni-tty bash -c 'exit 7'", timeoutMs: 10000 },
+  exit: 7,
+};
 const input = {
   text: '执行命令，在 src 目录运行 node - 并使用标准输入，检查 src/index.js',
   args: {
@@ -62,6 +86,14 @@ const packageScript = {
   english: true,
   args: { command: 'node --run check' },
   output: /package-check 42/,
+  exit: 0,
+};
+const nodeTests = {
+  text: '/run node --test',
+  english: true,
+  args: { command: 'node --test' },
+  nodeTests: true,
+  summary: 'Node reported 1 test, 1 passed',
   exit: 0,
 };
 const packages = {
@@ -146,7 +178,10 @@ const server = createServer(async (req, res) => {
         ]),
       };
     } else {
-      assert(!item.inventory, 'a fixed inventory must not send a command or its results to a model');
+      assert(
+        !item.inventory && !item.version && !item.nodeTests,
+        'a fixed probe must not send a command or its results to a model',
+      );
       assert.match(system, /read-only execution/);
       const prior = messages.filter((m) => m.role === 'tool');
       const expected = item.next ? [item, item.next] : [item];
@@ -164,7 +199,10 @@ const server = createServer(async (req, res) => {
           tools.map((t) => t.function.name),
           [name],
         );
-        if (name === 'bash') assert.match(system, /Linux Bash/);
+        if (name === 'bash') {
+          assert.match(system, /Linux Bash/);
+          assert.match(system, /omni-tty/);
+        }
         item.steps.push(name);
         delta = {
           tool_calls: [
@@ -233,6 +271,8 @@ async function exercise(label, items) {
             scripts: { check: 'node check.cjs' },
           }),
           'check.cjs': "console.log('package-check',require('./src/index.js'));",
+          'src/index.test.cjs':
+            "require('node:test').test('fixture-42-ran', () => require('node:assert/strict').equal(require('./index.js'), 42));",
           'Cargo.toml': '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n',
           'src/main.rs': 'fn main() { println!("ok"); }\n#[test] fn addition() { assert_eq!(20+22,42); }\n',
           'CMakeLists.txt':
@@ -241,6 +281,8 @@ async function exercise(label, items) {
           'src/app.h': '#define ANSWER 42\n',
         }
       : {};
+  if (direct)
+    inputs['src/broken.test.cjs'] = "require('node:test').test('broken', () => require('./index.js'));";
   for (const [name, content] of Object.entries(inputs)) writeFileSync(join(path, name), content);
   const before = readdirSync(path, { recursive: true }).sort();
   const daemon = await startDaemon(root);
@@ -319,6 +361,10 @@ async function exercise(label, items) {
         ((direct || item.english) && !item.inventory ? 'Exit ' : '退出码 ') + (item.exit ?? '未确认');
       assert(row.answer.includes(exitLabel));
       item.answer = row.answer;
+      if (item.nodeTests) {
+        assert(row.answer.includes(item.summary));
+        assert.doesNotMatch(row.answer, /fixture-42-ran|broken|· Passed/);
+      }
       if (item.next) assert.match(row.answer, /127 → 0[\s\S]*找不到命令/);
       if (item.exit === null) assert.match(row.answer, /未自动重复执行/);
       if (item.inventory) {
@@ -362,7 +408,7 @@ async function exercise(label, items) {
       if (item.args.command) assert(detail.command.includes(item.args.command));
       assert.deepEqual(item.steps, [
         ...(direct ? [] : ['plan']),
-        ...(item.inventory
+        ...(item.inventory || item.version || item.nodeTests
           ? []
           : [item.args.suite ? 'test' : 'bash', ...(item.next ? ['bash'] : []), 'report']),
       ]);
@@ -384,7 +430,13 @@ async function exercise(label, items) {
   try {
     for (const item of items) {
       const { run, session } = item;
-      if (item.inventory) {
+      if (item.nodeTests && label === 'scripts') {
+        const { spec } = db.need('disclosure', run);
+        assert(spec.files.includes('src/index.test.cjs'));
+        assert(spec.files.includes('src/index.js'));
+        assert.deepEqual(spec.writable, []);
+      }
+      if (item.inventory || item.version) {
         const { spec } = db.need('disclosure', run);
         assert.equal(spec.emptyDiagnostic, true);
         assert.deepEqual(spec.files, ['omni-empty']);
@@ -449,12 +501,25 @@ async function exercise(label, items) {
 try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  await exercise('empty', [empty]);
-  await exercise('project', [inventory, input, wide, noise, nonzero, mixed, timeout, check]);
-  await exercise('scripts', [packageScript, rust, ...(hosted ? [packages, nativeBuild] : [])]);
+  await exercise('empty', [empty, { ...nodeTests, summary: 'Node reported 0 tests. No tests ran.' }]);
+  await exercise('project', [
+    inventory,
+    version,
+    input,
+    tty,
+    ttyFailure,
+    wide,
+    noise,
+    nonzero,
+    mixed,
+    timeout,
+    check,
+  ]);
+  await exercise('scripts', [nodeTests, packageScript, rust, ...(hosted ? [packages, nativeBuild] : [])]);
   await exercise('work', [
     { ...inventory, text: '/toolchain' },
-    { ...empty, text: '/run node --version' },
+    { ...version },
+    { ...nodeTests, exit: 1, summary: 'Node reported 1 test, 0 passed, 1 failed' },
     { ...check, text: '/test', exit: 1 },
   ]);
   console.log(

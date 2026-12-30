@@ -1,3 +1,4 @@
+import { nodeTestRequest, versionProbe } from './fixed-probes.js';
 import { randomUUID } from 'node:crypto';
 import { textDigest } from '@omnioperator/cp-core';
 import { requireThat } from '@omnioperator/product-core';
@@ -147,8 +148,14 @@ export function workerModel({
     developer = agent('developer'),
     reviewer = agent('reviewer');
   const inventory = scope?.commandOnly === 'command' && toolchainRequest(currentInput ?? '');
-  if (inventory) requireThat(scope.emptyDiagnostic && scope.diagnostic && scope.base, 'DENIED');
-  const probe = inventory && scope.diagnostic ? toolchainTurn(scope.diagnostic, scope.base) : undefined;
+  const version = scope?.commandOnly === 'command' && currentInput && versionProbe(currentInput);
+  const nodeTests = scope?.commandOnly === 'command' && currentInput && nodeTestRequest(currentInput);
+  if (nodeTests) requireThat(scope?.diagnostic && scope.base, 'DENIED');
+  if (inventory || version) requireThat(scope?.emptyDiagnostic && scope.diagnostic && scope.base, 'DENIED');
+  const probe =
+    (inventory || version || nodeTests) && scope?.diagnostic
+      ? toolchainTurn(scope.diagnostic, scope.base, version || nodeTests ? currentInput : undefined)
+      : undefined;
   const createFiles = scope ? creationTargets(scope) : [];
   const create = createFiles[0] ?? (scope && creationTarget(scope));
   const createDescription = createFiles.length > 1 ? JSON.stringify(createFiles) : create;

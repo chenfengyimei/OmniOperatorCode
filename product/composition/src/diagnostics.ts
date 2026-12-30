@@ -56,7 +56,7 @@ export function diagnosticOutput(input: string) {
   // slash-normalized or JSON-escaped form. Retain the project-relative part.
   const text = clean
     .replaceAll(
-      /(?:file:\/\/\/)?[a-z]:[\\/]+[^:"<>\r\n|?*]{0,2048}?omni-win-[\w-]+[\\/]+temp[\\/]+job-[\w-]+(?:[\\/]+|(?=$|[\s":)]))/gi,
+      /(?:file:\/\/\/)?[a-z]:[\\/]+[^:"<>\r\n|?*]{0,2048}?omni-win-[\w-]+[\\/]+temp[\\/]+(?:job|streams)-[\w-]+(?:[\\/]+|(?=$|[\s":)]))/gi,
       './',
     )
     .replaceAll(/\/tmp\/job-[\w-]+(?:\/|(?=$|[\s":)]))/g, './')

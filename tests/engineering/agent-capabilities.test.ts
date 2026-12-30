@@ -39,7 +39,12 @@ test('the capability projection is shared by prompts and platform admission', ()
     writes: 'candidate-discarded',
     discovery: 'command -v',
     pty: false,
+    oneShotPty: 'omni-tty',
   });
+  expect(agentCapabilities('windows-powershell').shellCapability.oneShotPty).toBeUndefined();
+  expect(agentCapabilities('unavailable').shellCapability.oneShotPty).toBeUndefined();
+  expect(capabilityPrompt('linux-bash')).toContain('omni-tty');
+  expect(capabilityPrompt('windows-powershell')).not.toContain('omni-tty');
   expect(linux.shellCapability.timeoutMs).toBe(55 * 60_000);
   expect(capabilityPrompt('windows-powershell')).toContain('Windows PowerShell');
   expect(capabilityPrompt('windows-powershell')).toContain('non-interactive');

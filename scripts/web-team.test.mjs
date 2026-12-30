@@ -218,6 +218,7 @@ try {
     assert.equal(diagnosticOutput(relative), relative);
     assert.equal(diagnosticOutput(dir), './');
   }
+  assert.equal(diagnosticOutput(temp.replace('job-', 'streams-') + '\\tsc.cmd'), './tsc.cmd');
   assert.equal(diagnosticOutput('C:/code/job-abc123/test.js'), 'C:/code/job-abc123/test.js');
   for (const text of [
     'authorization: hidden',

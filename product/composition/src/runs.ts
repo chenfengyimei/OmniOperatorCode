@@ -60,6 +60,7 @@ import {
   saveResult,
 } from './project-save.js';
 import { observationSnapshot } from './verification.js';
+import { nodeTestAnswer, nodeTestRequest } from './fixed-probes.js';
 import { observationReport } from './execution-receipts.js';
 import { workerNote } from './worker-thread.js';
 import { candidateFacts } from './review.js';
@@ -789,9 +790,15 @@ export function coordinator(
           requireThat(!check && answer === 'Observed isolated execution', 'REVIEW');
           const { spec, observations } = observationSnapshot(db, run.id, p.revision);
           const { passed, status } = observationReport(spec, observations, input.text);
-          const note = passed && workerNote(db, run.id);
+          const nodeTests =
+            observations.length === 1 && spec.commandOnly === 'command' && nodeTestRequest(input.text);
+          const note = passed || nodeTests ? workerNote(db, run.id) : '';
           const safe = note && explanation(note, input.text);
-          answer = safe ? safe + '\n\n' + status : status;
+          answer = nodeTests
+            ? nodeTestAnswer(note, observations[0]?.exit ?? null, status)
+            : safe
+              ? safe + '\n\n' + status
+              : status;
         } else if (!check && typeof answer === 'string') {
           const facts = candidateFacts(db, run.id);
           requireThat(answer === 'Verified isolated candidate ' + facts.candidate, 'REVIEW');

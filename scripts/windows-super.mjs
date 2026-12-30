@@ -22,6 +22,7 @@ const shellCommand =
 const probe = '运行 PowerShell 命令，使用 cmd.exe 和 Node 检查版本';
 const nativeCommand = 'cmd.exe /d /c echo command-ok; node --version';
 const nativeResult = '已在 PowerShell 中确认 cmd.exe 和 Node 可用。';
+const versionRequest = '/run node --version';
 
 function reply(body, actions) {
   const system = body.messages[0].content;
@@ -35,13 +36,14 @@ function reply(body, actions) {
   if (actions.includes('discussion')) {
     if (system.includes('Main in Super mode')) {
       const inventory = actions.includes('check-report');
-      actions.push(inventory ? 'inventory-plan' : 'check-plan');
+      const version = actions.includes('inventory-plan');
+      actions.push(version ? 'version-plan' : inventory ? 'inventory-plan' : 'check-plan');
       return {
         content: JSON.stringify([
           {
             local: 'check',
             profile: 'developer',
-            objective: inventory ? '/tools' : probe,
+            objective: version ? versionRequest : inventory ? '/tools' : probe,
             criteria: 'report exit',
             requires: [],
           },
@@ -348,6 +350,26 @@ export async function exerciseSuper({ first, call, workspace, desktopPage, loseS
     assert.equal(scanTrace.operations.length, 1);
     assert(scanTrace.operations[0].result && scanTrace.operations[0].stop);
     assert.deepEqual(actions.slice(11), ['inventory-plan']);
+    await editor.fill(versionRequest);
+    const single = await send('submit', () => editor.press('Enter'));
+    assert.equal(single.body.session, body.session);
+    const version = page.locator('main .thread .chat [data-turn="' + single.data.id + '"]');
+    const approval = await send('decide', () =>
+      version.getByRole('button', { name: '允许执行', exact: true }).click(),
+    );
+    assert(!approval.body.saveToProject);
+    await version
+      .getByText(/PowerShell.*Exit 0/)
+      .first()
+      .waitFor({ timeout: 75000 });
+    await version.getByText('node 24.16.0', { exact: true }).first().waitFor();
+    const step = await call({ action: 'workerStep', session: body.session, run: single.data.id, ordinal: 1 });
+    assert.equal(step.exit, 0);
+    assert(step.command.includes('node --version'));
+    const singleTrace = await call({ action: 'toolTrace', run: single.data.id });
+    assert.equal(singleTrace.operations.length, 1);
+    assert(singleTrace.operations[0].result && singleTrace.operations[0].stop);
+    assert.deepEqual(actions.slice(12), ['version-plan']);
     assert.equal(readFileSync(join(workspace, file), 'utf8'), source);
     if (failure) throw failure;
     console.log(

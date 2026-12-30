@@ -1,3 +1,4 @@
+import { versionProbe } from './fixed-probes.js';
 import type { Command } from '@omnioperator/cp-contracts';
 import { type FileEntry, hash, treeDigest } from '@omnioperator/cp-core';
 import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
@@ -149,7 +150,7 @@ export function selectInputs(
     // Never select new targets or fabricate a passing starter test. P15
     // authenticates an empty project with a control entry, omitted by CP.
     if (config.starter && commandOnly === 'test') throw new TargetError('TARGET_SCOPE');
-    const inventory = commandOnly === 'command' && toolchainRequest(message);
+    const inventory = commandOnly === 'command' && (toolchainRequest(message) || !!versionProbe(message));
     let files = config.starter || inventory ? [] : config.files.slice();
     if (commandOnly === 'command' && automatic && !inventory) {
       const text = requestBody(message);
@@ -164,7 +165,7 @@ export function selectInputs(
       // local packages, Git data, user profiles or an inferred write scope.
       const project =
         !probe &&
-        /(?:全项目|整个项目|所有文件|项目目录|全仓|项目结构|项目文件|project files|workspace files|project tree|\bnode\s+--run\b|\bgo\s+(?:build|test|list|run)\b|\b(?:npm|pnpm|yarn|npx|pytest|cargo|cmake|ctest|make|rg|find|tree|grep|ls|dir|Get-ChildItem)\b)/i.test(
+        /(?:全项目|整个项目|所有文件|项目目录|全仓|项目结构|项目文件|project files|workspace files|project tree|\bnode(?:\.exe)?\s+--(?:run|test)\b|\bpython3?\s+-m\s+(?:pytest|unittest)\b|\btsc\b|\bgo\s+(?:build|test|list|run)\b|\b(?:npm|pnpm|yarn|npx|pytest|cargo|cmake|ctest|make|rg|find|tree|grep|ls|dir|Get-ChildItem)\b)/i.test(
           text,
         );
       for (const item of probe ? [] : source.index) {

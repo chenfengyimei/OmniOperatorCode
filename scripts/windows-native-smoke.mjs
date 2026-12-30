@@ -312,6 +312,8 @@ if (process.argv[2] === 'cancel') {
         JSON.stringify({
           scripts: {
             check: 'node check.cjs',
+            typecheck: 'tsc --ignoreConfig --noEmit --skipLibCheck main.ts',
+            test: 'node --test test/app.test.cjs',
             precheck: 'exit /b 8',
             postcheck: 'exit /b 9',
             'test:fail': 'exit /b 7',
@@ -354,7 +356,9 @@ if (process.argv[2] === 'cancel') {
     (await step({ kind: 'edit', file: 'app.js', before: '1', after: '42' })).text,
     'module.exports = 42;',
   );
-  const test = "if(require('../app.js')!==42) throw Error();\n//" + 'x'.repeat(44000);
+  const test =
+    "require('node:test').test('app-checked-42',()=>{ if(require('../app.js')!==42) throw Error(); });\n//" +
+    'x'.repeat(44000);
   const created = await step({ kind: 'create', file: 'test/app.test.cjs', text: test, receipt: 'sha256-v1' });
   assert.equal(created.sha256, digest(test));
   const command = { program: 'node', cwd: '.', timeoutMs: 15000, environmentRefs: [], shell: false };
@@ -468,6 +472,14 @@ if (process.argv[2] === 'cancel') {
   const nestedRun = await shell('node --run=check', { cwd: 'test' });
   assert.equal(nestedRun.exit, 0, nestedRun.output);
   assert.equal(nestedRun.output.trim(), 'package-check 42');
+  const typecheck = await shell('node --run typecheck');
+  assert.equal(typecheck.exit, 0, typecheck.output);
+  for (const line of ['node --test', 'node --run test']) {
+    const testResult = await shell(line);
+    assert.equal(testResult.exit, 0, testResult.output);
+    assert.match(testResult.output, /app-checked-42/);
+    assert.match(testResult.output, /tests 1/);
+  }
   assert.equal((await shell('node --run test:fail')).exit, 7);
   const absentRun = await shell('node --run unknown');
   assert.equal(absentRun.exit, 1);

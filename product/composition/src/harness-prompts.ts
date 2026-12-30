@@ -44,9 +44,9 @@ export const moduleProposalPrompt =
 // never user text or the UI host's OS, determines the syntax.
 export function shellPrompt(shell: DiagnosticShell | undefined) {
   if (shell === 'powershell-v1')
-    return 'The bash tool runs Windows PowerShell. Use PowerShell syntax. Check uncertain tools with Get-Command. Use cmd.exe /d /c for cmd syntax.';
+    return 'The bash tool runs Windows PowerShell. Use PowerShell syntax. Check uncertain tools with Get-Command. Use cmd.exe /d /c for cmd syntax and node --test --test-isolation=none for Node tests.';
   if (shell === 'bash-v1')
-    return 'The bash tool runs Bash in Linux. Check tools with command -v. Build executables in "$OMNI_BUILD_DIR" and run them in the same call. Source is on noexec storage.';
+    return 'The bash tool runs Bash in Linux. Check tools with command -v. Build executables in "$OMNI_BUILD_DIR" and run them in the same call. Source is on noexec storage. For TTY-only programs use omni-tty if present, with preset input and a short timeout.';
   return 'Follow the shell syntax in the bash tool description.';
 }
 

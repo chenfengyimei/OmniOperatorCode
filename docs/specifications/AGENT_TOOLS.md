@@ -43,13 +43,32 @@
 | 在 Super 或 Work 发送 | 实际范围 |
 | --- | --- |
 | `运行 node --version` 或 `/run node --version` | 交给当前隔离解释器，自动模式下单独的版本探测无需提供项目源码 |
+| `/run node --test` | 在授权副本里用 Node 24 自带的测试工具发现并执行测试。显示测试工具报告的总数、通过、失败、取消、跳过和待办。零项会单独标出。输出不完整时不推断测试数量 |
 | `/run Get-Command node,tsc,cmd.exe` | Windows 原生环境的 PowerShell 命令。切换解释器请用设置中的工程环境选择器 |
 | `/run node --run check` | 运行最近的 package.json 中的 check 脚本。内置 PowerShell 支持单独的 `node --run 名称` 和 `node --run=名称`，在项目副本内解析后用系统 cmd.exe 执行单行脚本。Linux 使用 Node 24 自带入口。不会自动运行 pre/post 钩子或安装依赖 |
 | `/run bash scripts/check.sh` | Bash 读取获准的脚本和项目输入。脚本需要的依赖必须已在客机或本轮清单内 |
 | `/test` 或「运行单元测试」 | 运行当前配置的固定检查，自动模式可附带已识别的配套测试。检查范围见预览，空项目不会生成虚假的通过结果 |
 | 「修复接口并运行测试」 | 进入开发流程。可以先复现已有问题，完成后仍需检查实际变更 |
 
-`/shell`、`/bash`、`/powershell` 与 `/run` 都表示请求使用当前解释器。消息不会切换系统级执行端，也不会把原文直接交给宿主执行。模型提出结构化调用，工程宿主校验后交给隔离端。命令没有编辑、创建、写回或交付权限。审批页可以查看读取清单，手动范围不会自动扩展。
+`/shell`、`/bash`、`/powershell` 与 `/run` 都表示请求使用当前解释器。消息不会切换系统级执行端，也不会把原文直接交给宿主执行。普通命令由模型提出结构化调用，工程宿主校验后交给隔离端。命令没有编辑、创建、写回或交付权限。审批页可以查看读取清单，手动范围不会自动扩展。
+
+单独发送 `/run node --version`、`/run tsc --version`、`/run git --version`、`/run go version` 等[固定版本查询](../../product/composition/src/fixed-probes.ts)时，Worker 在空副本中只运行一次指定查询。只显示能从已核对回执中读出的版本。带附加参数或管道的命令仍走普通流程。
+
+单独发送 `/run node --test` 时也只执行一次。自动范围会加入已索引且允许读取的项目源码和测试，手动范围沿用勾选清单。测试数量来自 Node 报告，不能证明整个仓库的覆盖率。项目使用 Jest 或 Vitest 等框架时应运行相应项目脚本。Windows 内置环境使用进程内 Node 测试模式，测试文件共享 Node 进程。系统仍在 AppContainer 中隔离整次调用。
+
+### 一次性伪终端
+
+部分命令行程序要求标准流连接终端。Linux 隔离端提供一次性的 `omni-tty`，需要镜像内的 `script`。Worker 可先用 `command -v omni-tty` 核对，再把程序名、参数和预设输入交给 Bash。例如下方命令会检查输入输出是否连接终端，读取一行并打印结果。
+
+```json
+{
+  "command": "omni-tty bash -c 'test -t 0 && test -t 1 && read -r line && echo \"$line\"'",
+  "stdin": "hello\n",
+  "timeoutMs": 10000
+}
+```
+
+程序的退出码会返回 Worker。输入行应以换行结束。不能在运行中追加按键，不能跨调用保留进程。Windows 内置 PowerShell 使用重定向输入输出。需要 Linux 工具时可以切换到已配对的 WSL2 环境。
 
 ### 在 Linux 执行端编译并运行
 
@@ -80,7 +99,7 @@ cmake -S . -B "$OMNI_BUILD_DIR/build" && cmake --build "$OMNI_BUILD_DIR/build" &
 
 新建的专用 Ubuntu 环境在制作镜像时加入 zsh、npm、pnpm、pip、Cargo、CMake、CTest 与常用构建工具。默认仍是 Bash。可以发 `/run zsh -fc 'print $ZSH_VERSION'` 核对 zsh。命令只能访问隔离镜像和获准的输入，包管理器可运行脚本和离线检查。构建产物只在同一次命令内可用，多个相互依赖的步骤可以用 `&&` 串联。现有配对不会被自动替换。内置 PowerShell 不会使用其他盘里的包管理器或用户缓存。
 
-新版执行端把已配对的 TypeScript 编译器提供为 `tsc`。Windows 在受管 PowerShell 内提供此函数。Bash 在已有镜像缺少入口时调用镜像内的编译器和 Python 3。函数只在当次命令中生效。新构建的 Linux 镜像还提供独立的 `tsc`、`python`、`rg`、`jq`、`patch`、`tree` 和常用文件工具。更新运行时不会自动替换既有镜像。Windows 内置环境不假定已安装 Git、Python、JDK 或 WSL。
+新版执行端把已配对的 TypeScript 编译器提供为 `tsc`。Windows 在受管 PowerShell 内提供此函数，并在单次命令的私有目录为 cmd.exe 项目脚本提供 `tsc.cmd`。Bash 在已有镜像缺少入口时调用镜像内的编译器和 Python 3。函数只在当次命令中生效。新构建的 Linux 镜像还提供独立的 `tsc`、`python`、`rg`、`jq`、`patch`、`tree` 和常用文件工具。更新运行时不会自动替换既有镜像。Windows 内置环境不假定已安装 Git、Python、JDK 或 WSL。
 
 当模型给已声明的可选工具传入不合规范的参数时，受管 Worker 可在已确认没有提交、用量已结算的情况下做一次新的决策。持续填错会停下。工具已经执行的失败和回执未知的情况分别按实际回执处理。
 

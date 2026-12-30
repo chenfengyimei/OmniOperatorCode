@@ -54,6 +54,8 @@ O10 延续现有协议和安全边界，不新增平行状态机。代码重构�
 
 ### 本轮接续节点
 
+N177、N182、N189 复验[固定命令和测试计数](../acceptance/OPTIMIZATION.md#o10-j-固定命令和测试计数)。保持手动范围和原有回执校验。
+
 N177、N182、N189 补验[只读命令的完整结果](../acceptance/OPTIMIZATION.md#o10-i-只读命令的完整结果)及 Windows、Ubuntu 专项。
 
 N177、N182、N189 补验[终端日志与原生构建](../acceptance/OPTIMIZATION.md#o10-g-终端日志与原生构建)。分开记录工具发现、编译、执行和测试结果。

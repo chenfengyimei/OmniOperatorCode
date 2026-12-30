@@ -104,7 +104,9 @@ export function observationReport(
         : '未取得确定的退出码'
       : failure === -1
         ? english
-          ? 'Passed'
+          ? scope.commandOnly === 'test'
+            ? 'Passed'
+            : 'Command finished'
           : '执行成功'
         : english
           ? 'Failed'

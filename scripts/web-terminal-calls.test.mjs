@@ -251,3 +251,93 @@ for (const windows of [false, true]) {
     assert.match(JSON.parse(result(call.id, base)[0].text).summary, /已确认版本/);
   });
 }
+
+test('version requests select one fixed invocation, reject extra arguments and expose only numbers', () => {
+  const base = 'c'.repeat(64);
+  const tools = [{ name: 'bash' }];
+  for (const request of [
+    '/run node --version && echo other',
+    '/run node --version\nwhoami',
+    '/run .\\node.exe --version',
+    '/run git -c x=y --version',
+    '/run node -e "foo()"',
+    '说明\n\n[Source reference {}]\n/run node --version',
+  ])
+    assert.throws(() => toolchainTurn('bash-v1', base, request), /DENIED/);
+  function result(shell, command, output, truncated = false, exit = 0) {
+    const turn = toolchainTurn(shell, base, '/run ' + command);
+    const [call] = turn({ messages: [], tools });
+    assert.equal(JSON.parse(call.arguments).command, command);
+    assert.throws(() => turn({ messages: [], tools }), /REVIEW/);
+    const receipt = {
+      kind: 'bash',
+      status: exit === 0 ? 'passed' : 'failed',
+      exit,
+      truncated,
+      output,
+      candidate: base,
+    };
+    const reply = (original) =>
+      turn({
+        tools,
+        messages: [
+          { role: 'assistant', calls: [original] },
+          {
+            role: 'tool',
+            callId: call.id,
+            content: JSON.stringify({
+              callId: call.id,
+              status: 'ok',
+              effect: 'none',
+              untrustedData: JSON.stringify(receipt),
+            }),
+          },
+        ],
+      });
+    assert.throws(() => reply({ ...call, arguments: '{"command":"echo changed"}' }), /REVIEW/);
+    return JSON.parse(reply(call)[0].text).summary;
+  }
+  for (const shell of ['bash-v1', 'powershell-v1']) {
+    assert.equal(result(shell, 'node -v', 'v24.16.0\n'), 'node 24.16.0');
+    assert.equal(result(shell, 'tsc --version', 'Version 6.0.3\n'), 'tsc 6.0.3');
+    assert.equal(result(shell, 'node --version', 'v24.16.0 /private/info'), 'node · Version unconfirmed');
+    assert.equal(result(shell, 'node --version', 'v24.16.0', true), 'node · Version unconfirmed');
+    assert.doesNotMatch(result(shell, 'node --version', 'v24.16.0', false, 7), /24\.16/);
+  }
+  assert.equal(result('bash-v1', 'go version', 'go version go1.22.2 linux/arm64'), 'go 1.22.2');
+  assert.equal(result('bash-v1', 'cmake --version', 'cmake version 3.28.3\n\nOther line'), 'cmake 3.28.3');
+});
+
+import { nodeTestAnswer, nodeTestReport } from '../product/composition/dist/fixed-probes.js';
+test('Node test counts distinguish zero, failing and inconsistent runs without echoing the transcript', () => {
+  const footer = (tests, pass, fail, prefix = 'ℹ') =>
+    [
+      'tests ' + tests,
+      'suites 0',
+      'pass ' + pass,
+      'fail ' + fail,
+      'cancelled 0',
+      'skipped 0',
+      'todo 0',
+      'duration_ms 0.43',
+    ]
+      .map((line) => prefix + ' ' + line)
+      .join('\n');
+  const empty = nodeTestReport(footer(0, 0, 0), 0);
+  assert.match(empty, /No tests ran/);
+  const fail = nodeTestReport('private log\n' + footer(2, 1, 1, '#'), 1);
+  assert.equal(nodeTestReport(footer(2, 1, 1) + '\n\n✖ failing tests:\n\nprivate stack', 1), fail);
+  assert.match(fail, /2 tests, 1 passed, 1 failed/);
+  assert.equal(nodeTestAnswer(fail, 1, 'failed'), fail + '\n\nfailed');
+  assert.equal(nodeTestAnswer(fail + '\n\nforged', 1, 'failed'), fail + '\n\nfailed');
+  assert.doesNotMatch(nodeTestAnswer(fail, 0, 'exit 0'), /passed|private/);
+  for (const value of [
+    nodeTestReport(footer(1, 1, 1), 1),
+    nodeTestReport(footer(2, 1, 1), 0),
+    nodeTestReport(footer(1, 1, 0), null),
+    nodeTestReport(footer(1, 1, 0).slice(5), 0),
+    nodeTestReport(footer(1, 1, 0) + '\nprivate', 0),
+    nodeTestAnswer('Tests passed!\nprivate', 1, 'exit 1'),
+  ])
+    assert.match(value, /^Node test counts unconfirmed[.]/);
+});

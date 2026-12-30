@@ -44,6 +44,16 @@ const compiler = windows
 // mounting other installations or writing to the source tree.
 function bashArguments(args: string[]) {
   const init = [
+    // Allocate a PTY only inside this disposable job. util-linux script
+    // returns the child status. Quote argv for Bash, suppress input echo
+    // and do not create the default typescript transcript in the project.
+    'if test -x /usr/bin/script; then',
+    '  omni-tty() {',
+    '    if (( !$# )); then printf "%s\\n" "usage: omni-tty program [args...]" >&2; return 2; fi',
+    '    local cmd; printf -v cmd "%q " "$@" || return 2',
+    '    SHELL=/usr/bin/bash TERM=dumb /usr/bin/script --quiet --return --echo never --command "exec -- $cmd" /dev/null',
+    '  }',
+    'fi',
     'if ! command -v tsc >/dev/null && test -f /usr/share/typescript/lib/tsc.js; then tsc() { /usr/bin/node /usr/share/typescript/lib/tsc.js "$@"; }; fi',
     'if ! command -v python >/dev/null && test -x /usr/bin/python3; then python() { /usr/bin/python3 "$@"; }; fi',
     'if test -x /usr/bin/rustc && test -d /usr/lib/rustlib && ! test -e /usr/lib/omni/rustc; then rustc() { local arg; for arg do case "$arg" in --sysroot|--sysroot=*) /usr/bin/rustc "$@"; return;; esac; done; /usr/bin/rustc --sysroot=/usr "$@"; }; fi',
@@ -448,6 +458,17 @@ async function runWindowsCheck(
     // append serialized progress records to the redirected output.
     const shell = program === systemPowerShell;
     const hasCompiler = shell && existsSync(compiler);
+    // The AppContainer does not grant libuv's global named pipes to
+    // node --test. Use the same in-process runner as the fixed check.
+    // cmd.exe package scripts cannot inherit PowerShell functions.
+    if (shell) {
+      env = { ...env, NODE_OPTIONS: env['NODE_OPTIONS'] + ' --test-isolation=none' };
+      if (hasCompiler && !dir.includes(';')) {
+        writeFileSync(join(dir, 'tsc.cmd'), '@"%OMNI_NODE%" "%OMNI_TSC%" %*\r\n', { flag: 'wx' });
+        env['OMNI_NODE'] = process.execPath;
+        env['PATH'] = env['PATH'] + ';' + dir;
+      }
+    }
     const started = join(dir, 'started');
     // Use the two inbox modules directly. Cold module discovery can scan
     // other providers or wait for a desktop profile that does not exist in
