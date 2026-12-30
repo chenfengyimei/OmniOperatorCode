@@ -1186,3 +1186,7 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 ### 外部事件打开开发 Worker
 
 基于 `547ff6b`，两次复现订阅刚创建的开发会话在目录刷新前被当成普通聊天打开，页面能看见回复但没有对应的 Worker 标签。共享工作台点击时重新核对当次目录水位、Worker 行和会话关联。切页、撤销或回收后不再用旧结果跳转。独立日报仍走本身会话。macOS ARM64 上工作台类型检查、构建、`scripts/web-main-ui.test.mjs` 的原失败用例及整条浏览器旅程、`scripts/web-external-ui.test.mjs` 和 `pnpm run check:web` 通过。使用本机模型夹具，无外部账号和平台回调。
+
+### 工程命令的 Windows 联验
+
+[Windows x64 运行 52776987117](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52776987117) 对应 `547ff6b`。AppContainer 的中文输入、工作子目录、原生命令退出码 7、PowerShell 失败、长单行、短超时、临时文件丢弃、并发 ACL、撤销和停止凭据通过。Windows Server 2025 上 Edge 159 使用脚本模型在首次启动的默认工作区完成读取、修改、命令、测试、写回与 Main 总结。随包阶段因新增手册引用 `AGENT_TOOLS.md` 未按离线文档规则标记仓库路径而失败。已用 `node scripts/product-package-guides.test.mjs` 在本机复现并修正，纳入 `pnpm run check:docs` 后通过。此运行本身仍为失败，不能计作安装包通过。
