@@ -5,3 +5,4 @@ export * from './operations.js';
 export { pathMatcher } from './path-matcher.js';
 export * from './scope.js';
 export * from './tree.js';
+export { toolchainCommand, toolchainPrograms } from './toolchain.js';

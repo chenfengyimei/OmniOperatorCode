@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N177、N182、N189 已复验 [Super 和 Work 的工具链实测](../acceptance/OPTIMIZATION.md#o10-e-隔离工具链实测)。
+
 N177、N182、N189 已补验 [Main 与 Worker 工具清单](../acceptance/OPTIMIZATION.md#o10-d-角色工具清单)。声明、授权与执行结果分别核对。
 
 N177、N182、N189 的[只读命令与平台工具复验](../acceptance/OPTIMIZATION.md#o10-c-agent-工具能力平台投影与只读命令复验)已覆盖本机 Super 和 Work 真实隔离执行、失败显示与重开校验。

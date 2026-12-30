@@ -287,7 +287,7 @@ export function capabilityPrompt(kind: AgentExecutionKind) {
     `Supported fixed checks: ${fixed}. Expected commands (probe first on older images): ${commands}. ` +
     `Image language services (only if offered): ${language}. ` +
     `Shell aliases: ${shellCapability.aliases.join(', ')}. ` +
-    `Discovery uses ${shellCapability.discovery}. ` +
+    `Discovery uses ${shellCapability.discovery}. Use command omni-tools alone for a version inventory. ` +
     `UTF-8 stdin is supported, cwd is project-relative and timeoutMs is at most ${shellCapability.timeoutMs}. ` +
     'Commands are non-interactive, have no PTY, run offline and their writes disappear with the disposable candidate. ' +
     'Only edit/create change the candidate. Inspect the exit code and screened output. ' +
@@ -308,6 +308,12 @@ export function developmentProgramDescription(kind: AgentExecutionKind) {
   return 'no execution tools until a supported isolated environment is registered';
 }
 
+export function toolchainRequest(input: string) {
+  return /^(?:\/(?:tools|toolchain)|(?:请|帮我)?(?:检查|查询|检测)(?:当前)?(?:环境的)?工具链[。？！?!]?)$/i.test(
+    requestBody(input),
+  );
+}
+
 // Classify the current instruction only. A pasted source reference or a
 // mention of a language, shell or version in a development goal isn't an
 // authorization to run that text. The model still proposes structured calls.
@@ -320,6 +326,7 @@ export function executionRequestKind(input: string): ExecutionRequestKind | unde
     )
   )
     return;
+  if (toolchainRequest(text)) return 'command';
   if (/^\/(?:shell|bash|powershell|run)\b/i.test(text)) return 'command';
   if (/^\/test(?:\s|$)/i.test(text)) return 'test';
   const request = text.replace(

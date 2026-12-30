@@ -157,3 +157,72 @@ test('multiple editable files leave shared calls unassigned and preserve page-re
     db.close();
   }
 });
+
+import { toolchainPrograms } from '@omnioperator/cp-core';
+import { toolchainScript } from '../coding/host/dist/toolchain.js';
+import { toolchainReport, toolchainTurn } from '../product/composition/dist/toolchain.js';
+
+for (const windows of [false, true]) {
+  const shell = windows ? 'powershell-v1' : 'bash-v1';
+  const scripts = toolchainScript(windows);
+  const names = windows ? toolchainPrograms.powershell : toolchainPrograms.bash;
+  const lines = names.map(
+    (name, i) => name + ' ' + (['5.1.0', 'ok', 'failed', 'missing', 'timeout', 'unknown'][i] ?? '1.2.3'),
+  );
+  test(shell + ' toolchain results have fixed order, public versions and no paths', () => {
+    assert(scripts.length <= 4096);
+    assert.match(scripts, windows ? /cmd.exe \/d \/c ver/ : /go version/);
+    assert.doesNotMatch(scripts, /[.]Source|Exception[.]Message/);
+    const text = toolchainReport(shell, lines.join(windows ? '\r\n' : '\n'));
+    for (const label of ['已确认版本', '已运行', '未找到', '启动或检查失败', '检查超时', '版本未确认'])
+      assert(text.includes(label));
+    for (const wrong of [
+      lines.slice(1),
+      [...lines, lines[0]],
+      lines.toReversed(),
+      ...['/private/path', '1.2.3 echo', 'version', '__proto__', 'unknown[link]', 'ok\nsecret'].map(
+        (value) => [names[0] + ' ' + value, ...lines.slice(1)],
+      ),
+    ])
+      assert.throws(() => toolchainReport(shell, wrong.join('\n')), /REVIEW/);
+  });
+  test(shell + ' toolchain executes only under one exact grant and never replays', () => {
+    const base = 'a'.repeat(64);
+    const turn = toolchainTurn(shell, base);
+    const tools = [{ name: 'bash' }];
+    assert.throws(() => turn({ tools: [], messages: [] }), /DENIED/);
+    assert.throws(() => turn({ tools: [...tools, { name: 'edit' }], messages: [] }), /DENIED/);
+    const [call] = turn({ tools, messages: [] });
+    assert.equal(call.name, 'bash');
+    assert.deepEqual(JSON.parse(call.arguments), { command: 'omni-tools', timeoutMs: 90000 });
+    assert.throws(() => turn({ tools, messages: [] }), /REVIEW/);
+    const result = (id, candidate, truncated = false) =>
+      turn({
+        tools,
+        messages: [
+          { role: 'assistant', calls: [call] },
+          {
+            role: 'tool',
+            callId: id,
+            content: JSON.stringify({
+              callId: id,
+              status: 'ok',
+              effect: 'none',
+              untrustedData: JSON.stringify({
+                kind: 'bash',
+                status: 'passed',
+                exit: 0,
+                truncated,
+                candidate,
+                output: lines.join('\n'),
+              }),
+            }),
+          },
+        ],
+      });
+    assert.throws(() => result('other', base), /REVIEW/);
+    assert.throws(() => result(call.id, 'b'.repeat(64)), /REVIEW/);
+    assert.throws(() => result(call.id, base, true), /REVIEW/);
+    assert.match(JSON.parse(result(call.id, base)[0].text).summary, /已确认版本/);
+  });
+}

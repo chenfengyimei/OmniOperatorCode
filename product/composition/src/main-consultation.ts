@@ -138,7 +138,7 @@ export function workerCapabilityContext({
       : []),
     ...(roleTools.some((t) => t.name === 'bash')
       ? [
-          `- Eligible Workers may get offline ${diagnostic === 'powershell-v1' ? 'Windows PowerShell' : 'Bash'} in a temporary copy. No persistent terminal or host tools. Check installed commands before claiming availability.`,
+          `- Eligible Workers may get offline ${diagnostic === 'powershell-v1' ? 'Windows PowerShell' : 'Bash'} in a temporary copy. No persistent terminal or host tools. Use /tools to check versions in the selected environment before claiming availability.`,
           `- Supported fixed checks and command families: ${developmentProgramDescription(kind)}.`,
           `- Shell: ${capability.shellCapability.discovery}, UTF-8 stdin, project-relative cwd, timeoutMs<=${capability.shellCapability.timeoutMs}, no PTY. Command writes are discarded.`,
           ...(kind === 'windows-powershell'

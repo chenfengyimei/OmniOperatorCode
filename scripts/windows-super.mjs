@@ -34,10 +34,17 @@ function reply(body, actions) {
   }
   if (actions.includes('discussion')) {
     if (system.includes('Main in Super mode')) {
-      actions.push('check-plan');
+      const inventory = actions.includes('check-report');
+      actions.push(inventory ? 'inventory-plan' : 'check-plan');
       return {
         content: JSON.stringify([
-          { local: 'check', profile: 'developer', objective: probe, criteria: 'report exit', requires: [] },
+          {
+            local: 'check',
+            profile: 'developer',
+            objective: inventory ? '/tools' : probe,
+            criteria: 'report exit',
+            requires: [],
+          },
         ]),
       };
     }
@@ -313,6 +320,34 @@ export async function exerciseSuper({ first, call, workspace, desktopPage, loseS
     });
     assert.equal(observed.exit, 0);
     assert(observed.command.includes(nativeCommand));
+    assert.equal(readFileSync(join(workspace, file), 'utf8'), source);
+    await editor.fill('/tools');
+    const scan = await send('submit', () => editor.press('Enter'));
+    assert.equal(scan.body.session, body.session);
+    assert.equal(scan.body.mode, 'build');
+    const scanning = page.locator('main .thread .chat [data-turn="' + scan.data.id + '"]');
+    const accepted = await send('decide', () =>
+      scanning.getByRole('button', { name: '允许执行', exact: true }).click(),
+    );
+    assert(!accepted.body.saveToProject);
+    let inventory;
+    for (let n = 0; n < 500; n++) {
+      if (failure) throw failure;
+      inventory = (await call({ action: 'thread', ...query })).items.find((row) => row.id === scan.data.id);
+      if (inventory && ['completed', 'review', 'failed', 'cancelled'].includes(inventory.state)) break;
+      await wait(200);
+    }
+    console.log('Windows inventory', inventory?.state, inventory?.reason, inventory?.answer);
+    assert.equal(inventory?.state, 'completed');
+    assert.match(inventory.answer, /PowerShell 5[.]/);
+    assert.match(inventory.answer, /node 24[.]16[.]0/);
+    assert.match(inventory.answer, /cmd[.]exe 10[.]/);
+    assert.match(inventory.answer, /tsc 6[.]0[.]3/);
+    assert.match(inventory.answer, /PowerShell.*退出码 0/);
+    const scanTrace = await call({ action: 'toolTrace', run: scan.data.id });
+    assert.equal(scanTrace.operations.length, 1);
+    assert(scanTrace.operations[0].result && scanTrace.operations[0].stop);
+    assert.deepEqual(actions.slice(11), ['inventory-plan']);
     assert.equal(readFileSync(join(workspace, file), 'utf8'), source);
     if (failure) throw failure;
     console.log(

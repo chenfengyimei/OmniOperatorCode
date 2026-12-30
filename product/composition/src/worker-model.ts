@@ -17,7 +17,7 @@ import {
 import { type BuildTarget, pageRequest, plainName, requestBody, targetFiles } from './build-target.js';
 import type { TeamDriver } from './development-team.js';
 import { type DiagnosticShell, diagnostics } from './diagnostics.js';
-import { executionTool, type ExecutionRequestKind } from './agent-capabilities.js';
+import { toolchainRequest, executionTool, type ExecutionRequestKind } from './agent-capabilities.js';
 import { sequential } from './dispatch-budget.js';
 import {
   mainDispatchPrompt,
@@ -39,6 +39,7 @@ import {
 } from './worker-progress.js';
 import { checkKey, checkReceipt, existingCreate, proposedCheck } from './worker-repair.js';
 import type { ObserveWorker } from './worker-thread.js';
+import { toolchainTurn } from './toolchain.js';
 
 // A single closed Markdown JSON fence is presentation, not part of the
 // contract. Keep the original inner bytes (including duplicate keys) for
@@ -105,6 +106,7 @@ export type WorkerScope = {
   createRoots?: string[];
   diagnostic?: DiagnosticShell;
   emptyDiagnostic?: boolean;
+  base?: string;
   regression?: Regression;
   direct?: true;
   target?: BuildTarget;
@@ -144,6 +146,9 @@ export function workerModel({
   const main = agent('main'),
     developer = agent('developer'),
     reviewer = agent('reviewer');
+  const inventory = scope?.commandOnly === 'command' && toolchainRequest(currentInput ?? '');
+  if (inventory) requireThat(scope.emptyDiagnostic && scope.diagnostic && scope.base, 'DENIED');
+  const probe = inventory && scope.diagnostic ? toolchainTurn(scope.diagnostic, scope.base) : undefined;
   const createFiles = scope ? creationTargets(scope) : [];
   const create = createFiles[0] ?? (scope && creationTarget(scope));
   const createDescription = createFiles.length > 1 ? JSON.stringify(createFiles) : create;
@@ -332,6 +337,12 @@ export function workerModel({
         });
       }
       observe?.('developer', view);
+      if (probe) {
+        const frames = probe(req);
+        observe?.('developer', view, frames);
+        yield* frames;
+        return;
+      }
       const state = progress(view, edits, acceptsChange, companions);
       const { edited, candidate, checked, touched, baselineFailed, reads, rejected } = state;
       if (checked === 'passed') reporting.add(view);

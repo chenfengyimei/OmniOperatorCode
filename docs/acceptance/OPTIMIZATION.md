@@ -1279,3 +1279,12 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 
 - `pnpm --filter @omnioperator/product-host run build` 和定向 Vitest（agent-capabilities、harness-prompts、product/integration）19 项通过。首次 `test:web-main` 发现脚本仍在导入内部查询表，改为检查实际提供的工具后整组通过，含 26 项 Node 测试、浏览器合成执行、调度、恢复与写回。另通过 `check:engineering`、`check:web`（含架构）、`typecheck`、`lint`。
 - 本节点只证明角色选择和授权投影。未在新系统安装、WSL2、外部供应商或真实客机上验证命令，不据此保证镜像内的任意工具可以运行。
+
+## O10-E 隔离工具链实测
+
+2026-12-31，基于 `561160f`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。实现与证据位于同一提交。见 [ADR-410](../decisions/README.md#adr-410-在获准的-shell-内核对工具链)。
+
+- `node scripts/web-execution.test.mjs --dedicated-guest <独立配对>` 通过。Chromium 在 Super 和 Work 发送八次，覆盖两次工具链检查、空目录版本、中文 stdin 和 cwd、非零退出以及测试成败。每次只执行一次，要求操作结果和停止证明，重开账本核对，原项目无写入。工具清单使用唯一空标记，没有向模型转发命令输出。试改回执、请求和答案均无法通过。
+- VZ Linux ARM64 原有专用镜像实测 Bash 5.2.21、Node 24.16.0、tsc 6.0.3、Python 3.12.3、Go 1.22.2、rustc 1.75.0、GCC 和 G++ 13.3.0、Java 和 javac 21.0.13.1、Git 2.43.0。未找到 npm、pnpm、yarn、pip、cargo、cmake、rg、jq、patch 和 tree。不能由此推断其他镜像的内容。
+- `OMNI_MODULE_PARALLEL=1 node --experimental-test-module-mocks scripts/web-modules.test.mjs --dedicated-guest <独立配对>` 通过。相同 Super 从空目录构建并复用三个 Worker 并行续改，Node 测试 1 → 0，Bash 7 → 0，62 秒构建，自动子代理命令、Main 查询和引导、纠正三次命令和三次编辑，十次桥接，写回后 HTTP、DOM 与 SVG 从 12 变为 76。两组均用回环脚本模型和真实客机。
+- `pnpm run verify` 通过，171 个文件通过、7 个跳过，1,825 项通过、42 项跳过。`check:web`、`check:engineering`、`node --test scripts/web-terminal-calls.test.mjs`（7 项）和定向工具及提示测试（9 项）通过。新增 Windows 原生 Super 专项，未用本机 PowerShell 合成回执替代 Windows 的运行结果。本次未验证 WSL2、宿主 Xcode、付费模型或通用交互终端。

@@ -6,12 +6,14 @@ import {
   must,
   prepareCommand,
   textDigest,
+  toolchainCommand,
 } from '@omnioperator/cp-core';
 import { fail, validate } from '@omnioperator/protocols';
 import { bindDevelopment } from '@omnioperator/rt-adapters/coding-v2';
 import type { candidateScope } from './candidate-scope.js';
 import type { Options } from './options.js';
 import { readResult } from './result.js';
+import { toolchainScript } from './toolchain.js';
 
 type View = {
   paths: string[];
@@ -56,18 +58,22 @@ export function diagnosticBinding(
       name: 'bash',
       description:
         (process.platform === 'win32' ? 'Run a Windows PowerShell command' : 'Run a Bash command') +
-        ' in a fresh offline candidate. cwd is an existing project-relative directory (default .). timeoutMs up to 3300000. Supply optional UTF-8 stdin for data or scripts (e.g. node -). Non-interactive. Files do not persist. Read exit and untrusted output. Run test unit separately for edits.',
+        ' in a fresh offline candidate. Use omni-tools alone for runtime versions and missing tools. cwd is an existing project-relative directory (default .). timeoutMs up to 3300000. Supply optional UTF-8 stdin for data or scripts (e.g. node -). Non-interactive. Files do not persist. Read exit and untrusted output. Run test unit separately for edits.',
       parameters: JSON.stringify(diagnosticParameters()),
     },
     admit(key, args) {
       try {
         must(active() && !pending && !receipts.has(key) && validate('Digest', key).ok);
         const {
-          command: script,
+          command: requested,
           cwd = '.',
           timeoutMs = diagnosticTimeoutMs,
           stdin,
         } = diagnosticArguments(args);
+        // Bind the expanded script, including its version, into the normal
+        // input digest and ticket before registering the command.
+        const script =
+          requested === toolchainCommand ? toolchainScript(process.platform === 'win32') : requested;
         const shellArgs =
           process.platform === 'win32'
             ? ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script]

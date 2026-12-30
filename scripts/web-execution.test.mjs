@@ -38,6 +38,12 @@ const empty = {
   output: /^v[0-9]+\./,
   exit: 0,
 };
+const inventory = {
+  text: '/tools',
+  args: { command: 'omni-tools' },
+  inventory: true,
+  exit: 0,
+};
 const input = {
   text: '执行命令，在 src 目录运行 node - 并使用标准输入，检查 src/index.js',
   args: {
@@ -82,6 +88,7 @@ const server = createServer(async (req, res) => {
         ]),
       };
     } else {
+      assert(!item.inventory, 'a fixed inventory must not send a command or its results to a model');
       assert.match(system, /read-only execution/);
       const prior = messages.filter((m) => m.role === 'tool');
       if (!prior.length) {
@@ -220,9 +227,14 @@ async function exercise(label, items) {
       assert.equal(row?.state, 'completed');
       assert.equal(row.delivery, undefined);
       assert.equal(row.review, false);
-      const exitLabel = (direct ? 'Exit ' : '退出码 ') + item.exit;
+      const exitLabel = (direct && !item.inventory ? 'Exit ' : '退出码 ') + item.exit;
       assert(row.answer.includes(exitLabel));
-      if (!item.exit) assert(row.answer.includes(item.summary));
+      if (item.inventory) {
+        assert.match(row.answer, /已确认版本.*node 24\.16\.0/);
+        for (const name of ['bash', 'python3', 'go', 'tsc', 'rustc', 'gcc', 'javac'])
+          assert.match(row.answer, new RegExp(name + ' [0-9]+[.][0-9]+'));
+        assert.doesNotMatch(row.answer, /\/usr\/|\/tmp\/|\/home\//);
+      } else if (!item.exit) assert(row.answer.includes(item.summary));
       else assert(!row.answer.includes('执行成功'));
       await turn.getByText(new RegExp(exitLabel)).first().waitFor();
       const trace = await call({ action: 'toolTrace', run: data.id });
@@ -234,8 +246,7 @@ async function exercise(label, items) {
       if (item.args.command) assert(detail.command.includes(item.args.command));
       assert.deepEqual(item.steps, [
         ...(direct ? [] : ['plan']),
-        item.args.suite ? 'test' : 'bash',
-        'report',
+        ...(item.inventory ? [] : [item.args.suite ? 'test' : 'bash', 'report']),
       ]);
     }
     assert.deepEqual(readdirSync(path), label === 'empty' ? [] : ['src']);
@@ -253,6 +264,12 @@ async function exercise(label, items) {
   try {
     for (const item of items) {
       const { run, session } = item;
+      if (item.inventory) {
+        const { spec } = db.need('disclosure', run);
+        assert.equal(spec.emptyDiagnostic, true);
+        assert.deepEqual(spec.files, ['omni-empty']);
+        assert.deepEqual(spec.writable, []);
+      }
       assert.equal(operationEvidence(db, run, trust).paired, true);
       assert.equal(operationEvidence(db, run, trust + 1).paired, false);
       const altered = (kind, override) => ({
@@ -306,13 +323,14 @@ try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   await exercise('empty', [empty]);
-  await exercise('project', [input, nonzero, check]);
+  await exercise('project', [inventory, input, nonzero, check]);
   await exercise('work', [
+    { ...inventory, text: '/toolchain' },
     { ...empty, text: '/run node --version' },
     { ...check, text: '/test', exit: 1 },
   ]);
   console.log(
-    'Super/Work browser + dedicated guest: empty directory, UTF-8 stdin, cwd, nonzero, unit pass/fail, journal reopen, no project writes.',
+    'Super/Work browser + dedicated guest: toolchain probes, empty directory, UTF-8 stdin, cwd, nonzero, unit pass/fail, journal reopen, no project writes.',
   );
 } finally {
   await browser.close();

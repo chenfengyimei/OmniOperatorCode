@@ -20,6 +20,7 @@ import type { Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { approvedExternal, producerFor, sourceManager } from './external-tools.js';
 import type { ExternalRecords } from './external-records.js';
+import { toolchainRequest } from './agent-capabilities.js';
 import { blocksNewBuild } from './build-recovery.js';
 import { hasTurnReference, requestedTarget, TargetError, targetFiles } from './build-target.js';
 import {
@@ -788,7 +789,7 @@ export function coordinator(
         if (work.spec.commandOnly) {
           requireThat(!check && answer === 'Observed isolated execution', 'REVIEW');
           const { spec, observations } = observationSnapshot(db, run.id, p.revision);
-          const english = !/\p{Script=Han}/u.test(input.text);
+          const english = !toolchainRequest(input.text) && !/\p{Script=Han}/u.test(input.text);
           const status = observationStatus(spec, observations, english);
           const note = workerNote(db, run.id);
           const safe = note && explanation(note, input.text);

@@ -30,7 +30,7 @@ import {
   targetFiles,
 } from './build-target.js';
 import type { declaration } from './environment.js';
-import type { ExecutionRequestKind } from './agent-capabilities.js';
+import { toolchainRequest, type ExecutionRequestKind } from './agent-capabilities.js';
 import { type Continuation, existingModules } from './module-progress.js';
 import type { Recheck } from './verification.js';
 import { readCompanion, readSource } from './workspace.js';
@@ -149,8 +149,9 @@ export function selectInputs(
     // Never select new targets or fabricate a passing starter test. P15
     // authenticates an empty project with a control entry, omitted by CP.
     if (config.starter && commandOnly === 'test') throw new TargetError('TARGET_SCOPE');
-    let files = config.starter ? [] : config.files.slice();
-    if (commandOnly === 'command' && automatic) {
+    const inventory = commandOnly === 'command' && toolchainRequest(message);
+    let files = config.starter || inventory ? [] : config.files.slice();
+    if (commandOnly === 'command' && automatic && !inventory) {
       const text = requestBody(message);
       // A binary version probe doesn't need to disclose the project's
       // default entry point or any inferred sources to an execution peer.
@@ -166,7 +167,7 @@ export function selectInputs(
         /(?:全项目|整个项目|所有文件|项目目录|全仓|项目结构|项目文件|project files|workspace files|project tree|\b(?:npm|pnpm|yarn|make|rg|find|tree|grep|ls|dir|Get-ChildItem)\b)/i.test(
           text,
         );
-      for (const item of source.index) {
+      for (const item of probe ? [] : source.index) {
         const name = item.file;
         if (
           selected.has(name) ||

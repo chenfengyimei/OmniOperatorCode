@@ -173,6 +173,12 @@ test('the role inventory exposes the complete surface without granting subagents
 test('explicit shell requests, negation and quoted source are independent from development goals', () => {
   for (const input of [
     '用 Python 写脚本',
+    '检查工具链并修复构建',
+    '/tools && echo test',
+    '开发完整项目并构建',
+    '先跑测试再修复项目并运行构建',
+    '运行测试然后修复全部问题',
+    'run the tests and fix the build',
     '使用 TypeScript 做一个计时器',
     '先运行测试，失败就修复',
     '检查代码的结构',
@@ -183,6 +189,9 @@ test('explicit shell requests, negation and quoted source are independent from d
   ])
     expect(executionRequestKind(input), input).toBeUndefined();
   for (const input of [
+    '/tools',
+    '/toolchain',
+    '检查当前环境的工具链',
     '/run node --version',
     '请执行 Write-Output 42',
     'Get-ChildItem',
