@@ -792,3 +792,11 @@ RT 历史会再次请求同轮早期结果。工作台原本先拿旧快照核�
 [931aaf4 托管 Windows 专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52643889628)已通过 NSIS 原生编译、中文和空格目录安装、主程序和卸载程序定位、产品清单核对。桌面链接已创建，但 WScript 返回的目标与原路径字符串不一致。该作业没有确认开始菜单、安装后会话或卸载。
 
 安装测试改用 Windows Shell 解析两个 .lnk，拒绝附加命令行参数，逐个核实目标的原生规范路径，再以桌面链接解析出的程序启动 Electron。安装后的断言失败也进入清理区间。保留原中文路径，不接受缺失目标、其他可执行文件或跳过链接检查。未更改产品的安装选项。本机 macOS ARM64、Node 24.16.0，脚本语法、工作流 7 项、候选与更新 14 项通过，非托管环境按预期退出 3。Windows 实测另列。
+
+## O08 默认工作区与主动撤权
+
+2026-12-30，macOS ARM64、Node 24.16.0、pnpm 11.25.0。以 `2028634` 为基线，`pnpm run verify` 1,762 通过、42 跳过，独立内核 Mock 结算一次无残留。新增真实启动断言后旧实现失败，显式撤权后重开得到 trusted=true。
+
+依 [ADR-385](../decisions/README.md#adr-385-默认工作区的授信来源) 从 app-entry 分离默认工作区选择。重建后 `node scripts/app-default-workspace.test.mjs` 和 `--packaged` 均通过。后者随包清单 `f89de54c7a74df766b305925bcb916a0719a1828fe2d411a77329a47e4af371f`。在临时档案中首次启动、撤权，保留复制了标记的同名用户目录和损坏的标记目录，创建第 4 个目录。腾出第 3 个位置后再次重启，仍使用同一工作区和文件，原撤权修订不变。
+
+`check:web`、`test:web` 406 通过 1 跳过，`web:smoke` Chromium 149.0.7827.55、`test:web-arcs` 目标 1 项通过 4 项未选，`app:smoke` Electron 45.8.2 通过。核对现有自选项目优先恢复、主会话跨端续聊、离线、重启与重连。均未读取个人项目、调用外部模型或修改系统登录项。Windows 和 Linux 结果另列。

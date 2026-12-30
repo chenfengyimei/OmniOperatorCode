@@ -105,7 +105,7 @@ try {
   let last = 0,
     installation,
     nodeIdentity;
-  for (let boot = 0; boot < (process.platform === 'win32' ? 2 : 1); boot++) {
+  async function openWindow() {
     child = fork(entry, [], {
       execPath,
       execArgv: [],
@@ -137,6 +137,10 @@ try {
     const pid = (await client.call('daemon.status', {})).pid;
     daemonPid ??= pid;
     assert.equal(pid, daemonPid);
+    return first;
+  }
+  for (let boot = 0; boot < (process.platform === 'win32' ? 2 : 1); boot++) {
+    const first = await openWindow();
     const projects = await client.call('projects.list', {});
     assert.equal(projects.length, 1);
     const info = await client.call('projects.status', { project: projects[0].id });
@@ -202,6 +206,41 @@ try {
       assert.equal((await call({ action: 'readiness' })).state, 'declared');
     }
     await stopWindow();
+  }
+  if (!superTest && !occupied) {
+    const marker = '.omnioperator-default-workspace-v1';
+    const original = await client.projects.open({ path: workspace });
+    const revoked = await original.trust(false);
+    assert.equal(revoked.trusted, false);
+    const foreign = workspace + ' (2)';
+    mkdirSync(foreign);
+    writeFileSync(join(foreign, marker), readFileSync(join(workspace, marker)));
+    writeFileSync(join(foreign, 'keep.txt'), 'belongs to another profile');
+    const broken = workspace + ' (3)';
+    mkdirSync(join(broken, marker), { recursive: true });
+    const next = workspace + ' (4)';
+    let restored;
+    for (let attempt = 0; attempt < 2; ++attempt) {
+      await openWindow();
+      const previous = await client.call('projects.status', { project: original.id });
+      assert.equal(previous.trusted, false, 'startup must preserve explicit revocation');
+      assert.equal(previous.revision, revoked.revision);
+      const items = await client.call('projects.list', {});
+      assert.equal(items.length, 2);
+      const current = items.find((p) => p.id !== original.id);
+      assert.equal(current.path, next);
+      restored ??= current.id;
+      assert.equal(current.id, restored);
+      assert.equal((await client.call('projects.status', { project: restored })).trusted, true);
+      await stopWindow();
+      if (!attempt) {
+        writeFileSync(join(next, 'notes.txt'), 'retained');
+        rmSync(broken, { recursive: true });
+      }
+    }
+    assert.equal(readFileSync(join(next, 'notes.txt'), 'utf8'), 'retained');
+    assert.equal(readFileSync(join(foreign, 'keep.txt'), 'utf8'), 'belongs to another profile');
+    console.log('Explicit revocation, occupied directories and default workspace reuse passed');
   }
 } finally {
   try {
