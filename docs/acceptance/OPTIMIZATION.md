@@ -1007,3 +1007,10 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - macOS 目录包 Electron 45.8.2 清单 `4ca047a4bc5a0aab4e0079324e31c743722386f5168e85f42622d2ddb16e532f`，本地临时签名核对通过。沿用首次配置回执一节的故障和并行选项运行 `web-modules.test.mjs`。原键四读一写，同一 Super 从默认空目录创建三模块，原三个 Worker 并行续改，先保存成功模块，再单独修复前端。Main 查询恢复，子代理执行成功，Bash 从 7 到 0、Node 从 1 到 0，62 秒构建通过，HTTP、DOM 和 SVG 从 12 更新到 76。共核对 10 次执行桥接。Web 和重开的 App 恢复原会话、派工和可用输入框，没有新增模型调用或桥接。`app-smoke`、`web-main-ui --desktop` 另行通过，后者使用合成执行端。
 - 另在本机用 llama.cpp b13733、Qwen3-4B-Instruct-2507 Q4_K_M、32,768 上下文单槽、温度 0、种子 42 实跑。Chromium 接专用客机，分别验证 Python 初检失败后自主读取、纠正、复测保存，以及自然语言分派三模块、同批复验保存。两项都丢弃配置回包并按原键四读一写。没有调用外部收费模型。
 - 在 macOS 交叉生成的 Windows x64 NSIS 测试包为 196,320,479 字节，SHA-256 `b77d302aa078543e2eb496e9fd097f7dd6e354be421a0f09969c753ae8958d3f`。产品清单 `698bc82c097c564160525d5013fea227415a4b9828471d38b6293f7899e52f54`，`app-verify` 和解包后 1,726 个文件比对通过。未做 Authenticode 签名或发布。Windows 消费版真机、原生 Linux 图形桌面、全天运行及物理断电未测。
+
+### Windows 冷启动失败诊断
+
+2026-12-30，`69a2b28` 的 [Windows 独立作业](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52681627087/job/163036844080)通过原生隔离专项和编译，源码默认工作区启动后以 1 退出。作业只留下 `gateway must exit cleanly`，尚未运行安装步骤。没有把这一轮计为安装通过。
+
+- 在 macOS ARM64、Node.js 24.16.0 上，用临时测试进程发送 `failure / DENIED` 并退出 1。原脚本在清理阶段覆盖了首次失败。改后按发生顺序保留两处失败，另外只展示允许的系统错误类别和脚本位置，不输出测试用敏感文本、原始标准错误或启动凭证。该注入验证了报错机制，尚不能推断 Windows 现场拒绝原因。
+- 脚本差异指纹 `4bc3542b27423406f58a1e649f5ade17dc0b2786`。修改前后均运行 `node scripts/app-default-workspace.test.mjs` 通过，另核对语法、格式、lint 及工作流 7 项。保留退出码检查和原有超时，只改测试装配。Windows 后续实测另记。

@@ -78,13 +78,20 @@ function inspectNativeCopy() {
     assert.throws(() => nativeOwner(path, JSON.stringify({ ...next, ...change })));
 }
 async function stopWindow() {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return;
-  const stopped = once(child, 'exit');
-  if (child.connected) child.disconnect();
-  const timer = setTimeout(() => child.kill(), 6000);
-  const [code] = await stopped;
-  clearTimeout(timer);
-  assert.equal(code, 0, 'gateway must exit cleanly');
+  const gateway = child;
+  child = undefined;
+  if (!gateway) return;
+  if (gateway.exitCode === null && gateway.signalCode === null) {
+    const stopped = once(gateway, 'exit');
+    if (gateway.connected) gateway.disconnect();
+    const timer = setTimeout(() => gateway.kill(), 6000);
+    try {
+      await stopped;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  assert.equal(gateway.exitCode, 0, 'gateway must exit cleanly');
 }
 async function installed(since) {
   const file = join(root, 'build-default.json');
@@ -129,6 +136,8 @@ function runtime() {
 let child;
 let client;
 let daemonPid;
+let stderr = '';
+const failures = [];
 try {
   inspectNativeCopy();
   if (superTest || occupied) assert.equal(process.platform, 'win32');
@@ -166,11 +175,13 @@ try {
       detached: process.platform === 'win32',
       stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     });
-    const stderr = [];
-    child.stderr.setEncoding('utf8').on('data', (value) => stderr.push(value));
+    stderr = '';
+    child.stderr.setEncoding('utf8').on('data', (value) => {
+      stderr = (stderr + value).slice(-8192);
+    });
     const first = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(Error('default workspace startup timed out')), 30000);
-      child.on('message', (value) => {
+      child.once('message', (value) => {
         clearTimeout(timer);
         resolve(value);
       });
@@ -179,9 +190,9 @@ try {
         reject(Error('default workspace startup exited with ' + code));
       });
     });
-    assert.equal(first.type, 'ready', JSON.stringify(first) + stderr.join(''));
+    assert.equal(first.type, 'ready', 'desktop startup: ' + (first.code ?? first.type));
     assert.equal(first.owned, true);
-    assert.equal(stderr.join(''), '');
+    assert(!stderr, 'unexpected stderr during desktop startup');
     if (packaged) assert.equal(first.build, build);
     // Only observe the daemon after app-entry has started it independently.
     client ??= await connect({ root, start: false });
@@ -319,13 +330,37 @@ try {
     assert.equal(readFileSync(join(foreign, 'keep.txt'), 'utf8'), 'belongs to another profile');
     console.log('Explicit revocation, occupied directories and default workspace reuse passed');
   }
+} catch (error) {
+  failures.push(error);
 } finally {
   try {
     await stopWindow();
-  } finally {
-    if (existsSync(root)) await stopDesktopDaemon(root, client, daemonPid);
+  } catch (error) {
+    failures.push(error);
   }
-  rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  try {
+    if (existsSync(root)) await stopDesktopDaemon(root, client, daemonPid);
+    rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch (error) {
+    failures.push(error);
+  }
 }
 
+if (failures.length) {
+  // A failed launch normally also exits nonzero. Keep both observations
+  // without publishing the IPC grant, local profile paths or raw stderr.
+  const codes = stderr.match(
+    /\b(?:DENIED|UNAVAILABLE|VERSION|CONFLICT|INVALID|EPERM|ENOENT|EACCES|EEXIST|EBUSY|EADDRINUSE|ETIMEDOUT|ECONNRESET|ECONNREFUSED)\b/g,
+  );
+  const frames = Array.from(stderr.matchAll(/[/\\]([\w.-]+\.[cm]?js:\d+:\d+)\)?\s*$/gm), (m) => m[1]);
+  console.error('Gateway diagnostics', {
+    packaged,
+    superTest,
+    occupied,
+    codes: [...new Set(codes)],
+    frames: frames.slice(0, 8),
+  });
+  if (failures.length === 1) throw failures[0];
+  throw new AggregateError(failures, 'Desktop startup and cleanup failed');
+}
 console.log('default workspace startup passed');
