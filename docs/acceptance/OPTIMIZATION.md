@@ -756,3 +756,17 @@ macOS ARM64、Node 24.16.0。中文和空格路径下 `--packaged` 检查和 Win
 macOS ARM64 在 `5123fb1` 上全仓 `verify` 通过 1,762，按环境跳过 42。独立内核 Mock 一次效果，无残留。使用本地锁定运行时交叉生成 Windows x64 的 1.0.1 测试包，196,305,352 字节，SHA-256 `17036d0001a4b3a104e71d04811d5f054add9fa76c2c2f0c91ea2afb50fcc16e`。测试公钥固定值与 `app:verify` 通过。从 NSIS 中独立解出内层 app-64.7z 的 1,718 个文件，路径和摘要均与打包目录一致。产品清单 `9279f29cd8d30eff278fc05b29a4e8574e764cae9004e0a6199314c830feb590` 通过核验，76 个包的 1,484 个文件和 5 个环境脚本与工作树构建一致。此包取代前一份本地测试候选，没有 Authenticode 签名，未发布。
 
 另加默认关闭的 `windows_install`，只能在显式手动选择的 Windows 专项内运行。共享后台进程检查和 Super 操作断言。macOS 下脚本按预期在安装前拒绝并退出 3，源码工作区冷启动、工作流 7 项和根类型检查通过。Windows 安装实测另列。
+
+## O08 三端矩阵与 macOS 成品目录
+
+2026-12-30，[三端 GitHub Actions](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52639235287) 在 `d794f6feb133b92267f635c903911c1e23326f4b` 通过，Node 24.16.0、pnpm 11.25.0。各端都执行了冻结安装、完整 `pnpm run verify` 和独立内核。内核 Mock 各结算一次，无残留。后续冷启动测试、安装脚本和专用工作流另行验证，不将该矩阵算作每个新提交的重跑。
+
+| 运行机 | 通过 | 按环境跳过 | 额外检查 |
+| --- | --- | --- | --- |
+| [Windows 2025 x64](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52639235287/job/162900724828) | 1,732 | 71 | 默认 Super、Edge 读改与系统终端、独立测试、写回与总结、占用目录保留 |
+| [macOS 15 ARM64](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52639235287/job/162900725318) | 1,761 | 42 | 未启动 main 的临时钥匙串和 TLS 专项 |
+| [Ubuntu 24.04 x64](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52639235287/job/162900725335) | 1,737 | 66 | 未启用专用容器，单列 O03 |
+
+macOS ARM64 另对 `d53d805` 的 `node scripts/app-package.mjs --dir` 输出做本机实测，产品清单 SHA-256 `1ecddb64c206c245bc38bf5498c79cc254eb6e7f836f92f72bc783dec081d251`，Electron 45.8.2。应用通过 `codesign --verify --deep --strict` 本地检查。显式传入包内程序运行 `scripts/app-smoke.mjs`，App 发起、浏览器续聊，共两次回环模型调用。Markdown、重载、共用网关、旧页面版本、离线与重连通过。另取独立空目录用 `launchDesktop` 启动两次，核对打包标记、工作台构建、唯一已授信的默认工程、原项目编号和重启后保留的中文文件。关闭后确认网关登记已清理，临时守护进程已停止。此次关闭了 macOS 客机自动安装，未执行 DMG 拖拽、公证、系统剪贴板写入或实网模型。
+
+核对 GitHub v1.0.1 上的原始 Windows 资产摘要 `17084323d8009ef05bf7baeb684f7d904619b365228ee20f2e832ecf616a3b84`，与本地测试候选不同。中英文首页标注差异，`check:wiki` 15 份文件和 175 个本地链接通过。未修改发布、标签或资产。

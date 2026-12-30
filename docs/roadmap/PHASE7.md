@@ -8,7 +8,7 @@
 
 ## 当前阶段状态 · 基本验收通过
 
-N177、N182、N198 和 N212 的开发分支补验见[Windows 原生专项](../acceptance/OPTIMIZATION.md#o08-与-o09-windows-原生工作台复验)。仅补充 Windows 原生路径，保留已有 WSL2 历史记录和桌面未验项。
+N177、N182、N198 和 N212 的开发分支补验见[Windows 原生专项](../acceptance/OPTIMIZATION.md#o08-与-o09-windows-原生工作台复验)。[随包冷启动](../acceptance/OPTIMIZATION.md#o08-原生打包与安装专项)验证中文目录、安装资源内的 Node、无预启动守护进程和 Edge 首条消息。保留已有 WSL2 历史记录和桌面未验项。
 
 2026-12-28 追加[外部渠道与 OWA Super Agent 接入](../specifications/WEBHOOKS.md)。新增独立版本化 `webhook.v1`、通用 HMAC JSON 与 GitHub 归一化适配器、显式本机网关、项目授信绑定、持久去重、外部线程连续会话和普通 Super 运行回执。旧 PD 根入口、只读 HTTP 和已有客户端兼容锁保持不变。飞书、QQ 的真实平台回调、整日实机长测和外部模型自主规划仍单列取证。
 

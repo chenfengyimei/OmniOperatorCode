@@ -114,6 +114,8 @@ Super 把库存规则和路线分配交给两个 Worker，在原会话汇总回�
 
 Windows 安装器提供标准向导、自定义安装路径、开始菜单和桌面快捷方式。macOS DMG 复制到「应用程序」后从启动台、聚焦或访达打开。Linux 使用 AppImage。首次启动自动创建并保留默认工作区，不需要额外选择目录，也不要求用户打开终端。
 
+在 `optimize` 分支的 Windows 测试版中，首次启动会自动准备随包 Node 和系统 PowerShell，普通 JavaScript、TypeScript 任务无需安装 WSL2。该改动尚未包含在上面的 v1.0.1 发布包中。详见[首次启动与可选的 WSL2 配置](docs/wiki/Getting-Started.md#windows)。
+
 当前工件使用本机候选构建和清单签名，尚未接入 Apple 公证、Windows Authenticode 或发行级 Linux 签名。正式平台签名状态以 Release 说明为准。
 
 ### 源码启动

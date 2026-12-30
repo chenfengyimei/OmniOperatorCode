@@ -105,7 +105,7 @@ P8-A4 / A5 补充回归覆盖 Web 与 App 的共享消息框。启动自动聚�
 
 P8-A2 / A6 已补验不同工作台构建同时启动，见 ADR-316 和[桌面验收记录](../acceptance/PHASE8-APP.md)。沿用 ADR-211 的共享入口单写约束与 ADR-312 的桌面版本校验。桌面端遇到已登记的不同构建时使用专用回环网关，复用同一守护进程。WB、PD、桌面协议和档案格式均不变，回退时退出 App 即可。
 
-P8-A2 / A7 / A8 的 [Windows 原生专项](../acceptance/OPTIMIZATION.md#o08-与-o09-windows-原生工作台复验)覆盖默认工作区、网关重启、后台进程、Edge 首条 Super 消息、Worker 终端、验证、保存及主会话回复。Windows x64 测试安装器已做清单核验，图形安装和实际桌面观察另列。
+P8-A2 / A7 / A8 的 [Windows 原生专项](../acceptance/OPTIMIZATION.md#o08-与-o09-windows-原生工作台复验)覆盖默认工作区、网关重启、后台进程、Edge 首条 Super 消息、Worker 终端、验证、保存及主会话回复。[三端矩阵与 macOS 成品目录](../acceptance/OPTIMIZATION.md#o08-三端矩阵与-macos-成品目录)分别记录。Windows x64 测试安装器已做清单与解包核验，图形安装和实际桌面观察另列。
 
 ## 阶段验收门槛
 

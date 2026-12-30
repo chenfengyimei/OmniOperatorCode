@@ -119,6 +119,8 @@ Download [GitHub Release v1.0.1](https://github.com/chenfengyimei/OmniOperatorCo
 
 The Windows installer provides a standard wizard, a custom install location, Start Menu and desktop shortcuts. Drag the macOS app to Applications, then launch it from Finder, Spotlight or Launchpad. Linux uses the AppImage. The first launch creates a persistent default workspace without asking for a folder or opening a terminal.
 
+Windows test builds from `optimize` set up the bundled Node runtime and Windows PowerShell on first launch. Standard JavaScript and TypeScript tasks work without WSL2. The v1.0.1 release linked above predates this change. See [first launch and optional WSL2 setup](docs/wiki/Getting-Started.md#windows) (Chinese).
+
 The current artifacts use a local candidate build and a manifest signature. They do not yet carry Apple notarization, Windows Authenticode or a release-grade Linux signature. Check the Release notes for the platform status of each build.
 
 ### Source checkout
