@@ -939,3 +939,39 @@ macOS ARM64、Node 24.16.0。工作流 7 项和候选及更新 14 项通过。�
 - 在临时目录中模拟 Windows 平台和项目列表，只运行启动器文件操作。旧逻辑丢失 `compiler/lib/tsc.js` 后报告 ready，丢失 `bin/node.exe` 后报告 failed。修改后均在新的同级目录准备完成，原文件未改，连续启动复用新登记。在途构建阻止切换，手选配置未改。此项未启动 Windows 程序。
 - 自动准备有一条新反例。修复中的旧登记无法读取时，原先返回 invalid，工作台不再观察。修改后返回 checking，检查结束但原件仍坏时返回 invalid。启动脚本另核对源码和成品清单比对、同尺寸文件变化、目录越界与错误安装来源。
 - 架构扫描最初报告临时复现脚本未分类，已将本地复现保存成忽略的文本。复跑架构、格式、lint、根类型、产品和网关构建、`node scripts/app-default-workspace.test.mjs`、`pnpm run check:web` 和 `pnpm run web:smoke` 通过。设置、构建恢复、产品集成、工作流 44 通过，Windows 专用 1 项跳过。`pnpm run test:web-arcs` 选择浏览器协作 1 项通过，过滤其他入口 4 项。范围清单为 82 组件、715 源文件、163 份 Schema、66 份锁。真实 Windows 和三端复验另列。
+
+### Windows 安装与修复实测
+
+2026-12-30，[Windows 原生和安装作业](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52673656895/job/163010662647) 在 `247e3c56f1d75f0b56eaa11149e61508d03f0ba7` 通过。GitHub 托管 Windows 2025 x64，Node 24.16.0、pnpm 11.25.0。选择 `windows_native` 和 `windows_install`，使用临时用户目录和本地脚本模型。
+
+- 原生 AppContainer 的读取、编辑、长内容创建、Node、TypeScript 和 PowerShell 均通过。Edge 159 从源码和独立产品目录两次完成 Super 首条消息、工具执行、验证、保存和 Main 总结。独立产品目录清单为 `cef1e486e4b015767448b600178a2c34add6825c945227dfcb28105d1221d752`。
+- `--occupied` 用一份临时档案启动五次。原位置已被占用时另建目录，第二次复用。依次删除自动安装副本的 `compiler/lib/tsc.js` 与 `bin/node.exe` 后重开，分别建立新副本，保留占用目录、故障目录、原安装身份与项目索引。两次均自动进入可准备状态，按新登记重新绑定后就绪。第五次复用已修复的副本。
+- 实际安装 NSIS，验证中文路径、桌面和开始菜单快捷方式。启动安装后的 Electron，默认项目无需选择目录。核对网关、守护进程和项目子进程使用指定 Node，逐个检查没有附着控制台。Super 完成读、改、PowerShell、测试、写回与 Main 回复。卸载后程序和快捷方式消失，保留生成的工作区文件。仅验证 CI 中的临时安装，未覆盖所有桌面主题与显示缩放、消费版 Windows 真机、生产签名和跨版本升级。
+
+## O09 与 O10-C 桌面恢复与本地推理
+
+2026-12-30，`247e3c56f1d75f0b56eaa11149e61508d03f0ba7`。macOS ARM64、Node 24.16.0、pnpm 11.25.0，专用 Linux ARM64 客机清单 `5c31aa5d0d96d3b592b4297a686005107678b180c308a86f851bb356f08f84fa`。本机 `pnpm run verify` 通过 1,785 项、跳过 42 项。独立内核 Mock 效果一次，关闭无残留。
+
+- `node scripts/app-package.mjs --dir` 生成 macOS ARM64 测试目录。Electron 45.8.2，产品清单 `1f821f6b99c9295a22a769d262178a5a82083df6c7e2039c76850488cf8936c5`，工作台构建 `8580d5d49126995b1c1ac12b1bd5b7278b7ea8161b8ff3706a7c762b3994423d`。本地临时签名通过 `codesign --verify --deep --strict`，未进行 Developer ID 签名、系统公证或 DMG 安装。
+- `OMNI_MODULE_PARALLEL=1 node scripts/web-modules.test.mjs --dedicated-guest <配对目录> --desktop <测试程序>` 使用本地脚本模型和真实隔离。应用从默认空目录启动，完成订单前端、接口、可视化，随后继续交给原三个 Worker 并行修改。Main 在开发中回应查询、纠正重复、只恢复失败模块。Node 和 Bash 分别从 1、7 修到 0，62 秒构建、子代理命令、三次编辑纠正和 10 次桥接核验通过。HTTP、DOM、SVG 从 12 变为 76。使用原网关打开 Chromium，重启应用后更换网关实例，复查同一会话与运行号的 Main 总结、项目与磁盘，模型请求总数和桥接记录不变。
+- 离线推理使用 [llama.cpp b13733](https://github.com/ggml-org/llama.cpp/releases/tag/b13733) 和 [Qwen3-4B-Instruct-2507 Q4_K_M](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF)。本地安装归档与权重均按上游 SHA-256 核对。只绑定本机回环，32,768 Token、单槽、温度 0、种子 42。按[离线模型实测](../specifications/WEB.md#离线模型实测)选用真实推理，不补写工具参数和模型回复。
+- Chromium 的 Python 纠错任务只给出中间错误值。模型实际读取、编辑、测试失败、两次读取、修复、测试通过，独立复验并保存，原测试保留。自然语言分工另在一个已有工程核对三个不同 Worker 按各自模块更新前端、接口和图表，同一批次验证通过，原测试未改，Main 总结一次。
+- `OMNI_MODULE_AUTONOMOUS=1` 配合 `OMNI_MODULE_LANGUAGE` 逐一验证 Go、C++、Java、Rust、Node.js、Python 和 C。任务指出目标文件与现象，未给出正确数值。Qwen 在 Go 样例读了四次，其余六例各读两次，每例均编辑一次、测试一次。全部通过独立复验和写回，核对测试文件、Go 辅助源码未变，Main 每例总结一次。七个独立小工程的结果无法据此推断大型项目的自主成功率。
+- 另外两组 Chromium 大工程使用脚本模型和同一专用客机。`OMNI_MODULE_LARGE=max` 覆盖 4,096 个文件，填充共 39.33 MiB。`many` 覆盖 4,608 个文件，使用长文件名，填充共 7.52 MiB。目标文件均有 3 MiB 中文前缀，跨 UTF-8 分块读取后把 12 改为 76。核对同一 Worker 文件范围、最终测试通过、仅修改目标文件、其余每份内容不变。两次日志分别有 2 和 3 条只读 `overview CONFLICT`。WB06 总览在项目水位变化时拒绝混页，工作台重新读快照。每组均只见一次提交受理、一轮读改测和一次总结。
+- Python 提前报完工反例使用同一客机与脚本模型。`OMNI_MODULE_EARLY_REPORT=recover` 下，初次失败后只读即报完工，随后按纠正要求编辑、复测、独立复验并保存。`stop` 下，持续报完工仍未修复，返回 `NO_PROGRESS`，源文件和原测试均保持不变。
+
+## O03 与 O10-C Windows 修复后的跨平台复验
+
+2026-12-30，以下作业运行同一生产提交 `247e3c56f1d75f0b56eaa11149e61508d03f0ba7`，与之后的文档提交分开记录。
+
+[独立 Ubuntu 24.04 x64](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52673661424/job/163010679354) 以 `product_linux` 和 `linux_recheck` 启动。全仓 1,761 项通过、66 项跳过，随后用专用引擎单独跑完九项产品验收，覆盖服务项目、C++、Shell、Node、TypeScript、Python、Go、Rust 和 C 的审批、修复、回归与停止证据。K16 扩展联调另通过一项，含 clangd 的 C/C++ 符号与定义、Skill、MCP、撤权投影和关闭。日志确认隔离容器清理完成。专项结果独立计数，未将常规检查的所有跳过项标为通过。
+
+[三平台矩阵 52673652523](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52673652523) 最终成功。首次 [macOS 作业](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52673652523/job/163010650818) 等待 15 分钟，GitHub 报告 ARM64 容量不足，没有分配运行机。仅对该项申请第二次运行，成功端沿用第一次结果。三端都完成冻结安装、`pnpm run verify` 与独立内核。下表为 Vitest 结果。
+
+| 平台 | 通过 | 跳过 | 作业 |
+| --- | ---: | ---: | --- |
+| macOS 15 ARM64 | 1,785 | 42 | [第二次运行](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52673652523/job/163017095948) |
+| Ubuntu 24.04 x64 | 1,761 | 66 | [首次运行](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52673652523/job/163010650957) |
+| Windows 2025 x64 | 1,756 | 71 | [首次运行](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52673652523/job/163010650504) |
+
+Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺失文件修复。NSIS 实际安装只计入前述独立作业。未测整日运行、物理断电、付费外部供应商和原生 Linux x64 图形桌面。范围检查统计 82 个组件、81 个包、715 个源文件、163 份 Schema 和 66 份锁。258 份 Markdown 中只有 Wiki 首页和侧栏没有仓内入链，保留两个外部入口。
