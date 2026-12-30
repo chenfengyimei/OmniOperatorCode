@@ -61,10 +61,31 @@ export async function launchDesktop(root, executable) {
 export async function closeDesktop(app) {
   if (!app) return;
   const child = app.process();
-  const watchdog = setTimeout(() => child.kill('SIGKILL'), 7000);
+  let closed = false;
+  const watchdog = setTimeout(() => {
+    if (!closed && child.exitCode === null && child.signalCode === null) {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // The process may have exited between the state check and kill.
+      }
+    }
+  }, 7000);
   try {
-    await app.close();
+    const closing = app.close().catch(() => undefined);
+    await Promise.race([closing, wait(10000)]);
+    // Electron's RPC close can remain pending after the process has already
+    // received the quit request. Do not hold the test cleanup stack hostage to
+    // that stale transport promise.
+    if (child.exitCode === null && child.signalCode === null) {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // The process may have exited while the close promise was settling.
+      }
+    }
   } finally {
+    closed = true;
     clearTimeout(watchdog);
   }
 }

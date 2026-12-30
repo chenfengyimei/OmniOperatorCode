@@ -847,3 +847,9 @@ macOS ARM64、Node 24.16.0。工作流 7 项和候选及更新 14 项通过。�
 - `pnpm run test:web-modules`、`pnpm run test:web-main` 和 `pnpm run check:web` 通过。组合旅程仍使用本地模型和合成执行端，未调用付费模型或外部渠道。
 
 本节点在 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0 本地取证。Windows 安装后的图形交互、真实供应商、物理断电和整日运行没有在本节点重复验证，远程 CI 需以最新提交另行启动并记录。
+
+## O08 Windows 安装收尾与桌面关闭
+
+`52653316814` 在最新的 `b971dea` 上已通过 Windows 安装、默认工作区、无控制台后台进程、Super 读改命令测试、写回和 Main 总结。唯一失败发生在清理阶段，Playwright 的 Electron `app.close()` 未在 15 秒内返回，安装后的应用已经完成并保存目标文件。`scripts/app-fixture.mjs` 现在把关闭调用与有界等待分开，关闭 RPC 失去响应时按同一子进程执行强制回收，避免卸载和快捷方式检查被悬挂的测试传输阻塞。macOS `pnpm run app:smoke` 及脚本格式和检查通过。
+
+该修复需要在 `eda1498` 之后的最新提交上重新运行 Windows 原生安装专项。未把 `52653316814` 计为完整通过，也未把清理阶段失败改写为应用功能通过。
