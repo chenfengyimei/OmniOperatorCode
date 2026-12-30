@@ -1,24 +1,24 @@
 import assert from 'node:assert/strict';
-import { workbench } from '@omnioperator/product-sdk/workbench-v1';
-import { createHash, randomUUID } from 'node:crypto';
-import { setTimeout as wait } from 'node:timers/promises';
 import { execFileSync, fork } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
-  statSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
-  mkdirSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { once } from 'node:events';
+import { setTimeout as wait } from 'node:timers/promises';
 import { connect } from '@omnioperator/product-sdk';
-import { desktopEnvironment } from './app-fixture.mjs';
+import { workbench } from '@omnioperator/product-sdk/workbench-v1';
+import { desktopEnvironment, stopDesktopDaemon } from './app-fixture.mjs';
 import { verifyKit } from './product-integrity.mjs';
 import { checkConsole } from './windows-console.mjs';
 
@@ -246,27 +246,7 @@ try {
   try {
     await stopWindow();
   } finally {
-    // A failure before the ready event can still leave a running daemon.
-    client ??= await connect({ root, start: false }).catch(() => undefined);
-    if (client) {
-      try {
-        daemonPid ??= (await client.call('daemon.status', {})).pid;
-        assert.deepEqual(await client.call('daemon.stop', {}), { stopping: true });
-        for (let n = 0; daemonPid && n < 150; n++) {
-          try {
-            process.kill(daemonPid, 0);
-          } catch (e) {
-            assert.equal(e.code, 'ESRCH');
-            daemonPid = undefined;
-            break;
-          }
-          await wait(50);
-        }
-        assert(!daemonPid, 'daemon did not close');
-      } finally {
-        client.close();
-      }
-    }
+    if (existsSync(root)) await stopDesktopDaemon(root, client, daemonPid);
   }
   rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }

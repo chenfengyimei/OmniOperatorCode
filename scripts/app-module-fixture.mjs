@@ -5,26 +5,10 @@ import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { connect } from '@omnioperator/product-sdk';
-import { closeDesktop, desktopEnvironment, launchDesktop } from './app-fixture.mjs';
+import { closeDesktop, desktopEnvironment, launchDesktop, stopDesktopDaemon } from './app-fixture.mjs';
 import { verifyKit } from './product-integrity.mjs';
-
-async function stopDaemon(client) {
-  const { pid } = await client.call('daemon.status', {});
-  await client.call('daemon.stop', {});
-  for (let i = 0; i < 150; i++) {
-    try {
-      process.kill(pid, 0);
-    } catch (error) {
-      assert.equal(error.code, 'ESRCH');
-      return;
-    }
-    await wait(50);
-  }
-  throw Error('Temporary desktop daemon did not exit');
-}
 
 async function checkWeb({ root, workspace, kit, gateway, browser, verify }) {
   const reader = fork(
@@ -72,14 +56,7 @@ export async function openModuleDesktop(root, executable, workspace) {
     try {
       await closeDesktop(app);
     } finally {
-      client ??= await connect({ root, start: false }).catch(() => undefined);
-      if (client) {
-        try {
-          await stopDaemon(client);
-        } finally {
-          client.close();
-        }
-      }
+      await stopDesktopDaemon(root, client);
     }
   };
   async function start() {

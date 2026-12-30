@@ -1,9 +1,11 @@
 // Local test assembly. Electron always receives a disposable, explicitly selected profile.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { relative, isAbsolute, join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
 import { realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join, relative, resolve } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import { connect } from '@omnioperator/product-sdk';
 import { _electron } from 'playwright-core';
 
 const appDir = resolve('interfaces/app');
@@ -64,5 +66,29 @@ export async function closeDesktop(app) {
     await app.close();
   } finally {
     clearTimeout(watchdog);
+  }
+}
+
+// Do not start a daemon to tear one down after an early launch failure.
+export async function stopDesktopDaemon(root, client, expectedPid) {
+  assertDesktopProfile(root);
+  client ??= await connect({ root, start: false }).catch(() => undefined);
+  if (!client) return;
+  try {
+    const { pid } = await client.call('daemon.status', {});
+    if (expectedPid !== undefined) assert.equal(pid, expectedPid);
+    assert.deepEqual(await client.call('daemon.stop', {}), { stopping: true });
+    for (let i = 0; i < 150; i++) {
+      try {
+        process.kill(pid, 0);
+      } catch (error) {
+        assert.equal(error.code, 'ESRCH');
+        return;
+      }
+      await wait(50);
+    }
+    throw Error('Temporary desktop daemon did not exit');
+  } finally {
+    client.close();
   }
 }

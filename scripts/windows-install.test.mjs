@@ -5,10 +5,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { _electron } from 'playwright-core';
 import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
-import { closeDesktop, desktopEnvironment } from './app-fixture.mjs';
+import { _electron } from 'playwright-core';
+import { closeDesktop, desktopEnvironment, stopDesktopDaemon } from './app-fixture.mjs';
 import { verifyKit } from './product-integrity.mjs';
 import { checkConsole } from './windows-console.mjs';
 import { exerciseSuper } from './windows-super.mjs';
@@ -82,7 +82,22 @@ ConvertTo-Json -InputObject $links -Compress
   if (!present) return;
   for (const folder of ['DesktopDirectory', 'Programs'])
     assert.equal(realpathSync.native(links[folder]), exe, 'Wrong executable for ' + folder);
-  return links.DesktopDirectory;
+  return realpathSync.native(links.DesktopDirectory);
+}
+
+async function bounded(stage, operation, ms) {
+  let timer;
+  console.log('Windows installer test:', stage);
+  try {
+    return await Promise.race([
+      operation(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error('Timed out: ' + stage)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 shortcuts(false);
@@ -97,7 +112,15 @@ const { output, manifest } = JSON.parse(result.trim().split(/\r?\n/).at(-1));
 assert.equal(manifest.platform, 'win32-x64');
 assert.equal(manifest.signing, 'local-test');
 const installer = join(output, manifest.file);
-const options = { cwd: base, windowsHide: true, windowsVerbatimArguments: true, timeout: 120000 };
+// NSIS relaunches its uninstaller from a temporary directory. A pipe inherited
+// by the second process must not keep the original synchronous request open.
+const options = {
+  cwd: base,
+  windowsHide: true,
+  windowsVerbatimArguments: true,
+  stdio: 'ignore',
+  timeout: 120000,
+};
 assert(!existsSync(target));
 // NSIS requires /D last and unquoted, even with spaces.
 execFileSync(installer, ['/S', '/currentuser', '/D=' + target], options);
@@ -112,17 +135,39 @@ try {
   mkdirSync(root, { mode: 0o700 });
   const settings = desktopEnvironment(root, true);
   delete settings.OMNICODE_AUTO_BUILD;
-  app = await _electron.launch({
-    executablePath: launchPath,
-    args: [],
-    env: settings,
-    chromiumSandbox: true,
-    timeout: 40000,
-  });
-  const page = await app.firstWindow({ timeout: 30000 });
+  app = await bounded(
+    'launch desktop',
+    () =>
+      _electron.launch({
+        executablePath: launchPath,
+        args: [],
+        env: settings,
+        chromiumSandbox: true,
+        timeout: 40000,
+      }),
+    50000,
+  );
+  const page = await bounded('first window', () => app.firstWindow({ timeout: 30000 }), 35000);
+  // Playwright launches Electron via a shell on Windows. Its ChildProcess
+  // can be cmd.exe. The gateway is a child of Electron, not of that shell.
+  const main = await bounded(
+    'identify Electron main',
+    () =>
+      app.evaluate(({ app }) => ({
+        packaged: app.isPackaged,
+        pid: process.pid,
+        executable: process.execPath,
+        profile: app.getPath('userData'),
+      })),
+    15000,
+  );
+  assert.equal(main.packaged, true);
+  assert.equal(realpathSync.native(main.executable), exe);
+  assert.equal(realpathSync.native(main.profile), realpathSync.native(join(root, 'desktop')));
+  console.log('Desktop launcher PID', app.process().pid, 'Electron PID', main.pid);
   await page.locator('main .composer textarea').waitFor({ timeout: 30000 });
-  assert.equal(await app.evaluate(({ app }) => app.isPackaged), true);
   assert.equal(await page.locator('meta[name=workbench]').getAttribute('content'), manifest.web);
+  console.log('Installed workbench ready');
   client = await connect({ root, start: false });
   const daemonPid = (await client.call('daemon.status', {})).pid;
   const projects = await client.call('projects.list', {});
@@ -137,27 +182,35 @@ try {
     await wait(100);
   }
   assert.equal(JSON.parse(readFileSync(state)).state, 'ready');
-  checkConsole({ daemonPid, desktopPid: app.process().pid, execPath: join(kit, 'bin/node.exe') });
+  checkConsole({ daemonPid, desktopPid: main.pid, execPath: join(kit, 'bin/node.exe') });
   const params = { project: info.id, trust: info.revision };
   const { generation } = await workbench({ ...params, generation: 0, body: { action: 'open' } }, root);
   const call = (body) => workbench({ ...params, generation, body }, root);
   assert.equal((await call({ action: 'buildOptions' })).platform, 'windows');
   console.log('Installed Electron opened the default workspace without a folder prompt');
   await exerciseSuper({ desktopPage: page, call, workspace });
+} catch (error) {
+  console.error('Installed desktop failed before cleanup', error, {
+    profile: existsSync(join(root, 'desktop')),
+    workspace: existsSync(join(base, 'workspace')),
+    gateway: existsSync(join(root, 'web.json')),
+    environment: existsSync(join(root, 'build-default.json')),
+  });
+  throw error;
 } finally {
-  await closeDesktop(app);
-  if (existsSync(root)) client ??= await connect({ root, start: false }).catch(() => undefined);
-  if (client) {
-    await client.call('daemon.stop', {});
-    for (let i = 0; i < 120 && (await client.call('daemon.status', {}).catch(() => null)); i++)
-      await wait(100);
-    client.close();
-  }
-  await wait(1200);
-  execFileSync(uninstall, ['/S', '/currentuser'], options);
-  for (let i = 0; i < 300 && existsSync(exe); i++) await wait(100);
-  assert(!existsSync(exe));
-  shortcuts(false);
+  const cleanup = new AsyncDisposableStack();
+  cleanup.defer(async () => {
+    console.log('Uninstalling temporary NSIS application');
+    execFileSync(uninstall, ['/S', '/currentuser'], options);
+    for (let i = 0; i < 300 && (existsSync(exe) || existsSync(uninstall)); i++) await wait(100);
+    assert(!existsSync(exe) && !existsSync(uninstall));
+    shortcuts(false);
+  });
+  if (existsSync(root))
+    cleanup.defer(() => bounded('stop desktop services', () => stopDesktopDaemon(root, client), 20000));
+  cleanup.defer(() => bounded('quit desktop', () => closeDesktop(app), 15000));
+  await cleanup.disposeAsync();
 }
 assert(existsSync(join(base, 'workspace', '.omnioperator-default-workspace-v1')));
+assert.equal(readFileSync(join(base, 'workspace', 'index.js'), 'utf8'), 'console.log(42);\n');
 console.log('Uninstall removed application and shortcuts, workspace retained');
