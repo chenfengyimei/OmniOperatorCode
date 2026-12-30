@@ -1116,3 +1116,10 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - Vitest 结果为 170 个测试文件通过、7 个跳过，1,794 项通过、42 项跳过。另有产品报告、完整性、安装候选和 Web 目录检查通过。
 - 复跑 `node scripts/app-default-workspace.test.mjs`、`node scripts/windows-transport.test.mjs` 和 `node scripts/windows-native-smoke.mjs`。默认工作区恢复和 Windows 传输长参数/租约/篡改拒绝/边界通过。最后一个脚本在 macOS 上按平台门禁安全跳过，Windows AppContainer、无控制台和 PowerShell 真机路径未在本机执行。
 - 该记录仍不新增真实供应商自主规划、消费版 Windows 真机、原生 Linux 图形桌面、物理断电、整日长程运行或签名发行证据。全仓 verify 和本机 Windows 路径模拟只说明列出的覆盖范围，不能宣称 O10 全量完成。
+
+## O08 Windows 外部浏览器启动无控制台
+
+2026-12-30，基于 `6beea9c9dfcc574c7fd3c442326ce756af28d1ca`。`services/web/src/desktop.ts` 将外部浏览器启动参数集中到 `desktopSpawnOptions`，Windows 明确设置 `windowsHide: true`，同时保持 `detached: true`、`shell: false` 和忽略标准流。Electron 成品侧车原本已使用隐藏窗口，本节点补齐源码启动器的同一约束。
+
+- `scripts/web-directory.test.mjs` 新增 Windows/macOS 参数断言。`pnpm --filter @omnioperator/web-gateway run typecheck`、`pnpm run check:web`、`pnpm run check:arch`、Web Gateway build、窗口交接测试、Biome 和 `git diff --check` 通过。
+- 该改动只影响浏览器 GUI 交接，不改变配对、授信、网关、项目或执行协议。当前机器为 macOS，Windows 消费版桌面仍需在 Windows 真机核对实际窗口树和安装后快捷方式启动。
