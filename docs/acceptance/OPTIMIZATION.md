@@ -800,3 +800,11 @@ RT 历史会再次请求同轮早期结果。工作台原本先拿旧快照核�
 依 [ADR-385](../decisions/README.md#adr-385-默认工作区的授信来源) 从 app-entry 分离默认工作区选择。重建后 `node scripts/app-default-workspace.test.mjs` 和 `--packaged` 均通过。后者随包清单 `f89de54c7a74df766b305925bcb916a0719a1828fe2d411a77329a47e4af371f`。在临时档案中首次启动、撤权，保留复制了标记的同名用户目录和损坏的标记目录，创建第 4 个目录。腾出第 3 个位置后再次重启，仍使用同一工作区和文件，原撤权修订不变。
 
 `check:web`、`test:web` 406 通过 1 跳过，`web:smoke` Chromium 149.0.7827.55、`test:web-arcs` 目标 1 项通过 4 项未选，`app:smoke` Electron 45.8.2 通过。核对现有自选项目优先恢复、主会话跨端续聊、离线、重启与重连。均未读取个人项目、调用外部模型或修改系统登录项。Windows 和 Linux 结果另列。
+
+## O03 专用 Linux x64 产品与扩展
+
+2026-12-30，[手动复验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52645213984/job/162916647822) 在 `e1ecf62ab5acf43ebd482ed576c660155c08c488` 通过。GitHub 托管 Ubuntu 24.04 x64，Node 24.16.0、pnpm 11.25.0。按 ADR-384 仅选择 `product_linux` 和 `linux_recheck`。冻结安装和 `pnpm run verify` 通过，Vitest 1,738 项通过、66 项跳过。单独运行的内核使用 Mock，效果一次，无残留。
+
+- `scripts/product-ubuntu.sh` 生成清单 SHA-256 为 `1e49488dc04dd4d1fd74e6f14f09e709da46244b935b8e06b37e28fc84c84dc9` 的 Linux 产品目录。随包离线检查 8 项及清理、安装测试通过。
+- 独占引擎实跑产品审批、Worker 修复、复验与停止证明 9 项，覆盖两个 Node 样例、C++、Shell、TypeScript、Python、Go、Rust 和 C。另跑 K16 工作台扩展组合 1 项，覆盖 clangd、技能、MCP、撤销投影和关闭。前后容器清单为空，测试镜像已移除。
+- 此次复验覆盖编辑后扩展回执修复。没有运行 Linux 图形桌面、外部模型、断电恢复或整日长测。后续提交按实际受测范围记录。
