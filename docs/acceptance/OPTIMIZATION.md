@@ -786,3 +786,9 @@ RT 历史会再次请求同轮早期结果。工作台原本先拿旧快照核�
 专用客机清单 SHA-256 `1ef4e5f76a02c01e793863fa627e887b27d9de8b5061a3c43296d5bf90071502`。使用本地 SSE 和真实隔离，`OMNI_PRODUCT_BRIDGE=1 OMNI_ENGINEERING_MATRIX=1 OMNI_PRODUCT_DISCONNECT=1 pnpm run product:platform-lab` 9 项通过。核对先失败再通过、变更、停止证据、旧回执没有正文、原键恢复、903 文件增量、撤信和原工作目录不变。另用 `OMNI_MCP_HTTPS=1` 在本地临时证书上复测服务场景 1 项通过，仅一次 tools/call。未访问外部模型。
 
 工程声明 41 组、架构、根类型检查通过。工具、产品、工程回归 304 项通过、28 项按平台跳过。将 Linux 原生工作台的过期投影、撤权和关闭反例加入手动专用 Ubuntu 作业，与产品场景串行，前后检查容器清单。托管 x64 结果另列。
+
+## O08 Windows 安装后快捷方式
+
+[931aaf4 托管 Windows 专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52643889628)已通过 NSIS 原生编译、中文和空格目录安装、主程序和卸载程序定位、产品清单核对。桌面链接已创建，但 WScript 返回的目标与原路径字符串不一致。该作业没有确认开始菜单、安装后会话或卸载。
+
+安装测试改用 Windows Shell 解析两个 .lnk，拒绝附加命令行参数，逐个核实目标的原生规范路径，再以桌面链接解析出的程序启动 Electron。安装后的断言失败也进入清理区间。保留原中文路径，不接受缺失目标、其他可执行文件或跳过链接检查。未更改产品的安装选项。本机 macOS ARM64、Node 24.16.0，脚本语法、工作流 7 项、候选与更新 14 项通过，非托管环境按预期退出 3。Windows 实测另列。

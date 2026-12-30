@@ -38,25 +38,51 @@ const kit = join(target, 'resources', 'product');
 const uninstall = join(target, 'Uninstall OmniOperatorCode.exe');
 const shell = join(env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
 function shortcuts(present) {
+  // Read the shortcut as Explorer does. WScript.Shell can return an ANSI
+  // or short filename for a Unicode target on an English Windows profile.
   const script = `
 $ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 if (Get-Process -Name OmniOperatorCode -ErrorAction SilentlyContinue) {throw 'Application still running'}
-$w = New-Object -ComObject WScript.Shell
+$links = @{}
 foreach ($folder in @('DesktopDirectory','Programs')) {
-  $link = Join-Path ([Environment]::GetFolderPath($folder)) 'OmniOperatorCode.lnk'
-  if ((Test-Path -LiteralPath $link) -ne $${present}) {throw "Unexpected shortcut state: $folder"}
-  if ($${present} -and ($w.CreateShortcut($link).TargetPath -ne $env:OMNI_TEST_EXE)) {throw "Wrong shortcut: $folder"}
+  $dir = [Environment]::GetFolderPath($folder)
+  $name = 'OmniOperatorCode.lnk'
+  $path = Join-Path $dir $name
+  if ((Test-Path -LiteralPath $path -PathType Leaf) -ne $${present}) {throw "Unexpected shortcut state: $folder"}
+  if ($${present}) {
+    $item = (New-Object -ComObject Shell.Application).NameSpace($dir).ParseName($name)
+    if (!$item.IsLink) {throw "Not a shell link: $folder"}
+    $link = $item.GetLink
+    if (!$link.Path -or $link.Arguments) {throw "Invalid launch command: $folder"}
+    $links[$folder] = $link.Path
+  }
 }
+ConvertTo-Json -InputObject $links -Compress
 `;
-  execFileSync(
-    shell,
-    ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
-    {
-      env: { ...env, OMNI_TEST_EXE: exe },
-      windowsHide: true,
-      timeout: 20000,
-    },
+  const links = JSON.parse(
+    execFileSync(
+      shell,
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-OutputFormat',
+        'Text',
+        '-EncodedCommand',
+        Buffer.from(script, 'utf16le').toString('base64'),
+      ],
+      {
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 20000,
+      },
+    ),
   );
+  if (!present) return;
+  for (const folder of ['DesktopDirectory', 'Programs'])
+    assert.equal(realpathSync.native(links[folder]), exe, 'Wrong executable for ' + folder);
+  return links.DesktopDirectory;
 }
 
 shortcuts(false);
@@ -75,19 +101,19 @@ const options = { cwd: base, windowsHide: true, windowsVerbatimArguments: true, 
 assert(!existsSync(target));
 // NSIS requires /D last and unquoted, even with spaces.
 execFileSync(installer, ['/S', '/currentuser', '/D=' + target], options);
-assert.equal(realpathSync.native(target), target);
-assert.equal(realpathSync.native(exe), exe);
 assert.equal(realpathSync.native(uninstall), uninstall);
-verifyKit(kit, manifest.kit);
-shortcuts(true);
-console.log('Per-user NSIS installation, Unicode path, product kit, desktop and Start Menu links passed');
-mkdirSync(root, { mode: 0o700 });
-const settings = desktopEnvironment(root, true);
-delete settings.OMNICODE_AUTO_BUILD;
 let app, client;
 try {
+  assert.equal(realpathSync.native(target), target);
+  assert.equal(realpathSync.native(exe), exe);
+  verifyKit(kit, manifest.kit);
+  const launchPath = shortcuts(true);
+  console.log('Per-user NSIS installation, Unicode path, product kit, desktop and Start Menu links passed');
+  mkdirSync(root, { mode: 0o700 });
+  const settings = desktopEnvironment(root, true);
+  delete settings.OMNICODE_AUTO_BUILD;
   app = await _electron.launch({
-    executablePath: exe,
+    executablePath: launchPath,
     args: [],
     env: settings,
     chromiumSandbox: true,
@@ -120,7 +146,7 @@ try {
   await exerciseSuper({ desktopPage: page, call, workspace });
 } finally {
   await closeDesktop(app);
-  client ??= await connect({ root, start: false }).catch(() => undefined);
+  if (existsSync(root)) client ??= await connect({ root, start: false }).catch(() => undefined);
   if (client) {
     await client.call('daemon.stop', {});
     for (let i = 0; i < 120 && (await client.call('daemon.status', {}).catch(() => null)); i++)
@@ -132,6 +158,6 @@ try {
   for (let i = 0; i < 300 && existsSync(exe); i++) await wait(100);
   assert(!existsSync(exe));
   shortcuts(false);
-  assert(existsSync(join(base, 'workspace', '.omnioperator-default-workspace-v1')));
-  console.log('Uninstall removed application and shortcuts, workspace retained');
 }
+assert(existsSync(join(base, 'workspace', '.omnioperator-default-workspace-v1')));
+console.log('Uninstall removed application and shortcuts, workspace retained');
