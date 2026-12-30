@@ -329,12 +329,17 @@ export async function recoverIntent(
   original: Pending,
   binding: WriteBinding,
   setup?: AbortSignal,
+  recoveryDeadline?: number,
 ) {
   // The initial scan can commit before its reply makes it back to a new
   // window. Keep observing that exact key during startup, never the write.
   const preparing = original.action === 'prepareBuild' && !!setup;
   const started = Date.now();
-  const deadline = started + (preparing ? setupRecoveryWindow : 0);
+  const deadline = preparing
+    ? recoveryDeadline !== undefined && Number.isSafeInteger(recoveryDeadline)
+      ? recoveryDeadline
+      : started + setupRecoveryWindow
+    : 0;
   const offsets = preparing ? setupRecoveryOffsets : [0, 250, 750];
   for (const offset of offsets) {
     if (preparing) {

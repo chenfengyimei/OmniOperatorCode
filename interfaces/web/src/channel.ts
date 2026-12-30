@@ -254,6 +254,12 @@ export async function start(
             'workerStep',
             'toolTrace',
             'replyFile',
+            // Receipt recovery passes a per-read deadline here. A lookup is
+            // read-only, so it is safe to cancel when the caller closes or
+            // when the bounded recovery window expires. Without this entry
+            // the signal was silently dropped and fetch could outlive the
+            // recovery deadline on a stalled gateway.
+            'lookup',
           ].includes(body.action)) &&
         wait
           ? [wait]

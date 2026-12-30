@@ -26,6 +26,7 @@ export function usePreferences(project: Project, request: Request, enabled: bool
   const [problem, report] = useState('');
   const [writing, working] = useState<Change['action']>();
   const [pending, review] = useState(false);
+  const [pendingAction, setPendingAction] = useState<Change['action']>();
   const [epoch, reload] = useState(0);
   const running = useRef(false);
   const original = useRef<Original | undefined>(undefined);
@@ -64,12 +65,25 @@ export function usePreferences(project: Project, request: Request, enabled: bool
     if (!enabled || running.current || (command && original.current)) throw Error('REVIEW');
     running.current = true;
     working(command?.action ?? original.current?.action);
-    const setup = command?.action === 'prepareBuild' ? lifetime.current?.signal : undefined;
+    const action = command?.action ?? original.current?.action;
+    // Keep the complete automatic setup cycle inside the composer queue's
+    // 120-second lifetime. The initial prepare request and receipt recovery
+    // share this absolute deadline. A late or unknown write remains pending
+    // for the original key and is never repeated.
+    const setupStarted = Date.now();
+    const setupDeadline = action === 'prepareBuild' ? setupStarted + 115000 : undefined;
+    const lifetimeSignal = action === 'prepareBuild' ? lifetime.current?.signal : undefined;
+    const setupTimeout =
+      setupDeadline !== undefined ? AbortSignal.timeout(setupDeadline - setupStarted) : undefined;
+    const setup =
+      lifetimeSignal && setupTimeout
+        ? AbortSignal.any([lifetimeSignal, setupTimeout])
+        : (lifetimeSignal ?? setupTimeout);
     try {
       if (command) {
         original.current = { action: command.action, key: command.key, binding: bindWrite(project, command) };
         try {
-          await request(command);
+          await request(command, setup);
         } catch (error) {
           if (error instanceof NotSent) {
             original.current = undefined;
@@ -79,13 +93,20 @@ export function usePreferences(project: Project, request: Request, enabled: bool
       }
       const prior = original.current;
       if (!prior) throw Error('REVIEW');
-      const receipt = await recoverIntent(request, prior, prior.binding, setup).catch(() => undefined);
+      const receipt = await recoverIntent(request, prior, prior.binding, setup, setupDeadline).catch(
+        () => undefined,
+      );
       if (!receipt) throw Error('REVIEW');
       original.current = undefined;
-      if (receipt.state === 'declined') throw Error(receipt.reason ?? 'INVALID');
+      // The host has positively recorded a refusal, so no write was sent for
+      // this intent. Keep the normal NotSent classification so callers can
+      // offer an explicit retry without confusing it with an unknown write.
+      if (receipt.state === 'declined') throw new NotSent(receipt.reason ?? 'INVALID');
       return receipt;
     } finally {
-      review(!!original.current);
+      const unresolved = original.current;
+      review(!!unresolved);
+      setPendingAction(unresolved?.action);
       working(undefined);
       running.current = false;
     }
@@ -126,6 +147,11 @@ export function usePreferences(project: Project, request: Request, enabled: bool
     problem,
     busy: !!writing || pending,
     preparing: writing === 'prepareBuild',
+    // An unresolved profile or budget write must remain visible in Settings,
+    // but it does not invalidate an already-ready build environment. Only an
+    // unresolved build command can fence automatic setup and its composer.
+    buildPending:
+      pendingAction === 'configureBuild' || pendingAction === 'prepareBuild' || pendingAction === 'scan',
     change,
     write,
     check,

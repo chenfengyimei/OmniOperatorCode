@@ -58,8 +58,17 @@ export function moduleTools(
     const encode = () =>
       JSON.stringify({ type: 'object', properties, required, additionalProperties: false });
     let parameters = encode();
-    if (parameters.length > 4096 && name === 'read') {
-      properties['file'] = read.file;
+    if (parameters.length > 4096 && (name === 'read' || name === 'create')) {
+      // A large enum is a presentation hint only. The host rechecks the
+      // authoritative membership and create roots in moduleAction and the
+      // team acceptor. Dropping the enum keeps the tool available for a
+      // legitimate large module instead of silently removing read/create.
+      const file = properties['file'];
+      if (file && typeof file === 'object' && !Array.isArray(file)) {
+        const unlisted = { ...(file as Record<string, unknown>) };
+        delete unlisted['enum'];
+        properties['file'] = unlisted;
+      }
       parameters = encode();
     }
     if (parameters.length <= 4096) tools.push({ name, description, parameters });
@@ -87,13 +96,18 @@ export function moduleTools(
     message: { type: 'string', maxLength: 800 },
   });
   const create = fileFields(request, 'create');
-  if (roots.length && create)
+  if (roots.length && create) {
+    const createDescription =
+      'Create a new file inside this Worker module. Allowed relative parent directories: ' +
+      JSON.stringify(roots);
     add(
       'create',
-      'Create a new file inside this Worker module. Allowed relative parent directories: ' +
-        JSON.stringify(roots),
+      createDescription.length <= 1024
+        ? createDescription
+        : 'Create a new file inside this Worker module. The host validates approved relative parent directories.',
       { file: create.file, text: create.text },
     );
+  }
   return tools;
 }
 

@@ -1,6 +1,6 @@
 import type { BuildDefaults, BuildOptions } from '@omnioperator/wb-contracts';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { key, type Request, type Snapshot } from './channel.js';
+import { key, NotSent, type Request, type Snapshot } from './channel.js';
 import { type AutoBuild, starterScope } from './build-preflight.js';
 import type { usePreferences } from './preferences.js';
 
@@ -28,7 +28,7 @@ export function useBuildDefaults(
   const model = snapshot?.model?.revision;
   // biome-ignore lint/correctness/useExhaustiveDependencies: model and receipt revisions invalidate the host projection.
   useEffect(() => {
-    if (!enabled || index === undefined || profile.pending || profile.preparing) return;
+    if (!enabled || index === undefined || profile.buildPending || profile.preparing) return;
     let stopped = false,
       mismatches = 0,
       timer: number | undefined;
@@ -56,14 +56,29 @@ export function useBuildDefaults(
         const next = await request<BuildDefaults>({ action: 'buildDefaults' });
         if (stopped) return;
         if (next.state === 'prepare') {
-          if (busy()) return later(500);
+          if (busy()) {
+            // A separate preference or budget receipt is unrelated to the
+            // build scope, but it still prevents another write through the
+            // shared receipt owner. Surface a review state once instead of
+            // polling forever and misleadingly blocking the composer.
+            if (profile.pending && !profile.buildPending) return show('review');
+            return later(500);
+          }
           if (attempted.current === next.stamp) return show('error');
           attempted.current = next.stamp;
           show('prepare');
           try {
             await prepare(next.stamp);
-          } catch {
+          } catch (error) {
             if (stopped) return;
+            // A correlated refusal proves that this attempt was not sent.
+            // Release the stamp for a later, explicit recheck. Unknown
+            // outcomes remain fenced to prevent duplicate setup commands.
+            if (error instanceof NotSent) {
+              attempted.current = '';
+              show('error');
+              return;
+            }
             // Another window may have installed the exact same defaults.
             // Look up the new state once, without issuing another write.
             const current = await request<BuildDefaults>({ action: 'buildDefaults' });
@@ -83,13 +98,13 @@ export function useBuildDefaults(
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [request, enabled, index, model, revision, profile.epoch, profile.pending, profile.preparing]);
+  }, [request, enabled, index, model, revision, profile.epoch, profile.buildPending, profile.preparing]);
   async function rescan() {
     if (
       !enabled ||
       !snapshot ||
       profile.busy ||
-      profile.pending ||
+      profile.buildPending ||
       state === 'busy' ||
       state === 'prepare' ||
       state === 'review'
@@ -108,9 +123,9 @@ export function useBuildDefaults(
   // Neither composer may use that new index as acknowledgement of the write.
   return {
     enabled,
-    state: profile.pending ? 'review' : profile.preparing ? 'prepare' : state,
+    state: profile.buildPending ? 'review' : profile.preparing ? 'prepare' : state,
     check,
-    checkReceipt: profile.pending ? profile.check : undefined,
+    checkReceipt: profile.buildPending ? profile.check : undefined,
     rescan,
   };
 }

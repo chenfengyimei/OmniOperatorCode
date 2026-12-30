@@ -1142,3 +1142,13 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 普通设置、会话与交付回执仍使用原有短恢复窗口。未知结果、错误绑定和拒绝仍保持原阻塞语义，不以项目索引或环境状态代替回执。
 - `product/composition/src/workbench.ts` 的自动配置待决判断现在只接受当前项目授信代次。旧授信留下的 `checking` 记录继续保留作审计证据，但不会把新授信项目永久锁在 `review`。新增 Vitest 回归覆盖重启后的旧代次记录。
 - `pnpm --filter @omnioperator/workbench-ui run typecheck`、`node scripts/web-receipt.test.mjs`、`pnpm run check:web`、`pnpm run web:build` 和 `pnpm run app:smoke` 通过。当前验证环境为 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0，未在本轮新增消费版 Windows 真机或整日持续运行证据。
+
+## O10-B 回执、配置与大模块工具复验
+
+2026-12-30，基于当前 `optimize` 工作树。本节点继续核对自动构建恢复、普通设置未决状态和多文件 Worker 工具投影，没有修改公开协议、授信、预算或历史快照。
+
+- 传输层原本只把少数读取动作加入 `wait` 信号白名单，回执恢复传入的 `lookup` 截止信号因此可能没有进入浏览器 `fetch`。现在 `lookup` 明确列入只读动作。自动准备从首次发起时刻计算不超过 115 秒的总窗口，初始请求和回执恢复不会叠加超过作曲器的待发期限。每次恢复读取仍绑定原始意图键、项目、授信和摘要，页面关闭或剩余窗口耗尽会中止读取，不会重复提交写入。
+- 共用设置控制器新增未决动作分类。`setPreferences`、个人资料和预算等普通设置在工程环境已经 `ready` 时不再被投影成构建 `review`。`prepareBuild`、`configureBuild` 和 `scan` 仍保持原有阻断。宿主确认拒绝使用 `NotSent` 语义释放同一 stamp，用户显式核对后才能再试。未知回执继续保留原键，不允许自动重发。
+- Worker 的 `read` 和 `create` 工具在文件枚举使 JSON Schema 超过 4,096 字符时不再静默消失，只去掉展示用 `enum`。宿主仍按当前 Worker 文件集合、创建根目录、项目授信和候选范围做权威校验。新增回归覆盖 320 个文件的读写工具投影。
+- 本轮实测结果如下。`pnpm run check:web`、`pnpm run typecheck`、`pnpm run lint`、`pnpm run format:check` 和全仓构建通过。`pnpm run test:engineering` 为 33 个测试文件通过、3 个文件按环境跳过，共 223 项通过、19 项跳过，其中新增大模块工具回归通过。随后执行完整 `pnpm run verify`，Vitest 为 170 个测试文件通过、7 个跳过，共 1,795 项通过、42 项跳过，后续 Runtime、OWA、产品、桌面传输和离线冒烟也通过。`git diff --check` 通过。
+- 以上均为 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、本地合成模型或测试宿主的结果。没有把这些结果当作真实外部模型、消费版 Windows、原生 Linux 图形桌面、物理断电或整日长稳的证据。大型项目的可行性已由 4,096 文件、3 MiB 文件、跨页编辑、并行 Worker、失败续接和独立验证的既有旅程支持，真实模型自主规划成功率仍需专项取证。

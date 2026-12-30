@@ -59,6 +59,7 @@ import {
   repairRead,
 } from '../product/composition/dist/worker-repair.js';
 import { linkedWorker, linkWorker, workerContext } from '../product/composition/dist/worker-thread.js';
+import { moduleTools } from '../product/composition/dist/module-tools.js';
 
 {
   const files = [
@@ -1802,6 +1803,71 @@ for (const scenario of [
 console.log(
   'Module CP limits, isolated metered corrections, Unicode, size after binding and no replay passed.',
 );
+
+// A large module must keep its read/create tools available. The file enum is
+// only a model hint. Host-side moduleAction still checks the authoritative
+// member files and creation roots for every call, so dropping an oversized
+// enum does not widen the actual write boundary.
+{
+  const files = Array.from({ length: 320 }, (_, i) => 'src/module-' + i + '.ts');
+  const file = (enumValues) => ({ type: 'string', maxLength: 512, ...(enumValues && { enum: enumValues }) });
+  const request = {
+    tools: [
+      {
+        name: 'read',
+        description: 'read',
+        parameters: JSON.stringify({
+          type: 'object',
+          properties: {
+            file: file(files),
+            offset: { type: 'integer', maximum: 64 * 1024 * 1024 },
+            limit: { type: 'integer', maximum: 16384 },
+          },
+          required: ['file'],
+          additionalProperties: false,
+        }),
+      },
+      {
+        name: 'create',
+        description: 'create',
+        parameters: JSON.stringify({
+          type: 'object',
+          properties: { file: file(files), text: { type: 'string', maxLength: 64 * 1024 * 1024 } },
+          required: ['file', 'text'],
+          additionalProperties: false,
+        }),
+      },
+    ],
+  };
+  const tools = moduleTools(
+    request,
+    { workerId: 'worker', module: 'module', files },
+    undefined,
+    false,
+    ['src'],
+    [],
+  );
+  assert.deepEqual(
+    tools.map((tool) => tool.name),
+    ['read', 'coordinate', 'create'],
+  );
+  for (const tool of tools.filter((tool) => tool.name === 'read' || tool.name === 'create')) {
+    const schema = JSON.parse(tool.parameters);
+    assert.equal(schema.properties.file.enum, undefined);
+  }
+  const manyRoots = Array.from({ length: 320 }, (_, i) => 'src/module-' + i);
+  const withManyRoots = moduleTools(
+    request,
+    { workerId: 'worker', module: 'module', files },
+    undefined,
+    false,
+    manyRoots,
+    [],
+  );
+  assert(withManyRoots.find((tool) => tool.name === 'create'));
+  assert(withManyRoots.every((tool) => tool.description.length <= 1024));
+}
+console.log('Large module tool projection keeps read/create available passed.');
 // A search is navigation, never authority to edit. Match only the original
 // unmodified owner files and read-only companion tests, then require CP read.
 for (const scenario of [
