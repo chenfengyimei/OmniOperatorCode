@@ -1119,7 +1119,7 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 
 ## O08 Windows 外部浏览器启动无控制台
 
-2026-12-30，基于 `6beea9c9dfcc574c7fd3c442326ce756af28d1ca`。`services/web/src/desktop.ts` 将外部浏览器启动参数集中到 `desktopSpawnOptions`，Windows 明确设置 `windowsHide: true`，同时保持 `detached: true`、`shell: false` 和忽略标准流。Electron 成品侧车原本已使用隐藏窗口，本节点补齐源码启动器的同一约束。
+2026-12-30，基于 `6beea9c61dbd85c7fc708b32cc8714a4e5e064a9`。`services/web/src/desktop.ts` 将外部浏览器启动参数集中到 `desktopSpawnOptions`，Windows 明确设置 `windowsHide: true`，同时保持 `detached: true`、`shell: false` 和忽略标准流。Electron 成品侧车原本已使用隐藏窗口，本节点补齐源码启动器的同一约束。
 
 - `scripts/web-directory.test.mjs` 新增 Windows/macOS 参数断言。`pnpm --filter @omnioperator/web-gateway run typecheck`、`pnpm run check:web`、`pnpm run check:arch`、Web Gateway build、窗口交接测试、Biome 和 `git diff --check` 通过。
 - 该改动只影响浏览器 GUI 交接，不改变配对、授信、网关、项目或执行协议。当前机器为 macOS，Windows 消费版桌面仍需在 Windows 真机核对实际窗口树和安装后快捷方式启动。
