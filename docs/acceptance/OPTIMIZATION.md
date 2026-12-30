@@ -1092,6 +1092,16 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 
 本节点只完成本机短回归和静态边界复核。真实供应商自主规划、消费版 Windows、原生 Linux 图形桌面、物理断电、整日运行、签名发行和完整三平台旅程仍未取证，不能据此宣称 O10 全量完成。
 
+## O10-B Worker 团队观察与准入适配器
+
+2026-12-30，基于 `b671187` 之后的 `optimize` 工作树，见 [ADR-399](../decisions/README.md#adr-399-worker-团队观察与准入适配器)。本节点继续拆分 `product/composition/src/development-team.ts`，不改变公开协议、授权、预算、候选、工具回执或 Worker 调度顺序。
+
+- 将 Worker 进度记录构造、模型回报状态计算、依赖准入和有界进度摘要提取到 `product/composition/src/team-observation.ts`。该模块无 Journal、模型、项目、审批、工具或候选依赖，不能写入状态或授予权限。
+- 原入口继续生成调用 ID 和时间、保留 `writeStep`、候选合并、路径占用、失败恢复、Main 协调和调度唤醒。缺少目标与缺少前置模块仍分别使用原有中文结案文案，模型失败、待处理工具和完成回报仍按原状态落盘。
+- 新增 4 项纯单元测试，覆盖初始记录、多文件标题、失败/运行中/完成三种回报、依赖准入、空目标、摘要顺序及有界截断。`pnpm exec vitest run tests/engineering/team-observation.test.ts` 通过 4 项。产品宿主 typecheck、Biome 格式和 `git diff --check` 通过。
+
+本节点只完成本机短回归和静态边界复核。真实供应商自主规划、消费版 Windows、原生 Linux 图形桌面、物理断电、整日运行、签名发行和完整三平台旅程仍未取证，不能宣称 O10 全量完成。
+
 ## O10 全仓复验（当前 optimize）
 
 2026-12-30，基于 `1910e7a5f6e56d0b2aae6ff39c8b395521465de8`。在工程验证器和架构反例节点完成后重新运行完整 `pnpm run verify`，命令退出码为 0。

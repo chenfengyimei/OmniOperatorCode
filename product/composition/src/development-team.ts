@@ -11,12 +11,12 @@ import { requestBody } from './build-target.js';
 import type { DiagnosticShell } from './diagnostics.js';
 import { dispatchLimits, sequential } from './dispatch-budget.js';
 import { mainCoordinatePrompt, moduleProposalPrompt } from './harness-prompts.js';
-import { moduleViews, type ModuleFollow } from './module-view.js';
 import { batchProgress, type ModuleUnit, precedingBatches } from './module-progress.js';
 import { type Join, locate, type Patch, proposal } from './module-proposal.js';
 import { type ModuleRead, moduleReads } from './module-read.js';
 import { locateSource, type SearchAction, type SearchRead } from './module-search.js';
 import { fileFields, moduleAction, sizeProblem } from './module-tools.js';
+import { type ModuleFollow, moduleViews } from './module-view.js';
 import {
   automaticDelegation,
   type Delegation,
@@ -25,6 +25,7 @@ import {
   subagents,
   usableTool,
 } from './subagent.js';
+import { admitAssignments, newWorkerStep, reportedWorkerStep, teamNote } from './team-observation.js';
 import { type RecordStep, readSteps, writeStep } from './team-records.js';
 import {
   type Assignment,
@@ -301,23 +302,7 @@ export function teamDriver(
     const tasks = batch.map((member): Assignment => {
       const file = member.files[0];
       requireThat(file, 'INVALID');
-      const row: RecordStep = rows.get(member.workerId) ?? {
-        id: randomUUID(),
-        workerId: member.workerId,
-        role: 'worker',
-        files: member.files,
-        title: prefix(
-          '开发 ' +
-            (member.files.length > 1 ? member.module + ' · ' + member.files.length + ' 个文件' : file),
-          256,
-        ),
-        summary: '',
-        attempt: 1,
-        started: db.now(),
-        state: 'running',
-        revision: 0,
-        retryUntil: 0,
-      };
+      const row: RecordStep = rows.get(member.workerId) ?? newWorkerStep(member, randomUUID(), db.now());
       rows.set(member.workerId, row);
       const { objective, system, tools, visible, done, required, roots, tests, searchable } = view(member, {
         moduleGoal: goals.get(member.workerId),
@@ -356,13 +341,16 @@ export function teamDriver(
           writeStep(db, job, row);
         },
         reported(summary) {
-          row.state =
-            summary === undefined
-              ? 'failed'
-              : commands.has(member.workerId) || revisions.has(member.workerId)
-                ? 'running'
-                : 'completed';
-          row.summary = summary ?? unavailable;
+          Object.assign(
+            row,
+            reportedWorkerStep(
+              row,
+              summary,
+              commands.has(member.workerId),
+              revisions.has(member.workerId),
+              unavailable,
+            ),
+          );
           writeStep(db, job, row);
         },
         onCallLimit: (name, length) => revise(name, 'JSON length was ' + length),
@@ -462,24 +450,19 @@ export function teamDriver(
     });
     // A narrow context can make one module unrepresentable. Keep that module
     // visible as failed, but do not discard independent assignments that fit.
-    const runnable: Assignment[] = [];
-    const admitted = new Set<string>();
-    for (const task of tasks) {
-      if (task.objective && task.requires.every((id) => admitted.has(id))) {
-        runnable.push(task);
-        admitted.add(task.id);
-        continue;
-      }
+    const { runnable, rejected } = admitAssignments(tasks);
+    for (const { task, reason } of rejected) {
       const row = rows.get(task.id);
       if (!row) continue;
       row.state = 'failed';
-      row.summary = task.objective
-        ? '前置模块未能派发，交给整合 Worker 处理。'
-        : '模块上下文超出本轮限制，交给整合 Worker 处理。';
+      row.summary =
+        reason === 'missing-prerequisite'
+          ? '前置模块未能派发，交给整合 Worker 处理。'
+          : '模块上下文超出本轮限制，交给整合 Worker 处理。';
       writeStep(db, job, row);
     }
     if (!runnable.length) {
-      note = prefix(JSON.stringify([...rows.values()].map((r) => [r.title, r.summary])), 2000);
+      note = teamNote(rows.values());
       return;
     }
     // Some local models keep requesting an already visible, complete
@@ -569,7 +552,7 @@ export function teamDriver(
       writeStep(db, job, row);
     }
     if (!fitsCandidate(combined)) edits.clear();
-    note = prefix(JSON.stringify([...rows.values()].map((r) => [r.title, r.summary])), 2000);
+    note = teamNote(rows.values());
   }
   const drive = async ({
     source,

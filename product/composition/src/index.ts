@@ -43,6 +43,12 @@ export {
 } from './harness-prompts.js';
 export { fitQueryBatch } from './main-query-context.js';
 export { installationPath, reservedInstallation } from './profile.js';
+export {
+  admitAssignments,
+  newWorkerStep,
+  reportedWorkerStep,
+  teamNote,
+} from './team-observation.js';
 export { bridgeWindow, developmentWindow, engineeringExpiry, engineeringLeaseMs } from './turn-budget.js';
 export { disjointRoots, identify, verifyRoot } from './workspace.js';
 export function projectHost(root: string, directory: string, initial: ProductProject, vault?: Vault) {
