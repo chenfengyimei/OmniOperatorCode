@@ -173,6 +173,7 @@ type SettingsProps = {
   language: () => void;
   theme: () => void;
   preferences: ProfileControls;
+  terminalSettings: boolean;
   refresh: () => void;
   folders: () => void;
   initialSection?: SettingsSection;
@@ -1750,6 +1751,7 @@ function UsageSettings({
 }
 
 function SettingsPage({
+  terminalSettings,
   connection,
   compact,
   density,
@@ -1881,6 +1883,7 @@ function SettingsPage({
               project={project}
               request={request}
               setup={preferences.enabled}
+              terminalSettings={terminalSettings}
               controls={preferences}
               model={snapshotModel}
               ready={!!models.data?.ready}

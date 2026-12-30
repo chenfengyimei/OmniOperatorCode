@@ -7,13 +7,14 @@ import { pathToFileURL } from 'node:url';
 import { connect } from '@omnioperator/product-sdk';
 import { webProfile } from '@omnioperator/product-sdk/workbench-v1';
 import { exclusive } from '@omnioperator/product-store';
-import { ensureDefault } from './bootstrap.js';
+import { engineChange, ensureDefault, windowsEngine } from './bootstrap.js';
 import { localTarget, openWindow, prepareWindow } from './desktop.js';
 import {
   type DesktopDialog,
   chooseDirectory,
   chooseEngine,
   confirmBrowser,
+  confirmPowerShell,
   confirmStart,
   directories,
   engineRegistration,
@@ -251,19 +252,22 @@ export async function launchWeb(options: Options) {
         output('项目入口已失效 ' + id + ' · 含此项目的旧页面已撤权，请核对目录与授信后重新加入。');
       },
       directories: directories(native?.panel),
-      async selectEngine(signal) {
-        const selected = await chooseEngine(signal, native?.panel);
+      async selectEngine(signal, target) {
+        const change = engineChange(root);
+        const selected =
+          target === 'windows'
+            ? (await confirmPowerShell(signal, native?.panel)) && windowsEngine(root, engineRegistration)
+            : await chooseEngine(signal, native?.panel, target);
         if (!selected) return;
         return {
           path: selected.path,
           commit() {
-            const file = join(root, 'build-engine.json');
-            const temp = file + '.' + randomUUID();
+            const unlock = exclusive(join(root, 'build-default.lock'));
             try {
-              writeFileSync(temp, selected.read(), { flag: 'wx', mode: 0o600, flush: true });
-              renameSync(temp, file);
+              ensure(!signal.aborted, 'INTERRUPTED');
+              change(selected.read, target);
             } finally {
-              rmSync(temp, { force: true });
+              unlock();
             }
           },
         };

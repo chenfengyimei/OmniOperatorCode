@@ -182,6 +182,20 @@ export function registeredEngine(directory: string) {
   };
 }
 
+// A native confirmation can move an unchanged automatic project from one
+// specific registration to another. This receipt alone never grants a tool.
+export function confirmedTransition(directory: string, installation: string, from: unknown, to: string) {
+  if (process.platform !== 'win32' || process.arch !== 'x64' || typeof from !== 'string') return false;
+  try {
+    const receipt = JSON.parse(
+      restricted(join(root(directory), 'build-transition.json'), 1024).toString('utf8'),
+    );
+    return receipt.installation === installation && receipt.from === from && receipt.to === to;
+  } catch {
+    return false;
+  }
+}
+
 function registration(raw: Buffer) {
   const { path, manifest, bridge } = JSON.parse(raw.toString('utf8'));
   requireThat(typeof path === 'string' && isAbsolute(path), 'DENIED');

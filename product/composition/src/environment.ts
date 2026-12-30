@@ -155,6 +155,13 @@ export function matchesIndex(d: Declaration, index: number, delivered?: string) 
 }
 export type DefaultBuild = { hash: string; engine: string; fromStarter?: boolean };
 
+// An explicit terminal grant belongs to this one manual declaration. It
+// does not opt the project back into automatic selection or renewal.
+export function manualTerminal(db: Journal | undefined, raw: Buffer, engine: string) {
+  const grant = db?.get<DefaultBuild>('settings', 'manual-terminal');
+  return !!grant && grant.engine === engine && grant.hash === checksum(raw);
+}
+
 // Bind kind, identity and ownership to one reading of the registration.
 // A Windows host can also have an explicitly registered Linux bridge.
 function boundEngine(directory: string, d: Declaration, trust: number) {
@@ -181,7 +188,9 @@ export function developmentEngine(directory: string, d: Declaration, trust: numb
     prior.engine === engine.installation
   );
   const diagnostic: DiagnosticShell = engine?.kind === 'windows-powershell-v1' ? 'powershell-v1' : 'bash-v1';
-  return { automatic, diagnostic };
+  const terminal =
+    automatic || !!(engine && managedDeclaration(d.cfg) && manualTerminal(db, d.raw, engine.stamp));
+  return { automatic, diagnostic, terminal };
 }
 export function projectPins(directory: string, d: Declaration, trust: number) {
   const cfg = pins(boundEngine(directory, d, trust)?.path ?? directory);
@@ -226,7 +235,7 @@ export function environmentSnapshot(
     if (d.cfg['managed'] === 'wb-1') {
       requireThat(trust && index && matchesIndex(d, index, delivered), 'DENIED');
       const engine = developmentEngine(directory, d, trust, db);
-      if (engine.automatic) diagnostic = engine.diagnostic;
+      if (engine.terminal) diagnostic = engine.diagnostic;
     }
   } catch (e) {
     return {

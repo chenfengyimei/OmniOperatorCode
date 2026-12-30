@@ -960,9 +960,11 @@ export type WebCommand =
     }
   | {
       action: 'chooseEngine';
+      target?: 'windows' | 'wsl2';
     }
   | {
       action: 'buildOptions';
+      includeTerminal?: true;
     }
   | {
       action: 'configureBuild';
@@ -980,6 +982,7 @@ export type WebCommand =
       writable: number[];
       check: number;
       duration: 'hour' | 'day' | 'week' | 'hourTask';
+      terminal?: true;
     }
   | {
       action: 'preferences';
@@ -3770,6 +3773,7 @@ export interface BuildOptions {
   changed: boolean;
   busy: boolean;
   duration?: 'hour' | 'day' | 'week' | 'hourTask';
+  terminal?: boolean;
 }
 
 export interface Preferences {

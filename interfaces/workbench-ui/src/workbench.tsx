@@ -433,12 +433,14 @@ function ProjectView({
   // Only the original visit may follow a branch or leave an archived chat. A user can open and
   // dismiss an overlay before a reply arrives, leaving the same URL.
   const visit = useRef(0);
+  const eventVisit = useRef<AbortController | undefined>(undefined);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each committed navigation ends the preceding visit.
   useLayoutEffect(() => {
     return () => {
+      eventVisit.current?.abort();
       visit.current++;
     };
-  }, [session, page, panel, run, menuOpen, modal, covered]);
+  }, [session, page, panel, run, menuOpen, modal, covered, project.id, project.trust, generation]);
   async function followChat(operation: Promise<string | undefined>) {
     const original = visit.current;
     const hash = window.location.hash;
@@ -958,8 +960,6 @@ function ProjectView({
     else if (!inspectorOpen || panel !== 'tabs') showInspector();
     drawer(false);
   }
-  const eventVisit = useRef<AbortController | undefined>(undefined);
-  useLayoutEffect(() => () => eventVisit.current?.abort(), [page, project.id, project.trust, generation]);
   async function openEventChat(id: string, workerId?: string) {
     eventVisit.current?.abort();
     // Dedicated report sessions have no development roster.
@@ -1064,6 +1064,7 @@ function ProjectView({
   function renderSettings(editor: ModelTuning, section: SettingsSection, close: () => void) {
     return (
       <SettingsOverlay
+        terminalSettings={channel.terminalSettings}
         connection={
           snapshot && (
             <div className="settings-section">

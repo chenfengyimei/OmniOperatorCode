@@ -1190,3 +1190,12 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 ### 工程命令的 Windows 联验
 
 [Windows x64 运行 52776987117](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52776987117) 对应 `547ff6b`。AppContainer 的中文输入、工作子目录、原生命令退出码 7、PowerShell 失败、长单行、短超时、临时文件丢弃、并发 ACL、撤销和停止凭据通过。Windows Server 2025 上 Edge 159 使用脚本模型在首次启动的默认工作区完成读取、修改、命令、测试、写回与 Main 总结。随包阶段因新增手册引用 `AGENT_TOOLS.md` 未按离线文档规则标记仓库路径而失败。已用 `node scripts/product-package-guides.test.mjs` 在本机复现并修正，纳入 `pnpm run check:docs` 后通过。此运行本身仍为失败，不能计作安装包通过。
+
+## O07 与 O08 终端切换与手动授权
+
+2026-12-30，基于 `94e891d`。开发机 macOS ARM64，Node 24.16.0 和 pnpm 11.25.0。按 [ADR-406](../decisions/README.md#adr-406-windows-终端切换与手动工程授权) 复验。
+
+- WB 1.45 新增 4 个可选字段，命令数保持 121。生成差异只含终端枚举、授权与读取选择。1.0–1.44 锁均保持原值。`pnpm run generate`、`check:protocols`、`test:contracts` 253 项、`check:web` 通过。定向 WB 合约、直连、手动配置 233 项通过，1 项 NTFS 用例待 Windows。
+- 浏览器首次手动选择引擎曾在保存前被自动配置覆盖。修正后 `pnpm run web:setup` 通过，确认勾选后保存、离开再返回保留选择，320–1280 像素宽度无水平溢出，各一次扫描、手动设置和另一个项目的自动配置。测试用临时目录和合成安装元数据，无模型或工程执行。
+- `scripts/web-main.test.mjs` 直接核对 Super 与 Work 的实际计划，勾选和取消后工具声明同步变化，可写列表不变、无创建根目录、没有自动续期。保存时未授权、被篡改的声明和旧协议重新保存均不获得终端。Windows 安装和客机能力单独核实。
+- `test:web-main`、`test:web-modules`、`web:smoke` 和 `test:web-arcs` 通过，其中 ARCS 1 项通过、4 项条件跳过。修正新开关的浏览器自动恢复设置后重跑隐私测试、浏览器设置、`app:smoke` 与全仓 `verify`。Electron 45.8.2 的重启、借用网关、离线和恢复通过，工作台指纹 `1290aaee4d966ce42300f6068bf81c55f4f56537a465eb01186ddfb6bfc03487`。全仓 170 个文件通过、7 个跳过，1808 项通过、42 项跳过。

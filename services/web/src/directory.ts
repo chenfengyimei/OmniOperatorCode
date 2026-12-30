@@ -353,7 +353,9 @@ export function engineRegistration(path: string) {
   const key = privateItem(join(path, 'bridge.key'));
   if (!key.isFile() || key.size !== 32 || key.nlink !== 1) throw Error('DENIED');
   const bridge = read('bridge.json');
-  const { launcher, instance, program } = JSON.parse(bridge.toString('utf8'));
+  const { launcher, instance, program, boot, packageDigest, machine, versioned } = JSON.parse(
+    bridge.toString('utf8'),
+  );
   if (
     !/^[a-f0-9]{64}$/.test(launcher) ||
     !/^[a-z][a-z0-9-]{0,40}$/.test(instance) ||
@@ -361,25 +363,58 @@ export function engineRegistration(path: string) {
     !isAbsolute(program)
   )
     throw Error('INVALID');
+  if (process.platform === 'win32') {
+    const system = process.env['SystemRoot'];
+    if (
+      process.arch !== 'x64' ||
+      !system ||
+      program.toLowerCase() !== join(system, 'System32', 'wsl.exe').toLowerCase() ||
+      !/^omnicode-[a-z0-9]{12,32}$/.test(instance) ||
+      !/^[0-9a-f-]{36}$/.test(boot) ||
+      versioned !== undefined ||
+      ![machine, packageDigest].every((v) => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)) ||
+      realpathSync(program) !== program ||
+      !lstatSync(program).isFile() ||
+      sha(readFileSync(program)) !== launcher
+    )
+      throw Error('DENIED');
+  }
   return { path, manifest: sha(manifest), bridge: sha(bridge) };
 }
-export async function chooseEngine(signal: AbortSignal, panel: DesktopDialog = dialog) {
+export async function confirmPowerShell(signal: AbortSignal, panel: DesktopDialog = dialog) {
+  if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('UNAVAILABLE');
+  const ok = await panel(signal, {
+    engine: true,
+    message:
+      '切换到内置 Windows PowerShell？所有项目将使用随包的隔离环境。自动配置会重新绑定，手动范围需要重新保存。不会运行项目命令。',
+  });
+  return !!ok && !signal.aborted;
+}
+
+export async function chooseEngine(signal: AbortSignal, panel: DesktopDialog = dialog, target?: 'wsl2') {
+  if (target && (process.platform !== 'win32' || process.arch !== 'x64')) throw Error('UNAVAILABLE');
   const input = await panel(signal, undefined, true);
   if (!input || signal.aborted) return;
   const selection = pendingDirectory(input, Date.now());
   let original: string;
   try {
-    original = JSON.stringify(engineRegistration(selection.path));
+    const registration = engineRegistration(selection.path);
+    if (target && !('bridge' in registration && registration.bridge)) throw Error('INVALID');
+    original = JSON.stringify(registration);
   } catch {
     throw Error('INVALID');
   }
   const confirmed = await panel(signal, {
     engine: true,
     message: [
-      '仅选择由你安装并核验的专用隔离环境。不要选择项目或下载目录。',
+      target
+        ? '使用此专用 WSL2 环境的 Bash？请勿选择普通发行版、项目或下载目录。'
+        : '仅选择由你安装并核验的专用隔离环境。不要选择项目或下载目录。',
       selection.path,
       '',
-      '此目录指定本机启动程序和工具链。所有项目可使用此配置，切换会使已绑定的项目需要重新确认。不会立即运行工具。',
+      target
+        ? '所有项目将使用这个工具链。自动配置会重新绑定，手动范围需要重新保存。不会立即运行工具。'
+        : '此目录指定本机启动程序和工具链。所有项目可使用此配置，切换会使已绑定的项目需要重新确认。不会立即运行工具。',
     ].join('\n'),
   });
   if (!confirmed || signal.aborted) return;

@@ -522,6 +522,7 @@ function Pane(props: LivePane) {
             request={tools.request}
             en={en}
             setup={preferences.enabled}
+            terminalSettings={props.channel.terminalSettings}
             controls={preferences}
             model={snapshot.model}
             ready={!!models.data?.ready}

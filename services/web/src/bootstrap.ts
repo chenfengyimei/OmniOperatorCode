@@ -222,6 +222,79 @@ function launcher() {
 }
 
 type Registration = { path: string; manifest: string; bridge?: string; kind?: string };
+// The only writable Windows target is a launcher-owned, verified kit.
+// A stale or occupied directory is preserved and never executed.
+export function windowsEngine(root: string, register: (path: string) => Registration) {
+  ensure(windows && process.arch === 'x64', 'UNAVAILABLE');
+  const base = defaultGuest(root);
+  const kit = launcher().nativeKit();
+  const prior = privateText(join(root, 'build-engine.json'));
+  const saved =
+    prior && JSON.parse(prior).kind === nativeKind && JSON.parse(prior).automatic
+      ? prior
+      : privateText(join(root, 'build-windows.json'));
+  const initial = saved ? nativeOwner(base, saved) : undefined;
+  const current = saved ? JSON.parse(saved) : undefined;
+  const reuse = !!current && kit.matches(current.path, current.manifest);
+  const path: string = reuse ? current.path : exists(base) || initial ? base + '.' + randomUUID() : base;
+  return {
+    path,
+    read() {
+      if (!reuse) kit.install(path);
+      ensure(kit.matches(path, kit.stamp), 'CONFLICT');
+      const selected = register(path);
+      ensure(selected.path === path && selected.manifest === kit.stamp);
+      return JSON.stringify(nativeRegistration(selected, initial));
+    },
+  };
+}
+
+// The caller holds the launcher lock and rechecks the native dialog, open
+// projects and gateway grant. A stale dialog must never win over a repair.
+export function engineChange(root: string) {
+  const file = join(root, 'build-engine.json');
+  const previous = privateText(file);
+  return (read: () => string, target?: 'windows' | 'wsl2') => {
+    ensure(privateText(file) === previous, 'CONFLICT');
+    const raw = read();
+    ensure(privateText(file) === previous, 'CONFLICT');
+    const selected = JSON.parse(raw);
+    if (target) {
+      ensure(
+        windows &&
+          process.arch === 'x64' &&
+          (target === 'windows'
+            ? selected.kind === nativeKind && selected.automatic
+            : selected.bridge && !selected.kind),
+      );
+    }
+    if (windows && previous !== raw) {
+      const prior = previous ? JSON.parse(previous) : undefined;
+      if (prior?.kind === nativeKind && prior.automatic) {
+        nativeOwner(defaultGuest(root), previous as string);
+        publish(join(root, 'build-windows.json'), prior);
+      }
+      // Only a user-confirmed switch can move an existing automatic scope.
+      // Both ends must match, even if publication is interrupted.
+      publish(
+        join(root, 'build-transition.json'),
+        target && previous
+          ? {
+              from: hash(previous),
+              installation: prior.automatic ?? hash(previous),
+              to: hash(raw),
+            }
+          : {},
+      );
+    }
+    if (target === 'windows') {
+      nativeOwner(defaultGuest(root), raw);
+      publish(join(root, 'build-default.json'), { path: selected.path, state: 'ready', at: Date.now() });
+    }
+    if (raw !== previous) publish(file, selected);
+  };
+}
+
 export async function ensureDefault(
   root: string,
   register: (path: string) => Registration,

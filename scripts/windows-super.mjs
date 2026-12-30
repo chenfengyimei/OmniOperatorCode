@@ -17,7 +17,7 @@ const source = 'console.log(42);\n';
 const summary = '已创建 index.js，运行时会输出 42。';
 const answer = '当前自动准备的终端是 Windows PowerShell。';
 const shellCommand =
-  "if ((Get-Content -Raw index.js) -match '42') { Write-Output '已读取 index-42' } else { exit 2 }";
+  "if ((Get-Content -Raw index.js) -match '42' -and [IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.Encoding]::UTF8).ReadToEnd() -like '测试*') { Write-Output '已读取 index-42' } else { exit 2 }";
 
 function reply(body, actions) {
   const system = body.messages[0].content;
@@ -76,7 +76,7 @@ function reply(body, actions) {
       : name === 'edit'
         ? { file, expected: 'observed', before: receipt.text, after: source }
         : name === 'bash'
-          ? { command: shellCommand }
+          ? { command: shellCommand, cwd: '.', stdin: '测试输入', timeoutMs: 30000 }
           : { suite: 'unit' };
   actions.push(name);
   return {
@@ -194,7 +194,8 @@ export async function exerciseSuper({ first, call, workspace, desktopPage, loseS
     assert(trace.operations.length >= 4 && trace.operations.every((item) => item.result && item.stop));
     assert.deepEqual(actions, ['plan', 'read', 'edit', 'bash', 'test', 'report', 'summary']);
     const detail = await call({ action: 'workerStep', session: body.session, run: data.id, ordinal: 3 });
-    assert.equal(detail.command, shellCommand);
+    assert.equal(detail.command, '# cwd="." · timeoutMs=30000 · stdin=…\n' + shellCommand);
+    assert(!JSON.stringify(detail).includes('测试输入'));
     assert.equal(detail.status, 'returned');
     assert.equal(detail.exit, 0);
     for (const name of ['create', 'submit', 'decide'])

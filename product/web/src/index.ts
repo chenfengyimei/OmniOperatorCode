@@ -47,7 +47,7 @@ import {
   budgetCenterSchema,
   budgetPolicySchema,
   buildDefaultsSchema,
-  buildOptionsSchema42,
+  buildOptionsSchema45,
   type catalogue,
   sessionDirectorySchema,
   sessionDirectorySchema40,
@@ -283,7 +283,7 @@ export const layoutView32 = checker<LayoutView>(layoutViewSchema32);
 export const layoutView = checker<LayoutView>(layoutViewSchema);
 export const personalProfile = checker<PersonalProfile>(personalProfileSchema);
 export const buildDefaults = checker<BuildDefaults>(buildDefaultsSchema);
-export const buildOptions = checker<BuildOptions>(buildOptionsSchema42);
+export const buildOptions = checker<BuildOptions>(buildOptionsSchema45);
 export const legacyPreferences = checker<Preferences>(preferencesSchema);
 export const preferences = checker<Preferences>(preferencesSchema25);
 const point = checker<TurnPoint>(turnPointSchema);

@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+[WB 1.45 终端切换与手动授权](../acceptance/OPTIMIZATION.md#o07-与-o08-终端切换与手动授权) 覆盖直连工作台、Windows 登记和 Worker 命令授权。
+
 2026-12-30 补验 [Worker 工具与终端](../specifications/AGENT_TOOLS.md)。参数、回执和真实隔离结果见[工程命令复验](../acceptance/OPTIMIZATION.md#o03-与-o06-工程命令复验)。
 
 N177、N182、N198 和 N212 的开发分支补验见[Windows 原生专项](../acceptance/OPTIMIZATION.md#o08-与-o09-windows-原生工作台复验)。[随包冷启动](../acceptance/OPTIMIZATION.md#o08-原生打包与安装专项)验证中文目录、安装资源内的 Node、无预启动守护进程和 Edge 首条消息。保留已有 WSL2 历史记录和桌面未验项。

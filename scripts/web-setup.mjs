@@ -1,7 +1,7 @@
 // Real gateway and product hosts, disposable profile and synthetic directory
 // dialog. Stop before any isolated or external model execution.
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   mkdirSync,
   mkdtempSync,
@@ -38,6 +38,7 @@ const root = join(base, 'profile'),
   guest = join(base, 'engine');
 const save = (path, value) => writeFileSync(path, value, { mode: 0o600 });
 const shot = process.env.OMNI_WEB_SETUP_SHOTS;
+const windows = process.platform === 'win32';
 const empty = process.argv.includes('--empty');
 const errors = [],
   requestLimits = [],
@@ -99,11 +100,20 @@ try {
       },
       async show() {},
     },
-    async selectEngine() {
+    async selectEngine(_signal, target) {
+      assert.equal(target, windows ? 'wsl2' : undefined);
       return {
         path: guest,
         commit() {
-          save(join(root, 'build-engine.json'), JSON.stringify(engineRegistration(guest)));
+          const sha = (name) =>
+            createHash('sha256')
+              .update(readFileSync(join(guest, name)))
+              .digest('hex');
+          // A synthetic WSL manifest is only for setup. Never launch a guest.
+          const registration = windows
+            ? { path: guest, manifest: sha('fixture.json'), bridge: sha('bridge.json') }
+            : engineRegistration(guest);
+          save(join(root, 'build-engine.json'), JSON.stringify(registration));
         },
       };
     },
@@ -155,7 +165,12 @@ try {
       r.postData()?.includes(base)
     )
       errors.push(body.action);
-    if (body.action === 'chooseEngine') assert.deepEqual(Object.keys(body), ['action']);
+    if (body.action === 'chooseEngine')
+      assert.deepEqual(
+        body,
+        windows ? { action: 'chooseEngine', target: 'wsl2' } : { action: 'chooseEngine' },
+      );
+    if (body.action === 'configureBuild') assert.equal(body.terminal, true);
   });
   const capture = async (name) => {
     if (shot) {
@@ -182,14 +197,20 @@ try {
   await field.fill('请检查这个项目');
   await button('Super').click();
   await button('配置构建环境').click();
-  await button('选择环境目录').waitFor();
+  await button(windows ? 'WSL2 · Bash' : '选择环境目录').waitFor();
   await capture('before');
   await button('扫描并推荐范围').click();
   await dialog.getByLabel('可写 main.js').waitFor();
   assert(await dialog.getByLabel('可写 main.js').isChecked());
   assert(await dialog.getByLabel('可写 check.mjs').isDisabled());
-  await button('选择环境目录').click();
-  await button('更换环境目录').waitFor();
+  await button(windows ? 'WSL2 · Bash' : '选择环境目录').click();
+  if (windows) {
+    await dialog.getByText('Windows · WSL2 / Bash', { exact: true }).waitFor();
+    assert(await button('PowerShell · 内置').isEnabled());
+  } else await button('更换环境目录').waitFor();
+  const shellAccess = dialog.getByRole('checkbox', { name: /允许 Worker 在所选文件/ });
+  assert(!(await shellAccess.isChecked()));
+  await shellAccess.check();
   await capture('selection');
   await button('保存构建配置').scrollIntoViewIfNeeded();
   await capture('files');
@@ -310,6 +331,7 @@ try {
   }
   await section('构建环境');
   await button('确认并续期').waitFor();
+  assert(await shellAccess.isChecked());
   for (const width of [1280, 820, 390, 320]) {
     await page.setViewportSize({ width, height: width === 1280 ? 860 : 690 });
     assert(

@@ -558,3 +558,15 @@ WB19 的只读 `turnPreview` 新增阻断原因 `superRequired`。仅当 `mode=w
 | `submit` | `externalAccess: true` 仅用于无文件引用的事件咨询。Main 可管理，已关联的开发 Worker 可查自己的来源与收件记录 |
 
 写命令使用既有意图、回执和未知结果核查流程。来源订阅不授予开发、审批或写回权限。自定义渠道接入与签名示例见[渠道手册](../../wiki/Webhooks.md)。
+
+## WB 1.45 · 工程终端选择
+
+[ADR-406](../../decisions/README.md#adr-406-windows-终端切换与手动工程授权) 扩展 WB04 和 WB19。Web 和 App 共用同一个直接连接的工作台。旧版本不接收下列字段，也不返回终端开关。
+
+| 入口 | 新增可选字段 | 生效范围 |
+| --- | --- | --- |
+| `chooseEngine` | `target` 为 `windows` 或 `wsl2` | 仅 Windows x64 直连入口。原生选择和确认后更新机器上的当前用户登记。此命令不进入产品 IPC |
+| `buildOptions` | `includeTerminal: true` | 返回手动工程范围的 `terminal` 授权选择。实际工具仍按任务类型、有效期、清单和项目授信决定 |
+| `configureBuild` | `terminal: true` | 保存手动范围时允许 Worker 执行离线终端，省略则不允许。只与本次声明和引擎绑定 |
+
+控制端不能提交解释器、环境、安装路径或命令。切换不会执行项目代码，原审批不跨引擎生效。当前工程的自动声明必须按新登记重新准备。手动范围的文件选择和有效期保持独立，用户重新保存才能换用新引擎。

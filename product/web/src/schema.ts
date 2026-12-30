@@ -2072,10 +2072,28 @@ export const catalogue44 = [
   ),
   ...externalCommands,
 ];
-export const currentCatalogue = catalogue44;
+// WB 1.45 permits an explicit Windows engine selection on the native
+// channel. A manual terminal opt-in never changes the approved file scope.
+export const buildOptionsSchema45 = record({ ...buildOptionsSchema42.properties, terminal: yes }, [
+  'duration',
+  'terminal',
+]);
+export const currentCatalogue = catalogue44.map((command) => {
+  const fields = command.schema.properties;
+  if (command.action === 'chooseEngine')
+    return { ...command, schema: record({ ...fields, target: choice('windows', 'wsl2') }, ['target']) };
+  if (command.action === 'buildOptions')
+    return {
+      ...command,
+      schema: record({ ...fields, includeTerminal: { const: true } }, ['includeTerminal']),
+    };
+  if (command.action === 'configureBuild')
+    return { ...command, schema: record({ ...fields, terminal: { const: true } }, ['terminal']) };
+  return command;
+});
 // Each public wire version has a pinned command catalogue. Only these exact
 // keys can be negotiated, accepted or used for capability checks.
-export const latestWebVersion = '1.44.0';
+export const latestWebVersion = '1.45.0';
 export const protocolCatalogues = Object.freeze({
   '1.0.0': original,
   '1.1.0': second,
@@ -2121,6 +2139,7 @@ export const protocolCatalogues = Object.freeze({
   '1.41.0': catalogue41,
   '1.42.0': catalogue41,
   '1.43.0': catalogue41,
+  '1.44.0': catalogue44,
   [latestWebVersion]: currentCatalogue,
 });
 export const requestSchema = wire(latestWebVersion, currentCatalogue);

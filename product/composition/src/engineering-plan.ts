@@ -101,7 +101,7 @@ export function prepareBuild(
   const { expires, admission, startBefore } = developmentWindow(config.expires, config.duration, continuing);
   requireThat(validForModel(config, model) && validity(admission, now) === 'declared', 'DENIED');
   const configDigest = checksum(raw);
-  const { automatic, diagnostic } = developmentEngine(directory, config, p.revision, journal);
+  const { automatic, diagnostic, terminal } = developmentEngine(directory, config, p.revision, journal);
   if (link) {
     requireThat(
       journal &&
@@ -121,8 +121,8 @@ export function prepareBuild(
     process.platform === 'linux' || diagnostic === 'powershell-v1'
       ? undefined
       : projectPins(directory, config, p.revision).environment;
-  const development =
-    automatic &&
+  const allowCommands =
+    terminal &&
     !recheck &&
     !term &&
     !namedText &&
@@ -130,6 +130,7 @@ export function prepareBuild(
     cfg['language'] !== 'clangd' &&
     !mandate &&
     !cfg['independentReview'];
+  const development = automatic && allowCommands;
   const source = { project: p, index, identities };
   const {
     original,
@@ -201,7 +202,7 @@ export function prepareBuild(
       : undefined;
   const spec = {
     ...(units && { units }),
-    ...(development && permitted.length && { diagnostic }),
+    ...(allowCommands && permitted.length && { diagnostic }),
     ...(regression && { regression }),
 
     ...(supporting.length && { supporting }),

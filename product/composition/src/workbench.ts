@@ -280,7 +280,7 @@ export async function dispatch(
         return receipt;
       }
       case 'buildOptions':
-        return setupView(db, p, directory);
+        return setupView(db, p, directory, b.includeTerminal);
       case 'buildDefaults':
         return defaults();
       case 'prepareBuild':

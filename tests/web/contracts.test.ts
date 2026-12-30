@@ -109,6 +109,30 @@ test.each(descriptions())(
     const current = { ...command(body), version: '1.34.0' };
     const longVersion = { ...current, version: '1.36.0' };
     const paged = { ...current, version: '1.37.0' };
+    if (
+      body.action === 'chooseEngine' ||
+      body.action === 'configureBuild' ||
+      body.action === 'buildOptions'
+    ) {
+      const latest = { ...current, version: '1.45.0' };
+      expect(envelope(latest)).toEqual(latest);
+      expect(() => envelope({ ...latest, version: '1.44.0' })).toThrow('INVALID');
+      const field =
+        body.action === 'chooseEngine'
+          ? 'target'
+          : body.action === 'configureBuild'
+            ? 'terminal'
+            : 'includeTerminal';
+      for (const bad of ['cmd.exe', 'bash', '/tmp', false, null])
+        expect(() => envelope({ ...latest, body: { ...body, [field]: bad } })).toThrow('INVALID');
+      if (body.action === 'chooseEngine') {
+        for (const target of ['windows', 'wsl2'])
+          expect(envelope({ ...latest, body: { ...body, target } }).body).toMatchObject({ target });
+        delete body.target;
+      } else if (body.action === 'configureBuild') delete body.terminal;
+      else delete body.includeTerminal;
+      expect(envelope({ ...latest, version: '1.44.0' }).body).toEqual(body);
+    }
     if (body.action.startsWith('external') || body.action === 'submit') {
       if (body.action === 'externalSourceSave') {
         body.path = '/hooks/site';

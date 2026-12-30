@@ -528,6 +528,7 @@ test.each([
   '1.42.0',
   '1.43.0',
   '1.44.0',
+  '1.45.0',
 ] as const)(
   'WB %s restores the target first and reserves setup for current signed direct windows',
   (version) => {
@@ -588,6 +589,13 @@ test.each([
         stamp: 'a'.repeat(64),
       },
     ];
+    if (minor >= 45) {
+      commands.push(
+        { action: 'chooseEngine', target: 'windows' },
+        { action: 'chooseEngine', target: 'wsl2' },
+        { action: 'buildOptions', includeTerminal: true },
+      );
+    }
     if (minor >= 44) {
       const manage = {
         action: 'submit',

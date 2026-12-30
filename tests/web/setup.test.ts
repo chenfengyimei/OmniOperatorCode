@@ -571,6 +571,47 @@ function syntheticEngine(root: string, guest: string) {
   );
 }
 
+test('manual shell consent binds only the saved scope and does not authorize automatic renewal', () =>
+  lab(async ({ root, path, p }) => {
+    const call = await open(root, p.id, p.info.revision);
+    const options = () => call<BuildOptions>({ action: 'buildOptions', includeTerminal: true });
+    if ((await options()).engine === 'unsupported') return;
+    const guest = path + '-guest';
+    mkdirSync(guest, { mode: 0o700 });
+    syntheticEngine(root, guest);
+    writeFileSync(join(path, 'main.js'), 'export default 42;');
+    writeFileSync(join(path, 'other.js'), 'export default 7;');
+    await call(local());
+    await call({ action: 'scan', key: randomUUID() });
+    const before = await options();
+    expect(before.terminal).toBe(false);
+    const config = {
+      action: 'configureBuild',
+      files: [0],
+      writable: [0],
+      check: 0,
+      duration: 'hour',
+      stamp: before.stamp,
+      key: randomUUID(),
+      terminal: true,
+    } as const;
+    const save: Extract<WebCommand, { action: 'configureBuild' }> = { ...config, files: [0], writable: [0] };
+    await call(save);
+    expect(await options()).toMatchObject({ terminal: true, files: [0], writable: [0], duration: 'hour' });
+    expect(await call({ action: 'buildOptions' })).not.toHaveProperty('terminal');
+    expect(await call({ action: 'buildDefaults' })).toMatchObject({ state: 'manual' });
+    expect(await call(save)).toMatchObject({ duplicate: true });
+    const file = join(root, 'projects', p.id, 'environment.json');
+    const raw = readFileSync(file, 'utf8');
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(raw), expires: 1 }));
+    expect((await options()).terminal).toBe(false);
+    writeFileSync(file, raw);
+    const { terminal: _, ...legacy } = save;
+    await call({ ...legacy, stamp: (await options()).stamp, key: randomUUID() });
+    expect((await options()).terminal).toBe(false);
+    await expect(call({ ...save, key: randomUUID() })).rejects.toThrow('CONFLICT');
+  }));
+
 test.runIf(process.platform === 'win32')(
   'a failed NTFS read settles both setup intents before writing a declaration',
   () =>

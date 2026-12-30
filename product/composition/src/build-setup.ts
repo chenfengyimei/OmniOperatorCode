@@ -26,13 +26,14 @@ import {
   type DefaultBuild,
   environmentLimit,
   managedDeclaration,
+  manualTerminal,
   matchesIndex,
   parseDeclaration,
   validForModel,
   validity,
 } from './environment.js';
 import { checksum, pins } from './link.js';
-import { defaultInstallation, privateWrite, registeredEngine } from './profile.js';
+import { confirmedTransition, defaultInstallation, privateWrite, registeredEngine } from './profile.js';
 import { readSource } from './workspace.js';
 
 const platform =
@@ -44,7 +45,7 @@ const platform =
         ? 'windows'
         : 'other';
 
-export function setupView(db: Journal, p: ProductProject, directory: string) {
+export function setupView(db: Journal, p: ProductProject, directory: string, includeTerminal = false) {
   const items = db.get<WorkspaceItem[]>('workspace', 'index');
   const index = items ? db.need<number>('workspace', 'revision') : 0;
   let engine: BuildOptions['engine'] = 'missing';
@@ -88,11 +89,21 @@ export function setupView(db: Journal, p: ProductProject, directory: string) {
     registration?.stamp,
     model,
     old && checksum(old.raw),
+    db.get<DefaultBuild>('settings', 'manual-terminal') ?? null,
   ]);
   return buildOptions({
     stamp,
     index,
     platform: selectedPlatform,
+    ...(includeTerminal && {
+      terminal: !!(
+        managed &&
+        registration &&
+        managed.cfg['trust'] === p.revision &&
+        managed.cfg['engine'] === registration.stamp &&
+        manualTerminal(db, managed.raw, registration.stamp)
+      ),
+    }),
     engine,
     source,
     duration: managed?.duration ?? 'day',
@@ -151,12 +162,22 @@ export function configureBuild(
   });
   requireThat(fitsCandidate(entries), 'BUDGET');
   const checkFile = file(b.check);
-  return saveScope(db, p, directory, view, verify, owner, b.duration, {
-    checkFile,
-    files: b.files.map(file),
-    writable: b.writable.map(file),
-    suite: checkSuite(checkFile, b.writable.includes(b.check)),
-  });
+  return saveScope(
+    db,
+    p,
+    directory,
+    view,
+    verify,
+    owner,
+    b.duration,
+    {
+      checkFile,
+      files: b.files.map(file),
+      writable: b.writable.map(file),
+      suite: checkSuite(checkFile, b.writable.includes(b.check)),
+    },
+    b.terminal,
+  );
 }
 
 function saveScope(
@@ -170,6 +191,7 @@ function saveScope(
   scope:
     | { starter: 'single-v1' }
     | { checkFile: string; files: string[]; writable: string[]; suite: ReturnType<typeof checkSuite> },
+  terminal = false,
 ) {
   const model = db.need<ModelBinding>('settings', 'model');
   const engine = registeredEngine(directory);
@@ -208,7 +230,12 @@ function saveScope(
   privateWrite(join(directory, 'environment.json'), raw);
   // A manual edit, including a change made outside the workbench, permanently
   // takes precedence over automatic renewal. Missing evidence fails closed.
-  db.atomic(() =>
+  db.atomic(() => {
+    db.put(
+      'settings',
+      'manual-terminal',
+      owner === 'manual' && terminal ? { hash: checksum(raw), engine: engine.stamp } : null,
+    );
     db.put(
       'settings',
       'default-build',
@@ -219,8 +246,8 @@ function saveScope(
             engine: engine.installation,
             ...(owner === 'starter' && { fromStarter: true }),
           },
-    ),
-  );
+    );
+  });
   return { id: p.id, revision: view.index };
 }
 
@@ -288,7 +315,8 @@ export function defaultsView(
     if (
       !prior ||
       prior.hash !== checksum(old.raw) ||
-      prior.engine !== engine.installation ||
+      (prior.engine !== engine.installation &&
+        !confirmedTransition(directory, prior.engine, old.cfg['engine'], engine.stamp)) ||
       old.cfg['trust'] !== p.revision ||
       (!old.starter &&
         !(prior.fromStarter && items && starterProject(items)) &&

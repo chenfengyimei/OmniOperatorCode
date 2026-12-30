@@ -10,6 +10,7 @@ type Props = {
   request: Request;
   en: boolean;
   setup: boolean;
+  terminalSettings: boolean;
   controls: ProfileControls;
   model: Snapshot['model'];
   ready: boolean;
@@ -26,9 +27,9 @@ type Data = {
   total: number;
 };
 const platforms = {
-  linux: 'Linux · Docker',
-  vz: 'macOS · Lima VZ',
-  wsl2: 'Windows · WSL2',
+  linux: 'Linux · Docker / Bash',
+  vz: 'macOS · VZ / Bash',
+  wsl2: 'Windows · WSL2 / Bash',
   windows: 'Windows · PowerShell',
   other: '—',
 } as const;
@@ -79,6 +80,7 @@ export function EnvironmentSettings({
   en,
   request,
   setup,
+  terminalSettings,
   controls,
   model,
   ready,
@@ -91,6 +93,7 @@ export function EnvironmentSettings({
     writable: [],
     check: -1,
   });
+  const [terminal, setTerminal] = useState(false);
   const [duration, period] = useState<Config['duration']>('day');
   const [query, filter] = useState('');
   const [busy, work] = useState('');
@@ -105,7 +108,12 @@ export function EnvironmentSettings({
       const n = ++sequence.current;
       const [status, options] = await Promise.all([
         request<Readiness>({ action: 'readiness' }),
-        setup ? request<BuildOptions>({ action: 'buildOptions' }) : undefined,
+        setup
+          ? request<BuildOptions>({
+              action: 'buildOptions',
+              ...(terminalSettings && { includeTerminal: true as const }),
+            })
+          : undefined,
       ]);
       let batch: { entries: Entry[]; next: number | null; total: number } = {
         entries: [],
@@ -126,6 +134,7 @@ export function EnvironmentSettings({
       if (n !== sequence.current) return;
       set({ status, ...(options && { options }), ...batch });
       if (keep && keep.index === options?.index) return;
+      setTerminal(options?.terminal === true);
       period(options?.duration ?? 'day');
       select(
         options?.source === 'managed'
@@ -134,7 +143,7 @@ export function EnvironmentSettings({
       );
       filter('');
     },
-    [request, setup],
+    [request, setup, terminalSettings],
   );
   useEffect(() => {
     if (auto === 'prepare') return;
@@ -163,6 +172,8 @@ export function EnvironmentSettings({
         : 'expiring'
       : status?.state;
   const registered = options?.engine === 'registered';
+  const windows = terminalSettings && (options?.platform === 'windows' || options?.platform === 'wsl2');
+  const engineBusy = !!busy || preparingDefaults || options?.engine === 'unsupported' || !!options?.busy;
   const external = options?.source === 'external';
   const blocked = options?.source === 'invalid' || external;
   const entries = data?.entries ?? [];
@@ -217,7 +228,7 @@ export function EnvironmentSettings({
     select(next);
     report('');
   }
-  async function run(action: 'read' | 'choose' | 'scan' | 'save' | 'more') {
+  async function run(action: 'read' | 'choose' | 'scan' | 'save' | 'more', target?: 'windows' | 'wsl2') {
     if (busy) return;
     work(action);
     report('');
@@ -227,7 +238,7 @@ export function EnvironmentSettings({
         const controller = new AbortController();
         dialog.current = controller;
         const response = await request<{ registered?: boolean; cancelled?: boolean }>(
-          { action: 'chooseEngine' },
+          { action: 'chooseEngine', ...(target && { target }) },
           controller.signal,
         );
         if (response.cancelled) {
@@ -235,6 +246,12 @@ export function EnvironmentSettings({
           return;
         }
         if (!response.registered) throw Error('REVIEW');
+        // A first manual selection may still be editing its file list.
+        // Only an existing managed declaration needs a new engine binding.
+        if (options?.source === 'managed') {
+          controls.build.check();
+          refresh();
+        }
       }
       if (action === 'scan') {
         await controls.write({ action: 'scan', key: key() });
@@ -251,6 +268,7 @@ export function EnvironmentSettings({
           key: key(),
           duration,
           stamp: options.stamp,
+          ...(terminalSettings && terminal && { terminal: true as const }),
           ...selection,
         });
         refresh();
@@ -371,22 +389,52 @@ export function EnvironmentSettings({
               <>
                 {!preparingDefaults && <p>{stateHint}</p>}
                 <div className="wrap">
-                  <button
-                    type="button"
-                    disabled={!!busy || preparingDefaults || options.engine === 'unsupported' || options.busy}
-                    className={registered ? 'outline' : 'primary'}
-                    onClick={() => void run('choose')}
-                  >
-                    <Icon name="folder" size={15} />
-                    {registered
-                      ? en
-                        ? 'Change installation'
-                        : '更换环境目录'
-                      : en
-                        ? 'Select installation'
-                        : '选择环境目录'}
-                  </button>
+                  {windows ? (
+                    <>
+                      <button
+                        type="button"
+                        className={registered && options.platform === 'windows' ? 'primary' : 'outline'}
+                        aria-pressed={registered && options.platform === 'windows'}
+                        disabled={engineBusy || (registered && options.platform === 'windows')}
+                        onClick={() => void run('choose', 'windows')}
+                      >
+                        {en ? 'PowerShell · built in' : 'PowerShell · 内置'}
+                      </button>
+                      <button
+                        type="button"
+                        className={registered && options.platform === 'wsl2' ? 'primary' : 'outline'}
+                        aria-pressed={registered && options.platform === 'wsl2'}
+                        disabled={engineBusy}
+                        onClick={() => void run('choose', 'wsl2')}
+                      >
+                        WSL2 · Bash
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={engineBusy}
+                      className={registered ? 'outline' : 'primary'}
+                      onClick={() => void run('choose')}
+                    >
+                      <Icon name="folder" size={15} />
+                      {registered
+                        ? en
+                          ? 'Change installation'
+                          : '更换环境目录'
+                        : en
+                          ? 'Select installation'
+                          : '选择环境目录'}
+                    </button>
+                  )}
                 </div>
+                {windows && (
+                  <small>
+                    {en
+                      ? 'PowerShell works without WSL. For Bash, select a paired WSL2 installation. Applies to all projects.'
+                      : 'PowerShell 可直接使用。切换到 Bash 时请选择已配对的专用 WSL2 目录。切换对所有项目生效。'}
+                  </small>
+                )}
                 <details className="engine-guide">
                   <summary>
                     {registered
@@ -637,6 +685,20 @@ export function EnvironmentSettings({
                       </select>
                     </label>
                   </div>
+                  {terminalSettings && (
+                    <label className="wrap">
+                      <input
+                        type="checkbox"
+                        autoComplete="off"
+                        disabled={!!busy || options.busy}
+                        checked={terminal}
+                        onChange={(e) => setTerminal(e.currentTarget.checked)}
+                      />
+                      {en
+                        ? 'Allow Worker commands in an offline copy of the selected files'
+                        : '允许 Worker 在所选文件的离线副本中运行终端命令'}
+                    </label>
+                  )}
                   <p>
                     {selected.length} {en ? 'selected' : '个已选'} · {selection.writable.length}{' '}
                     {en ? 'writable' : '个可写'} · {sizes(selected).toLocaleString()} B

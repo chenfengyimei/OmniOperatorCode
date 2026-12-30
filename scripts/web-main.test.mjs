@@ -240,6 +240,44 @@ try {
     db.put('input', id, { key, session, project, mode: 'ask', text: '创建官网' });
     db.put('binding', id, { trust, model: 1 });
   });
+  const { prepareBuild: plan } = await import('../product/composition/dist/engineering-plan.js');
+  for (const terminal of [true, false]) {
+    configureBuild(
+      db,
+      p,
+      directory,
+      {
+        files: [0],
+        writable: [0],
+        check: 0,
+        stamp: setupView(db, p, directory).stamp,
+        duration: 'hour',
+        ...(terminal && { terminal: true }),
+      },
+      () => {},
+    );
+    for (const direct of [true, false]) {
+      const { spec } = plan(
+        directory,
+        p,
+        db.need('workspace', 'index'),
+        db.need('settings', 'model'),
+        db.need('workspace', 'revision'),
+        db.need('workspace', 'identities'),
+        db.get('workspace', 'chunks') ?? [],
+        undefined,
+        undefined,
+        '修改 index.html',
+        undefined,
+        direct,
+        { journal: db, mainReport: !direct },
+      );
+      assert.equal(spec.diagnostic, terminal ? 'bash-v1' : undefined);
+      assert.deepEqual(spec.createRoots, []);
+      assert.deepEqual(spec.writable, ['index.html']);
+      assert.equal(spec.regression, undefined);
+    }
+  }
   configureBuild(
     db,
     p,

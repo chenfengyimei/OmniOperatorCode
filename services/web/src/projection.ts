@@ -179,6 +179,7 @@ function projection(body: WebCommand, value: unknown, minor: number) {
       const result = buildOptions(value);
       ensure(result.files.length <= fileLimit && result.writable.length <= fileLimit, 'VERSION');
       if (minor < 39) delete result.duration;
+      if (minor < 45) delete result.terminal;
       // WB 1.42 adds a first-class native Windows PowerShell engine. Older
       // clients only know the generic `other` platform, so preserve their
       // closed enum while keeping the native value on current wires.

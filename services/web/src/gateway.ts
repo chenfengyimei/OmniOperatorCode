@@ -95,7 +95,10 @@ export async function startWeb(options: {
     ) => Promise<{ path: string; check: (path: string) => void } | undefined>;
     show: (current: string, signal: AbortSignal) => Promise<void>;
   };
-  selectEngine?: (signal: AbortSignal) => Promise<undefined | { path: string; commit: () => void }>;
+  selectEngine?: (
+    signal: AbortSignal,
+    target?: 'windows' | 'wsl2',
+  ) => Promise<undefined | { path: string; commit: () => void }>;
   invalidated?: (project: string) => void;
 }) {
   const { table, build } = assets(options.assets);
@@ -485,11 +488,19 @@ export async function startWeb(options: {
           await verifySource();
           if (message.directory === 'chooseEngine') {
             ensure(options.selectEngine, 'UNAVAILABLE');
-            const selection = await options.selectEngine(controller.signal);
+            ensure(e.body.action === 'chooseEngine');
+            const selection = await options.selectEngine(controller.signal, e.body.target);
             if (!selection) return json(reply({ ok: true, request: id, result: { cancelled: true } }));
             await verifySource();
-            const known = (await client.call('projects.list', {})) as { path: string }[];
+            const known = (await client.call('projects.list', {})) as { id: string; path: string }[];
             for (const item of known) {
+              const runs = await client.call('runs.list', { project: item.id });
+              ensure(
+                !runs.some(
+                  (r) => r.mode === 'build' && ['queued', 'paused', 'running', 'approval'].includes(r.state),
+                ),
+                'CONFLICT',
+              );
               for (const distance of [
                 relative(item.path, selection.path),
                 relative(selection.path, item.path),

@@ -148,6 +148,7 @@ const {
   buildOptionsSchema38,
   buildOptionsSchema39,
   buildOptionsSchema42,
+  buildOptionsSchema45,
   preferencesSchema,
   preferencesSchema18,
   eleventh,
@@ -163,6 +164,7 @@ const {
   sessionDirectorySchema40,
   catalogue40,
   catalogue41,
+  catalogue44,
   externalRegistrySchema,
   externalHistorySchema,
   externalReceiptSchema,
@@ -275,6 +277,7 @@ await check('1.40.0', catalogue40, wire('1.40.0', catalogue40), local(catalogue4
 await check('1.41.0', catalogue41, wire('1.41.0', catalogue41), local(catalogue41));
 await check('1.42.0', catalogue41, wire('1.42.0', catalogue41), local(catalogue41));
 await check('1.43.0', catalogue41, wire('1.43.0', catalogue41), local(catalogue41));
+await check('1.44.0', catalogue44, wire('1.44.0', catalogue44), local(catalogue44));
 await check(latest, currentCatalogue, requestSchema, ipcSchema);
 assert.deepEqual(checked, Object.keys(protocolCatalogues));
 async function check(version, catalogue, requestSchema, ipcSchema) {
@@ -424,13 +427,15 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     ...(minor >= 12 && { BuildDefaults: buildDefaultsSchema }),
     ...(minor >= 11 && {
       BuildOptions:
-        minor >= 42
-          ? buildOptionsSchema42
-          : minor >= 39
-            ? buildOptionsSchema39
-            : minor >= 38
-              ? buildOptionsSchema38
-              : buildOptionsSchema,
+        minor >= 45
+          ? buildOptionsSchema45
+          : minor >= 42
+            ? buildOptionsSchema42
+            : minor >= 39
+              ? buildOptionsSchema39
+              : minor >= 38
+                ? buildOptionsSchema38
+                : buildOptionsSchema,
       Preferences: minor >= 25 ? preferencesSchema25 : minor >= 18 ? preferencesSchema18 : preferencesSchema,
     }),
   });

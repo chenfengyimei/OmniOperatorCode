@@ -78,6 +78,65 @@ function inspectNativeCopy() {
   ])
     assert.throws(() => nativeOwner(path, JSON.stringify({ ...next, ...change })));
 }
+// Exercise native registration, scope rebinding and recovery without a
+// WSL installation. Only the paired Linux metadata is synthetic. No
+// executable in the synthetic fixture is ever invoked.
+async function switchWindowsEngine(call, original) {
+  const { engineChange, windowsEngine } = await import('../services/web/dist/bootstrap.js');
+  const { confirmPowerShell, chooseEngine, engineRegistration } = await import(
+    '../services/web/dist/directory.js'
+  );
+  const signal = new AbortController().signal;
+  assert.equal(await confirmPowerShell(signal, async () => ''), false);
+  assert.equal(await confirmPowerShell(signal, async (_s, info) => (info.engine ? 'ok' : '')), true);
+  const directory = join(base, 'wsl-metadata');
+  mkdirSync(directory);
+  const path = realpathSync(directory);
+  const fixture = JSON.stringify({ image: 'sha256:' + digest('image'), executableDigest: digest('guest') });
+  const bridge = JSON.stringify({
+    instance: 'omnicode-123456789012',
+    boot: randomUUID(),
+    machine: digest('machine'),
+    packageDigest: digest('package'),
+    launcher: digest('missing'),
+    program: join(path, 'fake-wsl.exe'),
+  });
+  writeFileSync(join(path, 'fixture.json'), fixture);
+  writeFileSync(join(path, 'bridge.json'), bridge);
+  writeFileSync(join(path, 'bridge.key'), 's'.repeat(32));
+  await assert.rejects(
+    chooseEngine(signal, async () => path, 'wsl2'),
+    /INVALID/,
+  );
+  const registration = JSON.stringify({ path, manifest: digest(fixture), bridge: digest(bridge) });
+  const stale = engineChange(root);
+  engineChange(root)(() => registration, 'wsl2');
+  assert.throws(() => stale(() => assert.fail('stale selection read')), /CONFLICT/);
+  const receipt = join(root, 'build-transition.json');
+  const proof = readFileSync(receipt);
+  writeFileSync(receipt, '{}');
+  assert.equal((await call({ action: 'buildDefaults' })).state, 'manual');
+  writeFileSync(receipt, proof);
+  const rebind = async (platform) => {
+    const view = await call({ action: 'buildOptions' });
+    assert.equal(view.platform, platform);
+    assert(view.changed);
+    const before = await call({ action: 'buildDefaults' });
+    assert.equal(before.state, 'prepare');
+    await call({ action: 'prepareBuild', stamp: before.stamp, key: randomUUID() });
+    assert.equal((await call({ action: 'buildDefaults' })).state, 'ready');
+  };
+  await rebind('wsl2');
+  const restore = windowsEngine(root, engineRegistration);
+  assert.equal(restore.path, original.path);
+  engineChange(root)(restore.read, 'windows');
+  await rebind('windows');
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'build-engine.json'))), original);
+  console.log(
+    'Windows: rejected a fake WSL executable, rebound synthetic WSL metadata, restored the verified built-in kit',
+  );
+}
+
 async function stopWindow() {
   const gateway = child;
   child = undefined;
@@ -319,6 +378,7 @@ try {
         const key = randomUUID();
         await call({ action: 'prepareBuild', stamp: before.stamp, key });
         assert.equal((await call({ action: 'lookup', intent: key })).intent.state, 'accepted');
+        if (occupied) await switchWindowsEngine(call, engine);
       } else if (missing) {
         assert.notEqual(native, installation.path);
         assert.equal(engine.automatic, installation.automatic);
