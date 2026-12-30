@@ -1334,3 +1334,12 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - Chromium 149、专用 VZ Linux ARM64 与回环脚本模型，`web-execution.test.mjs` 20 个场景通过。预设输入经 `omni-tty` 实测标准流为终端，分别返回 tty-ok 和退出 7。Node 空项目、通过、失败分别报告 0 项、1 项通过、1 项失败。另核对版本、长输出、127 → 0、超时、重开和原项目无写入。相同执行端的三模块浏览器回归通过。复用原 3 个 Worker 并行续改，Node 单测 1 → 0、Bash 7 → 0、62 秒构建、子代理调查、独立恢复与 10 次桥接，HTTP、DOM、SVG 12 → 76。
 - Windows 新增项目脚本调用随包 tsc、进程内 Node 自动发现与命名测试脚本，以及同一 Super 查询单项版本。上述 Mac 运行没有实测这些 Windows 路径。未接入宿主交互式 Shell、外部付费模型、系统包缓存或联网安装。
 - 同一执行端另用本机 llama.cpp b13733 和校验权重的 Qwen3-4B-Instruct-2507 Q4_K_M，16384 单槽、温度 0、种子 42。真实浏览器发送 Python 修复任务，Worker 在 backend 查询 Python 版本，三次读取、两次编辑，单测先失败再通过。独立复验、写回 76、保留原测试与 Main 总结通过。该单模块结果不能外推到任意模型的复杂并发规划。
+
+## O10-K 没有源码入口的项目命令
+
+2026-12-31，基于 `fea2f98`，macOS ARM64、Node 24.16.0、pnpm 11.25.0。沿用既有 WB、CP12 和授信声明，见 [ADR-413](../decisions/README.md#adr-413-没有源码入口的项目命令)。
+
+- 在 `fea2f98` 单独复测本地 Qwen 的三模块分派，参数同 O10-J。在已有项目用一句「更新前端、后端和可视化，让三个模块的订单数量都改为 76，不使用子代理。」一次分给 3 个不同的 Worker。共享单测、复验、写回、原测试及唯一 Main 总结通过。另用脚本模型、相同专用 VZ 客机、Chromium 和 `web-modules.test.mjs` 的 `OMNI_MODULE_LARGE=many` 与 `max` 复验 4608 文件长路径和 4096 文件约 39.33 MiB 填充数据，修改入口，复验写回后逐文件检查通过。这两次容量检查均只改一个文件。
+- 新增用例先在仅有 package.json 的项目复现配置返回 empty。抽取命令输入选择，复用原有自动配置和已授权只读命令，不把脚本、测试或清单选为写目标。分别用包清单、测试、Shell、PowerShell 脚本验证准备、查询、无隐式写入、允许显式新建源码及切换到源码检查。只有无关数据的项目仍保持未配置。定向用例修复前 1 失败、2 通过，修复后 3 通过。
+- 本次修改后，同一台专用 VZ Linux ARM64 客机同步运行时并使用新配对，Chromium、真实产品网关和回环脚本模型。23 个只读场景通过。无源码入口的临时项目运行 `/tools`、`/run node --test`、`/run node --run check`。实测发现 1 项测试，脚本经 Bash 返回 42，无写权限、无创建目录授权、无项目改动。另跑三模块并行续改，复用三个原 Worker，单测与命令失败后恢复，62 秒构建与 10 次桥接、HTTP、DOM、SVG 12 → 76 均通过。
+- 产品宿主构建、TypeScript、架构、格式、lint、`check:web`、`test:web-main`、`test:web-modules`、`web:smoke` 通过，`test:web-arcs` 1 通过、4 未选。Web、产品和工程测试 738 通过、29 跳过。合成 Windows 配置仅核对输入范围，未据此认定原生 Windows 或 WSL2 脚本实际执行。

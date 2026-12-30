@@ -21,6 +21,7 @@ import {
 } from './build-files.js';
 import { buildIsBusy } from './build-recovery.js';
 import { plainName } from './build-target.js';
+import { hasCommandInputs } from './command-inputs.js';
 import {
   declaration,
   type DefaultBuild,
@@ -280,6 +281,14 @@ function entry(items: WorkspaceItem[]) {
   return best;
 }
 
+// Preserve the preferred editable source. If only project tools exist,
+// bind an empty selection and choose the command inputs at approval time.
+function initialSelection(items: WorkspaceItem[]) {
+  if (starterProject(items)) return 'starter';
+  const file = entry(items);
+  return file >= 0 ? file : hasCommandInputs(items) ? 'starter' : 'empty';
+}
+
 export function defaultsView(
   db: Journal,
   p: ProductProject,
@@ -326,7 +335,7 @@ export function defaultsView(
     )
       return result('manual');
     if (!model || !ready()) return result('model');
-    if (old.starter && items && !starterProject(items) && entry(items) < 0) return result('empty');
+    if (old.starter && items && initialSelection(items) === 'empty') return result('empty');
     return result(
       view.changed || validity(old.expires, db.now()) !== 'declared' || !validForModel(old, model)
         ? 'prepare'
@@ -334,7 +343,7 @@ export function defaultsView(
     );
   }
   if (!model || !ready()) return result('model');
-  if (items && !starterProject(items) && entry(items) < 0) return result('empty');
+  if (items && initialSelection(items) === 'empty') return result('empty');
   return result('prepare');
 }
 
@@ -373,12 +382,12 @@ export function prepareDefaults(
   const starter = view.source === 'managed' && declaration(directory, p.id).starter;
   const initial = view.source === 'none' || starter;
   const fromStarter = starter || !!db.get<DefaultBuild>('settings', 'default-build')?.fromStarter;
-  if (starterProject(items)) {
+  const check = initial ? initialSelection(items) : starterProject(items) ? 'starter' : view.check;
+  if (check === 'starter') {
     requireThat(initial || fromStarter, 'DENIED');
     return saveScope(db, p, directory, view, verify, 'starter', 'day', { starter: 'single-v1' });
   }
-  const check = initial ? entry(items) : view.check;
-  requireThat(check !== null && check >= 0, 'DENIED');
+  requireThat(typeof check === 'number' && check >= 0, 'DENIED');
   return configureBuild(
     db,
     p,

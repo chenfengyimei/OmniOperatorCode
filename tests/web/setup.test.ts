@@ -1082,6 +1082,51 @@ test.each(['fresh', 'indexed', 'README'])(
     }),
 );
 
+test('a script, manifest or test can start a terminal before the project has a source entry', () =>
+  lab(async ({ root, path, p }) => {
+    const call = await open(root, p.id, p.info.revision);
+    const status = () => call<{ state: string; stamp: string }>({ action: 'buildDefaults' });
+    if ((await status()).state === 'unsupported') return;
+    const guest = path + '-dedicated';
+    mkdirSync(guest, { mode: 0o700 });
+    syntheticEngine(root, guest);
+    await call(local());
+    const preview = (text: string) => call({ action: 'turnPreview', mode: 'build', text });
+    const prepare = async () => {
+      const before = await status();
+      expect(before.state).toBe('prepare');
+      await call({ action: 'prepareBuild', stamp: before.stamp, key: randomUUID() });
+      expect((await status()).state).toBe('ready');
+    };
+    const inputs = [
+      ['package.json', '{"scripts":{"check":"node --version"}}', '/run node --run check'],
+      ['check.test.cjs', 'require("node:test").test("ok", () => {});', '/run node --test'],
+      ['check.sh', 'echo ok', '/run bash check.sh'],
+      ['check.ps1', 'Write-Output ok', '/run ./check.ps1'],
+    ] as const;
+    for (const [file, content, text] of inputs) {
+      writeFileSync(join(path, file), content);
+      await call({ action: 'scan', key: randomUUID() });
+      await prepare();
+      expect(await preview(text)).toMatchObject({
+        issue: 'none',
+        files: [file],
+        writable: [],
+        required: [],
+        check: 'terminal',
+      });
+      expect(await preview('/tools')).toMatchObject({ issue: 'none', writable: [], check: 'terminal' });
+      expect(await preview('/test')).toMatchObject({ issue: 'scope' });
+      expect(await preview('修改 ' + file)).not.toMatchObject({ issue: 'none' });
+      expect(await preview('新建 src/index.js')).toMatchObject({ issue: 'none', writable: ['src/index.js'] });
+      unlinkSync(join(path, file));
+    }
+    writeFileSync(join(path, 'main.js'), 'console.log(42)');
+    await call({ action: 'scan', key: randomUUID() });
+    await prepare();
+    expect(await preview('修改 main.js')).toMatchObject({ issue: 'none', writable: ['main.js'] });
+  }));
+
 test('automatic setup does not treat unsupported existing files as a new project', () =>
   lab(async ({ root, path, p }) => {
     const call = await open(root, p.id, p.info.revision);

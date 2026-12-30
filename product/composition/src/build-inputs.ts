@@ -1,4 +1,3 @@
-import { versionProbe } from './fixed-probes.js';
 import type { Command } from '@omnioperator/cp-contracts';
 import { type FileEntry, hash, treeDigest } from '@omnioperator/cp-core';
 import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
@@ -19,10 +18,10 @@ import {
   type Regression,
   starterBase,
   starterModules,
+  starterProject,
 } from './build-files.js';
 import {
   type BuildTarget,
-  checkable,
   newTargets,
   pageRequest,
   plainName,
@@ -31,7 +30,8 @@ import {
   targetFiles,
 } from './build-target.js';
 import type { declaration } from './environment.js';
-import { toolchainRequest, type ExecutionRequestKind } from './agent-capabilities.js';
+import type { ExecutionRequestKind } from './agent-capabilities.js';
+import { commandInputs } from './command-inputs.js';
 import { type Continuation, existingModules } from './module-progress.js';
 import type { Recheck } from './verification.js';
 import { readCompanion, readSource } from './workspace.js';
@@ -150,44 +150,11 @@ export function selectInputs(
     // Never select new targets or fabricate a passing starter test. P15
     // authenticates an empty project with a control entry, omitted by CP.
     if (config.starter && commandOnly === 'test') throw new TargetError('TARGET_SCOPE');
-    const inventory = commandOnly === 'command' && (toolchainRequest(message) || !!versionProbe(message));
-    let files = config.starter || inventory ? [] : config.files.slice();
-    if (commandOnly === 'command' && automatic && !inventory) {
-      const text = requestBody(message);
-      // A binary version probe doesn't need to disclose the project's
-      // default entry point or any inferred sources to an execution peer.
-      const probe =
-        /^(?:(?:请|帮我|只|运行|执行|查询|查看|显示|\/run|\/shell|run|please|check)\s*)*(?:node|tsc|python3?|pip3?|go|rustc|cargo|cmake|ctest|gcc|g\+\+|javac?|npm|pnpm|yarn|git|bash|zsh|pwsh|powershell|rg|jq|tree)\s+(?:--?version|-v|版本|version)[。？！?!]?$/i.test(
-          text,
-        );
-      const selected = new Set(probe ? [] : files);
-      // Public indexed sources only. A shell never gets a workspace mount,
-      // local packages, Git data, user profiles or an inferred write scope.
-      const project =
-        !probe &&
-        /(?:全项目|整个项目|所有文件|项目目录|全仓|项目结构|项目文件|project files|workspace files|project tree|\bnode(?:\.exe)?\s+--(?:run|test)\b|\bpython3?\s+-m\s+(?:pytest|unittest)\b|\btsc\b|\bgo\s+(?:build|test|list|run)\b|\b(?:npm|pnpm|yarn|npx|pytest|cargo|cmake|ctest|make|rg|find|tree|grep|ls|dir|Get-ChildItem)\b)/i.test(
-          text,
-        );
-      for (const item of probe ? [] : source.index) {
-        const name = item.file;
-        if (
-          selected.has(name) ||
-          !readable(name) ||
-          /(?:^|\/)(?:node_modules|vendor|dist|build|out|generated|\.[^/]+)\//.test(name)
-        )
-          continue;
-        if (
-          !checkable.test(name) &&
-          !/(?:^|\/)(?:package(?:-lock)?\.json|pnpm-(?:workspace|lock)\.yaml|tsconfig(?:\.\w+)?\.json|Makefile|go\.(?:mod|sum|work)|Cargo\.(?:toml|lock)|pyproject\.toml|pytest\.ini|README\.md|[^/]+\.(?:jsx|tsx|vue|svelte|scss|h|hpp|hxx|cmake|sh|zsh|ps1|cmd|bat))$/i.test(
-            name,
-          )
-        )
-          continue;
-        if (project || text.includes(name) || text.includes(name.split('/').at(-1) ?? name))
-          selected.add(name);
-      }
-      files = [...selected];
-    }
+    const defaults = config.starter ? [] : config.files;
+    const files =
+      commandOnly === 'command'
+        ? commandInputs(message, defaults, automatic, source.index, readable)
+        : defaults.slice();
     const regression = commandOnly === 'test' && automatic ? 'behavior-v3' : undefined;
     const entries: FileEntry[] = files.length
       ? load(files, new Set(), regression ? files : undefined)
@@ -204,6 +171,10 @@ export function selectInputs(
       ...(regression && { regression }),
     };
   }
+  // A manifest-only project can use a shell, but it isn't a blank
+  // project. Never infer index.js from an unsupported edit request.
+  if (config.starter && !link && !requested?.create && !starterProject(source.index))
+    throw new TargetError('TARGET_SCOPE');
   const namedText = requested && plainName(requested.file) ? requested : undefined;
   const creationFiles = link
     ? link.creates

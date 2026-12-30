@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N177、N182、N189 补验[没有源码入口的项目命令](../acceptance/OPTIMIZATION.md#o10-k-没有源码入口的项目命令)。复测清单、脚本与测试先于源码建立的项目。
+
 N177、N182、N189 复验[固定命令和测试计数](../acceptance/OPTIMIZATION.md#o10-j-固定命令和测试计数)，包括空项目、真实失败和一次性伪终端。
 
 N177、N182、N189 补验[只读命令的完整结果](../acceptance/OPTIMIZATION.md#o10-i-只读命令的完整结果)及 Windows、Ubuntu 专项。

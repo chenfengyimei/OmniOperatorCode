@@ -257,7 +257,8 @@ async function exercise(label, items) {
   mkdirSync(path, { mode: 0o700 });
   const direct = label === 'work';
   const source = direct ? 'module.exports=;\n' : 'module.exports=42;\n';
-  if (label !== 'empty') {
+  const hasSource = label !== 'empty' && label !== 'bootstrap';
+  if (hasSource) {
     mkdirSync(join(path, 'src'));
     writeFileSync(join(path, 'src/index.js'), source);
   }
@@ -280,7 +281,13 @@ async function exercise(label, items) {
           'src/app.c': '#include "app.h"\nint read_answer(void) { return ANSWER; }\n',
           'src/app.h': '#define ANSWER 42\n',
         }
-      : {};
+      : label === 'bootstrap'
+        ? {
+            'package.json': JSON.stringify({ scripts: { check: 'bash check.sh' } }),
+            'check.sh': 'set -eu\nprintf "package-check 42\\n"\n',
+            'first.test.cjs': "require('node:test').test('fixture-42-ran', () => {});",
+          }
+        : {};
   if (direct)
     inputs['src/broken.test.cjs'] = "require('node:test').test('broken', () => require('./index.js'));";
   for (const [name, content] of Object.entries(inputs)) writeFileSync(join(path, name), content);
@@ -416,7 +423,7 @@ async function exercise(label, items) {
     assert.deepEqual(readdirSync(path, { recursive: true }).sort(), before);
     for (const [name, content] of Object.entries(inputs))
       assert.equal(readFileSync(join(path, name), 'utf8'), content);
-    if (label !== 'empty') assert.equal(readFileSync(join(path, 'src/index.js'), 'utf8'), source);
+    if (hasSource) assert.equal(readFileSync(join(path, 'src/index.js'), 'utf8'), source);
   } catch (error) {
     if (page) console.error((await page.locator('body').textContent()).slice(-900));
     throw failure ?? error;
@@ -430,6 +437,13 @@ async function exercise(label, items) {
   try {
     for (const item of items) {
       const { run, session } = item;
+      if (label === 'bootstrap') {
+        const { spec } = db.need('disclosure', run);
+        assert.deepEqual(spec.writable, []);
+        assert.deepEqual(spec.createRoots, []);
+        const files = item.inventory ? ['omni-empty'] : Object.keys(inputs);
+        assert.deepEqual(spec.files.slice().sort(), files.sort());
+      }
       if (item.nodeTests && label === 'scripts') {
         const { spec } = db.need('disclosure', run);
         assert(spec.files.includes('src/index.test.cjs'));
@@ -502,6 +516,7 @@ try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   await exercise('empty', [empty, { ...nodeTests, summary: 'Node reported 0 tests. No tests ran.' }]);
+  await exercise('bootstrap', [{ ...inventory }, { ...nodeTests }, { ...packageScript }]);
   await exercise('project', [
     inventory,
     version,
