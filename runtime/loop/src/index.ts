@@ -22,6 +22,7 @@ import { projectRun } from '@omnioperator/rt-tools/projection-v3';
 import type { Catalog } from '@omnioperator/rt-tools';
 import {
   continuationNeeded,
+  continuationReady,
   renewContinuation,
   toolWindowExceeded,
 } from '@omnioperator/rt-budget/continuation-v1';
@@ -145,64 +146,71 @@ export class Runner {
     this.#timer?.();
     ensure(!this.#fault, 'CORRUPT');
   }
-  async #drive() {
-    const { slot, book, clock } = this.#o;
-    if (!slot) return this.#advance();
-    const r = head(book.read());
-    // Wakeups (including automatic approval polling) must go through the
-    // same gate as first activation. Cleanup cannot wait behind model calls.
-    if (r && !r.cancel && r.view.state !== 'paused' && !(r.pause && !r.pending)) {
-      const left =
-        (r.pending || awaitingDecision(r) ? Math.min(r.deadline, r.stepDeadline) : r.deadline) - clock.now();
-      if (left > 0 && !slot.take(() => this.wake())) {
-        this.#timer = clock.after(Math.min(left, 2147483647), () => this.wake());
-        return;
-      }
-    }
-    try {
-      await this.#advance();
-    } finally {
-      slot.release();
-    }
+  #waitForSlot(d: Journal, r: RunRecord) {
+    const { slot, clock, config } = this.#o;
+    if (!slot || r.cancel || (r.pause && !r.pending)) return false;
+    const now = clock.now();
+    // Expired work may inspect the original key without occupying a slot.
+    // A settled continuation can start a new decision, so wait up to the
+    // assignment deadline without renewing the local clock while queued.
+    const deadline =
+      r.pending || awaitingDecision(r)
+        ? Math.min(r.deadline, r.stepDeadline)
+        : r.deadline <= now && d.assignment && continuationReady(d, r, config, now)
+          ? d.assignment.deadline
+          : r.deadline;
+    if (deadline <= now || slot.take(() => this.wake())) return false;
+    this.#timer = clock.after(Math.min(deadline - now, 2147483647), () => this.wake());
+    return true;
   }
-  async #advance() {
-    const { book, clock } = this.#o;
-    while (!this.#closed) {
-      const current = head(book.read());
-      if (!current || current.view.state === 'paused') return;
-      const id = current.view.id;
-      try {
-        if (current.pending) {
-          const status = await this.#batch(current);
-          if (status !== 'settled' && status !== 'continue') {
-            if (status === 'waiting' && !this.#closed) this.#timer = clock.after(125, () => this.wake());
+  async #drive() {
+    const { book, clock, slot } = this.#o;
+    let waiting = false;
+    try {
+      while (!this.#closed) {
+        const data = book.read();
+        const current = head(data);
+        if (!current || current.view.state === 'paused') return;
+        // Recheck after cleanup as well as on wake. Taking an owned slot
+        // is idempotent, and a queued waiter must retain its FIFO position.
+        waiting = this.#waitForSlot(data, current);
+        if (waiting) return;
+        const id = current.view.id;
+        try {
+          if (current.pending) {
+            const status = await this.#batch(current);
+            if (status !== 'settled' && status !== 'continue') {
+              if (status === 'waiting' && !this.#closed) this.#timer = clock.after(125, () => this.wake());
+              return;
+            }
+            continue;
+          }
+          if (current.cancel) {
+            this.#finish(id, 'ABORTED');
+            continue;
+          }
+          if (current.pause) {
+            book.change((d, emit) => {
+              move(get(d, id), 'paused');
+              emit(id, 'state');
+            });
             return;
           }
-          continue;
+          ensure(current.view.state === 'running' || current.view.state === 'queued', 'CORRUPT');
+          const ctl = new AbortController();
+          this.#active = ctl;
+          try {
+            await this.#step(id, ctl.signal);
+          } finally {
+            this.#active = undefined;
+          }
+        } catch (e) {
+          this.#finish(id, codeOf(e));
+          if (get(book.read(), id).view.state === 'waiting-review') return;
         }
-        if (current.cancel) {
-          this.#finish(id, 'ABORTED');
-          continue;
-        }
-        if (current.pause) {
-          book.change((d, emit) => {
-            move(get(d, id), 'paused');
-            emit(id, 'state');
-          });
-          return;
-        }
-        ensure(current.view.state === 'running' || current.view.state === 'queued', 'CORRUPT');
-        const ctl = new AbortController();
-        this.#active = ctl;
-        try {
-          await this.#step(id, ctl.signal);
-        } finally {
-          this.#active = undefined;
-        }
-      } catch (e) {
-        this.#finish(id, codeOf(e));
-        if (get(book.read(), id).view.state === 'waiting-review') return;
       }
+    } finally {
+      if (!waiting) slot?.release();
     }
   }
   #finish(id: string, code: ReturnType<typeof codeOf>) {

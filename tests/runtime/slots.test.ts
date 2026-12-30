@@ -2,7 +2,18 @@ import { expect, test, vi } from 'vitest';
 import { createManagedRuntime } from '@omnioperator/rt-composition/managed-v1';
 import { dispatchFor } from '@omnioperator/rt-composition/dispatch-v1';
 import { gateway } from '@omnioperator/rt-gateway';
-import { assignment, answer, definition, limits, mock, owner, price } from './fixtures.js';
+import {
+  assignment,
+  answer,
+  calls,
+  definition,
+  limits,
+  mock,
+  owner,
+  price,
+  settled,
+  tool,
+} from './fixtures.js';
 
 function setup() {
   const finish = Promise.withResolvers<void>();
@@ -101,3 +112,83 @@ test('paused, cancelled, drained and expired waiters cannot block FIFO or start 
     vi.useRealTimers();
   }
 });
+
+test.each(['release', 'expiry', 'cancel'] as const)(
+  'late tool cleanup can run at capacity, but a new segment must wait for a slot (%s)',
+  async (action) => {
+    vi.useFakeTimers();
+    const { host, finish, started, input, open } = setup();
+    const submitted: string[] = [];
+    const inspected: [string, boolean][] = [];
+    const budget = { ...limits, steps: 1, tools: 1, runMs: 100, stepMs: 100 };
+    const config = {
+      definition: { ...definition, tools: ['read'] },
+      limits: budget,
+      price,
+      continueOnLimit: true,
+    };
+    try {
+      dispatchFor(host).bindWorkers(1);
+      const worker = host.openDormant(
+        {
+          ...input('rolling'),
+          config,
+          bindings: [
+            {
+              spec: tool,
+              workspace: assignment.workspaceBinding,
+              mode: 'read',
+              identity: 'test',
+              port: {
+                async submit(key) {
+                  submitted.push(key);
+                  return { state: 'waiting', operationId: 'op' };
+                },
+                async inspect(key, id, cancel) {
+                  inspected.push([key, cancel]);
+                  return settled(id);
+                },
+              },
+            },
+          ],
+          gateway: gateway(
+            mock(() => {
+              started.push('rolling');
+              return submitted.length ? answer('resumed') : calls('read');
+            }),
+            { binding: 'rolling', allow: () => true },
+          ),
+        },
+        { ...assignment, budget, deadline: Date.now() + 300, allowedCapabilities: ['read'] },
+      );
+      worker.activate();
+      expect(await worker.idle()).toMatchObject({ state: 'waiting-approval', step: 1 });
+      const busy = open('busy');
+      busy.activate();
+      await vi.advanceTimersByTimeAsync(125);
+      expect(inspected).toEqual([[submitted[0], true]]);
+      expect(started).toEqual(['rolling', 'busy']);
+      expect(await worker.idle()).toMatchObject({ state: 'running', step: 1 });
+      if (action === 'expiry') await vi.advanceTimersByTimeAsync(175);
+      if (action === 'cancel') worker.cancel();
+      if (action !== 'release') {
+        expect(await worker.idle()).toMatchObject(
+          action === 'expiry' ? { state: 'failed', reason: 'TIMEOUT' } : { state: 'cancelled' },
+        );
+      }
+      finish.resolve();
+      await busy.idle();
+      await worker.idle();
+      if (action === 'release') {
+        expect(worker.observe()).toMatchObject({ state: 'completed', answer: 'resumed', step: 2 });
+        expect(started).toEqual(['rolling', 'busy', 'rolling']);
+      } else expect(started).toEqual(['rolling', 'busy']);
+      expect(submitted).toHaveLength(1);
+      expect(inspected).toHaveLength(1);
+    } finally {
+      finish.resolve();
+      await host.close();
+      vi.useRealTimers();
+    }
+  },
+);

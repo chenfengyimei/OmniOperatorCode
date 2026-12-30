@@ -858,7 +858,16 @@ macOS ARM64、Node 24.16.0。工作流 7 项和候选及更新 14 项通过。�
 
 2026-12-30，`optimize` 分支以 `addc00a` 为基线，在 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0 上完成一次全量验证。`product/composition/src/verification.ts` 将测试操作判定改为可选链，消除 Biome 的 `useOptionalChain` 门禁警告，不改变 `REVIEW` 失败语义或证明字段。
 
-- `pnpm run verify` 通过：168 个测试文件中 1763 项通过、42 项按平台或专项条件跳过，未出现失败。
+- `pnpm run verify` 通过。Vitest 共 175 个文件，168 个通过、7 个跳过。1,763 项通过，42 项按环境或专项条件跳过。
 - `pnpm run audit:scope`、`pnpm run check:docs`、`pnpm run test:bridge` 和 `node --experimental-test-module-mocks scripts/web-delivery.test.mjs` 通过。交付脚本创建并撤销 64 个文件，重复回执、重启、身份和撤销场景均通过。
-- 构建、类型检查、架构检查、Web/App 冒烟和产品、运行时、隔离、OWA 回归均包含在全量验证中。完整输出中出现的 Desktop gateway `VERSION` 与 `CONFLICT` 日志来自预期的拒绝路径，关联测试通过。
+- 全量验证包含构建、类型检查、架构检查、默认工作区及产品、运行时、隔离、OWA 回归。另行运行的 `app:smoke` 通过，覆盖 Electron 和 Chromium 续聊、离线、重启与重连。完整输出中出现的 Desktop gateway `VERSION` 与 `CONFLICT` 日志来自预期的拒绝路径，关联测试通过。
 - 本节点仍未取证真实供应商自主规划、原生 Linux 图形桌面、安装升级回滚、物理断电、真实外部渠道和整日运行。上述范围继续保留在 O10-C 和风险登记中，不能以本地离线结果替代。
+
+## O10-B 迟到回执与并发名额
+
+2026-12-30，在 `d5d03e6` 上复核 RT10、RT14、OWA 并发调度。环境为 macOS ARM64、Node 24.16.0、pnpm 11.25.0。按[运行时参考矩阵](../legacy/RUNTIME_MATRIX.md) N22、N29 核对唤醒和占用，沿用受管宿主唯一的 Worker 名额队列。
+
+- 改前，名额、分段和 OWA 派工原有 10 项通过。新增三项均复现超额调用。仅有一个名额时，首个 Worker 让出名额等待工具结果，另一个 Worker 随即占用该名额。前者在本段超时后查到已结算回执，直接发出第二次模型请求。
+- 现在每次从回执核查回到执行循环都重查名额。清理按原键立即进行。满足续接条件的 Worker 等待时保留队列顺序，最迟在原分配到期时唤醒。释放名额后继续一次，取消或到期均无第二次请求。每例仅提交一次工具、按原键核查一次。
+- 重建 rt-loop 后三组 13 项通过。`pnpm exec vitest run tests/runtime tests/owa` 484 项通过，2 项崩溃专项未选。根类型、Runtime、架构检查及 `test:web-modules` 通过。同一 Super 三次保存后复用 Worker，接口与图表从 12 更新至 76。浏览器采用本地模型与合成执行端，迟到回执用模拟时钟，未测实网供应商和整日运行。
+- 仅调整 Runner 调度。原 RT、OW 公开协议、历史库、授权期限及 Main 独立通道不变。回退前排空在途 Worker，保留未决意图，不能重发已提交操作。
