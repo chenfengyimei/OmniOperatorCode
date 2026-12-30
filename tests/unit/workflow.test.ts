@@ -8,7 +8,7 @@ const job = workflow.jobs.verify;
 const nativeOnly =
   "github.ref == 'refs/heads/optimize' && inputs.windows_native && !inputs.product_linux && !inputs.linux_recheck && !inputs.windows_recheck";
 const linuxOnly =
-  "github.ref == 'refs/heads/optimize' && inputs.product_linux && inputs.linux_recheck && !inputs.windows_native && !inputs.windows_recheck";
+  "github.ref == 'refs/heads/optimize' && inputs.product_linux && inputs.linux_recheck && !inputs.windows_native && !inputs.windows_install && !inputs.windows_recheck";
 const superTest = 'node scripts/app-default-workspace.test.mjs --super';
 const occupiedTest = 'node scripts/app-default-workspace.test.mjs --occupied';
 
@@ -134,6 +134,11 @@ test('only an explicit optimize diagnostic can replace the full matrix with nati
     default: false,
   });
   const native = workflow.jobs.windows_native;
+  expect(workflow.on.workflow_dispatch.inputs.windows_install).toMatchObject({
+    type: 'boolean',
+    required: false,
+    default: false,
+  });
   expect(native.if.replace(/\s+/g, ' ')).toBe(nativeOnly);
   expect(native['runs-on']).toBe('windows-2025');
   expect(native.steps.slice(0, 3)).toEqual(job.steps.slice(0, 3));
@@ -146,6 +151,15 @@ test('only an explicit optimize diagnostic can replace the full matrix with nati
     { run: superTest },
     { run: occupiedTest },
     { run: 'node scripts/app-default-workspace.test.mjs --packaged --super' },
+    {
+      name: 'Temporary per-user installer and Electron Super session',
+      if: 'inputs.windows_install',
+      env: {
+        OMNI_RUNNER_KIND: expect.stringMatching(/^\$\{\{ runner\.environment \}\}$/),
+        OMNI_WINDOWS_INSTALL: 'hosted-install',
+      },
+      run: 'node scripts/windows-install.test.mjs',
+    },
   ]);
 });
 

@@ -82,7 +82,7 @@ function reply(body, actions) {
   };
 }
 
-export async function exerciseSuper({ first, call, workspace }) {
+export async function exerciseSuper({ first, call, workspace, desktopPage }) {
   const actions = [],
     writes = [],
     preparations = [];
@@ -122,8 +122,9 @@ export async function exerciseSuper({ first, call, workspace }) {
       revision: 0,
       key: randomUUID(),
     });
-    browser = await chromium.launch({ channel: 'msedge', headless: true });
-    const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 930 } });
+    if (!desktopPage) browser = await chromium.launch({ channel: 'msedge', headless: true });
+    const page =
+      desktopPage ?? (await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 930 } }));
     page.setDefaultTimeout(20000);
     page.on('pageerror', (error) => {
       failure ??= error;
@@ -144,8 +145,11 @@ export async function exerciseSuper({ first, call, workspace }) {
       assert(result.ok, result.error);
       return { body: workbenchRequest(response), data: result.result };
     };
-    await page.goto(pathToFileURL(first.file).href, { waitUntil: 'commit' });
-    await page.waitForURL((url) => url.origin === first.origin);
+    if (desktopPage) await page.reload({ waitUntil: 'commit' });
+    else {
+      await page.goto(pathToFileURL(first.file).href, { waitUntil: 'commit' });
+      await page.waitForURL((url) => url.origin === first.origin);
+    }
     const editor = page.locator('main .composer textarea');
     await editor.fill(objective);
     const { body, data } = await send('submit', () => editor.press('Enter'));
@@ -209,8 +213,8 @@ export async function exerciseSuper({ first, call, workspace }) {
     assert(!writes.includes('configureBuild'));
     if (failure) throw failure;
     console.log(
-      'Windows Super: default setup, Edge, AppContainer, verified write and Main reply passed',
-      browser.version(),
+      'Windows Super: default setup, AppContainer, verified write and Main reply passed',
+      desktopPage ? 'Electron' : 'Edge ' + browser.version(),
     );
   } finally {
     console.log('Windows workbench writes', writes);

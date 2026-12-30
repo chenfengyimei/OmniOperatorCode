@@ -8,6 +8,11 @@ on:
         type: boolean
         required: false
         default: false
+      windows_install:
+        description: Also install, open and remove a temporary NSIS build on the hosted Windows runner (select windows_native)
+        type: boolean
+        required: false
+        default: false
       product_linux:
         description: Run the dedicated Ubuntu x64 product fixture after offline checks
         type: boolean
@@ -27,7 +32,7 @@ on:
 concurrency:
   group: >-
     ${{ github.ref == 'refs/heads/optimize' && inputs.windows_native && 'windows-native-check' ||
-    github.ref == 'refs/heads/optimize' && inputs.product_linux && inputs.linux_recheck && !inputs.windows_native && !inputs.windows_recheck && 'linux-lab-check' || 'engineering-checks' }}
+    github.ref == 'refs/heads/optimize' && inputs.product_linux && inputs.linux_recheck && !inputs.windows_native && !inputs.windows_install && !inputs.windows_recheck && 'linux-lab-check' || 'engineering-checks' }}
   cancel-in-progress: false
 
 permissions:
@@ -40,7 +45,7 @@ jobs:
       !(github.ref == 'refs/heads/optimize' && inputs.windows_native &&
         !inputs.product_linux && !inputs.linux_recheck && !inputs.windows_recheck) &&
       !(github.ref == 'refs/heads/optimize' && inputs.product_linux && inputs.linux_recheck &&
-        !inputs.windows_native && !inputs.windows_recheck) &&
+        !inputs.windows_native && !inputs.windows_install && !inputs.windows_recheck) &&
       (github.ref != 'refs/heads/main' ||
         (inputs.windows_recheck && (inputs.product_linux || inputs.linux_recheck)) ||
         (!inputs.windows_recheck && (!inputs.product_linux || !inputs.linux_recheck)))
@@ -108,7 +113,7 @@ jobs:
 
   product_linux_recheck:
     if: >-
-      (github.ref == 'refs/heads/optimize' && inputs.product_linux && inputs.linux_recheck && !inputs.windows_native && !inputs.windows_recheck) ||
+      (github.ref == 'refs/heads/optimize' && inputs.product_linux && inputs.linux_recheck && !inputs.windows_native && !inputs.windows_install && !inputs.windows_recheck) ||
       (inputs.linux_recheck && inputs.product_linux && !inputs.windows_recheck && github.ref == 'refs/heads/main')
     name: Recheck (linux-x64)
     runs-on: ubuntu-24.04
@@ -140,7 +145,7 @@ jobs:
       !inputs.product_linux && !inputs.linux_recheck && !inputs.windows_recheck
     name: AppContainer diagnostics (win32-x64)
     runs-on: windows-2025
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -162,3 +167,9 @@ jobs:
       - run: node scripts/app-default-workspace.test.mjs --super
       - run: node scripts/app-default-workspace.test.mjs --occupied
       - run: node scripts/app-default-workspace.test.mjs --packaged --super
+      - name: Temporary per-user installer and Electron Super session
+        if: inputs.windows_install
+        env:
+          OMNI_RUNNER_KIND: ${{ runner.environment }}
+          OMNI_WINDOWS_INSTALL: hosted-install
+        run: node scripts/windows-install.test.mjs

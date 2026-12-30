@@ -143,3 +143,5 @@ RT 进度只查[阶段表](../roadmap/PHASE3.md)。修改运行时前按[分层�
 仅修复 Windows 专项问题且其他平台已留证时，在 main 手动选择 windows_recheck 并保持两个 Linux 选项关闭。该作业复用完整安装、verify 和独立内核步骤，保留先前的失败链接。Windows 与 Linux 选项冲突时回到默认矩阵。影响通用产品逻辑时仍按原规则完整联验。
 
 优化分支按 [ADR-384](../decisions/README.md#adr-384-优化分支专用-linux-复验)复验 Linux x64。在 `optimize` 上同时手动选择 `product_linux` 和 `linux_recheck`，保持两项 Windows 开关关闭。仅选一项或发生平台冲突时，`optimize` 保留三平台普通检查，不开启专用引擎。专用作业先运行原有完整检查，随后在本次 GitHub 托管的空环境执行产品安装和隔离矩阵。未执行的步骤不得计入通过。
+
+仅需核实 Windows 原生工作台时在 `optimize` 手动选择 `windows_native`，保持 Linux 与 Windows 复验选项关闭。额外选择 `windows_install` 后，才在该次 GitHub 托管的临时运行机生成本地测试签名的 NSIS 包并做当前用户安装、Electron 首次启动和卸载检查。普通 CI 不安装应用，脚本拒绝在开发机或自托管运行机执行。安装测试不会将产物上传或发布。

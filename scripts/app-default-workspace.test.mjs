@@ -20,6 +20,7 @@ import { once } from 'node:events';
 import { connect } from '@omnioperator/product-sdk';
 import { desktopEnvironment } from './app-fixture.mjs';
 import { verifyKit } from './product-integrity.mjs';
+import { checkConsole } from './windows-console.mjs';
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'omni-app-默认 ')));
 const packaged = process.argv.includes('--packaged');
@@ -168,51 +169,7 @@ try {
       const view = await call({ action: 'buildOptions' });
       assert.equal(view.engine, 'registered');
       assert.equal(view.platform, 'windows');
-      // Check the actual console attachment, even on a headless runner.
-      // Only examine the processes owned by this disposable launch.
-      const program = String.raw`
-$ErrorActionPreference='Stop'
-Add-Type -Name ConsoleCheck -Namespace Test -MemberDefinition @'
-[System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError=true)]
-public static extern bool AttachConsole(uint process);
-[System.Runtime.InteropServices.DllImport("kernel32.dll")]
-public static extern bool FreeConsole();
-public static int Check(uint pid) {
-  if (!AttachConsole(pid)) return System.Runtime.InteropServices.Marshal.GetLastWin32Error();
-  FreeConsole();
-  return 0;
-}
-'@
-$hosts = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = ${daemonPid} AND Name = 'node.exe'")
-if ($hosts.Count -lt 1) {throw 'Missing project process'}
-[void][Test.ConsoleCheck]::FreeConsole()
-$targets = @(
-  @{Name='daemon';Pid=${daemonPid}},
-  @{Name='web';Pid=${child.pid}}
-)
-foreach($targetPid in @($hosts.ProcessId)) {$targets += @{Name='project';Pid=$targetPid}}
-foreach($target in $targets) {
-  $proc = Get-Process -Id $target.Pid -ErrorAction Stop
-  if ($proc.Path -ne $env:OMNI_EXPECTED_NODE) {throw "Unexpected runtime for $($target.Name)"}
-  $code = [Test.ConsoleCheck]::Check($target.Pid)
-  if ($code -ne 6) {throw "Expected no console for $($target.Name) pid $($target.Pid), got $code"}
-}
-`;
-      execFileSync(
-        join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-EncodedCommand',
-          Buffer.from(program, 'utf16le').toString('base64'),
-        ],
-        {
-          env: { ...process.env, OMNI_EXPECTED_NODE: execPath },
-          windowsHide: true,
-          timeout: 30000,
-        },
-      );
-      console.log('desktop gateway, daemon and project hosts have no console');
+      checkConsole({ daemonPid, webPid: child.pid, execPath });
       if (superTest) {
         const { exerciseSuper } = await import('./windows-super.mjs');
         await exerciseSuper({ first, call, workspace });

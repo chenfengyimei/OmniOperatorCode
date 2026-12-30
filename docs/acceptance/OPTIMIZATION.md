@@ -748,3 +748,11 @@ macOS ARM64、Node 24.16.0、pnpm 11.25.0，修改前后 `node scripts/app-defau
 [ba3d3eb 随包复验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52640776801)的源码冷启动、控制台和运行时路径、Edge 首条消息、目录占用复验通过。构建随包目录时，Windows tar 将临时目录名称中的中文转换为两个问号，无法读取已下载的运行时。此时还没有启动随包工作台。将运行时解包、产品压缩和可选客机预处理的目录通过 Node 的 cwd 传入，命令参数只使用预定或生成的相对文件名。保留原始校验、平台选择与独立临时目录。
 
 macOS ARM64、Node 24.16.0。中文和空格路径下 `--packaged` 检查和 Windows x64 交叉打包通过，后者经过 ZIP 完整性与解包清单逐字节核对。`test:product-integrity` 保留 34 个拒绝用例。实际预处理 Linux ARM64 归档，完成解包和载荷构造，再用无效的本地 Lima 测试包触发摘要拒绝，目录已清理，未启动客机。Windows 原生复验另列。
+
+## O08 原生打包与安装专项
+
+[5123fb1 Windows 随包复验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52641663874)通过，Windows 2025 x64，Edge 159.0.4402.55。保留中文与空格路径，冷启动使用运行机生成的产品清单 `6d8e68ceb577d2ccaf366ce427d613a73498ea860a1c2857d5ec8d7ea40b12de`，逐一核实网关、守护进程、项目宿主的 Node 路径及无控制台。源码与产品目录各一次 Super 均已写回并核对主会话回复。目录占用与重启也通过。该作业未运行安装器。
+
+macOS ARM64 在 `5123fb1` 上全仓 `verify` 通过 1,762，按环境跳过 42。独立内核 Mock 一次效果，无残留。使用本地锁定运行时交叉生成 Windows x64 的 1.0.1 测试包，196,305,352 字节，SHA-256 `17036d0001a4b3a104e71d04811d5f054add9fa76c2c2f0c91ea2afb50fcc16e`。测试公钥固定值与 `app:verify` 通过。从 NSIS 中独立解出内层 app-64.7z 的 1,718 个文件，路径和摘要均与打包目录一致。产品清单 `9279f29cd8d30eff278fc05b29a4e8574e764cae9004e0a6199314c830feb590` 通过核验，76 个包的 1,484 个文件和 5 个环境脚本与工作树构建一致。此包取代前一份本地测试候选，没有 Authenticode 签名，未发布。
+
+另加默认关闭的 `windows_install`，只能在显式手动选择的 Windows 专项内运行。共享后台进程检查和 Super 操作断言。macOS 下脚本按预期在安装前拒绝并退出 3，源码工作区冷启动、工作流 7 项和根类型检查通过。Windows 安装实测另列。
