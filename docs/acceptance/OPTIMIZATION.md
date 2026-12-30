@@ -1081,3 +1081,11 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - `pnpm run test:engineering` 通过构建及 32 个工程/模型测试文件，219 项通过、19 项按环境或专项跳过。`pnpm run check:product-architecture` 通过 53 项架构检查，新增反例覆盖计划模块的命名空间/默认导入和验证器的私有工作区入口。`node scripts/check-product.mjs`、`node scripts/product-integrity.test.mjs`、`node scripts/product-host-fault.mjs` 和 `pnpm run test:product` 通过，产品测试为 14 个文件通过、1 个按平台跳过，104 项通过、9 项跳过。产品宿主 TypeScript 检查、Biome 检查和 `git diff --check` 通过。
 
 本节点只完成本机短回归和静态边界复核。未重新取得真实供应商自主规划、消费版 Windows、原生 Linux 图形桌面、物理断电、整日运行和签名发行证据。O10 全量完成仍未宣称。
+
+## O10 全仓复验（当前 optimize）
+
+2026-12-30，基于 `1910e7a5f6e56d0b2aae6ff39c8b395521465de8`。在工程验证器和架构反例节点完成后重新运行完整 `pnpm run verify`，命令退出码为 0。
+
+- 本机环境为 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。协议、兼容性、沙盒、运行时、OWA、ARCS、工程、格式、lint、架构、全仓 typecheck/build 均通过。
+- Vitest 结果为 169 个测试文件通过、7 个跳过，1,790 项通过、42 项跳过。运行时、隔离、产品、Web、桌面窗口、默认工作区、Windows 传输和安装候选检查均通过。
+- 本次仍未新增真实供应商自主规划、消费版 Windows、原生 Linux 图形桌面、物理断电、整日长程运行或签名发行证据。全仓 verify 通过只说明当前本机和既有替身/短链覆盖范围，没有替代这些正式门槛。
