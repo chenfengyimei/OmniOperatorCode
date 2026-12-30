@@ -1048,3 +1048,14 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 ### O10-D 文档入链复查
 
 基线上 `pnpm run audit:scope` 核对 82 个组件、81 个包、715 个源码和资源文件、163 个 JSON Schema、67 个锁和基线文件、258 份 Markdown。根据 `node scripts/optimization-audit.mjs --json` 的 references 从中英文 README、AGENTS 和 Wiki 的 README、_Sidebar 逐层遍历至不再增加，覆盖 258 份。仅两个 Wiki 入口没有其他 Markdown 入链，均保留。未发现同时过时、无引用且无历史价值的可移动项。`git check-ignore -v temp/` 命中根忽略规则。引用检查不代表文档中的每个历史结论仍适用于当前分支。
+
+## O08 Windows 冷启动恢复收尾
+
+2026-12-30，基于 `ee6d240413d7f19ebd7a9c14daa11d756634d553`。此前 Windows 受管 Worker 恢复用例在冷启动时可能超过 10 秒，子进程状态尚未返回便被测试装配记为 `status: null`。这属于托管作业的启动时限诊断错误，不能作为 Worker 恢复失败证据。生产恢复路径没有放宽授权租期、工具时限、重试次数或未知效果门禁。
+
+- `tests/runtime/sdk.test.ts` 将 Windows 恢复子进程的等待上限提高到 30 秒，总用例上限提高到 95 秒，并给测试子进程设置 `windowsHide: true`。非 Windows 环境仍保留原等待上限。测试继续拒绝缺少退出码的子进程，并保留两次接管、单次效果和原键核查断言。
+- 本机 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0 连续运行 Worker 崩溃恢复用例五次，均通过。`pnpm run verify` 通过 169 个测试文件、1,790 项，7 个文件、42 项按环境或专项条件跳过。构建、协议、架构、沙盒、运行时、OWA、产品冒烟和默认工作区检查均通过。
+- [Windows 原生专项 52689716361](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52689716361) 成功，AppContainer、PowerShell、默认工作区、占用目录与恢复检查通过。
+- [三平台主矩阵 52689711908](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52689711908) 成功。macOS ARM64、Ubuntu 24.04 x64 和 Windows 2025 x64 均完成冻结安装、全仓验证和独立内核检查。该轮没有把跳过项计为通过，也没有调用付费外部模型。
+
+本节点只修正测试时限和 Windows 隐藏窗口选项，没有改变生产协议、授权、预算、恢复策略或历史快照。消费版 Windows 的第三方安全软件、物理断电、整日持续运行、真实供应商自主规划、原生 Linux 图形桌面和签名发行包仍未在本节点取证，不能据此宣称全量成熟或正式发行完成。
