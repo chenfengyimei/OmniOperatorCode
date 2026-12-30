@@ -1,4 +1,4 @@
-import { hash, must } from '@omnioperator/cp-core';
+import { hash, must, treeDigest } from '@omnioperator/cp-core';
 import {
   repositoryClient,
   type RepositoryCommand,
@@ -95,10 +95,13 @@ export function openTaskWorkbench(input: Options, extra: Omit<Contributions, 'sk
   let accepting = true;
   const options = { ...input, current: () => (accepting ? input.current() : '') };
   const base = createCodingHost(options);
+  const original = treeDigest(input.entries);
   const activeTree = () => {
     if (!accepting || base.inspect().pending.length) return '';
-    const actual = base.candidate().digest;
-    return actual === extra.activeTree() ? actual : '';
+    // The primary developer can advance the shared ledger independently.
+    // Only consult this snapshot's host while it is still the active tree.
+    if (extra.activeTree() !== original) return '';
+    return base.candidate().digest === original ? original : '';
   };
   const skills = input.scope.tools.includes('skill')
     ? discoverSkills(input.scope, input.entries, {

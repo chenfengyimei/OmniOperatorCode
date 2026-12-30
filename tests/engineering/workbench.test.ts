@@ -54,6 +54,7 @@ test.runIf(enabled)(
       ['skills/sample/SKILL.md', skill],
     ];
     const digest = treeDigest(files);
+    let activeDigest = digest;
     let active = true;
     const current = () => (active ? hash(scope) : hash('closed'));
     const host = unwrap(createDevelopmentKernel(f.options, f.plan, (i) => i.scope === current()));
@@ -90,7 +91,7 @@ test.runIf(enabled)(
         },
         {
           allowed: () => active,
-          activeTree: () => digest,
+          activeTree: () => activeDigest,
           mcp: { program: source, server: 'registered.mjs', tool: 'echo', schema: { type: 'object' } },
         },
       );
@@ -131,6 +132,11 @@ test.runIf(enabled)(
       expect(definition?.()).toContain('sum.c');
       expect((await execute('skill', { name: 'sample' }))?.()).toContain(skill);
       expect((await execute('mcp_query', { value: 'approved' }))?.()).toContain('approved');
+      expect(ledger.events().filter((e) => e.kind === 'settled')).toHaveLength(4);
+      activeDigest = hash('new candidate');
+      expect(JSON.parse(symbols?.() ?? 'null')).toMatchObject({ status: 'ok' });
+      expect(symbols?.()).not.toContain('Counter');
+      expect(await execute('symbols', { file: 'sum.c' })).toBeUndefined();
       expect(ledger.events().filter((e) => e.kind === 'settled')).toHaveLength(4);
       active = false;
       expect(() => symbols?.()).toThrow();

@@ -427,6 +427,8 @@ export function workerModel({
           !report && observed && (writable.has(observed.file) || insideCreateRoots(observed.file));
         view.tools = view.tools.filter((tool) => {
           if (report) return false;
+          // Auxiliary bindings can only run against the original tree.
+          if (touched.size && extras.includes(tool.name)) return false;
           if (tool.name === 'edit') return editable;
           if (!simple) return true;
           if (tool.name === 'test') return edited && checked === undefined;

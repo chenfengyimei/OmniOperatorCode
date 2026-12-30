@@ -29,6 +29,8 @@ export OMNI_CONTAINER_FIXTURE="$dir/image.json"
 export OMNI_ENGINEERING_MATRIX=1
 node scripts/product-platform-lab.mjs
 empty_engine
+pnpm exec vitest run tests/engineering/workbench.test.ts
+empty_engine
 image=$(node -p "require(process.argv[1]).image" "$dir/image.json")
 [[ "$image" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 3
 "${engine[@]}" image rm "$image"

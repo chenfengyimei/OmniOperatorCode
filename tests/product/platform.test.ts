@@ -283,7 +283,7 @@ for (const [program, file, original, from, to, args] of fixtures)
         let index = 0,
           failed = false;
         const server = await serve((req, res) => {
-          if (!req.tools)
+          if (!req.tools && !req.messages.some((m) => m.role === 'tool'))
             return sse(
               res,
               answer(
@@ -310,6 +310,10 @@ for (const [program, file, original, from, to, args] of fixtures)
           if (external && index === 2) expect(JSON.stringify(view)).toContain(body);
           if (external && index === 3) expect(view).toBe(tls ? 'verified-hello' : 'hello');
           if (language && index === 2) expect(JSON.stringify(view)).toContain('add');
+          if (action === 'edit') {
+            expect(view).toMatchObject({ file, text: original, expected: 'observed' });
+            expect(view).not.toHaveProperty('digest');
+          }
           if (index === 2 + extra.length)
             failed = view?.status === 'failed' && view?.exit === (file.endsWith('.go') ? 2 : 1);
           if (!action)
@@ -336,7 +340,7 @@ for (const [program, file, original, from, to, args] of fixtures)
                       ? { suite: 'unit' }
                       : action === 'read'
                         ? { file }
-                        : { file, expected: view?.digest, before: from, after: to },
+                        : { file, expected: view.expected, before: from, after: to },
             ),
           };
           return sse(res, frames);
@@ -398,6 +402,25 @@ for (const [program, file, original, from, to, args] of fixtures)
             });
           expect(final.reviews[0]?.tests.map((t) => t.status)).toEqual(['failed', 'passed']);
           expect(final.reviews[0]?.decision.evidence).toHaveLength(external ? 6 : language ? 5 : 4);
+          if (external || language) {
+            // The extra tools are pinned to the pre-edit tree. Keep their
+            // receipts in history without exposing superseded observations.
+            const afterEdit = server.seen.at(-2);
+            const prior = afterEdit?.messages.filter((m) => m.role === 'tool').slice(0, external ? 2 : 1);
+            expect(prior).toHaveLength(external ? 2 : 1);
+            for (const message of prior ?? []) {
+              const receipt = JSON.parse(message.content);
+              expect(receipt).toMatchObject({
+                status: 'ok',
+                digest: expect.stringMatching(/^[a-f0-9]{64}$/),
+              });
+              expect(receipt).not.toHaveProperty('untrustedData');
+            }
+            const names = afterEdit?.tools?.map((tool) => tool.function.name);
+            expect(names).toContain('test');
+            for (const name of ['skill', 'mcp_query', 'symbols', 'definition'])
+              expect(names).not.toContain(name);
+          }
           const tasks = await client.call('tasks.list', { project });
           const workers = await client.call('workers.list', { project });
           expect(tasks).toMatchObject([{ run: r.id, state: 'completed', profile: 'developer' }]);

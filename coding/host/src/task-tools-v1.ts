@@ -79,15 +79,17 @@ export function bindTaskTools(options: Options, ports: Contributions) {
     mcp ? hash([mcp.server, mcp.tool, mcp.schema, treeDigest([[mcp.server, mcp.program]])]) : null,
   ]);
   let open = true;
-  function live(name: Name) {
+  function authorized(name: Name) {
     return (
       open &&
       scope.tools.includes(name) &&
       current() === guard.binding &&
       scope.expires > now() &&
-      ports.activeTree() === original &&
       ports.allowed(name, basis)
     );
+  }
+  function live(name: Name) {
+    return authorized(name) && ports.activeTree() === original;
   }
   const bindings = (Object.keys(specs) as Name[])
     .filter(
@@ -237,13 +239,16 @@ export function bindTaskTools(options: Options, ports: Contributions) {
         read(ref) {
           const r = results.get(ref.key);
           must(
-            live(name) &&
+            authorized(name) &&
               r &&
               r.name === name &&
               r.operationId === ref.operationId &&
               r.digest === ref.digest,
             'STALE',
           );
+          // RT rehydrates earlier calls on every step. The receipt remains
+          // valid after an edit, but its original-tree payload does not.
+          if (ports.activeTree() !== original) return undefined;
           if (r.skill) must(ports.skill?.(r.skill) === r.text, 'STALE');
           return r.text;
         },

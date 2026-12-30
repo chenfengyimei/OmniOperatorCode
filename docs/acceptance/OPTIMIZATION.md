@@ -776,3 +776,13 @@ macOS ARM64 另对 `d53d805` 的 `node scripts/app-package.mjs --dir` 输出做�
 [d53d805 Windows 专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52642755802)在 AppContainer、源码、随包 Edge 旅程和重启检查后，首次进入 Windows 本机 NSIS 制作。工具集 1.2.1 经 `makensis.cmd` 转传带引号的版本和路径参数，NSIS 报命令行第 40 行引号不闭合。安装尚未发生。仅在 Windows 本机生成安装器且未指定自定义工具目录时，使用同一锁定工具集的 `windows/Bin/makensis.exe`。将编译器和附属资源复制到构建临时目录，通过构建器的目录选项查找，保留校验，不修改共享缓存。未改安装器界面、应用或跨平台打包路径。
 
 macOS ARM64 核对 3.12 缓存包，临时副本包含编译器、Include、插件和提升助手，候选与更新 14 项通过。Windows 本机编译和安装需在修正后的托管作业另验。
+
+## O06 与 O10-C 编辑后扩展回执
+
+2026-12-30。[Ubuntu x64 专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52641350288)在产品隔离阶段失败。本机 macOS ARM64、Node 24.16.0、pnpm 11.25.0，从 `931aaf4` 续接。专用 Linux ARM64 客机复现。测试模型把 Worker 看到的 `expected: "observed"` 当成原始文件摘要，并将没有工具的末次报告误判为 Main 规划。改正测试输入后 7 项通过，另 2 项仍失联。客机账本显示技能、MCP 或 clangd 查询后编辑已结算，实际候选已经改变。
+
+RT 历史会再次请求同轮早期结果。工作台原本先拿旧快照核对开发 Worker 已推进的账本，导致下一轮上下文构造失败。现在先查主候选，原树过期时只返回已有回执，不投影正文或再次提供原树专属工具。授权、时效、调用键、操作号及摘要仍分别校验。未变更 RT、CP、PD、WB 和历史兼容锁。回退时同时恢复工具绑定、工作台和模型视图，保留原意图，不重放编辑。
+
+专用客机清单 SHA-256 `1ef4e5f76a02c01e793863fa627e887b27d9de8b5061a3c43296d5bf90071502`。使用本地 SSE 和真实隔离，`OMNI_PRODUCT_BRIDGE=1 OMNI_ENGINEERING_MATRIX=1 OMNI_PRODUCT_DISCONNECT=1 pnpm run product:platform-lab` 9 项通过。核对先失败再通过、变更、停止证据、旧回执没有正文、原键恢复、903 文件增量、撤信和原工作目录不变。另用 `OMNI_MCP_HTTPS=1` 在本地临时证书上复测服务场景 1 项通过，仅一次 tools/call。未访问外部模型。
+
+工程声明 41 组、架构、根类型检查通过。工具、产品、工程回归 304 项通过、28 项按平台跳过。将 Linux 原生工作台的过期投影、撤权和关闭反例加入手动专用 Ubuntu 作业，与产品场景串行，前后检查容器清单。托管 x64 结果另列。
