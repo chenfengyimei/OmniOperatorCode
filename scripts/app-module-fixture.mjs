@@ -106,7 +106,7 @@ export async function openModuleDesktop(root, executable, workspace) {
         const worker = tab.locator('#inspector .pane-worker:visible .worker-chat');
         await worker.locator('.worker-identity').getByTitle(expected.workerId, { exact: true }).waitFor();
         const assignment = worker.locator('[data-turn="' + expected.run + '"]');
-        const report = expected.checkTerminal
+        const report = expected.checkDetails
           ? assignment.locator(':scope > .text')
           : assignment.getByText(expected.report);
         await report.waitFor({ timeout: 12000 });
@@ -115,7 +115,7 @@ export async function openModuleDesktop(root, executable, workspace) {
         const latest = tab.locator('main button.latest');
         if (await latest.isVisible()) await latest.click();
         await answer.scrollIntoViewIfNeeded();
-        if (expected.checkTerminal) await expected.checkTerminal(current, assignment);
+        if (expected.checkDetails) await expected.checkDetails(current, assignment);
         await capture(tab, source + '-restored');
       }
       await checkWeb({ root, workspace, kit, gateway, browser, verify });
@@ -128,7 +128,45 @@ export async function openModuleDesktop(root, executable, workspace) {
       assert(current.trusted && current.revision === info.revision && current.path === workspace);
       return restored.page;
     }
-    return { client, page, project: info.id, trust: info.revision, reopen, close };
+    async function reopenModules(browser, batches, members, capture) {
+      const initial = batches.at(-1);
+      const latest = batches[0];
+      const turn = page.locator('main .chat [data-turn="' + initial.id + '"]');
+      const links = turn.locator('.worker-links button');
+      await links.nth(members.length - 1).waitFor();
+      assert.equal(await links.count(), members.length);
+      const checkEdits = async (assignment, files) => {
+        const toggle = assignment.locator('.tool-disclosure').first();
+        if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+        const edits = assignment.locator('.tool-step').filter({ hasText: '编辑文件' }).locator('bdi');
+        await edits.first().waitFor({ timeout: 10000 });
+        assert.deepEqual([...new Set(await edits.allTextContents())].sort(), [...files].sort());
+      };
+      let report;
+      for (const { workerId, files } of members) {
+        await links.filter({ hasText: workerId.slice(0, 8) }).click();
+        const pane = page.locator('#inspector .pane-worker:visible .worker-chat');
+        await pane.locator('.worker-identity').getByTitle(workerId, { exact: true }).waitFor();
+        const assignment = pane.locator('[data-turn="' + initial.id + '"]');
+        const answer = assignment.locator(':scope > .text');
+        await answer.waitFor();
+        report = await answer.textContent();
+        assert(report.trim());
+        await checkEdits(assignment, files);
+        await pane.locator('.composer textarea:enabled').waitFor();
+      }
+      await capture(page, 'module-workers');
+      return reopen(browser, { session: latest.session, run: latest.id }, '已在当前项目修改', capture, {
+        workerId: members.at(-1).workerId,
+        run: initial.id,
+        async checkDetails(_current, assignment) {
+          assert.equal(await assignment.locator(':scope > .text').textContent(), report);
+          await checkEdits(assignment, members.at(-1).files);
+        },
+        files: batches.length === 1 ? members.flatMap((m) => m.files) : undefined,
+      });
+    }
+    return { client, page, project: info.id, trust: info.revision, reopen, reopenModules, close };
   } catch (error) {
     await close();
     throw error;

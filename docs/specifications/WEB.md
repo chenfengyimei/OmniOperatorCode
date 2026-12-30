@@ -806,6 +806,14 @@ Worker 在提交前发现编辑参数不合要求时，可以根据工具提示�
 
 在语言场景上增加 `OMNI_MODULE_AUTONOMOUS=1`，只说明目标文件与现象，检查模型能否从只读测试推导正确行为。也可单独组合 `OMNI_MODULE_ROUTING=1 OMNI_MODULE_LOCAL_PORT=18080`，用真实本机模型核对多模块分工。驱动检查各批次的 Worker ID、实际变更、最终单测、独立复验、落盘内容、原测试文件及 Main 总结次数。只用可丢弃的测试项目和不要求凭证的本机模型。
 
+打包后可直接在 App 验证真实模型的三模块调度。先核实 `PAIR` 指向专用测试环境，`APP_EXECUTABLE` 为相同构建的可执行文件，本机推理服务已在指定端口监听。脚本会创建新的临时用户档案，等 App 建好默认工作区后再放入前端、后端、图表和现有测试。
+
+```bash
+OMNI_MODULE_ROUTING=1 OMNI_MODULE_LOCAL_PORT=18080 node scripts/web-modules.test.mjs --dedicated-guest "$PAIR" --desktop "$APP_EXECUTABLE"
+```
+
+在 Super 发出一条跨模块请求后，脚本逐一打开三个 Worker，按完整 ID 核对会话和各自的编辑路径。随后在共用 Web 和重启后的 App 检查最后选中的 Worker、回复及文件，确认打开历史不会增加模型请求和写回次数。该样例只包含一个接口单测。三个模块的终值另按实际保存的文件逐个比对。可添加 `OMNI_MODULE_SCREENSHOTS=1` 将临时项目截图保存在本机 `dist` 目录。
+
 验证 Worker 自己使用终端时，在上述 Python 本机模型场景加 `OMNI_MODULE_TERMINAL=1`，与 `OMNI_MODULE_AUTONOMOUS` 分开执行。专用 Linux 客机应提供 Python。浏览器从 Super 输入框提交一次请求，明确由 Worker 在 `backend` 中先查 Python 版本，再修复源码。用例根据 Worker 步骤确认首个工具、工作目录、退出码和执行者，同时核对原测试未改、修复已写回、页面显示项目检查通过、Main 仅总结一次。同一命令追加 `--desktop "$APP_EXECUTABLE"` 可从已打包的 App 发送，再从 Web 和重启后的 App 对照命令详情、两份回复及模型请求次数。普通指定顺序用例另核对首次补丁中的 13、首次失败回执、实际读取的测试内容及后续修复顺序。测试服务仅监听回环地址，建议与全仓构建和其他浏览器测试分开运行。
 
 ### 项目要求独立评审时如何发送

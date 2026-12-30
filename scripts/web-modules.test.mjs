@@ -398,7 +398,7 @@ async function browserTrial() {
   const noise =
     '// ' + 'x'.repeat(many ? 1024 : count === 301 ? 18000 : count === 4096 ? 9300 : 24000) + '\n';
   const desktop = process.argv[4] === '--desktop' ? process.argv[5] : undefined;
-  if (desktop) assert(dedicated && !routing && !large && (terminal || (!language && !localPort)));
+  if (desktop) assert(dedicated && !large && (routing ? !!localPort : terminal || (!language && !localPort)));
   if (dedicated) {
     assert(installation && !process.env.CI && !process.send && process.argv.length === (desktop ? 6 : 4));
   } else assert.equal(process.argv.length, 2, 'Expected --dedicated-guest <pair> [--desktop <executable>]');
@@ -1277,13 +1277,14 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     await once(server, 'listening');
     if (desktop) mkdirSync(root, { mode: 0o700 });
     else for (const dir of [path, guest]) mkdirSync(dir, { mode: 0o700 });
-    if (routing) {
+    const seedModules = () => {
       for (const file of areas) {
         mkdirSync(join(path, file.slice(0, file.lastIndexOf('/'))), { recursive: true });
-        writeFileSync(join(path, file), seed);
+        writeFileSync(join(path, file), seed, { flag: 'wx' });
       }
-      writeFileSync(join(path, companion), suiteBody);
-    }
+      writeFileSync(join(path, companion), suiteBody, { flag: 'wx' });
+    };
+    if (routing && !desktop) seedModules();
     const seedLanguage = () => {
       mkdirSync(join(path, 'backend'));
       writeFileSync(join(path, code), source, { flag: 'wx' });
@@ -1326,6 +1327,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       ({ client, page, project, trust } = installed);
       // The app creates and verifies its empty default workspace first.
       if (terminal) seedLanguage();
+      if (routing) seedModules();
     } else {
       client = await connect({ root, start: false });
       web = await startWeb({ root, assets: resolve('interfaces/cli/dist/web') });
@@ -1565,9 +1567,20 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       }
       assert.deepEqual(files.sort(), [...areas].sort());
       if (localPort) {
+        if (installed) {
+          const { bridges } = await opened.inspect();
+          assert(bridges.length && bridges.every((b) => b.verified));
+          const settled = requests;
+          page = await installed.reopenModules(browser, batches, team.members, capture);
+          assert.equal(requests, settled, 'Opening a saved module ran the model again');
+          assert.deepEqual((await opened.inspect()).bridges, bridges);
+          for (const file of areas) assert.equal(disk(file), seed.replace('12', '76'));
+          assert.equal(disk(companion), suiteBody);
+        }
         await capture(page, 'routing');
         console.log(
-          'Chromium Super, dedicated Linux guest, real local inference: three module Workers, rechecked and saved.',
+          (desktop ? 'Packaged Electron' : 'Chromium') +
+            ' Super, dedicated Linux guest, real local inference: three module Workers, rechecked and saved.',
           batches.length,
           'batches',
           checks,
@@ -1669,7 +1682,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
               workerId,
               run: job.id,
               files: [code],
-              checkTerminal,
+              checkDetails: checkTerminal,
             });
             assert.deepEqual((await opened.inspect()).bridges, bridges);
             assert.equal(requests, settled);
