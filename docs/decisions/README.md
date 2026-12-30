@@ -2114,3 +2114,12 @@ CP12 固定参数按文件路径运行 `node --test`。客机先执行原有检�
 - **范围**　仅在桌面选择启动目录时，对只读的项目列表及状态查询收到 UNAVAILABLE 后等待 100 毫秒，再查一次。同一条连接中的发送规则仍由 ADR-394 约束。创建目录、打开项目、授信和其他业务写入不重发。
 - **结果**　原项目状态仍未确定时，优先使用已核对的其他受信项目，没有可用项目则进入现有离线入口。明确撤权、原位置被占用和路径替换仍使用原规则。目录标记不能授信。
 - **回退**　仅回退桌面网关的目录选择逻辑，保留本机档案。无 PD、WB、SDK 或数据格式变更。
+
+## ADR-396 工程计划职责拆分与受信入口复验
+
+2026-12-30。`product/composition/src/engineering.ts` 同时承载计划构造、候选绑定、隔离装配和执行循环，职责耦合增加了后续重构的回归面。计划逻辑可以独立提取，但其中的治理和隔离子入口属于产品宿主的受信边界，不能因文件拆分而变成普通产品模块可用的能力。
+
+- **决定**　将计划构造提取到同一 product-host 包的 `engineering-plan.ts`，由原入口继续导出 `prepareBuild`、`checkReference`、`inputBinding`、`outputBinding` 和 `Plan`。不新增公开协议，不复制会话、授权、预算或候选状态。
+- **边界**　静态架构检查将 `engineering-plan.ts` 作为原工程装配的受信计划拆分，但只允许具名的 `discoverSuites`、`bindingOf`、`describeContent`、`manifestDigest` 和类型 `ExecutionRef`。`openContent`、`proposeIntegration`、命名空间导入、默认导入及其他治理或执行入口均拒绝。执行装配、宿主资源和写回仍归 `engineering.ts`。
+- **兼容与回退**　调用方继续使用原模块导出，公开 Schema、存储格式、审批、预算、隔离证明和历史记录不变。回退时同步恢复计划文件、依赖检查、测试和依赖表，不能只删除拆分模块而保留新的允许边。
+- **验证**　`check:arch`、架构正反例、产品架构、产品完整性、宿主故障、product-host typecheck/build、工程/产品/OWA/Web 局部回归和 Web smoke 均通过。真实供应商、三平台原生桌面和整日运行不由本 ADR 代替。

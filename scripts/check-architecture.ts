@@ -198,6 +198,36 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       })
     );
   }
+  function onlyPlanIsolation(node: ts.Node) {
+    if (!ts.isImportDeclaration(node) || node.importClause?.name) return false;
+    const bindings = node.importClause?.namedBindings;
+    return (
+      bindings &&
+      ts.isNamedImports(bindings) &&
+      bindings.elements.length > 0 &&
+      bindings.elements.every((entry) => {
+        const name = (entry.propertyName ?? entry.name).text;
+        return (
+          name === 'bindingOf' ||
+          name === 'describeContent' ||
+          name === 'manifestDigest' ||
+          (name === 'ExecutionRef' && (entry.isTypeOnly || node.importClause?.isTypeOnly))
+        );
+      })
+    );
+  }
+  function onlyPlanGovernance(node: ts.Node) {
+    if (!ts.isImportDeclaration(node) || node.importClause?.name) return false;
+    const bindings = node.importClause?.namedBindings;
+    const named = bindings && ts.isNamedImports(bindings) ? bindings : undefined;
+    const entry = named?.elements[0];
+    return (
+      named &&
+      named.elements.length === 1 &&
+      entry &&
+      (entry.propertyName ?? entry.name).text === 'discoverSuites'
+    );
+  }
   function portalImport(node: ts.Node) {
     if (!ts.isImportDeclaration(node) || node.importClause?.name) return false;
     const bindings = node.importClause?.namedBindings;
@@ -347,7 +377,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         ['coding-pack', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/coding-pack/governance-v1' &&
         local(target) === 'coding/pack/src/governance-v1.ts' &&
-        (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
+        (layer.name === 'tests' ||
+          local(file) === 'product/composition/src/engineering.ts' ||
+          (local(file) === 'product/composition/src/engineering-plan.ts' && onlyPlanGovernance(node)))) ||
       (spec === '@omnioperator/coding-pack/context-v1' &&
         local(target) === 'coding/pack/src/context-v1.ts' &&
         layer.name === 'tests') ||
@@ -524,6 +556,7 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         local(target) === 'protocols/src/isolation-v4.ts' &&
         (layer.name === 'tests' ||
           local(file) === 'product/composition/src/engineering.ts' ||
+          (local(file) === 'product/composition/src/engineering-plan.ts' && onlyPlanIsolation(node)) ||
           (local(file) === 'product/composition/src/verification.ts' && onlyBinding(node)))) ||
       (spec === '@omnioperator/protocols/app-host-v1' &&
         local(target) === 'protocols/src/app-host.ts' &&

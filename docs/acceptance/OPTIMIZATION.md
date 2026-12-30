@@ -1053,9 +1053,20 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 
 2026-12-30，基于 `ee6d240413d7f19ebd7a9c14daa11d756634d553`。此前 Windows 受管 Worker 恢复用例在冷启动时可能超过 10 秒，子进程状态尚未返回便被测试装配记为 `status: null`。这属于托管作业的启动时限诊断错误，不能作为 Worker 恢复失败证据。生产恢复路径没有放宽授权租期、工具时限、重试次数或未知效果门禁。
 
-- `tests/runtime/sdk.test.ts` 将 Windows 恢复子进程的等待上限提高到 30 秒，总用例上限提高到 95 秒，并给测试子进程设置 `windowsHide: true`。非 Windows 环境仍保留原等待上限。测试继续拒绝缺少退出码的子进程，并保留两次接管、单次效果和原键核查断言。
+- `tests/runtime/sdk.test.ts` 将恢复子进程的等待上限统一提高到 30 秒，总用例上限提高到 95 秒，并给测试子进程设置 `windowsHide: true`。测试继续拒绝缺少退出码的子进程，并保留两次接管、单次效果和原键核查断言。
 - 本机 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0 连续运行 Worker 崩溃恢复用例五次，均通过。`pnpm run verify` 通过 169 个测试文件、1,790 项，7 个文件、42 项按环境或专项条件跳过。构建、协议、架构、沙盒、运行时、OWA、产品冒烟和默认工作区检查均通过。
 - [Windows 原生专项 52689716361](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52689716361) 成功，AppContainer、PowerShell、默认工作区、占用目录与恢复检查通过。
 - [三平台主矩阵 52689711908](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52689711908) 成功。macOS ARM64、Ubuntu 24.04 x64 和 Windows 2025 x64 均完成冻结安装、全仓验证和独立内核检查。该轮没有把跳过项计为通过，也没有调用付费外部模型。
 
 本节点只修正测试时限和 Windows 隐藏窗口选项，没有改变生产协议、授权、预算、恢复策略或历史快照。消费版 Windows 的第三方安全软件、物理断电、整日持续运行、真实供应商自主规划、原生 Linux 图形桌面和签名发行包仍未在本节点取证，不能据此宣称全量成熟或正式发行完成。
+
+## O10-A 工程计划职责拆分与受信入口复验
+
+2026-12-30，基于 `3e72becbef21c2e3e4abad4021afb9d35e0daae5`。见 [ADR-396](../decisions/README.md#adr-396-工程计划职责拆分与受信入口复验)。本节点只在 `optimize` 上整理 `product/composition/src/engineering.ts` 的计划构造职责，没有改变公开协议、审批、预算、隔离、候选或写回语义。
+
+- 将计划目标选择、输入恢复、测试套件选择、候选摘要绑定和 `Plan` 类型提取到 `product/composition/src/engineering-plan.ts`。工程执行入口继续从 `engineering.ts` 导出原有函数，调用者无需迁移。原文件由 1,409 行降至 1,164 行，新增模块约 259 行，未复制状态机或持久化事实。
+- 受信导入边界同步到架构检查和依赖表。计划模块只能按具名方式使用 `discoverSuites`、`bindingOf`、`describeContent`、`manifestDigest` 及类型 `ExecutionRef`，明确拒绝 `proposeIntegration`、`openContent` 和其他非计划入口。正反例纳入 `tests/architecture/dependencies.test.ts`。
+- `pnpm run check:arch` 通过，架构覆盖 82 层、81 个包、748 个文件。`pnpm run check:product-architecture`、`node scripts/check-product.mjs`、`node scripts/product-integrity.test.mjs`、`node scripts/product-host-fault.mjs` 通过。产品宿主 typecheck/build、工程/产品/OWA/Web 7 个回归文件共 142 项通过、3 项按环境跳过。
+- `pnpm run test:web-main`、`pnpm run test:web-modules`、`pnpm run check:web`、`pnpm run web:smoke` 和 `pnpm run test:web-arcs` 通过。Web 模块恢复、契约、工具链、Worker 路由和协作检查均未发现计划拆分引入的断链。验证使用本机回环模型、合成执行端和临时工程，未把它们计为真实供应商或三平台原生证据。
+
+本节点未宣称 O10 全量完成。真实外部供应商自主规划、整日运行、物理断电、原生 Linux 图形桌面、消费版 Windows 安全软件组合和正式签名发行仍按 O10-C/O10-D 风险登记保留。

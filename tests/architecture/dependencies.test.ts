@@ -640,6 +640,8 @@ test('product clients cannot acquire a host or private kernel, lower layers cann
     'coding/pack/src/governance-v1.ts': 'export {}',
     'product/composition/src/engineering.ts':
       "import '@omnioperator/owa-composition/control-v1';import '@omnioperator/protocols/isolation-v4';import '@omnioperator/coding-pack/workbench-v1';import '@omnioperator/coding-pack/governance-v1';",
+    'product/composition/src/engineering-plan.ts':
+      "import {type ExecutionRef,bindingOf,describeContent,manifestDigest} from '@omnioperator/protocols/isolation-v4';import {discoverSuites} from '@omnioperator/coding-pack/governance-v1';",
     'arcs/sdk/src/index.ts': 'export {}',
     'product/composition/src/collaboration.ts': "import '@omnioperator/arcs-sdk';",
     'product/contracts/src/collaboration.ts': 'export {}',
@@ -666,6 +668,8 @@ test('product clients cannot acquire a host or private kernel, lower layers cann
     'product/composition/src/raw-arcs.ts': "import '@omnioperator/arcs-sdk';",
     'interfaces/api/src/operator.ts': "import '@omnioperator/product-sdk/operator-v1';",
     'product/composition/src/extension.ts': "import '@omnioperator/coding-pack/workbench-v1';",
+    'product/composition/src/engineering-plan-leak.ts':
+      "import {openContent} from '@omnioperator/protocols/isolation-v4';import {proposeIntegration} from '@omnioperator/coding-pack/governance-v1';",
     'owa/core/src/back.ts': "import '../../../interfaces/sdk/src/index.js'",
   });
   expect(bad.status).toBe(1);
