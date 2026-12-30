@@ -2131,4 +2131,4 @@ CP12 固定参数按文件路径运行 `node --test`。客机先执行原有检�
 - **决定**　将工程验证器提取到 `product/composition/src/engineering-validator.ts`。模块只负责 `Validator.verify` 的回执匹配、停止证明、候选恢复完整性、干预条件、`recordReview` 审核事实以及无进展和失败结果。所有运行状态通过显式窄回调注入，原入口继续创建任务、分配 Worker、装配隔离、持有候选库和维护授权。
 - **边界**　验证器只能接收只读主机查询、已授权候选恢复回调、已发行操作和停止证明回调。它不得导入 `engineering-host/workspace-v1`，不得创建 OWA 调度器、K16 句柄、审批票据或新的持久化状态机。任何回执缺失、顺序错误、未知效果、候选摘要不一致或目标无进展仍抛出原有 `REVIEW`/`DENIED` 结果。
 - **兼容与回退**　不新增公开协议，不改变 PD、OW、SB、WB、候选格式、审批、预算或历史回执。回退时需同时恢复 `engineering.ts` 的内联验证器、依赖检查和对应测试，不得单独删除新模块或将其保留为旁路入口。
-- **验证**　`pnpm run test:engineering`、`pnpm run check:product-architecture`、产品完整性、宿主故障、产品测试、产品宿主 typecheck/build、Biome 和范围审计通过。真实供应商、真实隔离、整日运行、物理断电和三平台原生证据仍按 O10-C 单列。
+- **验证**　`pnpm run test:engineering`、`pnpm run check:product-architecture`、产品完整性、宿主故障、产品测试、产品宿主 typecheck/build、Biome 和范围审计通过。架构反例覆盖计划模块的命名空间/默认导入和验证器的私有工作区入口。真实供应商、真实隔离、整日运行、物理断电和三平台原生证据仍按 O10-C 单列。

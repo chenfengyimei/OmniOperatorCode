@@ -691,6 +691,31 @@ test('product clients cannot acquire a host or private kernel, lower layers cann
     '[private] product/composition/src/extension',
   ])
     expect(bad.stderr).toContain(marker);
+
+  const planNamespace = await check({
+    ...files,
+    'product/composition/src/engineering-plan.ts':
+      "import * as isolation from '@omnioperator/protocols/isolation-v4'; import {discoverSuites} from '@omnioperator/coding-pack/governance-v1'; export {isolation};",
+  });
+  expect(planNamespace.status).toBe(1);
+  expect(planNamespace.stderr).toContain('product/composition/src/engineering-plan.ts');
+
+  const planDefault = await check({
+    ...files,
+    'product/composition/src/engineering-plan.ts':
+      "import isolation from '@omnioperator/protocols/isolation-v4'; export {isolation};",
+  });
+  expect(planDefault.status).toBe(1);
+  expect(planDefault.stderr).toContain('product/composition/src/engineering-plan.ts');
+
+  const validatorWorkspace = await check({
+    ...files,
+    'coding/host/src/workspace-v1.ts': 'export {}',
+    'product/composition/src/engineering-validator.ts':
+      "import '@omnioperator/engineering-host/workspace-v1';",
+  });
+  expect(validatorWorkspace.status).toBe(1);
+  expect(validatorWorkspace.stderr).toContain('product/composition/src/engineering-validator.ts');
 });
 
 test('the browser accepts UI imports and rejects platform and privileged SDK entry points', async () => {

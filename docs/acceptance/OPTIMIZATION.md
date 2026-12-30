@@ -1078,6 +1078,6 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 将工程 Worker 的回执匹配、停止证明、候选恢复完整性、干预核对、变更审核事实和失败/无进展结案提取到 `product/composition/src/engineering-validator.ts`。执行入口只注入窄回调，候选私有存储、隔离句柄、调度和授权仍由 `engineering.ts` 持有。
 - 验证器不能直接导入私有 `workspace-v1`，不能创建第二个调度器或重新签发授权。所有结果仍按原运行号、分配、操作键、候选摘要和停止证据核对。拒绝、未知效果和缺证路径保持原语义。
 - `engineering.ts` 从 1,163 行降至 1,022 行，新增验证器 270 行。`pnpm run audit:scope` 实测为 82 层、81 个包、716 个源码、116,951 行、163 个 Schema、67 个锁文件和 258 份 Markdown。
-- `pnpm run test:engineering` 通过构建及 32 个工程/模型测试文件，219 项通过、19 项按环境或专项跳过。`pnpm run check:product-architecture` 通过 53 项架构检查。`node scripts/check-product.mjs`、`node scripts/product-integrity.test.mjs`、`node scripts/product-host-fault.mjs` 和 `pnpm run test:product` 通过，产品测试为 14 个文件通过、1 个按平台跳过，104 项通过、9 项跳过。产品宿主 TypeScript 检查、Biome 检查和 `git diff --check` 通过。
+- `pnpm run test:engineering` 通过构建及 32 个工程/模型测试文件，219 项通过、19 项按环境或专项跳过。`pnpm run check:product-architecture` 通过 53 项架构检查，新增反例覆盖计划模块的命名空间/默认导入和验证器的私有工作区入口。`node scripts/check-product.mjs`、`node scripts/product-integrity.test.mjs`、`node scripts/product-host-fault.mjs` 和 `pnpm run test:product` 通过，产品测试为 14 个文件通过、1 个按平台跳过，104 项通过、9 项跳过。产品宿主 TypeScript 检查、Biome 检查和 `git diff --check` 通过。
 
 本节点只完成本机短回归和静态边界复核。未重新取得真实供应商自主规划、消费版 Windows、原生 Linux 图形桌面、物理断电、整日运行和签名发行证据。O10 全量完成仍未宣称。
