@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { gateway } from '@omnioperator/rt-gateway';
+import { continuationReady, renewContinuation } from '@omnioperator/rt-budget/continuation-v1';
+import { callFacts } from '@omnioperator/rt-contracts/facts-v1';
 import { Runner } from '@omnioperator/rt-loop';
 import { memory, sqlite } from '@omnioperator/rt-persistence';
 import { Book, claim, enqueue, fresh, get, move } from '@omnioperator/rt-session';
@@ -23,7 +25,11 @@ import {
   tool,
 } from './fixtures.ts';
 
-function managedRun(overrides: Partial<typeof limits> = {}, deadline = 100) {
+function managedRun(
+  overrides: Partial<typeof limits> = {},
+  deadline = 100,
+  batches = [{ size: 1, settledAt: 11 }],
+) {
   let now = 0;
   const segment = { ...limits, runMs: 10, stepMs: 10, requestMs: 10, steps: 1, tools: 1, ...overrides };
   const grant = {
@@ -44,7 +50,8 @@ function managedRun(overrides: Partial<typeof limits> = {}, deadline = 100) {
   const feed = new Feed((after, limit) => store.events(session.id, after, limit));
   const runId = hash([session.id, grant.assignmentId]);
   let attempt = 0;
-  const responses = [calls('read'), answer('continued')];
+  const deadlines: number[] = [];
+  let decision = 0;
   const clock = {
     now: () => now,
     after(ms: number, fn: () => void) {
@@ -57,7 +64,14 @@ function managedRun(overrides: Partial<typeof limits> = {}, deadline = 100) {
     clock,
     feed,
     gateway: gateway(
-      mock(() => responses.shift() ?? answer('extra')),
+      mock(() => {
+        deadlines.push(get(book.read(), runId).deadline);
+        const batch = batches[decision++];
+        if (!batch) return answer('continued');
+        return calls(...Array<string>(batch.size).fill('read')).map((frame) =>
+          frame.kind === 'call' ? { ...frame, arguments: JSON.stringify({ page: decision }) } : frame,
+        );
+      }),
       { binding: 'fixture', allow: () => true },
     ),
     id: () => 'a' + ++attempt,
@@ -69,16 +83,20 @@ function managedRun(overrides: Partial<typeof limits> = {}, deadline = 100) {
     },
     catalog: new Catalog([
       {
-        spec: { ...tool, name: 'read' },
+        spec: {
+          ...tool,
+          parameters: JSON.stringify({
+            type: 'object',
+            properties: { page: { type: 'integer' } },
+            additionalProperties: false,
+          }),
+        },
         workspace: grant.workspaceBinding,
         identity: 'test',
         mode: 'read',
         port: {
           async submit(_key, id) {
-            // The first operation is fully settled after the first segment's
-            // deadline. The next segment must use the assignment lease, not the
-            // expired local window.
-            now = 11;
+            now = batches[decision - 1]?.settledAt ?? now;
             return settled(id);
           },
           async inspect(_key, id) {
@@ -98,6 +116,7 @@ function managedRun(overrides: Partial<typeof limits> = {}, deadline = 100) {
     }),
   });
   return {
+    deadlines,
     runner,
     book,
     store,
@@ -110,6 +129,108 @@ function managedRun(overrides: Partial<typeof limits> = {}, deadline = 100) {
     },
   };
 }
+
+test.each([
+  { steps: 2, tools: 10 },
+  { steps: 10, tools: 2 },
+])('a new segment keeps its deadline between boundaries (%o)', async (window) => {
+  const f = managedRun(
+    window,
+    100,
+    [1, 2, 3, 4, 5].map((settledAt) => ({ size: 1, settledAt })),
+  );
+  try {
+    f.runner.submit('continue');
+    await f.runner.idle();
+    expect(f.run().view).toMatchObject({ state: 'completed', step: 6 });
+    expect(f.deadlines).toEqual([10, 10, 12, 12, 14, 14]);
+    expect(f.run().intents).toHaveLength(5);
+  } finally {
+    await f.close();
+  }
+});
+
+test('a late receipt inside the second segment cannot borrow another window', async () => {
+  const f = managedRun(
+    { steps: 2, tools: 10 },
+    100,
+    [1, 2, 12].map((settledAt) => ({ size: 1, settledAt })),
+  );
+  try {
+    f.runner.submit('continue');
+    await f.runner.idle();
+    expect(f.run().view).toMatchObject({ state: 'failed', reason: 'TIMEOUT', step: 3 });
+    expect(f.deadlines).toEqual([10, 10, 12]);
+    expect(f.run().intents.every((item) => item.state === 'settled')).toBe(true);
+  } finally {
+    await f.close();
+  }
+});
+
+test('an indivisible batch that crosses the boundary occupies the new tool window once', async () => {
+  const f = managedRun(
+    { steps: 10, tools: 3 },
+    100,
+    [2, 2, 1, 1].map((size, i) => ({ size, settledAt: i + 1 })),
+  );
+  try {
+    f.runner.submit('continue');
+    await f.runner.idle();
+    expect(f.run().view).toMatchObject({ state: 'completed', step: 5 });
+    expect(f.deadlines).toEqual([10, 10, 11, 13, 13]);
+    expect(f.run().intents).toHaveLength(6);
+  } finally {
+    await f.close();
+  }
+});
+
+test('incomplete or reordered facts cannot grant another deadline after a restart', async () => {
+  const f = managedRun({ steps: 4, tools: 2 }, 100, [
+    { size: 1, settledAt: 1 },
+    { size: 1, settledAt: 2 },
+  ]);
+  try {
+    f.runner.submit('continue');
+    await f.runner.idle();
+    const data = f.book.read();
+    const run = get(data, f.runId);
+    const config = { definition, price, limits: run.limits, continueOnLimit: true };
+    // Restore the point after the second settled tool, before the answer.
+    run.view = { ...run.view, state: 'running', step: 2 };
+    run.deadline = 10;
+    const facts = callFacts(run) ?? [];
+    expect(facts).toHaveLength(2);
+    expect(continuationReady(data, run, config, 11, facts)).toBe(true);
+    for (const incomplete of [undefined, facts.slice(1), [...facts].reverse()]) {
+      expect(continuationReady(data, run, config, 11, incomplete)).toBe(false);
+      expect(renewContinuation(data, run, config, 11, incomplete)).toBe(false);
+      expect(run.deadline).toBe(10);
+    }
+  } finally {
+    await f.close();
+  }
+});
+
+test('the last step of a window cannot extend the deadline when it submits a fitting batch', async () => {
+  const f = managedRun(
+    { steps: 2, tools: 2 },
+    100,
+    [1, 2, 3, 4].map((settledAt) => ({ size: 1, settledAt })),
+  );
+  try {
+    f.runner.submit('continue');
+    await f.runner.idle();
+    const run = f.run();
+    const config = { definition, price, limits: run.limits, continueOnLimit: true };
+    run.view = { ...run.view, state: 'running', step: 4 };
+    run.intents.pop();
+    run.deadline = 12;
+    expect(renewContinuation(f.book.read(), run, config, 3, callFacts(run)?.slice(0, 3), 1)).toBe(true);
+    expect(run.deadline).toBe(12);
+  } finally {
+    await f.close();
+  }
+});
 
 test('managed continuation renews an expired segment after a settled tool window', async () => {
   const f = managedRun();

@@ -20,12 +20,7 @@ import { get, head, move, enqueue, claim, discard, type Emit } from '@omnioperat
 import type { Feed } from '@omnioperator/rt-events';
 import { projectRun } from '@omnioperator/rt-tools/projection-v3';
 import type { Catalog } from '@omnioperator/rt-tools';
-import {
-  continuationNeeded,
-  continuationReady,
-  renewContinuation,
-  toolWindowExceeded,
-} from '@omnioperator/rt-budget/continuation-v1';
+import { continuationReady, renewContinuation } from '@omnioperator/rt-budget/continuation-v1';
 import { remaining, totals } from '@omnioperator/rt-budget';
 import { finishFailure } from './failure.js';
 import { context, requestSize } from '@omnioperator/rt-context';
@@ -156,7 +151,7 @@ export class Runner {
     const deadline =
       r.pending || awaitingDecision(r)
         ? Math.min(r.deadline, r.stepDeadline)
-        : r.deadline <= now && d.assignment && continuationReady(d, r, config, now)
+        : r.deadline <= now && d.assignment && continuationReady(d, r, config, now, callFacts(r))
           ? d.assignment.deadline
           : r.deadline;
     if (deadline <= now || slot.take(() => this.wake())) return false;
@@ -218,9 +213,8 @@ export class Runner {
   }
   // Only a trusted managed binding can renew execution windows. Recheck
   // settled facts here, never catch unrelated BUDGET faults or retry a call.
-  #renew(d: Journal, r: RunRecord, beyondWindow: boolean) {
-    if (!beyondWindow) return false;
-    return renewContinuation(d, r, this.#o.config, this.#o.clock.now());
+  #renew(d: Journal, r: RunRecord, proposed = 0) {
+    return renewContinuation(d, r, this.#o.config, this.#o.clock.now(), callFacts(r), proposed);
   }
   #batch(current: RunRecord, lookup?: import('@omnioperator/rt-contracts').FaultCode) {
     return runBatch(current, lookup, {
@@ -245,7 +239,7 @@ export class Runner {
       move(r, 'running');
       claim(d, r);
       if (afterSummary) remaining(r, clock.now());
-      else beginStep(r, clock.now(), this.#renew(d, r, continuationNeeded(r)));
+      else beginStep(r, clock.now(), this.#renew(d, r));
       emit(id, 'state');
       return { d, afterSummary };
     });
@@ -413,7 +407,7 @@ export class Runner {
         let intents: ToolIntent[] | undefined;
         try {
           intents = catalog.plan(message.calls, definition.tools, id, run.view.step);
-          admitBatch(run, intents.length, this.#renew(data, run, toolWindowExceeded(run, intents.length)));
+          admitBatch(run, intents.length, this.#renew(data, run, intents.length));
         } catch (error) {
           const code = codeOf(error);
           recordCalls(run, message.calls, definition.tools, { code, error });

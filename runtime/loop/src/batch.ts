@@ -1,5 +1,5 @@
 import { toolFaultOf } from '@omnioperator/rt-contracts/tool-fault-v1';
-import { recordCleanup } from '@omnioperator/rt-contracts/facts-v1';
+import { callFacts, recordCleanup } from '@omnioperator/rt-contracts/facts-v1';
 import { continuationReady } from '@omnioperator/rt-budget/continuation-v1';
 import { totals } from '@omnioperator/rt-budget';
 import { requiredSteps, type ExecutionConfig } from '@omnioperator/rt-contracts/tool-policy-v1';
@@ -167,7 +167,7 @@ export async function runBatch(
       if (r.view.state !== 'cancelling') move(r, 'cancelling');
       move(r, 'cancelled');
       discard(d, r);
-    } else if (expired() && !continuationReady(d, r, config, clock.now())) {
+    } else if (expired() && !continuationReady(d, r, config, clock.now(), callFacts(r))) {
       move(r, 'failed', 'TIMEOUT');
       discard(d, r);
     } else {

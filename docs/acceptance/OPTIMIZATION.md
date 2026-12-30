@@ -529,6 +529,16 @@
 - `pnpm --filter @omnioperator/rt-loop... run typecheck`、构建、`node scripts/check-runtime.mjs`、架构检查和 `tests/runtime/loop.test.ts`、`tests/runtime/recovery.test.ts`、`tests/runtime/managed.test.ts`、`tests/runtime/continuation.test.ts` 共 96 项通过。
 - 本节点只验证本机回环模型、合成工具端口和持久化替身。真实供应商、三平台原生组合和整日持续运行仍未取证。
 
+## O10-B 跨段本地时限与批次事实
+
+2026-12-30，复核 [ADR-370](../decisions/README.md#adr-370-受管-worker-的分段续接) 后发现，Runner 在完成第一段后会把下一段的本地截止时间继续向后推移，且从持久记录恢复时没有按调用所在步骤重建工具窗口。这样会让已经超过当前段时限的模型步骤继续执行，也会让工具窗口边界依赖累计调用数，导致长任务在不同批次形状下结果不一致。
+
+- `runtime/budget/continuation-v1.ts` 现在按持久的调用事实和步骤重建当前段。已结算批次只能在真正跨过步数或工具边界时建立一次新的本地 `runMs`，段内后续步骤沿用该截止时间，不会再次续租。缺少完整调用事实时保持保守，不释放未知窗口。
+- `Runner` 和批次模块将同一份调用事实传给边界判定。模型或工具回执仍按原键核查，未知费用和未知效果仍阻塞续接。兼容入口保留旧的累计提示函数，但生产循环不再用累计总量代替当前段判断。
+- 基线 `c25c8b7` 的 134 项局部检查通过。新增 4 项在修改前均失败，覆盖连续两个短段、工具窗口短于步数窗口、第二段迟到回执和不可拆分的批次。初修后本机 `verify` 通过 1,770 项、跳过 42 项。再用两项反例复现并修正缺失或乱序事实、最后一步刚好填满窗口时提前续租。最终 `pnpm exec vitest run tests/runtime tests/owa` 通过 490 项、跳过两个崩溃专项。`test:web-modules` 通过，同一 Super 复用三个 Worker，HTTP、DOM 和 SVG 的订单数由 12 变为 76。`pnpm --filter @omnioperator/rt-budget --filter @omnioperator/rt-loop run build`、类型检查、格式、lint、架构检查、`check-runtime` 和 `git diff --check` 通过。
+
+本节点使用 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、本机脚本模型、临时 SQLite、内存存储和合成工具端口。真实供应商、系统休眠、整日运行、真实隔离和三平台原生组合仍未取证。
+
 ## O10-B 基础 Worker 失败重试与释放
 
 在 O10-B 的长程复核中，基础 `WorkerHost` 的异步启动失败会把一次拒绝永久留在句柄上，重试同一任务只能继续收到旧错误。已结案句柄关闭后，宿主还保留本地 Worker ID 和 claim，跨关闭恢复时会误报冲突。观察端异常也不能被当成空闲，否则会和未核对的运行重叠。
