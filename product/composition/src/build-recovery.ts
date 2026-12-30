@@ -118,10 +118,16 @@ export function checkpointRunRequiresRecovery(db: Journal, run: ProductRun) {
   );
 }
 
-export function checkpointFilter(db: Journal) {
+export function checkpointFilter(db: Journal, trust?: number) {
   return (row: { id: string; state: string }) => {
     const run = db.get<ProductRun>('run', row.id);
-    return !!run && ['running', 'review'].includes(row.state) && checkpointRunRequiresRecovery(db, run);
+    const binding = trust === undefined ? undefined : db.get<{ trust?: number }>('binding', row.id);
+    return (
+      !!run &&
+      (trust === undefined || binding?.trust === trust) &&
+      ['running', 'review'].includes(row.state) &&
+      checkpointRunRequiresRecovery(db, run)
+    );
   };
 }
 

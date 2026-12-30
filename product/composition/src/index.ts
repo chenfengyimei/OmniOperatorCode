@@ -382,7 +382,10 @@ export function projectHost(root: string, directory: string, initial: ProductPro
             : null,
       };
     }
-    if (m === 'project.checkpoint') return db.checkpoint(checkpointFilter(db));
+    if (m === 'project.checkpoint') {
+      requireThat(p.trusted, 'DENIED');
+      return db.checkpoint(checkpointFilter(db, p.revision));
+    }
     if (m === 'tasks.list') return runs.tasks();
     if (m === 'workers.list') return runs.workers();
     throw Error('DENIED');

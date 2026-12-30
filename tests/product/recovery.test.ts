@@ -48,6 +48,7 @@ test('inspection keeps receipt channels private and excludes retired grants with
       expect(JSON.stringify(view)).not.toContain(old);
       await project.trust(false);
       expect(await project.inspect()).toMatchObject({ operations: [], unresolved: [], checkpoint: null });
+      await expect(project.checkpoint()).rejects.toThrow('DENIED');
     } finally {
       await host.close();
     }
