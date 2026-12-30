@@ -707,9 +707,17 @@ WB 1.36 下单条消息或草稿最多 32,768 个 Unicode 码点。发送前仍�
 
 ### 查看隔离命令
 
-在自动配置的代码项目里，打开开发 Worker 的工具列表，展开「运行 Bash 命令」可以查看命令和退出码。工作目录为本次授权的候选副本，命令内创建的临时文件在执行后丢弃。需要保存的源码由 Worker 用编辑和新建工具提交。只有独立检查和交付回执才能证明项目已保存。普通 Chat、主会话、复验与手工配置没有本工具。
+在自动配置的代码项目里，打开开发 Worker 的工具列表，展开「运行终端命令」可以查看命令和退出码。Windows 原生环境使用系统 PowerShell，只有显式选择的 WSL2 或其他支持 Bash 的隔离环境才使用 Bash。工作目录为本次授权的候选副本，命令内创建的临时文件在执行后丢弃。需要保存的源码由 Worker 用编辑和新建工具提交。只有独立检查和交付回执才能证明项目已保存。普通 Chat、主会话、复验与手工配置没有本工具。
 
 使用含 Bash 的独立测试安装时，可手工运行 `node scripts/web-modules.test.mjs --dedicated-guest <专用测试配对目录>`。命令会创建临时档案和项目，使用回环模型并启动 Chromium，真实执行容器操作。仅在测试专用客机运行，不能使用个人或生产引擎。设置 `OMNI_MODULE_SCREENSHOTS=1` 后运行这条专用命令，可在 `dist/super-test-*` 留存临时项目的工作台、命令、测试和订单页截图。默认的 `test:web-modules` 继续使用合成工程回执。
+
+验证打包后的桌面应用时，使用同一份 Web 构建和配套的专用测试客机。以下命令限本地手工运行，不能用于个人档案或用户项目。
+
+```sh
+OMNI_MODULE_PARALLEL=1 node scripts/web-modules.test.mjs --dedicated-guest "$PAIR" --desktop "$APP_EXECUTABLE"
+```
+
+`PAIR` 指向测试配对目录，`APP_EXECUTABLE` 指向当前构建的桌面可执行文件。macOS 使用应用内的 `Contents/MacOS/OmniOperatorCode`。该入口向临时档案登记专用客机和回环脚本模型，由 App 创建默认工作区并启动随包服务。通过桌面会话完成开发、纠错和续改后，再从 Chromium 和重启的 App 核对同一条回复、模型调用次数和执行回执。该命令不会安装虚拟机、配置外部供应商或更改日常使用的档案。
 
 ### 开发 Worker 的行为测试
 

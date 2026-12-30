@@ -1188,7 +1188,7 @@ O10-B 将工具批次的回执、超时和恢复处理提取到独立模块，�
 
 ### R325 大型工程开发与验证
 
-[专用客机复验](../acceptance/OPTIMIZATION.md#o09-与-o10-c-专用客机和桌面复验)覆盖真实执行与脚本模型。4,608 文件用例最早在[工具说明校验](../acceptance/OPTIMIZATION.md#o07-大型工程工具说明)失败，修正后[新客机配对复验](../acceptance/OPTIMIZATION.md#o09-与-o10-c-原生路径调整后复验)通过。不得仅凭桥接记录重放原请求。Windows 离线重启见[三端复验](../acceptance/OPTIMIZATION.md#o05-三端检查复验)。样本未覆盖多种语言混合构建的极限容量。
+[专用客机复验](../acceptance/OPTIMIZATION.md#o09-与-o10-c-专用客机和桌面复验)覆盖真实执行与脚本模型。4,608 文件用例最早在[工具说明校验](../acceptance/OPTIMIZATION.md#o07-大型工程工具说明)失败，修正后[新客机配对复验](../acceptance/OPTIMIZATION.md#o09-与-o10-c-原生路径调整后复验)通过。不得仅凭桥接记录重放原请求。Windows 离线重启见[三端复验](../acceptance/OPTIMIZATION.md#o05-三端检查复验)。[成品桌面复验](../acceptance/OPTIMIZATION.md#o09-成品桌面多模块开发与恢复)覆盖已结算的会话在 Web 和重开 App 后不重复调用模型、执行或改写文件内容。该项没有强停在途写入。样本未覆盖多种语言混合构建的极限容量。
 
 ### R326 开发目录与客机产物差异
 

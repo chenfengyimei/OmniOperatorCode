@@ -107,6 +107,8 @@ P8-A2 / A6 已补验不同工作台构建同时启动，见 ADR-316 和[桌面�
 
 P8-A2 / A7 / A8 的 [Windows 原生专项](../acceptance/OPTIMIZATION.md#o08-与-o09-windows-原生工作台复验)覆盖默认工作区、网关重启、后台进程、Edge 首条 Super 消息、Worker 终端、验证、保存及主会话回复。[三端矩阵与 macOS 成品目录](../acceptance/OPTIMIZATION.md#o08-三端矩阵与-macos-成品目录)分别记录。Windows x64 测试安装器已做清单与解包核验，图形安装和实际桌面观察另列。
 
+P8-A8 [成品桌面多模块开发与恢复](../acceptance/OPTIMIZATION.md#o09-成品桌面多模块开发与恢复)已验证 macOS ARM64 上同一个 Super 的并行续改、失败修复、跨端查看和桌面重开，使用回环脚本模型和专用 Linux 客机。
+
 ## 阶段验收门槛
 
 1. 一个 Main 可以完成从空目录到可运行前后端和可视化项目的开发，并能在已有项目中续改多个模块。

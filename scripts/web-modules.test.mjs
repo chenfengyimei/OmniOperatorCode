@@ -390,7 +390,11 @@ async function browserTrial() {
   const padding = big ? '// ' + '中'.repeat(1048576) + '\n' : '';
   const noise =
     '// ' + 'x'.repeat(many ? 1024 : count === 301 ? 18000 : count === 4096 ? 9300 : 24000) + '\n';
-  if (dedicated) assert(installation && !process.env.CI && !process.send && process.argv.length === 4);
+  const desktop = process.argv[4] === '--desktop' ? process.argv[5] : undefined;
+  if (desktop) assert(dedicated && !routing && !language && !large && !localPort);
+  if (dedicated) {
+    assert(installation && !process.env.CI && !process.send && process.argv.length === (desktop ? 6 : 4));
+  } else assert.equal(process.argv.length, 2, 'Expected --dedicated-guest <pair> [--desktop <executable>]');
   // Only capture the isolated fixture, never a user's browser or source tree.
   const screenshots =
     dedicated && process.env.OMNI_MODULE_SCREENSHOTS === '1'
@@ -406,9 +410,9 @@ async function browserTrial() {
   const { startWeb } = await import('@omnioperator/web-gateway');
   const { launchDocument } = await import('../services/web/dist/desktop.js');
   const { chromium } = await import('playwright-core');
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'web-modules-')));
+  const base = realpathSync(mkdtempSync(join(tmpdir(), desktop ? 'omni-app-' : 'web-modules-')));
   const root = join(base, 'profile'),
-    path = join(base, 'project'),
+    path = join(base, desktop ? 'workspace' : 'project'),
     guest = join(base, 'guest');
   const disk = (file) => readFileSync(join(path, file), 'utf8');
   const exits = [];
@@ -1116,7 +1120,9 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       };
     return { summary: '已完成订单模块。', risks: [], requests: [], remaining: [], artifacts: [] };
   };
+  let requests = 0;
   const server = createServer(async (req, res) => {
+    requests++;
     try {
       let data = '';
       for await (const chunk of req) data += chunk;
@@ -1185,11 +1191,12 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       res.end();
     }
   });
-  let daemon, client, web, browser, page;
+  let daemon, client, web, browser, page, installed;
   try {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
-    for (const dir of [path, guest]) mkdirSync(dir, { mode: 0o700 });
+    if (desktop) mkdirSync(root, { mode: 0o700 });
+    else for (const dir of [path, guest]) mkdirSync(dir, { mode: 0o700 });
     if (routing) {
       for (const file of areas) {
         mkdirSync(join(path, file.slice(0, file.lastIndexOf('/'))), { recursive: true });
@@ -1222,7 +1229,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       });
       syncBuiltinESMExports();
     }
-    daemon = await startDaemon(root);
+    if (!desktop) daemon = await startDaemon(root);
     if (dedicated) {
       const { engineRegistration } = await import('../services/web/dist/directory.js');
       writeFileSync(
@@ -1231,9 +1238,16 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         { mode: 0o600, flag: 'wx' },
       );
     } else fixtureEngine(root, guest);
-    client = await connect({ root, start: false });
-    web = await startWeb({ root, assets: resolve('interfaces/cli/dist/web') });
-    const { id: project, trust } = await web.register(path, true);
+    let project, trust;
+    if (desktop) {
+      const { openModuleDesktop } = await import('./app-module-fixture.mjs');
+      installed = await openModuleDesktop(root, desktop, path);
+      ({ client, page, project, trust } = installed);
+    } else {
+      client = await connect({ root, start: false });
+      web = await startWeb({ root, assets: resolve('interfaces/cli/dist/web') });
+      ({ id: project, trust } = await web.register(path, true));
+    }
     const opened = await client.projects.open({ path });
     const { generation } = await workbench({ project, trust, generation: 0, body: { action: 'open' } }, root);
     const call = (body) => workbench({ project, trust, generation, body }, root);
@@ -1247,10 +1261,12 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       key: crypto.randomUUID(),
     });
     const start = join(root, 'launch.html');
-    const grant = web.prepareLaunch(project, () => rmSync(start, { force: true }));
-    writeFileSync(start, launchDocument(web.origin, grant.token), { flag: 'wx', mode: 0o600 });
     browser = await chromium.launch();
-    page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 970 } });
+    if (!desktop) {
+      const grant = web.prepareLaunch(project, () => rmSync(start, { force: true }));
+      writeFileSync(start, launchDocument(web.origin, grant.token), { flag: 'wx', mode: 0o600 });
+      page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 970 } });
+    }
     page.setDefaultTimeout(large || localPort ? 75000 : 9000);
     if (large)
       page.on('response', async (response) => {
@@ -1268,10 +1284,12 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         } catch {}
       });
     const editor = page.locator('main .composer textarea');
-    await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
-    // The one-time launch file transfers to the HTTP workbench. Attach
-    // interception to the loaded workbench, not a renderer being replaced.
-    await page.waitForURL((url) => url.origin === web.origin, { waitUntil: 'load' });
+    if (desktop) await page.reload({ waitUntil: 'load' });
+    else {
+      await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
+      // The one-time launch file transfers to the HTTP workbench.
+      await page.waitForURL((url) => url.origin === web.origin, { waitUntil: 'load' });
+    }
     await editor.waitFor();
     const submit = async (text, beforeSubmit) => {
       await editor.fill(text);
@@ -1787,8 +1805,19 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       const info = await opened.inspect();
       assert.equal(info.bridges.length, parallel ? 10 : 8);
       assert(info.bridges.every((b) => b.verified));
+      if (installed) {
+        const settled = requests;
+        page = await installed.reopen(browser, next, summary, capture);
+        assert.deepEqual((await opened.inspect()).bridges, info.bridges);
+        assert.equal(requests, settled, 'Opening a saved conversation ran the model again');
+        for (const file of [...paths, theme]) assert.equal(disk(file), second[file]);
+        console.log(
+          'Shared Web and restarted App restored the same Super turn without another model call or bridge',
+        );
+      }
       console.log(
-        'Chromium Super, dedicated Linux guest, loopback model: Node test 1 → 0, live CSS correction, Bash 7 → 0, 62s Bash build, module delegate and automatic subagent Bash exit 0, Main redirected repeats and queried recovery, same 3 Worker IDs, read-only companion, HTTP/DOM/SVG 12 → 76.',
+        (desktop ? 'Packaged Electron' : 'Chromium') +
+          ' Super, dedicated Linux guest, loopback model: Node test 1 → 0, live CSS correction, Bash 7 → 0, 62s Bash build, module delegate and automatic subagent Bash exit 0, Main redirected repeats and queried recovery, same 3 Worker IDs, read-only companion, HTTP/DOM/SVG 12 → 76.',
         parallel
           ? 'Parallel continuation: no repeated child, solo recovery, 3 edit corrections, 10 bridges verified.'
           : 'Merged candidate rechecked, 8 bridges verified.',
@@ -2081,16 +2110,21 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     );
   } catch (e) {
     if (existsSync(join(base, 'failure'))) console.error(readFileSync(join(base, 'failure'), 'utf8'));
-    if (page) console.error((await page.locator('body').textContent()).slice(-1300));
+    if (page && !page.isClosed()) console.error((await page.locator('body').textContent()).slice(-1300));
     throw e;
   } finally {
-    await browser?.close();
-    await web?.close();
-    client?.close();
-    await daemon?.close();
-    server.close();
-    mock.restoreAll();
-    syncBuiltinESMExports();
-    rmSync(base, { recursive: true, force: true });
+    const cleanup = new AsyncDisposableStack();
+    cleanup.defer(() => rmSync(base, { recursive: true, force: true }));
+    cleanup.defer(() => {
+      server.close();
+      server.closeAllConnections();
+      mock.restoreAll();
+      syncBuiltinESMExports();
+    });
+    cleanup.defer(() => daemon?.close());
+    cleanup.defer(() => (installed ? installed.close() : client?.close()));
+    cleanup.defer(() => web?.close());
+    cleanup.defer(() => browser?.close());
+    await cleanup.disposeAsync();
   }
 }
