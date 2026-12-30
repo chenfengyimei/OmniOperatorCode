@@ -347,6 +347,8 @@ async function browserTrial() {
   const code = 'backend/' + baseName;
   const testFile = 'backend/' + testName;
   const autonomous = process.env.OMNI_MODULE_AUTONOMOUS === '1';
+  const terminal = process.env.OMNI_MODULE_TERMINAL === '1';
+  if (terminal) assert(localPort && language === 'python' && !autonomous);
   const idle = process.env.OMNI_MODULE_IDLE === '1';
   const premature = process.env.OMNI_MODULE_EARLY_REPORT;
   if (premature)
@@ -359,13 +361,17 @@ async function browserTrial() {
     );
   if (idle) assert(dedicated && language && !localPort && !process.env.CI);
   if (autonomous) assert(localPort && language);
-  const behaviorTask = autonomous
-    ? '请修复 ' + code + ' 返回的订单数量与现有测试要求不符的问题，保留原测试并验证修改。'
-    : localPort
-      ? '修改 ' +
-        code +
-        '。严格依次执行：先将返回值 12 改为 13，立即运行 unit 测试并确认失败。失败后再读取同目录的测试文件，找出正确的订单数量，修复并重新运行 unit。不要使用子代理或修改测试。'
-      : '修改 ' + code + '，把订单数量从 12 改为 76。不要使用子代理。';
+  const behaviorTask = terminal
+    ? '请修复 ' +
+      code +
+      ' 返回的订单数量与现有测试要求不符的问题，保留原测试。先用 bash 工具在 backend 子目录运行 python --version，确认解释器可用，再读取文件、修改和运行 unit 检查。不要委派子代理。'
+    : autonomous
+      ? '请修复 ' + code + ' 返回的订单数量与现有测试要求不符的问题，保留原测试并验证修改。'
+      : localPort
+        ? '修改 ' +
+          code +
+          '。严格依次执行：先将返回值 12 改为 13，立即运行 unit 测试并确认失败。失败后再读取同目录的测试文件，找出正确的订单数量，修复并重新运行 unit。不要使用子代理或修改测试。'
+        : '修改 ' + code + '，把订单数量从 12 改为 76。不要使用子代理。';
   const largeTask = '修改 backend/server.js，把 count 从 12 改为 76。不要使用子代理。';
   const seed = 'module.exports = { count: 12 };\n';
   // Exercise rejected planning before any developer effect. This fixture
@@ -1199,6 +1205,16 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         // Only the disposable test fixture reaches this loopback proxy. Log
         // tool names and check status, never model text or tool arguments.
         const prior = body.messages.findLast((m) => m.role === 'assistant')?.tool_calls;
+        if (language && prior?.length === 1) {
+          const action = prior[0].function;
+          const { file } = JSON.parse(action.arguments);
+          const kind = file === code ? 'source' : file === testFile ? 'test' : 'other';
+          const record = body.messages.findLast((m) => m.role === 'tool');
+          if (record && record.tool_call_id === prior[0].id) {
+            const receipt = JSON.parse(record.content);
+            console.log('Tool outcome', action.name, kind, receipt.status ?? 'projected', receipt.code ?? '');
+          }
+        }
         if (prior?.length)
           console.log(
             'Previous calls',
@@ -1459,11 +1475,11 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
             json_extract(body,'$.state') AS status, json_extract(body,'$.reason') AS reason,
             length(cast(body as blob)) AS bytes
             FROM records WHERE kind IN ('run','candidate','review','bridge-lost','execution-ref',
-              'execution-evidence','ticket','undo','delivery-intent','applied','recheck')
+              'execution-evidence','execution-refusal','ticket','undo','delivery-intent','applied','recheck')
             ORDER BY rowid`)
               .all(),
             'disk changed',
-            large && disk(back) !== padding + seed,
+            language ? disk(code) !== source : large ? disk(back) !== padding + seed : 'unmeasured',
           );
         } finally {
           audit.close();
@@ -1582,12 +1598,38 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       const checks = trace.operations.filter((o) => o.name === 'test').map((o) => o.test);
       if (localPort) {
         assert.equal(checks.at(-1), 'passed');
-        if (!autonomous) assert(checks.includes('failed'));
+        const step = (index) =>
+          call({ action: 'workerStep', session: job.session, run: job.id, ordinal: index + 1 });
+        if (!autonomous && !terminal) {
+          assert(checks.includes('failed'));
+          const firstEdit = trace.calls.findIndex((c) => c.name === 'edit' && c.file === code);
+          const check = trace.calls.findIndex((c) => c.name === 'test');
+          const companionRead = trace.calls.findIndex((c) => c.name === 'read' && c.file === testFile);
+          const lastEdit = trace.calls.findLastIndex((c) => c.name === 'edit' && c.file === code);
+          assert(firstEdit >= 0 && firstEdit < check && check < companionRead && companionRead < lastEdit);
+          assert.match((await step(firstEdit)).patch, /^\+.*\b13\b/m);
+          assert.equal((await step(check)).status, 'failed');
+          assert.equal((await step(companionRead)).source, testSource);
+        }
+        if (terminal) {
+          const team = await call({ action: 'developmentTeam', session: job.session, run: job.id });
+          assert.equal(team.members.length, 1);
+          assert(!team.steps.some((s) => s.role === 'subagent'));
+          const issued = trace.calls.findIndex((c) => c.name === 'other');
+          assert.equal(issued, 0);
+          assert(issued < trace.calls.findIndex((c) => c.name === 'edit'));
+          const detail = await step(issued);
+          assert.equal(detail.status, 'returned');
+          assert.equal(detail.exit, 0);
+          assert.match(detail.command, /\bpython(?:3)?\s+(?:--version|-V)\b/);
+          assert.match(detail.command, /(?:cwd="backend"|\bcd\s+backend\b)/);
+          console.log('Real Worker returned Python version check in backend before the edit.');
+        }
         for (const name of ['read', 'edit', 'test']) assert(trace.operations.some((op) => op.name === name));
         await capture(page, language);
         console.log(
           'Chromium Super, dedicated Linux guest, real local inference, saved',
-          autonomous ? 'autonomous' : 'guided',
+          terminal ? 'terminal' : autonomous ? 'autonomous' : 'guided',
           language,
           trace.operations.map((op) => op.name),
           checks,

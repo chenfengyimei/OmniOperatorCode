@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { diagnosticArguments } from '@omnioperator/cp-core';
-import { requireThat } from '@omnioperator/product-core';
+import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { checkArguments, validCheck } from './diagnostics.js';
@@ -19,6 +19,7 @@ export function checkReceipt(
   request: Parameters<ModelSource['stream']>[0],
   motion: Motion,
   id: string,
+  candidate?: string,
 ): Check | undefined {
   const tool = motion.name;
   if (tool !== 'bash' && tool !== 'test') return;
@@ -40,7 +41,7 @@ export function checkReceipt(
     if (receipt.callId !== id || receipt.status !== 'ok' || !['none', 'applied'].includes(receipt.effect))
       return;
     const data = JSON.parse(receipt.untrustedData);
-    if (!validCheck(tool, data)) return;
+    if (!validCheck(tool, data) || (candidate !== undefined && candidate !== data.candidate)) return;
     const { status, exit, output, truncated } = data;
     if (tool === 'test') {
       if (motion.args['suite'] !== 'unit') return;
@@ -55,6 +56,43 @@ export function checkReceipt(
 
 export type Failure = { tool: Check['tool']; exit: number };
 export const checkKey = (motion: Motion) => digest([motion.name, motion.args]);
+
+// A proposed create on an already writable source can never be applied.
+// Only a strict, single proposal for this exact path may prompt a fresh
+// observation. Leave malformed, out-of-scope and read-only calls to RT/CP.
+export function existingCreate(
+  calls: { index?: number; name?: string; arguments?: string }[],
+  tools: Parameters<ModelSource['stream']>[0]['tools'],
+  existing: (file: string) => boolean,
+) {
+  if (
+    !calls.length ||
+    calls.some((part) => part.index !== 0) ||
+    calls.map((part) => part.name ?? '').join('') !== 'create'
+  )
+    return;
+  const create = tools.find((t) => t.name === 'create');
+  if (!create || !tools.some((t) => t.name === 'read')) return;
+  try {
+    const raw = calls.map((part) => part.arguments ?? '').join('');
+    if (Array.from(raw).length > 16384) return;
+    const args = checkArguments(raw);
+    const file = args['file'],
+      text = args['text'];
+    if (Object.keys(args).length !== 2 || typeof file !== 'string' || typeof text !== 'string') return;
+    const { properties } = JSON.parse(create.parameters);
+    if (
+      !existing(file) ||
+      !(Array.from(file).length <= properties.file.maxLength) ||
+      !(Array.from(text).length <= properties.text.maxLength)
+    )
+      return;
+    cleanText(text.replaceAll('\r\n', '\n'));
+    return file;
+  } catch {
+    return;
+  }
+}
 
 // Remember a direct developer's proposed check for one exchange only. It
 // becomes actionable only with a matching CP receipt on the next request.

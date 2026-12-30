@@ -2850,6 +2850,28 @@ assert.equal(automaticDelegation('Ask a subagent to use pwsh to check the build'
 assert.equal(automaticDelegation('用子代理阅读 PowerShell 脚本，不要执行命令', 1)?.kind, 'explore');
 assert.equal(automaticDelegation('让子代理阅读 PowerShell 配置', 1)?.kind, 'explore');
 assert.equal(automaticDelegation('不要使用子代理执行 PowerShell', 1), undefined);
+for (const text of [
+  '运行 Bash，保留原测试。不要委派子代理。',
+  '请不要再调用任何临时子代理。',
+  '不允许使用子智能体来排查',
+  '不能自动委派给 临时 子智能体',
+  '不要交给子代理运行这个命令',
+  '禁止创建子代理',
+  '不用子代理',
+  '无需子代理',
+  '不使用临时子代理',
+  '别用 subagent',
+  'without 临时子代理',
+  'No need to use subagents',
+  'Do not delegate to a subagent',
+  'Run a command without spawning any sub-agents',
+  "Don't use a sub agent",
+  'No subagents',
+])
+  assert.equal(automaticDelegation(text, 4), undefined, text);
+assert.equal(automaticDelegation('不要改文件，请委派子代理阅读代码', 1)?.kind, 'explore');
+assert.equal(automaticDelegation('不要' + ' '.repeat(32000) + '改动，委派子代理阅读', 1)?.kind, 'explore');
+assert.equal(automaticDelegation('委派子智能体执行命令', 1)?.kind, 'command');
 assert.equal(
   automaticDelegation('Ask a subagent to inspect code without running shell commands', 1)?.kind,
   'explore',

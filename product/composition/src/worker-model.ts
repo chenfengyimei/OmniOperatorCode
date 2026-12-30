@@ -35,7 +35,7 @@ import {
   wholePage,
   wholePageRequested,
 } from './worker-progress.js';
-import { checkKey, checkReceipt, proposedCheck } from './worker-repair.js';
+import { checkKey, checkReceipt, existingCreate, proposedCheck } from './worker-repair.js';
 import type { ObserveWorker } from './worker-thread.js';
 
 // A single closed Markdown JSON fence is presentation, not part of the
@@ -179,8 +179,9 @@ export function workerModel({
     | { digest: string; index: number; size?: number; overflow?: true; bytes?: true }
     | undefined;
   let previousCheck: ReturnType<typeof proposedCheck>;
+  let inspectedFailure: string | undefined;
   let dependencyRead: { file: string; id: string } | undefined;
-  let freshRead: { file: string; id: string } | undefined;
+  let freshRead: { file: string; id: string; collision?: true } | undefined;
   let briefing: string | undefined;
   return {
     model: s.model,
@@ -378,7 +379,7 @@ export function workerModel({
           system.content +=
             '\nRead-only tests: ' +
             JSON.stringify(fileOutline(tests)) +
-            '. Follow all assertions, including changes to inputs and dependencies. Unless the user specified an order, read the test first, then the source. Use edit and run unit.';
+            '. These tests already exist. Read them, never create or replace them. Follow their assertions, including changes to inputs and dependencies. Use edit on the source and run unit.';
         else if (scope.regression) system.content += '\n' + regressionHint(scope.writable, view.tools);
         const read = view.tools.find((t) => t.name === 'read');
         const test = view.tools.find((t) => t.name === 'test');
@@ -476,11 +477,13 @@ export function workerModel({
                       : 'Run unit for any requested intermediate check and after the last change.';
           const pendingTest = tests.length === 1 && tests[0] && !reads.has(tests[0]) ? tests[0] : undefined;
           const hint =
-            pendingTest && supporting.length && !edited && !baselineFailed
-              ? 'Unless the user specified an order, read ' +
+            pendingTest && !edited && !baselineFailed
+              ? 'Follow any user-specified order first. Otherwise read the existing test ' +
                 JSON.stringify(pendingTest) +
-                ' next. Use the actual assertions. Do not guess expected values.'
-              : next;
+                ' before editing. Base the fix on its assertions. Do not guess expected values.'
+              : edited && !checked && !editable && singleSource
+                ? 'The source already exists. Run unit now or read the source again to enable edit. Do not recreate it.'
+                : next;
           system.content += '\n' + hint;
           if (
             correction &&
@@ -488,8 +491,9 @@ export function workerModel({
             observed.callId === correction.id &&
             editable
           )
-            system.content +=
-              '\nThe previous edit did not apply. The fresh read above enables edit again. Copy a unique short before fragment verbatim and change only what is necessary in after.';
+            system.content += correction.collision
+              ? '\nThis source already exists. No creation was submitted. The fresh read enables edit. Use edit with expected:"observed" to change the source, then run unit.'
+              : '\nThe previous edit did not apply. The fresh read above enables edit again. Copy a unique short before fragment verbatim and change only what is necessary in after.';
           else if (rejected)
             system.content +=
               '\nThe exact edit did not apply. Read the current source again for a new edit binding.';
@@ -526,6 +530,26 @@ export function workerModel({
               ? checkReceipt(req, { name: 'test', args: { suite: 'unit' } }, last.id)
               : undefined;
             if (failed?.exit && failed.exit > 0) inspect = tests[0];
+          } else if (
+            checked === 'failed' &&
+            candidate &&
+            candidate !== inspectedFailure &&
+            prior?.motion.name === 'bash' &&
+            observed &&
+            companions?.has(observed.file) &&
+            scope?.writable.length === 1 &&
+            scope.writable[0] &&
+            touched.size === 1 &&
+            touched.has(scope.writable[0])
+          ) {
+            // A command in a disposable copy cannot repair the failed
+            // candidate. Reopen its sole changed source once so the next
+            // decision can edit it instead of alternating shell and unit.
+            const command = checkReceipt(req, prior.motion, prior.id, candidate);
+            if (command && command.exit !== null) {
+              inspect = scope.writable[0];
+              inspectedFailure = candidate;
+            }
           } else if (
             target &&
             required.size === 1 &&
@@ -760,7 +784,17 @@ export function workerModel({
         req.tools.some((t) => t.name === 'read')
           ? { tool: receipt.tool, exit: receipt.exit }
           : undefined;
-      if (team && (delegation || repair)) {
+      const collision =
+        solo &&
+        !pending() &&
+        existingCreate(
+          calls,
+          view.tools,
+          (file) =>
+            (approved.has(file) && writable.has(file)) ||
+            (!approved.has(file) && touched.has(file) && withinRoots(file, scope?.createRoots)),
+        );
+      if (team && (delegation || repair || collision)) {
         // Validate the complete original stream before substituting a read
         // or starting a child. Retain the provider's one usage record.
         if (delegation)
@@ -783,27 +817,37 @@ export function workerModel({
         ).decide(view, signal);
         const requested = decoded.message.calls;
         requireThat(decoded.usage, 'DENIED');
-        let decision: Pick<import('./development-team.js').Decision, 'delegate' | 'repair'>;
-        if (repair) {
-          requireThat(
-            premature ? !requested : requested?.length === 1 && requested[0]?.name === repair.tool,
-            'DENIED',
-          );
-          decision = { repair };
+        let action: Awaited<ReturnType<TeamDriver>>;
+        if (collision) {
+          requireThat(requested?.length === 1 && requested[0]?.name === 'create', 'DENIED');
+          // Never translate a proposed replacement into a write. Issue a
+          // separately identified read and let the Worker choose a new edit.
+          freshRead = { file: collision, id: randomUUID(), collision: true };
+          action = { motion: { name: 'read', args: { file: collision } }, callId: freshRead.id, note: '' };
         } else {
-          requireThat(requested?.length === 1 && requested[0]?.name === 'delegate', 'DENIED');
-          decision = { delegate: parseDelegate(requested[0].arguments, req.tools) };
+          let decision: Pick<import('./development-team.js').Decision, 'delegate' | 'repair'>;
+          if (repair) {
+            requireThat(
+              premature ? !requested : requested?.length === 1 && requested[0]?.name === repair.tool,
+              'DENIED',
+            );
+            decision = { repair };
+          } else {
+            requireThat(requested?.length === 1 && requested[0]?.name === 'delegate', 'DENIED');
+            decision = { delegate: parseDelegate(requested[0].arguments, req.tools) };
+          }
+          action = await team({
+            source: agent,
+            signal,
+            observed,
+            touched,
+            versions: edits.versions,
+            checked,
+            request: req,
+            ...decision,
+          });
         }
-        const { motion, ownerFile, callId } = await team({
-          source: agent,
-          signal,
-          observed,
-          touched,
-          versions: edits.versions,
-          checked,
-          request: req,
-          ...decision,
-        });
+        const { motion, ownerFile, callId } = action;
         requireThat(
           motion && motion.name !== 'edit' && req.tools.some((t) => t.name === motion.name),
           'DENIED',

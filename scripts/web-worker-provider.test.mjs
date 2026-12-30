@@ -665,6 +665,92 @@ try {
     step(['read', 'delegate'], delegateCall({ kind: 'edit', objective: 'rewrite' }), delegator),
   );
   assert.equal(dispatches, 1);
+  // A mistaken create against the current source must leave no write
+  // intent and no proposed contents. An existing test is never writable.
+  {
+    const companion = 'index.test.cjs';
+    const team = Object.assign(async () => ({ note: '' }), { members: [{ files: [file] }], contracts: [] });
+    const adapter = engineeringSource(
+      {
+        provider: 'deepseek',
+        endpoint: 'https://api.deepseek.com/v1',
+        model,
+        tokens: 500000,
+        cost: 1000,
+        rate: 1,
+      },
+      'project',
+      'collision',
+      [],
+      {
+        direct: true,
+        files: [file, companion],
+        writable: [file],
+        createRoots: ['.'],
+        regression: 'behavior-v3',
+      },
+      () => 'fixture-only',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      team,
+    );
+    const available = [
+      ...tools,
+      {
+        name: 'create',
+        description: 'Create a supporting file',
+        parameters: JSON.stringify({
+          type: 'object',
+          additionalProperties: false,
+          required: ['file', 'text'],
+          properties: {
+            file: { type: 'string', minLength: 1, maxLength: 4096 },
+            text: { type: 'string', minLength: 1, maxLength: 12000 },
+          },
+        }),
+      },
+    ];
+    const send = (response) => {
+      chunks = response;
+      return Array.fromAsync(
+        adapter.stream({ model, messages, tools: available, maxTokens: 8192 }, new AbortController().signal),
+      );
+    };
+    const replacement = 'unsubmitted replacement';
+    const attempt = () => call('create', { file, text: replacement });
+    const existing = await send(attempt());
+    assert.equal(existing[0].name, 'read');
+    assert.notEqual(existing[0].id, 'id');
+    assert.deepEqual(JSON.parse(existing[0].arguments), { file });
+    assert(!JSON.stringify(existing).includes(replacement));
+    assert.equal(existing.filter((f) => f.kind === 'usage').length, 1);
+    receipt('read', { file }, { file, text, digest }, existing[0].id);
+    const edited = await send(call('edit', { file, expected: 'observed', before: '首页', after: '主页' }));
+    assert.match(body.messages[0].content, /No creation was submitted/);
+    assert(!JSON.stringify(body.messages).includes(replacement));
+    assert.equal(edited[0].name, 'edit');
+    assert.equal(JSON.parse(edited[0].arguments).expected, digest);
+    messages.splice(2);
+    for (const args of [
+      { file: companion, text },
+      { file: 'new.js', text },
+      { file: '../other.js', text },
+      { file, text: '', other: 'x' },
+      { file, text: 'x'.repeat(12001) },
+      { file, text: 'authorization: value' },
+    ]) {
+      const unmodified = await send(call('create', args));
+      assert.equal(unmodified[0].name, 'create');
+      assert.deepEqual(JSON.parse(unmodified[0].arguments), args);
+    }
+    const duplicate = attempt();
+    duplicate[0].tool_calls[0].function.arguments = '{"file":"new.js","file":"index.js","text":"a"}';
+    assert.equal((await send(duplicate))[0].name, 'create');
+    team.members.push({ files: ['another.js'] });
+    assert.equal((await send(attempt()))[0].name, 'create');
+  }
   for (const scenario of ['failed', 'unknown', 'unmatched', 'different', 'timeout', 'passed']) {
     let redirects = 0;
     const team = Object.assign(
@@ -960,6 +1046,8 @@ try {
       { files: [file, companion], writable: [file], regression: 'behavior-v3', direct: true },
       () => 'fixture-only',
     );
+    await step(['read', 'edit', 'test'], call('read', { file: companion }), solo);
+    assert.match(body.messages[0].content, /read the existing test "index\.test\.cjs"/);
     const readTest = () =>
       receipt(
         'read',
@@ -971,6 +1059,7 @@ try {
     assert.deepEqual(JSON.parse(result[0].arguments), bound);
     assert.deepEqual(body.tools[1].function.parameters.properties.file.enum, [file]);
     assert.match(body.messages[0].content, /Last writable read: index.js/);
+    assert.doesNotMatch(body.messages[0].content, /read the existing test/);
     assert.match(body.messages.at(-1).content, /assert\(title\)/);
     receipt('edit', bound, { file, digest, candidate });
     readTest();
@@ -1101,7 +1190,13 @@ try {
       'project',
       'test-evidence',
       [],
-      { files: [file, companion], writable: [file], regression: 'behavior-v3', direct: true },
+      {
+        files: [file, companion],
+        writable: [file],
+        regression: 'behavior-v3',
+        direct: true,
+        diagnostic: 'bash-v1',
+      },
       () => 'fixture-only',
       undefined,
       undefined,
@@ -1172,6 +1267,51 @@ try {
       );
       assert.equal(JSON.parse(frames[0].arguments).file, mode === 'failed' ? companion : file);
       assert.equal(frames.find((f) => f.kind === 'usage').usage.input, mode === 'failed' ? 0 : 5);
+    }
+    // A stopped diagnostic leaves the real failed unit unchanged. Only a
+    // matched receipt can reopen its source, once for this candidate.
+    const shellTools = [...tools, { name: 'bash', description: 'Run a diagnostic', parameters: '{}' }];
+    const probe = { command: 'node --version' };
+    const send = (response) => {
+      chunks = response;
+      return Array.fromAsync(
+        solo.stream({ model, messages, tools: shellTools, maxTokens: 8192 }, new AbortController().signal),
+      );
+    };
+    for (const mode of ['foreign', 'unmatched', 'timeout', 'unknown', 'matched', 'repeated']) {
+      messages.splice(2);
+      receipt('edit', bound, { file, digest, candidate });
+      receipt('test', { suite: 'unit' }, { ...passedUnit, status: 'failed', exit: 1 });
+      receipt('read', { file: companion }, { file: companion, text: 'check', digest });
+      const check = await send(call('bash', probe));
+      assert.equal(check[0].name, 'bash');
+      receipt(
+        'bash',
+        probe,
+        {
+          kind: 'bash',
+          output: '',
+          truncated: false,
+          candidate: mode === 'foreign' ? digest : candidate,
+          exit: mode === 'timeout' ? null : 0,
+          status: mode === 'timeout' ? 'inconclusive' : 'passed',
+        },
+        mode === 'unmatched' ? 'other-id' : check[0].id,
+      );
+      if (mode === 'unknown')
+        messages.at(-1).content = JSON.stringify({
+          ...JSON.parse(messages.at(-1).content),
+          effect: 'unknown',
+        });
+      const frames = await send(call('test', { suite: 'unit' }));
+      assert.equal(frames[0].name, mode === 'matched' ? 'read' : 'test', mode);
+      if (mode === 'matched') {
+        assert.deepEqual(JSON.parse(frames[0].arguments), { file });
+        assert.equal(frames.find((f) => f.kind === 'usage').usage.input, 0);
+        receipt('read', { file }, { file, text, digest }, frames[0].id);
+        assert.equal((await send(complete))[0].name, 'edit');
+        assert.match(body.messages[0].content, /Unit failed/);
+      }
     }
     messages.splice(2);
     receipt('read', { file }, { file, text, digest });

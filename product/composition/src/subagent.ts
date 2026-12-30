@@ -105,9 +105,11 @@ export function parseDelegate(raw: string, tools: Tool[] = []): Delegation {
 }
 
 export function declinesDelegation(text: string) {
-  return /(?:不使用|不调用|不用|禁止|不要|无需|不需要|别用|do not use|without)\s*(?:调用|使用)?\s*(?:临时)?(?:子代理|sub[- ]?agent)/i.test(
-    text,
-  );
+  const chinese =
+    /(?:不允许|禁止|不要|无需|不需要|不用|不能|别|不|do not use|without)\s*(?:(?:再|自动|额外)\s*)?(?:(?:调用|使用|用|派遣|委派|委托|分派|交给|派给|派发|创建|启动|启用|让|开)给?\s*)?(?:(?:任何|新的?|多个|一个)\s*)?(?:临时\s*)?(?:子代理|子智能体|sub[- ]?agents?)/iu;
+  const english =
+    /\b(?:do not|don['’]t|never|without|no(?: need to)?)\s+(?:(?:us(?:e|ing)|delegat(?:e|ing)|spawn(?:ing)?|start(?:ing)?|call(?:ing)?)\s+(?:to\s+)?)?(?:(?:a|any|new|temporary)\s+){0,3}sub[- ]?agents?\b/iu;
+  return chinese.test(text) || english.test(text);
 }
 
 // Distinguish requests to inspect shell code from requests to execute it.
@@ -134,7 +136,7 @@ export function automaticDelegation(text: string, count: number): Delegation | u
   if (declinesDelegation(text)) return;
   if (
     !(
-      /子代理|sub[- ]?agent|全面排查|跨模块|深入分析|复杂任务|并行探索|分析依赖|investigate|trace dependencies/i.test(
+      /子代理|子智能体|sub[- ]?agent|全面排查|跨模块|深入分析|复杂任务|并行探索|分析依赖|investigate|trace dependencies/i.test(
         text,
       ) ||
       text.length >= 450 ||
