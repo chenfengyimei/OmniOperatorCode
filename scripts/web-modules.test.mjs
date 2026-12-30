@@ -430,8 +430,13 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     reportedTo,
     longBuildResults = 0;
   // Cross both the previous diagnostic and the one-minute kernel defaults.
-  const waitCommand =
-    'sleep 62 && node --check backend/server.js && node -e "console.log(1, String(1).repeat(2097152))" && echo build-ok';
+  const waitCommand = 'sleep 62 && node --check server.js && node -';
+  const longCheck = {
+    command: waitCommand,
+    cwd: 'backend',
+    timeoutMs: 105000,
+    stdin: 'console.log(1, String(1).repeat(2097152)); console.log("build-ok")',
+  };
   const probe =
     'test -f frontend/index.html && echo probe > module-scratch && printf "Bash %s" "$BASH_VERSION"';
   const probeReport = '发现前端初始页面，已检查 Bash。';
@@ -914,7 +919,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           return motion('bash', { command: shell });
       }
       if (dedicated && batch === 2 && file === back) {
-        if (!task.progress) return motion('bash', { command: waitCommand });
+        if (!task.progress) return motion('bash', longCheck);
         if (task.progress.last === 'bash') {
           const result = task.progress.diagnostic;
           assert.equal(result.status, 'passed');
@@ -1623,7 +1628,8 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         run: timed.id,
         ordinal: timedIndex + 1,
       });
-      assert.equal(detail.command, waitCommand);
+      assert.equal(detail.command, '# cwd="backend" · timeoutMs=105000 · stdin=…\n' + waitCommand);
+      assert(!JSON.stringify(detail).includes('build-ok'));
       assert.equal(detail.status, 'returned');
       assert.equal(detail.exit, 0);
       const located = await call({

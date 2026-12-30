@@ -4,7 +4,6 @@ if (process.arch !== 'x64') throw Error('Windows native provider requires x64');
 
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
-import { syncBuiltinESMExports } from 'node:module';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   copyFileSync,
@@ -17,13 +16,14 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import * as SB from '@omnioperator/sb-contracts';
 import { openWindows } from '../sandbox/providers/dist/index.js';
-import { snapshot, runtimeIdentity } from '../sandbox/providers/dist/windows-input.js';
 import { offer } from '../sandbox/providers/dist/lease-v1.js';
+import { runtimeIdentity, snapshot } from '../sandbox/providers/dist/windows-input.js';
 
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const signal = { aborted: false, onCancel: () => () => {} };
@@ -367,15 +367,17 @@ if (process.argv[2] === 'cancel') {
   const errors = (r) =>
     (r.output ?? '').match(/\b(?:E[A-Z_]+|TS\d+|[a-z]+Error|lstat|scandir|readlink|spawn)\b/g)?.slice(0, 5);
   if (checked.status !== 'passed') console.log('Windows test errors', errors(checked));
-  const shell = (text) =>
+  const shell = (text, { cwd = '.', stdin, timeoutMs = 55 * 60000 } = {}) =>
     step({
       kind: 'command',
       diagnostic: 'powershell-v1',
+      ...(stdin !== undefined && { stdin }),
       command: {
         ...command,
         program: 'bash',
         shell: true,
-        timeoutMs: 55 * 60000,
+        timeoutMs,
+        cwd,
         args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', text],
       },
     });
@@ -413,6 +415,26 @@ if (process.argv[2] === 'cancel') {
   );
   assert.equal(native.exit, 0);
   assert.equal(native.output.trim(), process.version);
+  const subdir = await shell(
+    "if (!(Test-Path -LiteralPath 'app.test.cjs')) { exit 6 }; [Console]::Out.Write([IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.Encoding]::UTF8).ReadToEnd())",
+    { cwd: 'test', stdin: '标准输入 + "quotes"' },
+  );
+  assert.equal(subdir.exit, 0);
+  assert.equal(subdir.output.trim(), '标准输入 + "quotes"');
+  const nativeFailure = await shell("node -e 'process.exit(7)'");
+  assert.equal(nativeFailure.exit, 7);
+  const missing = await shell(
+    "Get-Content -LiteralPath missing-no-such-file; Write-Output 'should-not-pass'",
+  );
+  assert.equal(missing.status, 'failed');
+  const noisy = await shell("[Console]::Out.Write('长' * 14000)");
+  assert.equal(noisy.exit, 0);
+  assert.equal(noisy.truncated, true);
+  assert.match(noisy.output, /^长+$/);
+  const expired = await shell('Start-Sleep -Seconds 15', { timeoutMs: 1500 });
+  assert.equal(expired.exit, null);
+  assert.equal(expired.status, 'inconclusive');
+  assert.equal(expired.output, 'Command timed out.');
   const files = await shell(
     "Set-Content -LiteralPath '临时.txt' -Value 'work-copy' -Encoding UTF8; Get-Content -LiteralPath '临时.txt'; Set-Content -LiteralPath app.js -Value 'discarded'",
   );

@@ -1,4 +1,5 @@
-import { stripVTControlCharacters } from 'node:util';
+import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
+import { diagnosticArguments, diagnosticParameters } from '@omnioperator/cp-core';
 import { privateText, safeText } from '@omnioperator/product-core';
 
 export type DiagnosticShell = 'bash-v1' | 'powershell-v1';
@@ -15,6 +16,27 @@ export function diagnostics(spec: { diagnostic?: DiagnosticShell; verification?:
   // records stay compatible while the user gets the native shell.
   return isDiagnosticShell(spec.diagnostic) && !spec.verification ? ['bash'] : [];
 }
+// Use exactly the closed schema advertised by this execution peer. A stale or
+// malformed child tool must not silently become a more powerful parent call.
+export function commandSchema(schema: unknown) {
+  if (isDeepStrictEqual(schema, diagnosticParameters())) return 'extended';
+  if (isDeepStrictEqual(schema, diagnosticParameters(false))) return 'basic';
+  return undefined;
+}
+
+export function commandInput(args: Record<string, unknown>, parameters: string) {
+  const version = commandSchema(JSON.parse(parameters));
+  if (!version) throw Error('DENIED');
+  const parsed = diagnosticArguments(args, version === 'extended');
+  for (const value of [parsed.command, parsed.cwd, parsed.stdin])
+    if (
+      value &&
+      (privateText(value) || safeText(value.replaceAll('\r\n', '\n')) !== value.replaceAll('\r\n', '\n'))
+    )
+      throw Error('DENIED');
+  return parsed;
+}
+
 export function diagnosticOutput(input: string) {
   const text = safeText(stripVTControlCharacters(input)).replaceAll(/\/tmp\/job-[\w-]+\//g, './');
   if (

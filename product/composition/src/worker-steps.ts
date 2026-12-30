@@ -1,4 +1,10 @@
-import { type FileEntry, replaceExact, textDigest, treeDigest } from '@omnioperator/cp-core';
+import {
+  diagnosticArguments,
+  type FileEntry,
+  replaceExact,
+  textDigest,
+  treeDigest,
+} from '@omnioperator/cp-core';
 import { cleanText, publicPath, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
@@ -10,21 +16,21 @@ import {
   workerStep37 as workerStep,
 } from '@omnioperator/wb-contracts';
 import {
-  checkSuite,
   behaviorTest,
-  maxBuildFileBytes,
-  extendedRegression,
-  testLabel,
-  timedSuite,
+  checkSuite,
   type creationTarget,
   creationTargets,
+  extendedRegression,
   fitsEditArguments,
   groupSuite,
+  maxBuildFileBytes,
   nodeTest,
   nodeTestSuite,
   nodeTestSyntax,
   type Regression,
   starterContent,
+  testLabel,
+  timedSuite,
   withinRoots,
 } from './build-files.js';
 import { isDiagnosticShell, isDigest, validCheck, validCode } from './diagnostics.js';
@@ -176,11 +182,18 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
           )
             return false;
           // Only the screened command and its exit are retained. Never save stdout, stderr or environment variables.
+          const input = diagnosticArguments(args);
+          const context = [
+            ...(input.cwd !== undefined ? ['cwd=' + JSON.stringify(input.cwd)] : []),
+            ...(input.timeoutMs !== undefined ? ['timeoutMs=' + input.timeoutMs] : []),
+            ...(input.stdin !== undefined ? ['stdin=…'] : []),
+          ];
+          const label = context.length ? '# ' + context.join(' · ') + '\n' : '';
           detail.bash = {
-            command: codeExcerpt(args.command, 3072),
+            command: codeExcerpt(label + input.command.replaceAll('\r\n', '\n'), 3072),
             // Keep the full command identity for recovery matching without
             // exposing the command itself in Main's bounded projection.
-            commandDigest: digest(args.command),
+            commandDigest: digest(context.length ? input : input.command),
             exit: result.exit,
           };
         } else if (name === 'test') {

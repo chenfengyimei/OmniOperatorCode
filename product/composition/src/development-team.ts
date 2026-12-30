@@ -373,7 +373,7 @@ export function teamDriver(
             commands.set(member.workerId, { name, args: parseDelegate(raw, request.tools) });
             return '正在请子代理协助调查。';
           }
-          const command = moduleAction(name, args, member, visible, tests);
+          const command = moduleAction(name, args, member, visible, tests, offered.parameters);
           // Reuse a complete, current read. Asking this owner to revise a
           // duplicate selection before submission cannot repeat a tool or
           // invalidate other members' pending edits. Partial pages stay free.

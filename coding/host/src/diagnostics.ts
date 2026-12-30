@@ -1,4 +1,12 @@
-import { developmentLimits, hash, must, prepareCommand } from '@omnioperator/cp-core';
+import {
+  developmentLimits,
+  diagnosticArguments,
+  diagnosticParameters,
+  hash,
+  must,
+  prepareCommand,
+  textDigest,
+} from '@omnioperator/cp-core';
 import { fail, validate } from '@omnioperator/protocols';
 import { bindDevelopment } from '@omnioperator/rt-adapters/coding-v2';
 import type { candidateScope } from './candidate-scope.js';
@@ -40,28 +48,18 @@ export function diagnosticBinding(
       name: 'bash',
       description:
         (process.platform === 'win32' ? 'Run a Windows PowerShell command' : 'Run a Bash command') +
-        ' in a fresh offline copy of the approved candidate. Use for inspection and project tests (up to 55 minutes). Files do not persist. Read exit and untrusted output. Always run test unit separately.',
-      parameters: JSON.stringify({
-        type: 'object',
-        additionalProperties: false,
-        properties: { command: { type: 'string', minLength: 1, maxLength: 4096 } },
-        required: ['command'],
-      }),
+        ' in a fresh offline candidate. cwd is an existing project-relative directory (default .). timeoutMs up to 3300000. Supply optional UTF-8 stdin for data or scripts (e.g. node -). Non-interactive. Files do not persist. Read exit and untrusted output. Run test unit separately for edits.',
+      parameters: JSON.stringify(diagnosticParameters()),
     },
     admit(key, args) {
       try {
-        const script = args['command'];
-        must(
-          active() &&
-            !pending &&
-            !receipts.has(key) &&
-            validate('Digest', key).ok &&
-            Object.keys(args).length === 1 &&
-            typeof script === 'string' &&
-            !!script.trim() &&
-            script.isWellFormed() &&
-            !script.includes('\0'),
-        );
+        must(active() && !pending && !receipts.has(key) && validate('Digest', key).ok);
+        const {
+          command: script,
+          cwd = '.',
+          timeoutMs = diagnosticTimeoutMs,
+          stdin,
+        } = diagnosticArguments(args);
         const shellArgs =
           process.platform === 'win32'
             ? ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script]
@@ -70,9 +68,9 @@ export function diagnosticBinding(
           {
             program: 'bash',
             args: shellArgs,
-            cwd: '.',
+            cwd,
             shell: true,
-            timeoutMs: diagnosticTimeoutMs,
+            timeoutMs,
             environmentRefs: [],
           },
           ['bash'],
@@ -80,7 +78,14 @@ export function diagnosticBinding(
           scope.tools.includes('shell'),
         ).command;
         const view = currentView();
-        const inputDigest = hash([key, command, view.source, view.candidate]);
+        must(cwd === '.' || view.paths.some((file) => file.startsWith(cwd + '/')));
+        const inputDigest = hash([
+          key,
+          command,
+          view.source,
+          view.candidate,
+          ...(stdin === undefined ? [] : [textDigest(stdin)]),
+        ]);
         const auth = guard.authorize({ mode: 'read', tool: 'bash', paths: view.paths, inputDigest });
         guard.authorize({ mode: 'read', tool: 'read', paths: view.paths, inputDigest: auth.digest });
         ledger.check(scope.workspace, view.candidate);
@@ -89,17 +94,19 @@ export function diagnosticBinding(
           kind: 'command',
           command,
           ...view.source,
+          ...(stdin !== undefined && { stdin }),
           diagnostic: process.platform === 'win32' ? 'powershell-v1' : 'bash-v1',
         });
         const chunks = packet.match(/.{1,1800}/gsu);
-        must(chunks && chunks.join('') === packet && Buffer.byteLength(packet) <= 60000);
+        if (Buffer.byteLength(packet) > 60000) return fail('LIMIT');
+        must(chunks && chunks.join('') === packet);
         const issued = host.register({
           subject,
           key,
           generation: scope.generation,
           assignment: scope.assignment,
           scope: guard.binding,
-          timeoutMs: diagnosticTimeoutMs + 20000,
+          timeoutMs: timeoutMs + 20000,
           expires: scope.expires,
           args: chunks,
         });

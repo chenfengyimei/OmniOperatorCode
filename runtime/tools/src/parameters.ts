@@ -1,4 +1,4 @@
-import { ensure, assertSafe, type ToolPort } from '@omnioperator/rt-contracts';
+import { assertSafe, ensure, type ToolPort } from '@omnioperator/rt-contracts';
 
 /** Only a trusted projection-v2 binding enables nested declarations. */
 export const structuredPorts = new WeakSet<ToolPort>();
@@ -20,6 +20,33 @@ export function parameters(declaration: Record<string, unknown>, structured: boo
       allowed(node, ['type', 'properties', 'additionalProperties', 'required']);
       const props = node['properties'];
       object(props);
+      if (structured && name === 'bash' && !depth) {
+        // RT permits the original scalar command or the complete CP extension.
+        // Reject partial extensions and any caller-selected execution knobs.
+        const keys = Object.keys(props);
+        ensure(Object.hasOwn(props, 'command'), 'DENIED');
+        if (keys.length !== 1) {
+          ensure(keys.length === 4, 'DENIED');
+          const { cwd, timeoutMs, stdin } = props;
+          object(cwd);
+          object(timeoutMs);
+          object(stdin);
+          allowed(cwd, ['type', 'minLength', 'maxLength']);
+          allowed(timeoutMs, ['type', 'minimum', 'maximum']);
+          allowed(stdin, ['type', 'maxLength']);
+          ensure(
+            cwd['type'] === 'string' &&
+              cwd['minLength'] === 1 &&
+              cwd['maxLength'] === 4096 &&
+              timeoutMs['type'] === 'integer' &&
+              timeoutMs['minimum'] === 1 &&
+              timeoutMs['maximum'] === 3300000 &&
+              stdin['type'] === 'string' &&
+              stdin['maxLength'] === 12000,
+            'DENIED',
+          );
+        }
+      }
       for (const [key, value] of Object.entries(props)) {
         // Only the closed top-level CP diagnostic schema is eligible.
         // Catalog admission does not grant shell access. CP still checks
@@ -28,8 +55,7 @@ export function parameters(declaration: Record<string, unknown>, structured: boo
           object(value);
           allowed(value, ['type', 'minLength', 'maxLength']);
           ensure(
-            Object.keys(props).length === 1 &&
-              value['type'] === 'string' &&
+            value['type'] === 'string' &&
               value['minLength'] === 1 &&
               value['maxLength'] === 4096 &&
               Array.isArray(node['required']) &&

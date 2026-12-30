@@ -23,8 +23,8 @@ import {
   nodeTest,
   withinRoots,
 } from '../product/composition/dist/build-files.js';
-import { workerCapabilityContext } from '../product/composition/dist/main-consultation.js';
 import { diagnosticOutput, diagnostics } from '../product/composition/dist/diagnostics.js';
+import { workerCapabilityContext } from '../product/composition/dist/main-consultation.js';
 import {
   mainRecords,
   queryEvent,
@@ -33,6 +33,7 @@ import {
   superRecords,
 } from '../product/composition/dist/main-queries.js';
 import { existingModules, independentUnits } from '../product/composition/dist/module-progress.js';
+import { moduleTools } from '../product/composition/dist/module-tools.js';
 import {
   dispatchView,
   liveGuidance,
@@ -59,7 +60,6 @@ import {
   repairRead,
 } from '../product/composition/dist/worker-repair.js';
 import { linkedWorker, linkWorker, workerContext } from '../product/composition/dist/worker-thread.js';
-import { moduleTools } from '../product/composition/dist/module-tools.js';
 
 {
   const files = [
@@ -655,7 +655,7 @@ console.log(
   'Team transport: 429 recovery, exhausted retries, quota, cancellation, partial stream and failed settlement passed.',
 );
 
-import { hash, textDigest, treeDigest } from '@omnioperator/cp-core';
+import { diagnosticParameters, hash, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { prepareTeam } from '../product/composition/dist/engineering.js';
 import { readSteps, writeStep } from '../product/composition/dist/team-records.js';
 
@@ -2032,7 +2032,15 @@ function returnedCheck({ motion: { name, args }, callId }, exit, changes = {}) {
     id: 'shell',
     motion: { name: 'bash', args: { command: 'echo hello' } },
   });
+  const args = { command: 'node -', cwd: '模块/api', timeoutMs: 5000, stdin: 'console.log({"data":"内容"})' };
+  assert.deepEqual(proposedCheck([{ ...a, name: 'bash', arguments: JSON.stringify(args) }]), {
+    id: 'shell',
+    motion: { name: 'bash', args },
+  });
   for (const other of [
+    { arguments: '"a","cwd":"src","cwd":"lib"}' },
+    { arguments: '"a","timeoutMs":0}' },
+    { arguments: '"a","cwd":"../lib"}' },
     { index: 1 },
     { id: 'wrong' },
     { arguments: '"a","command":"b"}' },
@@ -2887,10 +2895,12 @@ assert.equal(usableTool({ name: 'test', parameters: '{}' }, 'test'), false);
   assert.equal(readSteps(db, job.id)[0].state, 'completed');
   db.close();
 }
-for (const [overWindow, engine] of [
+for (const [overWindow, engine, extended = false, wrongInput = false] of [
   [false, 'bash-v1'],
   [true, 'bash-v1'],
-  [false, 'powershell-v1'],
+  [false, 'powershell-v1', true],
+  [false, 'bash-v1', true],
+  [false, 'bash-v1', true, true],
 ]) {
   const win = engine === 'powershell-v1';
   const shell = win ? 'PowerShell' : 'Bash';
@@ -2908,13 +2918,9 @@ for (const [overWindow, engine] of [
   const bash = {
     name: 'bash',
     description: 'Run a bounded disposable ' + shell + ' investigation.',
-    parameters: JSON.stringify({
-      type: 'object',
-      properties: { command: { type: 'string', minLength: 1, maxLength: 4096 } },
-      required: ['command'],
-      additionalProperties: false,
-    }),
+    parameters: JSON.stringify(diagnosticParameters(extended)),
   };
+  const input = extended ? { command, cwd: '.', stdin: '一行文本', timeoutMs: 4321 } : { command };
   let calls = 0;
   // The simple response helper emits text. Replace the first provider lane
   // with a tool-call stream so the parent receives a real Bash motion.
@@ -2932,7 +2938,7 @@ for (const [overWindow, engine] of [
           index: 0,
           id: 'child-bash',
           name: 'bash',
-          arguments: JSON.stringify({ command }),
+          arguments: JSON.stringify(input),
         };
         yield { kind: 'end', finish: 'tool_calls' };
       } else {
@@ -2953,7 +2959,7 @@ for (const [overWindow, engine] of [
     source: toolSource,
     request: { messages: [], tools: [bash] },
   });
-  assert.deepEqual(first.motion, { name: 'bash', args: { command } });
+  assert.deepEqual(first.motion, { name: 'bash', args: input });
   const candidate = treeDigest([['file.js', '//ok']]);
   const second = await driver({
     ...decision,
@@ -2967,7 +2973,7 @@ for (const [overWindow, engine] of [
             {
               name: 'bash',
               id: first.callId,
-              arguments: JSON.stringify({ command }),
+              arguments: JSON.stringify(wrongInput ? { ...input, stdin: '其他文本' } : input),
             },
           ],
         },
@@ -2991,7 +2997,12 @@ for (const [overWindow, engine] of [
       ],
     },
   });
-  if (overWindow) {
+  if (wrongInput) {
+    assert.equal(calls, 1);
+    assert.equal(second.motion, undefined);
+    assert.equal(readSteps(db, job.id)[0].state, 'failed');
+    assert.match(readSteps(db, job.id)[0].summary, /未确认/);
+  } else if (overWindow) {
     assert.equal(calls, 1);
     assert.equal(second.motion, undefined);
     assert.equal(second.note, '');

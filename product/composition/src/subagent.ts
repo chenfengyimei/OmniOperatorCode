@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { type FileEntry, treeDigest } from '@omnioperator/cp-core';
+import { type diagnosticArguments, type FileEntry, treeDigest } from '@omnioperator/cp-core';
 import type { ProductRun } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
-import type { Journal } from '@omnioperator/product-store';
+import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
-import { type DiagnosticShell, validCheck } from './diagnostics.js';
+import { commandInput, commandSchema, type DiagnosticShell, validCheck } from './diagnostics.js';
 import { subagentPrompt } from './harness-prompts.js';
 import { type RecordStep, readSteps, writeStep } from './team-records.js';
 import {
@@ -29,7 +29,8 @@ export function usableTool(tool: Tool, name: 'bash' | 'test') {
   if (tool.name !== name || typeof tool.parameters !== 'string') return false;
   try {
     const schema = JSON.parse(tool.parameters);
-    const key = name === 'bash' ? 'command' : 'suite';
+    if (name === 'bash') return !!commandSchema(schema);
+    const key = 'suite';
     const field = schema.properties?.[key];
     if (
       schema.type !== 'object' ||
@@ -49,7 +50,7 @@ export function usableTool(tool: Tool, name: 'bash' | 'test') {
     // CP12 supplies a bounded suite name. The narrowed view may additionally
     // pin unit, or specify just its enum. No other suite is executable here.
     const bounded = field.minLength === 1 && field.maxLength === 4096;
-    if (name === 'bash' || field.enum === undefined) return bounded && field.enum === undefined;
+    if (field.enum === undefined) return bounded && field.enum === undefined;
     return (
       Array.isArray(field.enum) &&
       field.enum.length === 1 &&
@@ -147,7 +148,7 @@ type Leaf = {
   kind: Delegation['kind'];
   result: string;
   tools?: Tool[];
-  command?: string;
+  command?: ReturnType<typeof diagnosticArguments>;
   query?: string;
   testRequested?: true;
   checkpoint?: string | { lines: string[]; incomplete: boolean };
@@ -254,16 +255,9 @@ export function subagents(
         acceptCall(name, raw) {
           const args = JSON.parse(raw);
           if (name === 'bash') {
-            requireThat(
-              leaf.kind === 'command' &&
-                leaf.tools?.some((tool) => usableTool(tool, 'bash')) &&
-                Object.keys(args).length === 1 &&
-                typeof args.command === 'string' &&
-                args.command.length > 0 &&
-                Array.from(args.command).length <= 4096,
-              'DENIED',
-            );
-            leaf.command = cleanText(args.command);
+            const tool = leaf.tools?.find((tool) => usableTool(tool, 'bash'));
+            requireThat(leaf.kind === 'command' && tool, 'DENIED');
+            leaf.command = commandInput(args, tool.parameters);
             leaf.kind = 'command';
             return '正在隔离副本中执行 终端调查。';
           }
@@ -522,7 +516,7 @@ export function subagents(
           const args = JSON.parse(prior.calls[0].arguments);
           requireThat(
             expected === 'bash'
-              ? Object.keys(args).length === 1 && args.command === leaf.command
+              ? leaf.command && digest(args) === digest(leaf.command)
               : Object.keys(args).length === 1 && args.suite === 'unit',
             'DENIED',
           );
@@ -578,7 +572,7 @@ export function subagents(
       if (leaf.command)
         return {
           callId: call,
-          motion: { name: 'bash' as const, args: { command: leaf.command } },
+          motion: { name: 'bash' as const, args: leaf.command },
           ownerFile: leaf.record.files[0],
         };
       return {

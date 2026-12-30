@@ -109,6 +109,8 @@ export function sandboxPolicy(
 ): Policy {
   const { executableDigest } = spec;
   const nativeWindows = backendId === 'windows-appcontainer';
+  if (spec.diagnostic !== undefined)
+    requireThat(spec.diagnostic === (nativeWindows ? 'powershell-v1' : 'bash-v1'), 'DENIED');
   return {
     revision: 1,
     backendId,

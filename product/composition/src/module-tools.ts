@@ -2,6 +2,7 @@ import { pathOf } from '@omnioperator/cp-core';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { fitsEditArguments } from './build-files.js';
+import { commandInput } from './diagnostics.js';
 import type { ModuleRead } from './module-read.js';
 import { usableTool } from './subagent.js';
 import type { Motion } from './team-tasks.js';
@@ -117,6 +118,7 @@ export function moduleAction(
   member: Member,
   observed: ModuleRead | undefined,
   readOnly: string[],
+  parameters?: string,
 ): Motion | { name: 'coordinate'; target: string; message: string } {
   const keys = Object.keys(args);
   if (name === 'coordinate') {
@@ -128,12 +130,8 @@ export function moduleAction(
     return { name, target, message: cleanText(message) };
   }
   if (name === 'bash') {
-    const script = args['command'];
-    requireThat(
-      keys.length === 1 && typeof script === 'string' && Array.from(script).length <= 4096,
-      'DENIED',
-    );
-    return { name, args: { command: cleanText(script) } };
+    requireThat(parameters, 'DENIED');
+    return { name, args: commandInput(args, parameters) };
   }
   if (name === 'test') {
     requireThat(keys.length === 1 && args['suite'] === 'unit', 'DENIED');

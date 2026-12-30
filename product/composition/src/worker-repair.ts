@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { diagnosticArguments } from '@omnioperator/cp-core';
 import { requireThat } from '@omnioperator/product-core';
 import { digest } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { validCheck } from './diagnostics.js';
-import { developerContext, fitTeamObjective, type Motion, runTeam, type TeamRuntime } from './team-tasks.js';
 import { workerRepairPrompt } from './harness-prompts.js';
+import { developerContext, fitTeamObjective, type Motion, runTeam, type TeamRuntime } from './team-tasks.js';
 
 type Check = {
   tool: 'test' | 'bash';
@@ -65,15 +66,14 @@ export function proposedCheck(calls: { index?: number; id?: string; name?: strin
   if (!id || calls.some((c) => c.id && c.id !== id)) return;
   try {
     const raw = calls.map((c) => c.arguments ?? '').join('');
-    // Never promote a duplicate key or a second argument into a redirect.
-    if (!/^\s*\{\s*"(?:suite|command)"\s*:\s*"(?:[^"\\]|\\.)*"\s*\}\s*$/.test(raw)) return;
+    // Only flat scalar calls qualify. Count original keys before accepting
+    // the parsed object so duplicate keys cannot redirect a failed check.
     const args = JSON.parse(raw);
-    if (
-      name === 'test'
-        ? args.suite !== 'unit'
-        : typeof args.command !== 'string' || !args.command.trim() || Array.from(args.command).length > 4096
-    )
-      return;
+    const count = Array.from(raw.matchAll(/"(?:[^"\\]|\\.)*"\s*(:)?/g)).filter((m) => m[1]).length;
+    if (!args || count !== Object.keys(args).length) return;
+    if (name === 'test') {
+      if (count !== 1 || args.suite !== 'unit') return;
+    } else diagnosticArguments(args);
     const motion: Motion = { name, args };
     return { id, motion };
   } catch {

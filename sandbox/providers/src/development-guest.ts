@@ -16,11 +16,12 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { gunzipSync } from 'node:zlib';
 import { isDeepStrictEqual } from 'node:util';
+import { gunzipSync } from 'node:zlib';
+
 // This file is copied as a standalone guest entry point. Keep these limits
 // inline so the copied script never depends on a host-side module path.
 const inputLimits = { count: 16384, file: 64 * 1024 * 1024, total: 512 * 1024 * 1024 } as const;
@@ -370,9 +371,12 @@ async function runWindowsCheck(
   timeout: number,
   env: NodeJS.ProcessEnv,
   output: ReturnType<typeof createHash>,
+  stdin: string,
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'streams-'));
-  const input = openSync(join(dir, 'input'), 'wx+');
+  // Do not share the process position or the supervisor's renewal stream.
+  writeFileSync(join(dir, 'input'), stdin, { flag: 'wx' });
+  const input = openSync(join(dir, 'input'), 'r');
   let log: number | undefined;
   try {
     const fd = openSync(join(dir, 'output'), 'wx+');
@@ -389,17 +393,23 @@ async function runWindowsCheck(
           ...args.slice(0, -2),
           '-OutputFormat',
           'Text',
-          '-Command',
-          "try { $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); " +
-            "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1') -ErrorAction Stop; " +
-            "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop; " +
-            // Resolve relative paths below this PSDrive. Setting a full
-            // C:\Users\... location probes each private ancestor instead.
-            '$null=New-PSDrive -Name Work -PSProvider FileSystem -Root ([Environment]::CurrentDirectory) -ErrorAction Stop; ' +
-            "Set-Location -LiteralPath 'Work:\\' -ErrorAction Stop; " +
-            "if ($PWD.ProviderPath.TrimEnd([char]92) -ne [Environment]::CurrentDirectory) { throw 'Location' }; " +
-            "[IO.File]::WriteAllText($env:OMNI_START,'1') } catch { [Console]::Error.WriteLine('Shell initialization failed: '+$_.Exception.GetType().Name); exit 1 };\n" +
-            args.at(-1),
+          '-EncodedCommand',
+          Buffer.from(
+            "try { $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); " +
+              "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1') -ErrorAction Stop; " +
+              "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop; " +
+              // Resolve relative paths below this PSDrive. Setting a full
+              // C:\Users\... location probes each private ancestor instead.
+              '$null=New-PSDrive -Name Work -PSProvider FileSystem -Root ([Environment]::CurrentDirectory) -ErrorAction Stop; ' +
+              "Set-Location -LiteralPath 'Work:\\' -ErrorAction Stop; " +
+              "if ($PWD.ProviderPath.TrimEnd([char]92) -ne [Environment]::CurrentDirectory) { throw 'Location' }; " +
+              "[IO.File]::WriteAllText($env:OMNI_START,'1') } catch { [Console]::Error.WriteLine('Shell initialization failed: '+$_.Exception.GetType().Name); exit 1 };\n" +
+              // PowerShell -Command otherwise collapses nonzero native exit codes to 1.
+              "$ErrorActionPreference='Stop'; $global:LASTEXITCODE=0; $OutputEncoding=[Console]::OutputEncoding;\n" +
+              args.at(-1) +
+              '\nif (!$?) { if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; exit 1 }',
+            'utf16le',
+          ).toString('base64'),
         ]
       : args;
     const child = spawn(program, command, {
@@ -432,21 +442,60 @@ async function runWindowsCheck(
     const size = fstatSync(fd).size;
     if (size > inputLimits.total) reason ??= 'EFBIG';
     const buffer = Buffer.alloc(65536);
-    let tail: Buffer = Buffer.alloc(0);
+    const excerpt = captureExcerpt();
     for (let offset = 0; !reason && offset < size; ) {
       const count = readSync(fd, buffer, 0, Math.min(buffer.length, size - offset), offset);
       if (!count) throw Error('short log');
       const part = buffer.subarray(0, count);
       output.update(part);
-      tail = Buffer.concat([tail, part]).subarray(-8192);
+      excerpt.accept(part);
       offset += count;
     }
-    return { status: reason ? null : code, reason, tail, truncated: size > 8192 };
+    return { status: reason ? null : code, reason, ...excerpt.read() };
   } finally {
     closeSync(input);
     if (log !== undefined) closeSync(log);
     rmSync(dir, { recursive: true, force: true });
   }
+}
+// A minified error or JSON response may have no newline at all. Preserve
+// a prefix from byte zero as well as complete final lines. Never return
+// a suffix of a line whose credential prefix may have been discarded.
+function captureExcerpt() {
+  let head = Buffer.alloc(0);
+  let tail: Buffer = Buffer.alloc(0);
+  let truncated = false;
+  return {
+    accept(part: Buffer) {
+      if (head.length < 3200) head = Buffer.concat([head, part.subarray(0, 3200 - head.length)]);
+      if (part.length + tail.length > 8192) truncated = true;
+      tail = part.length >= 8192 ? part.subarray(-8192) : Buffer.concat([tail, part]).subarray(-8192);
+    },
+    read: () => ({ head, tail, truncated }),
+  };
+}
+function commandExcerpt(message: string, partial: boolean, head: Buffer) {
+  const lines = message.split('\n');
+  if (partial) lines.shift();
+  let size = 2;
+  let index = lines.length;
+  while (index) {
+    const bytes = Buffer.byteLength(JSON.stringify(lines[index - 1])) - 2 + (index < lines.length ? 2 : 0);
+    if (size + bytes > 3200) break;
+    size += bytes;
+    index--;
+  }
+  const tail = lines.slice(index).join('\n');
+  if (tail.trim() || (!partial && !index)) return tail;
+  const prefix = head.toString('utf8').replace(/\uFFFD$/, '');
+  let excerpt = '';
+  size = 2;
+  for (const point of prefix) {
+    size += Buffer.byteLength(JSON.stringify(point)) - 2;
+    if (size > 3200) break;
+    excerpt += point;
+  }
+  return excerpt;
 }
 // Drain noisy builds without retaining the full log or letting a pipe
 // buffer limit change the exit code. The container remains the outer
@@ -458,25 +507,29 @@ async function runCheck(
   timeoutMs: number,
   env: NodeJS.ProcessEnv,
   output: ReturnType<typeof createHash>,
+  stdin = '',
 ) {
-  if (windows) return runWindowsCheck(program, args, cwd, timeoutMs, env, output);
-  const child = spawn(program, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-  let tail: Buffer = Buffer.alloc(0),
-    truncated = false,
-    reason: string | undefined;
+  if (windows) return runWindowsCheck(program, args, cwd, timeoutMs, env, output, stdin);
+  const child = spawn(program, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  const excerpt = captureExcerpt();
+  let reason: string | undefined;
   const abort = (code: string) => {
     reason ??= code;
     child.kill('SIGKILL');
+    child.stdin.destroy();
     child.stdout.destroy();
     child.stderr.destroy();
   };
   const timer = setTimeout(() => abort('ETIMEDOUT'), timeoutMs);
+  child.stdin.on('error', (e: NodeJS.ErrnoException) => {
+    if (e.code !== 'EPIPE') abort('EIO');
+  });
+  child.stdin.end(stdin);
   for (const stream of [child.stdout, child.stderr]) {
     stream.on('error', () => abort('EIO'));
     stream.on('data', (chunk: Buffer) => {
       output.update(chunk);
-      if (tail.length + chunk.length > 8192) truncated = true;
-      tail = chunk.length >= 8192 ? chunk.subarray(-8192) : Buffer.concat([tail, chunk]).subarray(-8192);
+      excerpt.accept(chunk);
     });
   }
   child.once('error', (err: NodeJS.ErrnoException) => {
@@ -484,7 +537,7 @@ async function runCheck(
   });
   const code = await new Promise<number | null>((resolve) => child.once('close', resolve));
   clearTimeout(timer);
-  return { status: reason ? null : code, reason, tail, truncated };
+  return { status: reason ? null : code, reason, ...excerpt.read() };
 }
 async function execute() {
   if (
@@ -634,7 +687,18 @@ async function execute() {
         plan.command.program !== 'bash' ||
         typeof plan.command.args.at(-1) !== 'string' ||
         !plan.command.args.at(-1).trim() ||
-        plan.command.cwd !== '.' ||
+        Array.from(plan.command.args.at(-1)).length > 4096 ||
+        plan.command.args.at(-1).includes('\0') ||
+        !plan.command.args.at(-1).isWellFormed() ||
+        (plan.stdin !== undefined &&
+          (typeof plan.stdin !== 'string' ||
+            !plan.stdin.isWellFormed() ||
+            plan.stdin.includes('\0') ||
+            Array.from(plan.stdin).length > 12000)) ||
+        (plan.command.cwd !== '.' &&
+          (typeof plan.command.cwd !== 'string' ||
+            /[\\:\0]/.test(plan.command.cwd) ||
+            !files.some(([path]: [string, string]) => path.startsWith(plan.command.cwd + '/')))) ||
         (windows
           ? !isDeepStrictEqual(plan.command.args.slice(0, -1), [
               '-NoLogo',
@@ -649,7 +713,9 @@ async function execute() {
               'pipefail',
               '-c',
             ])) ||
-        plan.command.timeoutMs !== diagnosticTimeoutMs ||
+        !Number.isSafeInteger(plan.command.timeoutMs) ||
+        plan.command.timeoutMs < 1 ||
+        plan.command.timeoutMs > diagnosticTimeoutMs ||
         plan.command.environmentRefs.length ||
         !(plan.state || plan.snapshot))
     )
@@ -723,10 +789,14 @@ async function execute() {
               PATH: '/usr/local/bin:/usr/bin:/bin',
             },
         output,
+        diagnostic ? plan.stdin : undefined,
       );
+      // Preserve out-of-range native codes as diagnostics. The portable
+      // receipt can represent only 0..255 and must never wrap to success.
+      const exit = r.status !== null && r.status >= 0 && r.status <= 255 ? r.status : null;
       result = {
-        status: r.status === null ? 'inconclusive' : r.status === 0 ? 'passed' : 'failed',
-        exit: r.status,
+        status: exit === null ? 'inconclusive' : exit === 0 ? 'passed' : 'failed',
+        exit,
         outputDigest: output.copy().digest('hex'),
       };
       if (diagnostic || (expanded && plan.failureOutput === true && r.status !== null && r.status !== 0)) {
@@ -739,16 +809,12 @@ async function execute() {
               ? 'Command timed out.'
               : r.reason
                 ? 'Command output unavailable.'
-                : r.tail.toString('utf8');
-        const lines = message.split('\n');
-        // A truncated leading line may be missing a credential prefix.
-        if (r.truncated && !r.reason) lines.shift();
-        let excerpt = '';
-        for (let i = lines.length - 1; i >= 0; i--) {
-          const next = lines[i] + (i === lines.length - 1 ? '' : '\n' + excerpt);
-          if (Buffer.byteLength(JSON.stringify(next)) > 3200) break;
-          excerpt = next;
-        }
+                : r.status === null
+                  ? 'Command stopped without an exit code.'
+                  : exit === null
+                    ? 'Native exit code ' + r.status
+                    : r.tail.toString('utf8');
+        const excerpt = commandExcerpt(message, r.truncated && !r.reason && exit !== null, r.head);
         result = {
           ...(result as object),
           output: excerpt,

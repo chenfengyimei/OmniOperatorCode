@@ -1,7 +1,9 @@
-import { test, expect } from 'vitest';
-import { Catalog, type Binding } from '@omnioperator/rt-tools';
+import { diagnosticArguments, diagnosticParameters } from '@omnioperator/cp-core';
+import { type Binding, Catalog } from '@omnioperator/rt-tools';
 import { attach } from '@omnioperator/rt-tools/projection-v2';
+import { expect, test } from 'vitest';
 import { port, settled } from '../runtime/fixtures.js';
+
 const object = (properties: object) => ({
   type: 'object',
   properties,
@@ -114,4 +116,68 @@ test('managed Bash accepts only a registered closed command declaration', () => 
   expect(() => plan({ command: 'node --test', cwd: '/' })).toThrow();
   expect(() => plan({ command: '' })).toThrow();
   expect(() => plan({ command: 'x'.repeat(4097) })).toThrow();
+});
+
+test('managed commands carry only approved arguments through RT and CP', () => {
+  const registered = { ...port };
+  attach(registered, () => undefined);
+  const catalog = (schema: object) =>
+    new Catalog([
+      {
+        spec: { name: 'bash', description: 'offline shell', parameters: JSON.stringify(schema) },
+        mode: 'exclusive',
+        identity: 'trusted',
+        workspace: 'ws',
+        port: registered,
+      },
+    ]);
+  const schema = diagnosticParameters();
+  const props = schema.properties;
+  for (const fields of [
+    { command: props.command, cwd: props.cwd },
+    { ...props, env: { type: 'string' } },
+    { ...props, stdin: { type: 'string', maxLength: 12001 } },
+    { ...props, timeoutMs: { type: 'integer', minimum: 0, maximum: 3300000 } },
+  ])
+    expect(() => catalog({ ...schema, properties: fields })).toThrow();
+  expect(() => catalog({ ...schema, required: [] })).toThrow();
+  const c = catalog(schema);
+  const plan = (raw: string) => c.plan([{ id: 'command', name: 'bash', arguments: raw }], ['bash'], 'run', 1);
+  const args = { command: 'node -', cwd: '源码/子 目录', stdin: 'console.log("你好")\r\n', timeoutMs: 2500 };
+  expect(diagnosticArguments(args)).toEqual(args);
+  expect(() => diagnosticArguments(args, false)).toThrow();
+  for (const item of [
+    args,
+    { command: 'ls' },
+    { command: 'cat', cwd: '.', stdin: '界'.repeat(12000), timeoutMs: 3300000 },
+  ])
+    expect(plan(JSON.stringify(item))).toHaveLength(1);
+  expect(() => plan('{"command":"x","cwd":".","cwd":"src"}')).toThrow();
+  for (const bad of [
+    { command: '' },
+    { stdin: 'x'.repeat(12001) },
+    { cwd: '' },
+    { env: 'HOME' },
+    { timeoutMs: 0 },
+    { timeoutMs: 1.5 },
+    { timeoutMs: 3300001 },
+  ]) {
+    expect(() => diagnosticArguments({ ...args, ...bad })).toThrow();
+    expect(() => plan(JSON.stringify({ ...args, ...bad }))).toThrow();
+  }
+  for (const cwd of [
+    '..',
+    'a/../b',
+    'a/./b',
+    '/etc',
+    'C:/Users',
+    'dir\\etc',
+    'a//b',
+    '.git',
+    'bad\0name',
+    'name/',
+  ])
+    expect(() => diagnosticArguments({ ...args, cwd })).toThrow();
+  for (const invalid of [{ stdin: 'x\0' }, { command: '  ' }, { stdin: '\ud800' }])
+    expect(() => diagnosticArguments({ ...args, ...invalid })).toThrow();
 });
