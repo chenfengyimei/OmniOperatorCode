@@ -307,7 +307,17 @@ if (process.argv[2] === 'cancel') {
   const initial = JSON.stringify({
     files: [
       ['app.js', 'module.exports = 1;'],
-      ['package.json', JSON.stringify({ scripts: { check: 'node check.cjs' } })],
+      [
+        'package.json',
+        JSON.stringify({
+          scripts: {
+            check: 'node check.cjs',
+            precheck: 'exit /b 8',
+            postcheck: 'exit /b 9',
+            'test:fail': 'exit /b 7',
+          },
+        }),
+      ],
       ['check.cjs', "console.log('package-check', require('./app.js'));"],
       ['main.ts', 'export const ok: number = 42;'],
     ],
@@ -453,8 +463,15 @@ if (process.argv[2] === 'cancel') {
   assert.equal(subdir.exit, 0);
   assert.equal(subdir.output.trim(), '标准输入 + "quotes"');
   const packageRun = await shell('node --run check');
-  assert.equal(packageRun.exit, 0);
+  assert.equal(packageRun.exit, 0, packageRun.output);
   assert.equal(packageRun.output.trim(), 'package-check 42');
+  const nestedRun = await shell('node --run=check', { cwd: 'test' });
+  assert.equal(nestedRun.exit, 0, nestedRun.output);
+  assert.equal(nestedRun.output.trim(), 'package-check 42');
+  assert.equal((await shell('node --run test:fail')).exit, 7);
+  const absentRun = await shell('node --run unknown');
+  assert.equal(absentRun.exit, 1);
+  assert.equal(absentRun.output.trim(), 'Missing package script.');
   const nativeFailure = await shell("node -e 'process.exit(7)'");
   assert.equal(nativeFailure.exit, 7);
   const missing = await shell(

@@ -1306,3 +1306,11 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 本机旧镜像的专用 VZ Linux ARM64 配对、Chromium、回环脚本模型通过长输出整行和 30 万字节噪声后的完整末行，原项目无变更，回执重开可核对。同一 Super 三人并发续改通过，单测 1 → 0、Bash 7 → 0、62 秒构建、子代理、引导、十次桥接、HTTP/DOM/SVG 12 → 76。脚本模型只证明执行路径。
 - 旧子代理测试期待长输出会终止调查。改成核对小窗口下候选、退出码、截断和尾行，只回传一次，第二轮不再提供执行工具。新增测试失败详情、嵌套 JSON 转义与 Unicode 边界。运行 `pnpm run verify` 通过 1825 项、跳过 42 项，`test:web` 419 通过、1 跳过，`check:web`、`test:web-main`、`test:web-modules`、`web:smoke` 通过，`test:web-arcs` 1 通过、4 未选。随后追加转义和平台修正，重跑构建、工程、架构、格式、lint、团队、终端 7 项、定向测试 306 通过和 19 跳过、`test:integration` 52 通过和 4 跳过。没有自动运行外部模型、原生 WSL2 或桌面安装。
 - 同步新版执行端后在同一旧镜像上复跑上述 11 个只读场景，并从 Super 提交 rustc 编译和运行。实际执行生成的二进制返回 ok、退出 0，十二项均通过，工作目录不变。
+
+## O10-H Windows 项目脚本查找
+
+2026-12-31，基于 `f94955f`。[Windows 原生专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52827130307) 已在 AppContainer 确认 PowerShell 5.1、cmd.exe 10、Node 24.16.0 和 TypeScript 6.0.3，随后 `node --run check` 未取得可确认退出码。日志不能确定原生异常的具体原因。[Node 24.16 源码](https://github.com/nodejs/node/blob/v24.16.0/src/node_task_runner.cc)的清单发现会检查直到盘符根目录的所有父目录，超出了本次授权的副本范围。
+
+- 单独的命名脚本在隔离端从已授权工作目录向上查找，到副本根停止。只传递已选脚本给内置 PowerShell 和 cmd.exe。不授予宿主父目录访问，不在原生失败后重放。普通 Node、PowerShell 或复合表达式仍走原路径。CP12 参数、候选、授权和结果协议不变，回退前先结束在途工作并核对停止凭证。
+- 本机 macOS ARM64、Node 24.16.0、pnpm 11.25.0。构建、Windows 传输、沙盒契约、架构、格式、lint 通过。集成 52 通过、4 跳过，沙盒、工具清单和工作流 80 通过。新增根目录与子目录脚本、缺失脚本、退出 7、无前后置钩子断言。需另在 Windows 运行。
+- `f94955f` 专用 VZ Linux ARM64、Chromium 实跑同一 Super 三模块和并发续改通过。另用已核对权重的本机回环 Qwen3-4B-Instruct-2507 Q4_K_M 与 llama.cpp b13733，16384 单槽、温度 0、种子 42，在浏览器发送 Python 终端任务。Worker 在 backend 获得 Python 版本，三次读取、两次编辑、测试失败后通过、独立复验、写回 76、原测试未变，Main 总结一次。未调用外部模型。

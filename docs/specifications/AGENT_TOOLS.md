@@ -44,7 +44,7 @@
 | --- | --- |
 | `运行 node --version` 或 `/run node --version` | 交给当前隔离解释器，自动模式下单独的版本探测无需提供项目源码 |
 | `/run Get-Command node,tsc,cmd.exe` | Windows 原生环境的 PowerShell 命令。切换解释器请用设置中的工程环境选择器 |
-| `/run node --run check` | 由 Node 24 直接运行 package.json 的 check 脚本。适合内置 PowerShell 及没有 npm 的旧镜像。不会自动执行 pre/post 钩子或安装依赖 |
+| `/run node --run check` | 运行最近的 package.json 中的 check 脚本。内置 PowerShell 支持单独的 `node --run 名称` 和 `node --run=名称`，在项目副本内解析后用系统 cmd.exe 执行单行脚本。Linux 使用 Node 24 自带入口。不会自动运行 pre/post 钩子或安装依赖 |
 | `/run bash scripts/check.sh` | Bash 读取获准的脚本和项目输入。脚本需要的依赖必须已在客机或本轮清单内 |
 | `/test` 或「运行单元测试」 | 运行当前配置的固定检查，自动模式可附带已识别的配套测试。检查范围见预览，空项目不会生成虚假的通过结果 |
 | 「修复接口并运行测试」 | 进入开发流程。可以先复现已有问题，完成后仍需检查实际变更 |

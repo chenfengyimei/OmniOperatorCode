@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N177、N189 追加[Windows 项目脚本查找](../acceptance/OPTIMIZATION.md#o10-h-windows-项目脚本查找)。
+
 N177、N182、N189 补验[终端日志与原生构建](../acceptance/OPTIMIZATION.md#o10-g-终端日志与原生构建)。分开记录工具发现、编译、执行和测试结果。
 
 N177、N182、N189 补充[项目脚本和镜像工具](../acceptance/OPTIMIZATION.md#o10-f-项目脚本与镜像工具)。

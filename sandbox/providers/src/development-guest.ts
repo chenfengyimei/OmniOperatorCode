@@ -81,6 +81,53 @@ function windowsEnvironment() {
   };
 }
 
+// Node 24's native --run walks every parent up to the drive root. A
+// disposable AppContainer cannot inspect those ancestors. Resolve a
+// standalone named script in this materialized copy only, before launch.
+// A failed script is never retried through another interpreter.
+function windowsPackageRun(args: string[], root: string, cwd: string) {
+  const name = /^\s*node(?:\.exe)?[ \t]+--run(?:[ \t]+|=)([a-zA-Z0-9_][\w:.@/-]*)\s*$/.exec(
+    args.at(-1) ?? '',
+  )?.[1];
+  if (!name) return;
+  const failure = (message: string) => ({
+    cwd,
+    args: [...args.slice(0, -1), "[Console]::Error.WriteLine('" + message + "'); exit 1"],
+    env: {},
+  });
+  let dir = cwd;
+  while (true) {
+    if (dir !== root && !dir.startsWith(root + '\\')) throw Error('outside package root');
+    const manifest = join(dir, 'package.json');
+    if (existsSync(manifest)) {
+      try {
+        const scripts = JSON.parse(readFileSync(manifest, 'utf8')).scripts;
+        const script = scripts && Object.hasOwn(scripts, name) ? scripts[name] : undefined;
+        if (typeof script !== 'string' || !script.trim()) return failure('Missing package script.');
+        if (!script.isWellFormed() || /[\r\n\0]/.test(script)) return failure('Invalid package script.');
+        // PowerShell's stop-parsing token passes the selected script to
+        // the pinned cmd interpreter without evaluating it as PowerShell.
+        return {
+          cwd: dir,
+          args: [
+            ...args.slice(0, -1),
+            '& $env:ComSpec --% /d /s /c "%OMNI_RUN_COMMAND%"\nexit $LASTEXITCODE',
+          ],
+          env: {
+            OMNI_RUN_COMMAND: script,
+            NODE_RUN_PACKAGE_JSON_PATH: manifest,
+            NODE_RUN_SCRIPT_NAME: name,
+          },
+        };
+      } catch {
+        return failure('Invalid package.json.');
+      }
+    }
+    if (dir === root) return failure('Missing package.json.');
+    dir = dirname(dir);
+  }
+}
+
 function localCandidate(root: string, files: [string, string][]) {
   // A disposable branch inside the guest only. No host object database, config, hooks or remotes.
   const env = {
@@ -853,13 +900,15 @@ async function execute() {
             : diagnostic && !windows
               ? bashArguments(args)
               : args;
+      const work = cwd === '.' ? root : file(cwd);
+      const task = windows && diagnostic ? windowsPackageRun(actual, root, work) : undefined;
       const r = await runCheck(
         executable,
-        actual,
-        cwd === '.' ? root : file(cwd),
+        task?.args ?? actual,
+        task?.cwd ?? work,
         Math.max(1, Math.min(timeoutMs, until - Date.now())),
         windows
-          ? windowsEnvironment()
+          ? { ...windowsEnvironment(), ...task?.env }
           : {
               GOROOT: '/usr/lib/go-1.22',
               GOCACHE: '/tmp/cache',
