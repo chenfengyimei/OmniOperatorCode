@@ -18,6 +18,7 @@ import {
   textRows,
 } from './build-target.js';
 import { batchProgress, continuation, type ModuleUnit } from './module-progress.js';
+import { singleNumberChange } from './change-summary.js';
 import { readSteps } from './team-records.js';
 import { roster } from './worker-directory.js';
 
@@ -342,6 +343,7 @@ export function candidateFacts(db: Journal, id: string) {
     mismatch,
     candidate: d.candidate,
     tests: payload.tests.length,
+    numberChange: singleNumberChange(payload),
   };
 }
 

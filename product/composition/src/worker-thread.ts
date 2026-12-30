@@ -15,6 +15,7 @@ import { withinRoots } from './build-files.js';
 import { interruptedBuild } from './build-recovery.js';
 import { requestBody } from './build-target.js';
 import { objectiveLimit, promptBytes } from './model-context.js';
+import { changeSummary, singleNumberChange } from './change-summary.js';
 import { buildResult, recentReviews } from './review.js';
 import { conversationMode } from './session-mode.js';
 import { readSteps } from './team-records.js';
@@ -229,7 +230,7 @@ export function readWorkerThread(
   const entry = storedMessages(db, run);
   const { developer: original, reviewer } = entry ?? fresh();
   const observed = observationView(db, job, trust, input.text);
-  const developer =
+  let developer =
     observed === undefined
       ? original
       : {
@@ -280,7 +281,12 @@ export function readWorkerThread(
       const test = op.test?.status;
       operations.push({ name: tool(op.kind), test: test === 'passed' || test === 'failed' ? test : null });
     }
-    files = recentReviews(db, trust, run)[0]?.changes.map((change) => change.file) ?? [];
+    const review = recentReviews(db, trust, run)[0];
+    files = review?.changes.map((change) => change.file) ?? [];
+    if (developer.report) {
+      const summary = changeSummary(developer.report.summary, singleNumberChange(review));
+      developer = { ...developer, report: { ...developer.report, summary } };
+    }
   }
   const total = Math.max(callCount, operationCount);
   requireThat(offset === 0 || (offset > 0 && offset % workerPageSize === 0 && offset < total), 'DENIED');

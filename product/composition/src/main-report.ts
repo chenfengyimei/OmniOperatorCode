@@ -2,6 +2,7 @@ import type { ProductInput, ProductRun, WorkspaceItem } from '@omnioperator/pd-c
 import { cleanText, publicPath, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { requestBody } from './build-target.js';
+import { changeSummary } from './change-summary.js';
 import { deliveryReceipt } from './control.js';
 import { checksum } from './link.js';
 import { promptBytes } from './model-context.js';
@@ -62,7 +63,9 @@ export function reportInput(
     const prior = candidateFacts(db, parent.id);
     return { changed: prior.changed, createdFiles: prior.createdFiles };
   });
-  const note = workerNote(db, run.id);
+  const rawNote = workerNote(db, run.id);
+  const delta = previous.length ? undefined : facts.numberChange;
+  const note = rawNote && changeSummary(rawNote, delta);
   const request = requestBody(input.text);
   if (!note || !request || !allowedLinks(note, request) || /\x60{3}|\/Users\/|\/home\/|[A-Z]:\\/i.test(note))
     return;
@@ -80,7 +83,7 @@ export function reportInput(
             {
               worker: step.workerId.slice(0, 8),
               files,
-              summary: Array.from(summary).slice(0, 320).join(''),
+              summary: Array.from(changeSummary(summary, delta)).slice(0, 320).join(''),
             },
           ]
         : [];
@@ -295,6 +298,7 @@ function describeBuild(
         // Optional prose cannot obscure the verified result.
       }
     }
+    if (summary && !prior.length) summary = changeSummary(summary, facts.numberChange);
     if (status === 'working') return en ? 'Working…' : '正在处理…';
     if (status === 'conflict')
       return en

@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { digest, openJournal } from '@omnioperator/product-store';
 import { workerPageSize } from '@omnioperator/wb-contracts';
 import { observationReport } from '../product/composition/dist/execution-receipts.js';
+import { hunk } from '../product/composition/dist/review.js';
+import { changeSummary, singleNumberChange } from '../product/composition/dist/change-summary.js';
 import { observeMessages } from '../product/composition/dist/worker-thread.js';
 import { readWorkerStep, terminalCalls } from '../product/composition/dist/worker-steps.js';
 import { saveMessages, storedMessages, workerPage } from '../product/composition/dist/worker-pages.js';
@@ -30,6 +32,38 @@ const thread = {
   reviewer: null,
   operations: [],
 };
+
+test('a transient numeric repair is not presented as the original project value', () => {
+  const review = { changes: [{ patch: hunk('    return 12\n', '    return 76\n') }] };
+  const delta = singleNumberChange(review);
+  assert.deepEqual(delta, { from: '12', to: '76' });
+  const note = '返回值从 0 更改为 76，原测试保留。';
+  assert.equal(changeSummary(note, delta), '返回值更改为 76，原测试保留。');
+  assert.equal(changeSummary('Changed the total from `0` to `76`.', delta), 'Changed the total to `76`.');
+  assert.deepEqual(singleNumberChange({ changes: [{ patch: hunk('x = -1.2;', 'x = 3.4;') }] }), {
+    from: '-1.2',
+    to: '3.4',
+  });
+  for (const sentence of [
+    '从 12 修改为 76',
+    '更新值为 76',
+    '范围从 0 到 76',
+    '从 0 改为 761',
+    'Changed from 0 to 76.5',
+    'Ranges from 0 to 76',
+  ]) {
+    assert.equal(changeSummary(sentence, delta), sentence);
+  }
+  for (const other of [
+    undefined,
+    { changes: [...review.changes, ...review.changes] },
+    { ...review, create: 'new.py' },
+    { ...review, patchPages: [{}] },
+    { changes: [{ patch: hunk('return 12;', 'throw 76;') }] },
+    { changes: [{ patch: hunk('[12,3]', '[76,7]') }] },
+  ])
+    assert.equal(changeSummary(note, singleNumberChange(other)), note);
+});
 
 test('only an entirely successful read-only run may quote a Worker report', () => {
   const report = (codes, shell = 'bash-v1', input = '运行命令') =>

@@ -1640,6 +1640,10 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
             const mainText = await origin.locator(':scope > .text').textContent();
             const report = await assignment.locator(':scope > .text').textContent();
             assert(mainText?.trim() && report?.trim());
+            // A failed intermediate edit must not replace the initial 12
+            // in the displayed account of this project's change to 76.
+            for (const text of [mainText, report])
+              assert.doesNotMatch(text, /(?:从|由)\s*0\s*(?:更改|修改|改|调整)为\s*76/);
             const checkTerminal = async (current, turn) => {
               assert.equal(await current.locator(':scope > .text').textContent(), mainText);
               assert.equal(await turn.locator(':scope > .text').textContent(), report);

@@ -54,6 +54,8 @@ O10 延续现有协议和安全边界，不新增平行状态机。代码重构�
 
 ### 本轮接续节点
 
+N177、N182、N189 补验[终端恢复与变更摘要](../acceptance/OPTIMIZATION.md#o10-l-终端恢复与变更摘要)。单列 macOS 本机、GitHub 托管环境和专用 Linux 客机。
+
 N177、N182、N189 补验[没有源码入口的项目命令](../acceptance/OPTIMIZATION.md#o10-k-没有源码入口的项目命令)，另列真实模型分派与大目录复验。
 
 N177、N182、N189 复验[固定命令和测试计数](../acceptance/OPTIMIZATION.md#o10-j-固定命令和测试计数)。保持手动范围和原有回执校验。

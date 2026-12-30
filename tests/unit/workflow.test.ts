@@ -32,7 +32,14 @@ test('each promised runner builds and tests the same frozen workspace', () => {
     { runner: 'ubuntu-24.04', platform: 'linux', arch: 'x64' },
     { runner: 'windows-2025', platform: 'win32', arch: 'x64' },
   ]);
-  expect(job['runs-on']).toMatch(/^\$\{\{ matrix\.runner \}\}$/);
+  expect(workflow.on.workflow_dispatch.inputs.macos_26).toMatchObject({
+    type: 'boolean',
+    required: false,
+    default: false,
+  });
+  expect(job['runs-on']).toBe(
+    "${{ matrix.platform == 'darwin' && github.ref == 'refs/heads/optimize' && inputs.macos_26 && 'macos-26' || matrix.runner }}",
+  );
   expect(job.steps.slice(-7)).toEqual([
     { run: 'pnpm install --frozen-lockfile --ignore-scripts' },
     { run: 'pnpm run verify' },

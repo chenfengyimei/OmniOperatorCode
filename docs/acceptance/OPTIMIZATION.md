@@ -1343,3 +1343,14 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - 新增用例先在仅有 package.json 的项目复现配置返回 empty。抽取命令输入选择，复用原有自动配置和已授权只读命令，不把脚本、测试或清单选为写目标。分别用包清单、测试、Shell、PowerShell 脚本验证准备、查询、无隐式写入、允许显式新建源码及切换到源码检查。只有无关数据的项目仍保持未配置。定向用例修复前 1 失败、2 通过，修复后 3 通过。
 - 本次修改后，同一台专用 VZ Linux ARM64 客机同步运行时并使用新配对，Chromium、真实产品网关和回环脚本模型。23 个只读场景通过。无源码入口的临时项目运行 `/tools`、`/run node --test`、`/run node --run check`。实测发现 1 项测试，脚本经 Bash 返回 42，无写权限、无创建目录授权、无项目改动。另跑三模块并行续改，复用三个原 Worker，单测与命令失败后恢复，62 秒构建与 10 次桥接、HTTP、DOM、SVG 12 → 76 均通过。
 - 产品宿主构建、TypeScript、架构、格式、lint、`check:web`、`test:web-main`、`test:web-modules`、`web:smoke` 通过，`test:web-arcs` 1 通过、4 未选。Web、产品和工程测试 738 通过、29 跳过。合成 Windows 配置仅核对输入范围，未据此认定原生 Windows 或 WSL2 脚本实际执行。
+
+## O10-L 终端恢复与变更摘要
+
+2026-12-31，基于 `2effdf6`，macOS ARM64、Node 24.16.0、pnpm 11.25.0。项目初始值、失败尝试和最终值分别核对，见 [ADR-414](../decisions/README.md#adr-414-纠正摘要中的中间值)。
+
+- [三平台检查 52831864417](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52831864417) 运行在 `fea2f98`。Ubuntu 24.04 x64 1801 通过、66 跳过。Windows Server 2025 x64 1796 通过、71 跳过。两端独立内核通过。AppContainer 内 PowerShell 5.1、cmd.exe、Node 24.16.0、TypeScript 6.0.3、项目脚本调用 tsc、直接 Node 测试和项目脚本调用 Node 测试通过。Edge 159 在默认工作区完成首次发消息、保存、命令和单项版本查询。macOS 15 ARM64 等待 15 分钟后由 GitHub 取消，注释说明没有分配到托管运行器。[前一次同平台](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52823799582/job/163515982001) 同样没有启动。因此新增仅在 optimize 全矩阵下显式选择标准 macOS 26 ARM64 镜像的开关，默认标签、权限、架构检查、步骤和专用任务不变。
+- [Ubuntu 隔离专项 52831871226](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52831871226) 在 `fea2f98` 通过。浏览器跑一次性伪终端、Node 测试 0 项、通过和失败、npm 与 pnpm 脚本、Rust 编译运行、Cargo 离线检查与测试、CMake 静态库及 zsh。其他平台联动 9 项和工作台 1 项通过，释放容器与镜像。
+- `2effdf6` 在独立配对的 VZ Linux ARM64、Chromium 与回环 Qwen3-4B-Instruct-2507 Q4_K_M 上运行 `web-modules.test.mjs` 的 `OMNI_MODULE_AUTONOMOUS=1`。按 Go、Rust、C++、Java、C、Node、Python 顺序各建一个临时项目。只给修复目标与测试，七次均自主读取、修改、单测、复验、写回及生成一次 Main 总结。检查原测试和 Go 辅助文件未改。采用 O10-J 相同的 llama.cpp 参数。单语言小型实例与多 Worker、容量实验分别计证。
+- 同提交的 Electron 45.8.2 本地目录包运行 Python 终端场景。实际初始值 12，先失败再通过，最终保存 76。Web 和重启后的 App 还原了同一组终端、Worker 与 Main 记录且没有重放，但两个会话的说明都声称起点为 0。新增检查只在封存差异中有唯一可识别的数值替换时省去与证据冲突的起点。保留终值、其他说明和原始封存文本，不把源码或额外数值送给模型。
+- 修正后重新打包，Electron 45.8.2，kit `e96b8860998a545fba1a6b2b2f08683552c43e4ce597d0861c5b0416b912b4cb`，Web `cde30c79c8e8f5657cb8c57a7dfb4e6ce67905fb26ee1f3a1c9fcf943a0cd301`。首次 Playwright 等待首个窗口 30 秒超时，没有模型请求，当时并行执行了另一组浏览器测试，具体原因未确认。使用同一目录包和独立临时用户档案单独复跑通过。App 中 Super 实发，真实回环 Qwen、backend 下的 Bash 版本查询、三次读取、两次编辑、单测失败再通过、复验写回 76。主回复和 Worker 报告都不再把 0 当作项目原值，Web 和重启后的 App 未发起新模型请求。另跑同一目录包的 `app-smoke.mjs` 通过，含随包 Node、重载、断开与重连。该目录包仅供本地实测，未提交公证或发布。
+- TypeScript、架构、格式、lint、`check:web`、`test:web-main`、`test:web-modules`、`web:smoke` 通过。终端调用 11 项，工作流 7 项，`test:web-arcs` 1 通过、4 未选。实测范围不包括用户自己的 WSL2、宿主 Xcode、持续交互式命令、整日负载或外部供应商。

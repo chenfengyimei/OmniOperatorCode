@@ -3,6 +3,11 @@ name: Engineering checks
 on:
   workflow_dispatch:
     inputs:
+      macos_26:
+        description: Use the standard macOS 26 ARM64 runner for the optimize matrix when macOS 15 is unavailable
+        type: boolean
+        required: false
+        default: false
       windows_native:
         description: Check Windows AppContainer and a fresh desktop Super session on optimize
         type: boolean
@@ -50,7 +55,7 @@ jobs:
         (inputs.windows_recheck && (inputs.product_linux || inputs.linux_recheck)) ||
         (!inputs.windows_recheck && (!inputs.product_linux || !inputs.linux_recheck)))
     name: Verify (${{ matrix.platform }}-${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.platform == 'darwin' && github.ref == 'refs/heads/optimize' && inputs.macos_26 && 'macos-26' || matrix.runner }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
