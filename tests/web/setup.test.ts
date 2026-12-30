@@ -755,7 +755,9 @@ test('automatic build setup scans once, binds a source check and renews only its
       required: [],
       covered: [],
       check: 'terminal',
-      environment: 'bridge',
+      // Linux runs the managed fixture in the local container provider.
+      // macOS/VZ and the Windows WSL2 fixture use the authenticated bridge.
+      environment: process.platform === 'linux' ? 'container' : 'bridge',
     });
     for (const mode of ['build', 'work'] as const) {
       for (const name of ['a.js', 'lib.py']) {
