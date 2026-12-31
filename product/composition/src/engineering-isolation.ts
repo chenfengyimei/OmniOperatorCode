@@ -109,6 +109,7 @@ export function sandboxPolicy(
 ): Policy {
   const { executableDigest } = spec;
   const nativeWindows = backendId === 'windows-appcontainer';
+  const linuxShell = !nativeWindows && diagnostics(spec).length > 0;
   if (spec.diagnostic !== undefined)
     requireThat(spec.diagnostic === (nativeWindows ? 'powershell-v1' : 'bash-v1'), 'DENIED');
   return {
@@ -128,6 +129,7 @@ export function sandboxPolicy(
         'write',
         'memoryBytes',
         ...(nativeWindows ? [] : ['scratchBytes' as const]),
+        ...(linuxShell ? ['processes' as const] : []),
       ],
     },
     workspace: { ...workspace, writable: ['out'] },
@@ -142,6 +144,7 @@ export function sandboxPolicy(
       outputBytes: diagnostics(spec).length ? developmentLimits.diagnosticEnvelopeBytes : 4096,
       concurrent: 1,
       memoryBytes: developmentResources.memoryBytes,
+      ...(linuxShell && { processes: developmentResources.linuxTasks }),
       ...(nativeWindows ? {} : { scratchBytes: developmentResources.scratchBytes }),
     },
     network: { mode: 'offline', routes: [] },

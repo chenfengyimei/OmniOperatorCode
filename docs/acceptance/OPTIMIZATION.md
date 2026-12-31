@@ -1505,3 +1505,10 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - **基线**　复现 macOS 未登记时误报 Bash、未知类型误识别和桥接声明损坏未拒绝。修正后平台能力与 Web 设置 37 项通过、1 项 Windows 专项跳过。目录选择、check:web、web:smoke、test:web-main、test:web-modules 通过，test:web-arcs 1 项通过、4 项跳过。这里的浏览器使用合成执行端。
 - **Windows**　原生冒烟增加系统 PowerShell 路径、cmd 嵌套调用、Node 包脚本及清单行数检查。托管 Windows、WSL2 和消费版桌面需要分别验证。
 - **回归**　修正一处格式后重新执行 verify 通过，Vitest 1831 项通过、42 项跳过。test:web 421 项通过、1 项跳过。test:integration 52 项通过、4 项跳过。audit:scope 通过。专用 VZ Linux ARM64 同步运行时后，Chromium 与本地脚本模型的 web-execution 29 个请求通过。包含中文目录、UTF-8 输入、包脚本、Rust 实际编译、非零退出、一次性终端、超时与重开。未重建旧镜像。
+
+## O10-AB Linux 离线构建资源
+
+2026-12-31，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-425](../decisions/README.md#adr-425-linux-离线构建资源)。
+
+- **基线**　[Ubuntu x64 专项 52877724370](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52877724370) 在 `083d6f42` 制备成功。实际运行 Yarn 脚本返回 42，pytest 正反例分别返回 0 和 1，Maven validate 返回 0 但 Jansi 在 noexec 目录加载失败。Gradle 因缺少外部 echo 和打开文件过多返回 1。此轮未通过。
+- **本机**　从 `ac479b0f` 复现策略未声明进程预算。修正后 build、product-checks、check:sandbox、check:arch、lint、format:check 和 bash -n 通过。临时文档脚本触发架构检查，移出源码扫描范围后重跑通过。集成、沙盒和工程共 334 项通过、23 项跳过。配置反例覆盖缺失 nofile、硬上限和任务数不符。新镜像需在专用 Ubuntu 单列结果。

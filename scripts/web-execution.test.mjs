@@ -306,6 +306,8 @@ const server = createServer(async (req, res) => {
         const receipt = JSON.parse(JSON.parse(result.content).untrustedData);
         const step = expected[index];
         assert.equal(receipt.exit, step.exit, receipt.output);
+        if (step === maven || step === gradle)
+          assert.doesNotMatch(receipt.output, /xargs:|Failed to load native library|Too many open files/);
         if (step.output) assert.match(receipt.output, step.output);
         if (step.report) assert.equal(receipt.truncated, step.truncated ?? false);
       }

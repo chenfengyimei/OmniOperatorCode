@@ -74,6 +74,10 @@ export const limits = {
   // development jobs opt into the larger scratch budget explicitly.
   scratchBytes: 16 * 1024 * 1024,
 };
+// A Gradle JVM opens hundreds of dependency JARs at startup. Only a
+// byte-verified development manifest can request the larger task budget.
+const openFiles = (budget: Budget) => (budget.processes && budget.processes > limits.processes ? 4096 : 256);
+
 export function createArgs(
   image: string,
   name: string,
@@ -102,7 +106,7 @@ export function createArgs(
     '--user=' + process.getuid?.() + ':65534',
     '--workdir=/work',
     '--entrypoint=/usr/bin/node',
-    '--ulimit=nofile=256:256',
+    '--ulimit=nofile=' + openFiles(budget) + ':' + openFiles(budget),
     '--ulimit=core=0:0',
     '--pids-limit=' + (budget.processes ?? limits.processes),
     '--memory=' + (budget.memoryBytes ?? limits.memoryBytes),
@@ -160,6 +164,7 @@ export function inspect(id: string, label: string) {
       ReadonlyRootfs: boolean;
       Privileged: boolean;
       PidsLimit: number;
+      Ulimits: { Name: string; Hard: number; Soft: number }[];
       Memory: number;
       CpuPeriod: number;
       CpuQuota: number;
@@ -170,7 +175,11 @@ export function inspect(id: string, label: string) {
 }
 
 export function verifyBudget(c: ReturnType<typeof inspect>['HostConfig'], b: Budget) {
+  const files = c.Ulimits?.filter((entry) => entry.Name === 'nofile');
   return (
+    files?.length === 1 &&
+    files[0]?.Hard === openFiles(b) &&
+    files[0]?.Soft === openFiles(b) &&
     c.Memory === (b.memoryBytes ?? limits.memoryBytes) &&
     c.MemorySwap === c.Memory &&
     c.CpuPeriod === 100000 &&

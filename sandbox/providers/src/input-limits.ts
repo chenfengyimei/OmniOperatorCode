@@ -10,4 +10,6 @@ export const inputLimits = Object.freeze({
 export const developmentResources = Object.freeze({
   memoryBytes: 2048 * 1024 * 1024,
   scratchBytes: 768 * 1024 * 1024,
+  // Linux cgroups count JVM threads as well as the launcher and supervisor.
+  linuxTasks: 256,
 });

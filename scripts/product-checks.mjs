@@ -9,6 +9,7 @@ import { PassThrough, Transform } from 'node:stream';
 import { mock } from 'node:test';
 import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
 import { openJournal as openSandboxJournal } from '@omnioperator/sb-providers';
+import { createArgs, limits, verifyBudget } from '../sandbox/providers/dist/engine.js';
 import { candidateDelta, receiveDelta, sendDelta } from '../product/composition/dist/candidate-transfer.js';
 import { readCases, summarizeCases } from '../product/composition/dist/cases.js';
 import { prepareJob, sandboxPolicy } from '../product/composition/dist/engineering-isolation.js';
@@ -56,6 +57,37 @@ checkWorkerStops();
   assert.equal(windows.budget.scratchBytes, undefined);
   assert(!windows.requirements.features.includes('scratchBytes'));
   assert(linux.budget.scratchBytes > 0 && linux.requirements.features.includes('scratchBytes'));
+  const shell = sandboxPolicy('linux-container', { ...spec, diagnostic: 'bash-v1' }, workspace);
+  assert(shell.requirements.features.includes('processes'));
+  assert.equal(shell.budget.processes, 256);
+  assert.equal(linux.budget.processes, undefined);
+  assert.equal(windows.budget.processes, undefined);
+  // No container started. Compare both the CLI and the independently
+  // inspected host limits, including the ordinary qualification profile.
+  for (const [budget, files] of [
+    [limits, 256],
+    [linux.budget, 256],
+    [shell.budget, 4096],
+  ]) {
+    const label = 'a'.repeat(64);
+    const args = createArgs(spec.image, 'omni-' + label, label, '/job', linux.program, true, budget);
+    const tasks = budget.processes ?? 64;
+    assert(args.includes('--ulimit=nofile=' + files + ':' + files));
+    assert(args.includes('--pids-limit=' + tasks));
+    const config = {
+      Memory: budget.memoryBytes,
+      MemorySwap: budget.memoryBytes,
+      CpuPeriod: 100000,
+      CpuQuota: 100000,
+      PidsLimit: tasks,
+      Ulimits: [{ Name: 'nofile', Soft: files, Hard: files }],
+      Tmpfs: { '/tmp': 'rw,nosuid,nodev,noexec,mode=1777,size=' + budget.scratchBytes },
+    };
+    assert(verifyBudget(config, budget));
+    assert(!verifyBudget({ ...config, PidsLimit: tasks + 1 }, budget));
+    assert(!verifyBudget({ ...config, Ulimits: [] }, budget));
+    assert(!verifyBudget({ ...config, Ulimits: [{ Name: 'nofile', Soft: files, Hard: files + 1 }] }, budget));
+  }
   const extended = { ...spec, diagnostic: 'powershell-v1' };
   assert(sandboxPolicy('windows-appcontainer', extended, workspace).budget.wallMs > windows.budget.wallMs);
   assert.deepEqual(

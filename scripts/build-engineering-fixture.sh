@@ -43,7 +43,7 @@ buildroot(){
  chmod 1777 tmp
  tools=( "$binary" /usr/bin/{bash,awk,basename,cut,dirname,make,pwd,sha256sum,tee,tr,uniq,xargs,dash,ls,cat,grep,find,sort,sleep,timeout,wc,env,mkdir,printf,rm,mv,cp,diff,head,tail,sed,git,python3,go,rustc,gcc,g++,as,ld,script,clangd-18} /usr/lib/git-core/git-{receive,upload}-pack "$(gcc -print-prog-name=cc1)" "$(g++ -print-prog-name=cc1plus)" "$(gcc -print-prog-name=collect2)" )
  tools+=( /usr/bin/{rg,jq,patch,tree,zsh,cargo,cmake,ctest,ninja,ar,ranlib,nm,strip,objdump,readelf,base64,chmod,cmp,date,du,gzip,nl,od,paste,readlink,realpath,seq,split,stat,tar,touch} )
- tools+=( /usr/bin/{zip,unzip,curl,uname,whoami,id,which,ln,mktemp,rmdir,false,true,dd,expr,join,comm,expand,fold,fmt,pr,truncate,sha1sum,sha512sum,md5sum} )
+ tools+=( /usr/bin/{zip,unzip,curl,uname,whoami,id,which,ln,mktemp,rmdir,false,true,echo,dd,expr,join,comm,expand,fold,fmt,pr,truncate,sha1sum,sha512sum,md5sum} )
  for tool in "${tools[@]}"; do
    test -x "$tool"
    cp -L --parents "$tool" .
@@ -126,7 +126,7 @@ buildroot(){
  test -s usr/share/gradle/NOTICE
  test -x usr/share/gradle/bin/gradle
  rm -f "$gradle_zip"
- printf '%s\n' '#!/bin/sh' 'export JAVA_HOME=/usr/lib/jvm/omni' 'export MAVEN_OPTS="-Duser.home=$HOME -Dstyle.color=never -XX:ActiveProcessorCount=2 -XX:+UseSerialGC"' 'exec /usr/share/maven/bin/mvn "$@"' > usr/bin/mvn
+ printf '%s\n' '#!/bin/sh' 'export JAVA_HOME=/usr/lib/jvm/omni' 'export MAVEN_OPTS="-Duser.home=$HOME -Djansi.tmpdir=${OMNI_BUILD_DIR:-/tmp} -Dstyle.color=never -XX:ActiveProcessorCount=2 -XX:+UseSerialGC"' 'exec /usr/share/maven/bin/mvn "$@"' > usr/bin/mvn
  printf '%s\n' '#!/bin/sh' 'export JAVA_HOME=/usr/lib/jvm/omni' 'export GRADLE_USER_HOME="${OMNI_BUILD_DIR:-/tmp}/.gradle"' 'export JAVA_OPTS="-Duser.home=$HOME -XX:ActiveProcessorCount=2 -XX:+UseSerialGC"' 'export GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2 -Dorg.gradle.vfs.watch=false -Dorg.gradle.jvmargs=\"-Xmx512m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC\""' 'exec /usr/share/gradle/bin/gradle "$@"' > usr/bin/gradle
  chmod 755 usr/bin/mvn usr/bin/gradle
  printf '%s\n' '#!/bin/sh' 'exec /usr/bin/python3 -m pytest "$@"' > usr/bin/pytest

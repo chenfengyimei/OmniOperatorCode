@@ -439,7 +439,10 @@ class ContainerProvider implements S.Provider {
           budget.memoryBytes >
             (this.#manifest.development ? developmentResources.memoryBytes : E.limits.memoryBytes) ||
           budget.memoryBytes % 4096 !== 0)) ||
-      (budget.processes !== undefined && (budget.processes < 8 || budget.processes > E.limits.processes)) ||
+      (budget.processes !== undefined &&
+        (budget.processes < 8 ||
+          budget.processes >
+            (this.#manifest.development ? developmentResources.linuxTasks : E.limits.processes))) ||
       (budget.scratchBytes !== undefined &&
         (budget.scratchBytes >
           (this.#manifest.development ? developmentResources.scratchBytes : E.limits.scratchBytes) ||
