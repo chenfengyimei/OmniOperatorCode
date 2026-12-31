@@ -9,7 +9,7 @@ import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import { bindObjective, rejectedCallSize } from '@omnioperator/rt-gateway/turn-v1';
 import { providerFailure, retryableProviderLimit } from '@omnioperator/rt-providers/catalogue-v1';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
-import { auxiliaryTokens, engineeringTimeouts } from './turn-budget.js';
+import { auxiliaryTokens, engineeringOutputLimit, engineeringTimeouts } from './turn-budget.js';
 
 export type Motion = {
   name: 'read' | 'edit' | 'create' | 'test' | 'bash';
@@ -77,7 +77,7 @@ export function modelFailureSummary(reason: string | undefined, hasUnits: boolea
     : unavailable;
 }
 
-const teamOutput = (window: number) => Math.min(8192, Math.floor(window / 2));
+const teamFloor = (window: number) => Math.min(8192, engineeringOutputLimit(window));
 
 // Share capacity across concurrent developers. Main coordinates alone.
 // Short research calls have their own smaller share.
@@ -100,7 +100,7 @@ function userMessage(objective: string) {
 }
 function overhead(system: string, tools: Assignment['tools'], window: number) {
   return (
-    teamOutput(window) +
+    teamFloor(window) +
     Buffer.byteLength(JSON.stringify(system)) +
     1024 +
     (tools ? Buffer.byteLength(JSON.stringify(tools)) + 48 * tools.length : 0)
@@ -204,7 +204,14 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
     );
     const needed =
       overhead(task.system, tools, window) + Buffer.byteLength(JSON.stringify(userMessage(task.objective)));
-    const held = Math.min(allowance, Math.max(auxiliaryTokens, needed));
+    // Keep room for the exact assignment and tools before increasing the
+    // reply. Do not use another concurrent Worker's share of the hold.
+    const floor = teamFloor(window);
+    const output = Math.max(
+      floor,
+      Math.min(engineeringOutputLimit(window), Math.min(window, allowance) - needed + floor),
+    );
+    const held = Math.min(allowance, Math.max(auxiliaryTokens, needed + output - floor));
     const gate = gateway(ctx.source(profile, held), {
       binding: id,
       allow: (req) => valid() && digest(req.tools) === digest(tools) && req.model === ctx.model,
@@ -222,8 +229,9 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
           ...engineeringTimeouts,
           window,
           retries: 0,
-          output: teamOutput(window),
+          output,
         },
+        outputFloor: floor,
       },
       gateway: goal.bind({
         ...gate,

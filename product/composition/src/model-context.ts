@@ -196,10 +196,12 @@ export function attachHistory(
   request: Request,
   ctx: PromptContext,
   role: 'developer' | 'reviewer' | 'main' = 'main',
+  outputFloor = request.maxTokens,
 ) {
   const { system, tools, messages, output } = promptParts(request);
   const remaining = ctx.remaining();
-  let room = Math.min(ctx.tuning.window, remaining) - system - tools - messages - output;
+  const minimum = Math.min(outputFloor, output);
+  let room = Math.min(ctx.tuning.window, remaining) - system - tools - messages - minimum;
   // Only the developer assignment has these optional host-added fields.
   // Keep the objective, criteria, latest observation and all corrections.
   if (room < 0 && role === 'developer') {
@@ -297,6 +299,12 @@ export function attachHistory(
     if (cost > room) break;
     room -= cost;
     first--;
+  }
+  // Allocate optional output last. Leave space for the provider's model
+  // name, streaming, reasoning and tool-mode fields outside RT messages.
+  if (minimum < output) {
+    const spare = Math.max(0, room - Buffer.byteLength(request.model) - 256);
+    if (minimum + spare < output) request = { ...request, maxTokens: minimum + spare };
   }
   if (first === history.length) return { request, removed: first };
   const next = [...request.messages];

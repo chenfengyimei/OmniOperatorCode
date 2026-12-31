@@ -15,10 +15,10 @@ import {
 
 import { fitQueryBatch, querySize } from './main-query-context.js';
 import { attachHistory, type PromptContext, PromptOverflow, promptParts } from './model-context.js';
+import { consultationFloor } from './turn-budget.js';
 
 // Use the same window across Main's request, provider and report.
 export const consultationTimeoutMs = defaults.requestMs;
-export const consultationOutput = 2048;
 // Reserve room for the host instructions and response when packing optional
 // history. Near the boundary we can send the approved text without a second
 // layer of JSON escaping. Only the mandatory messages can reject the turn.
@@ -78,7 +78,7 @@ export function fitsConsultation(current: Consultation, text: string, window: nu
   const { system, messages, output } = promptParts({
     model: '',
     tools: [],
-    maxTokens: consultationOutput,
+    maxTokens: consultationFloor,
     messages: [
       { role: 'system', content: consultationSystem(current) },
       { role: 'user', content: text },
@@ -170,6 +170,10 @@ export async function queryDiscussion(
   access: QueryAccess,
 ) {
   const seen = new Set<string>();
+  // Fit each tool batch at the minimum useful reply size. Only spend
+  // spare space on output after including its receipts and history.
+  const ceiling = request.maxTokens;
+  request = { ...request, maxTokens: Math.min(consultationFloor, ceiling) };
   let available = true;
   let corrected = false;
   const reserve = (size: number) => access.reserve?.(size) ?? context.remaining();
@@ -181,7 +185,9 @@ export async function queryDiscussion(
       available = false;
       continue;
     }
-    const result = await access.decide(attachHistory({ ...request, tools }, context));
+    const result = await access.decide(
+      attachHistory({ ...request, tools, maxTokens: ceiling }, context, 'main', request.maxTokens),
+    );
     const calls = result.message.calls;
     if (!calls?.length) return result;
     requireThat(available, 'DENIED');

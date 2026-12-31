@@ -459,6 +459,87 @@ test('an uncapped turn settles usage above its estimate without cancelling the n
   }
 });
 
+test('Main selects the actual provider output per window and shortens replies before dropping approved history', async (t) => {
+  const sent = [];
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    sent.push(JSON.parse(options.body));
+    const frames = [
+      { choices: [{ index: 0, delta: { content: '完成分析' }, finish_reason: null }] },
+      { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+      { choices: [], usage: { prompt_tokens: 32, completion_tokens: 8, total_tokens: 40 } },
+    ];
+    return new Response(
+      frames.map((f) => 'data: ' + JSON.stringify(f) + '\n\n').join('') + 'data: [DONE]\n\n',
+      {
+        headers: { 'content-type': 'text/event-stream' },
+      },
+    );
+  });
+  for (const [window, preferred, tokens, historyBytes] of [
+    [8192, 2048, 0, 0],
+    [32768, 8192, 0, 0],
+    [55500, 13875, 0, 0],
+    [1000000, 16384, 0, 0],
+    [1000000, 16384, 16384, 0],
+    [32768, 8192, 0, 26000],
+  ]) {
+    const db = openJournal(':memory:', randomUUID());
+    t.after(() => db.close());
+    const id = randomUUID();
+    const settings = { ...model, tokens, cost: 0, rate: 1000000 };
+    const tuning = { window };
+    const held = turnBudget(settings, projectUsage(db), 'inspect', 6000 + historyBytes, window);
+    assert(held.fits);
+    const meter = turnMeter(db, id, settings, { kind: 'consult', window, ...held, valid: () => true });
+    db.atomic(meter.begin);
+    const history = historyBytes ? ['h'.repeat(historyBytes)] : [];
+    let measured;
+    const before = sent.length;
+    await consult(db.project, id, 'Summarize', {
+      settings,
+      tuning,
+      reservation: held.tokens,
+      session: randomUUID(),
+      workerContext: '',
+      signal: new AbortController().signal,
+      credential: assert.fail,
+      failure: assert.fail,
+      delta() {},
+      started: meter.started,
+      usage: meter.usage,
+      context: {
+        tuning,
+        history,
+        remaining: meter.remaining,
+        measure(request, removed) {
+          assert.equal(removed, 0);
+          measured = request.maxTokens;
+        },
+      },
+    });
+    db.atomic(meter.finish);
+    assert.equal(sent.length, before + 1);
+    const request = sent.at(-1);
+    assert.equal(request.max_tokens, measured);
+    if (tokens || historyBytes) assert(measured >= 2048 && measured < preferred);
+    else assert.equal(measured, preferred);
+    if (historyBytes) assert(request.messages.some((m) => m.content === history[0]));
+    const bytes = Buffer.byteLength(JSON.stringify(request));
+    assert(
+      bytes + measured <= Math.min(window, held.tokens),
+      JSON.stringify({ window, bytes, measured, held }),
+    );
+    assert.deepEqual(projectUsage(db), {
+      project: db.project,
+      requests: 1,
+      tokens: 40,
+      cost: 40,
+      unknown: 0,
+      reserved: 0,
+    });
+  }
+});
+
 test('Main can finish with a real gateway receipt larger than the first project reservation', async (t) => {
   const db = openJournal(':memory:', randomUUID());
   t.after(() => db.close());

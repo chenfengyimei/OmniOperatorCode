@@ -1,5 +1,5 @@
 import { inputProjection } from '@omnioperator/rt-contracts/inputs-v1';
-import { inputRoom } from '@omnioperator/rt-budget/input-v1';
+import { inputRoom, outputRoom } from '@omnioperator/rt-budget/input-v1';
 import { assessBudget } from '@omnioperator/rt-budget/plan-v1';
 import { beginStep, admitBatch } from '@omnioperator/rt-budget/windows-v1';
 import { ArgumentFault, callFacts, recordCalls } from '@omnioperator/rt-contracts/facts-v1';
@@ -256,6 +256,8 @@ export class Runner {
       { definition } = config,
       { limits } = r;
     const tools = catalog.describe(definition.tools, d.assignment?.workspaceBinding);
+    const floor = config.outputFloor ?? limits.output;
+    ensure(Number.isSafeInteger(floor) && floor > 0 && floor <= limits.output, 'INVALID');
     const requiredTools = requiredSteps(
       config,
       tools.map((tool) => tool.name),
@@ -285,7 +287,7 @@ export class Runner {
           decisions,
           extraRequests: 0,
           optionalRequests: 0,
-          tokens: limits.output,
+          tokens: floor,
           costMicros: 0,
           durationMs: 1,
         },
@@ -293,16 +295,23 @@ export class Runner {
       ensure(minimum.fits, 'BUDGET');
     }
     const base = { model: definition.model, maxTokens: limits.output };
-    const available = inputRoom(r);
+    // Measure the largest envelope (including maxTokens digits). A smaller
+    // final reply allowance cannot make that envelope grow.
+    const flexible = floor < limits.output;
+    const planning = flexible ? { ...r, limits: { ...limits, output: floor } } : r;
+    const available = inputRoom(planning);
     ensure(available > 0, 'BUDGET');
     // Rehydrate the original observations first. Applying the lower spending
     // ceiling in projectRun could silently turn the latest page into a digest.
     const input = {
       runId: id,
       step: r.view.step,
-      history: projectRun(catalog, d.history, id, r.intents, definition.tools, limits.window - limits.output),
+      history: projectRun(catalog, d.history, id, r.intents, definition.tools, limits.window - floor),
       system: definition.system,
       ...base,
+      // Pack history against the minimum reply space. The final decision is
+      // re-quoted below and may use the remaining output allowance.
+      maxTokens: floor,
       available,
       tools,
       ...(d.summary ? { summary: d.summary } : {}),
@@ -320,11 +329,11 @@ export class Runner {
               },
               ...messages,
             ];
-            const request = { ...base, tools: [], messages: source };
+            const request = { ...base, maxTokens: floor, tools: [], messages: source };
             const size = requestSize(request);
             // The optional summary must leave the decision fully funded,
             // including when the provider does not return usage.
-            if (inputRoom(r, size) < available) return '';
+            if (inputRoom(planning, size) < available) return '';
             let text = '';
             await attempt(this.#o, id, 'summary', request, size, signal, (_d, _r, decision) => {
               ensure(!decision.message.calls);
@@ -334,8 +343,7 @@ export class Runner {
           }
         : undefined,
     ).catch((error: unknown) => {
-      if (codeOf(error) === 'CONTEXT' && available < limits.window - limits.output)
-        throw new RuntimeFault('BUDGET');
+      if (codeOf(error) === 'CONTEXT' && available < limits.window - floor) throw new RuntimeFault('BUDGET');
       throw error;
     });
     if (view.summary && view.summary.digest !== d.summary?.digest) {
@@ -352,11 +360,17 @@ export class Runner {
       emit(id, 'message');
       this.#o.checkpoint(data, run, emit);
     };
+    // A summary may have consumed part of this run's allowance. Requote
+    // against its settled charge before admitting the actual decision.
+    const maxTokens = flexible
+      ? outputRoom(this.#o.summarize ? get(book.read(), id) : r, view.tokens)
+      : limits.output;
+    ensure(maxTokens >= floor, 'BUDGET');
     await attempt(
       this.#o,
       id,
       'decision',
-      { ...base, messages: view.messages, tools },
+      { ...base, maxTokens, messages: view.messages, tools },
       view.tokens,
       signal,
       (data, run, { message }, emit) => {

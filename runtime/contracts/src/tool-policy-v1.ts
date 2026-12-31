@@ -4,6 +4,9 @@ import { ensure } from './validation.js';
 // A host policy. It is never inferred from the tool names or model text.
 // The original RT ports and public SDK remain independent of this extension.
 export interface ExecutionConfig extends AgentConfig {
+  /** Host opt-in. Preserve this much reply space when fitting context, then
+   * size the decision up to RT10.output using the actual remaining budget. */
+  outputFloor?: number;
   requireToolUse?: boolean;
   requiredTools?: string[];
   /** The last required step must also be the final operation before reporting. */

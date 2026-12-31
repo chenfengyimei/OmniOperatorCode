@@ -43,6 +43,19 @@ export const engineeringTimeouts = Object.freeze({ stepMs: defaults.stepMs, requ
 export const auxiliaryTokens = 20480;
 export const changeTokens = 262144;
 
+// A reply ceiling is per decision. Keep at least as much input room as
+// earlier hosts when an instruction, tool result or correction is large.
+export const consultationFloor = 2048;
+export function replyLimit(window: number) {
+  return Math.min(defaults.output, Math.floor(window / 4));
+}
+export function engineeringOutputLimit(window = defaults.window) {
+  return Math.min(defaults.output, Math.floor(window / 2));
+}
+export function engineeringFloor(provider: ModelBinding['provider'], output: number) {
+  return Math.min(output, provider === 'go' ? consultationFloor : 8192);
+}
+
 export function turnCost(tokens: number, rate: number) {
   return Number((BigInt(tokens) * BigInt(rate) + 999999n) / 1000000n);
 }
@@ -69,8 +82,16 @@ export function turnBudget(
   // The reservation is still a project hold and can be extended later when a
   // worker needs another model window.
   const initial = availableInput(model, usage, kind === 'change' ? window : changeTokens);
+  // The quote already includes the minimum reply. Only uncapped turns
+  // expand the initial hold for extra reply space. Do not displace approved
+  // history, or reject a capped request that still fits with a shorter reply.
+  const extra = unlimitedBudget(model) ? Math.max(0, replyLimit(window) - consultationFloor) : 0;
   const tokens =
-    kind === 'verify' ? 0 : kind === 'change' ? Math.max(16384, initial) : Math.max(16384, consultation);
+    kind === 'verify'
+      ? 0
+      : kind === 'change'
+        ? Math.max(16384, initial)
+        : Math.max(16384, consultation, Math.min(window, consultation + extra));
   const cost = turnCost(tokens, model.rate);
   const tokenUse = usage.tokens + usage.unknown + usage.reserved + tokens;
   const costUse = usage.cost + cost;

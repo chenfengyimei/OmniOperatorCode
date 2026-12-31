@@ -12,7 +12,7 @@ import { candidateFacts } from './review.js';
 import { shellSource } from './script-check.js';
 import { readSteps } from './team-records.js';
 import { buildEvidence, proofSnapshot, verification } from './verification.js';
-import { workerNote, workerNoteLimit } from './worker-thread.js';
+import { workerNote } from './worker-thread.js';
 import { deliveryBytes } from './workspace.js';
 
 type Facts = ReturnType<typeof candidateFacts>;
@@ -124,6 +124,9 @@ export function reportInput(
   return;
 }
 
+// Main has its own screened reply. OW01's short Worker summary bound must
+// not discard a longer Main report. Leave room for the live WB08 receipt.
+const reportCharacters = 16384;
 // Delivery and verification are rendered from live records only. Discard a
 // generic, overlong, unsafe or contradictory reply without asking again.
 export function explanation(reply: string, request = '') {
@@ -131,7 +134,7 @@ export function explanation(reply: string, request = '') {
   const length = Array.from(text).length;
   if (
     length < 6 ||
-    length > workerNoteLimit ||
+    length > reportCharacters ||
     !allowedLinks(text, requestBody(request)) ||
     // Internal proof fields are not a user-visible test result. In
     // particular a final pass does not invalidate earlier failed checks.
@@ -403,7 +406,7 @@ function describeBuild(
         title +
         (summary ? summary + '\n\n' : '') +
         lead +
-        fileNames +
+        (fileNames.length <= 12288 ? fileNames : names) +
         count +
         end +
         verified +

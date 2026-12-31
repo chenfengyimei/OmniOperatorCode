@@ -22,6 +22,49 @@ import {
   port,
   tool,
 } from './fixtures.js';
+
+it('managed output can shrink to fit a long assignment without losing input or weakening the cap', async () => {
+  const host = createManagedRuntime({ memory: true });
+  const budget = { ...limits, output: 4096, tokens: 7500 };
+  const sent: number[] = [];
+  const agent = (id: string, outputFloor?: number) => ({
+    id,
+    identity: owner,
+    config: { definition, price, limits: budget, ...(outputFloor !== undefined && { outputFloor }) },
+    bindings: [],
+    gateway: gateway(
+      mock((req) => {
+        sent.push(req.maxTokens);
+        if (id === 'full') expect(req.messages.at(-1)?.content).toContain('x'.repeat(5000));
+        return answer('ok');
+      }),
+      { binding: id, allow: () => true },
+    ),
+  });
+  const job = (id: string) => ({
+    ...assignment,
+    assignmentId: id,
+    deadline: Date.now() + 60_000,
+    budget,
+    objective: id === 'short' ? 'short' : 'x'.repeat(5000),
+  });
+  try {
+    for (const n of [-1, 0, 1.5, 4097])
+      expect(() => host.openDormant(agent('bad', n), job('bad'))).toThrow('INVALID');
+    for (const id of ['short', 'full', 'strict']) {
+      const worker = host.openDormant(agent(id, id === 'strict' ? undefined : 1024), job(id));
+      worker.activate();
+      expect((await worker.idle())?.state).toBe(id === 'strict' ? 'failed' : 'completed');
+      await worker.release();
+    }
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toBe(4096);
+    expect(sent[1]).toBeGreaterThanOrEqual(1024);
+    expect(sent[1]).toBeLessThan(2500);
+  } finally {
+    await host.close();
+  }
+});
 it('managed workers retain required steps across assignment scoping and fail closed on prose', async () => {
   const host = createManagedRuntime({ memory: true });
   const respond = vi.fn(() => answer('all done'));

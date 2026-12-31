@@ -1668,3 +1668,12 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - 改前四个 OWA 与运行时测试文件 115 项通过，新增反例在模拟晚到四分钟时出现 TIMEOUT。工程单次等待实际为 180,000 毫秒。改后默认和显式二十分钟两种咨询均到达受管 Runtime，同键重复查询只派发一次。显式短时限保留，非法时限拒绝。
 - 模拟时钟核对四分钟决策和五十五分钟工具回执，工具提交一次，两个模型请求均有已知用量，最终回复成功。工程装配另核对实际下发的请求与步骤时限。未进行五十九分钟的墙钟实测。
 - OWA 全目录和 Runtime 的 budget、loop、managed、continuation、attempt-recovery 共 328 项通过。未启用专用容器，跳过一项 OWA 断电注入。web-turn-meter 与 web-main-queries 共 23 项通过，web-worker-provider 与 web-team 的离线回归通过。未调用付费模型、未复验三端安装包。
+
+## O10-AU 模型输出按上下文和剩余额度适配
+
+2026-12-31，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。基于 `ad042a39` 的 `optimize` 工作树，见 [ADR-444](../decisions/README.md#adr-444-模型输出按上下文和剩余额度适配)。
+
+- **复现与修复**　Main 报告、摘要、工程 Worker 和模块 Worker 原先分别携带 2,048、8,192 或按窗口二分的固定输出上限。长历史、工具回执和模型名的请求封装可能先占满窗口，导致完整总结被静默裁掉或在有可用额度时提前 `BUDGET`。Runtime 新增宿主可选的 `outputFloor`。上下文先按最低回复空间拟合，随后按当前输入、窗口、Token 和费用余量报价实际 `maxTokens`。摘要会用同一最低空间预留并在结算后重新报价，未知用量继续占用原账本。
+- **默认与边界**　未提供 `outputFloor` 的普通 Runtime 保留完整输出预留语义。项目 Token 和费用 `0` 仍代表不限，供应商实际回报可以扩大同一笔预留。此改动没有改变模型自身窗口、隔离、授权、未知效果、工作区容量或显式正数预算。免费模型的输入或输出费率为零时按剩余窗口安全计算，不做除零。
+- **回归**　全仓 `pnpm run build` 通过。`pnpm exec vitest run tests/runtime tests/owa tests/web tests/product/store.test.ts tests/product/query-context.test.ts tests/product/recovery.test.ts tests/product/integration.test.ts tests/product/webhook.test.ts` 为 989 项通过、3 项跳过。`pnpm run test:web-main` 的 48 项、`test:web-modules`、`test:web-external`、`web:setup`、`web:smoke`、`test:web-arcs` 和 `app:journey --background` 均通过。浏览器和 Electron 场景使用本地回环/合成模型，未调用付费供应商。
+- **未测范围**　未进行真实 DeepSeek 计费、整日墙钟运行、物理断电以及 Windows、Linux 原生桌面安装包复验。RT10 的安全整数和持久化字节边界仍是物理保护，极端账本需要已结算续接或显式新的分段。

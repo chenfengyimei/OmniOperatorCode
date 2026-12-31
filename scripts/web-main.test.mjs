@@ -146,7 +146,7 @@ assert.equal(explanation('没有失败检查，failedChecks 的原数据为 1 �
 assert.equal(explanation('修正后检查通过。'), '修正后检查通过。');
 const brief = '生成了十条独立的文本。';
 let note = brief;
-const summary = '每一行都是独立的中文短句，内容按顺序编号。';
+let summary = '每一行都是独立的中文短句，内容按顺序编号。';
 globalThis.fetch = async (url, options) => {
   modelCalls++;
   assert.equal(new URL(url).hostname, '127.0.0.1');
@@ -666,12 +666,17 @@ try {
   decisions = 1;
   text = originalRequest + '。' + '保留原有要求。'.repeat(950) + '结束';
   note = brief + '🌊'.repeat(2048 - Array.from(brief).length);
+  const shortSummary = summary;
+  summary = '## 模块检查结果\n\n' + summary.repeat(112) + '末段核实完毕。';
+  assert(Array.from(summary).length > 2048);
   const detailed = await approve(submit());
   assert.equal(detailed.state, 'completed', JSON.stringify(detailed));
   assert.equal(modelCalls, 6);
   assert.equal(db.need('charge', detailed.id).requests, 2);
   assert.equal(db.need('main-report', detailed.id).text, summary);
   assert(buildAnswer(db, detailed, db.need('input', detailed.id), trust).includes(summary));
+  assert.equal((await find('末段核实完毕')).total, 1);
+  summary = shortSummary;
   // A settled run with just 16k left cannot afford this exact prompt.
   // Keep the original and the complete, attributed Worker note locally.
   fault = 'small-balance';

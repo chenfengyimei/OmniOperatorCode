@@ -24,14 +24,14 @@ import {
 } from './engineering.js';
 import { declaration, projectPins } from './environment.js';
 import { channel, checksum, executionRenewals, type pins, receiveReceipt, sendExecution } from './link.js';
-import { engineeringOutputLimit, engineeringSource } from './main.js';
+import { engineeringSource } from './main.js';
 import { matchObservations, observationTool, type ExecutionObservation } from './execution-receipts.js';
 import { projectMcp } from './mcp.js';
 import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview, type Suite } from './review.js';
 import { sendSnapshot } from './snapshot.js';
 import { approvalDigest } from './turn-approval.js';
-import { bridgeWindow } from './turn-budget.js';
+import { bridgeWindow, engineeringOutputLimit } from './turn-budget.js';
 import { type FailedTest, proofSnapshot } from './verification.js';
 import {
   type CandidateReport,
@@ -626,7 +626,7 @@ export async function remoteBuild(
         requireThat(
           req.model === s.model &&
             req.maxTokens > 0 &&
-            req.maxTokens <= engineeringOutputLimit(s.provider) &&
+            req.maxTokens <= engineeringOutputLimit(spec.context?.window) &&
             req.tools.every((t) => allowed.includes(t.name)),
           'DENIED',
         );

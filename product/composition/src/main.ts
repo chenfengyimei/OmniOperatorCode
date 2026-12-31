@@ -9,7 +9,6 @@ import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import type { TurnTuning } from './connections.js';
 import {
   type Consultation,
-  consultationOutput,
   consultationReserve,
   consultationSystem,
   queryDiscussion,
@@ -17,7 +16,15 @@ import {
 import { offeredQueries } from './main-queries.js';
 import { attachHistory, type PromptContext, PromptOverflow, promptBytes } from './model-context.js';
 import { modelCheck } from './settings.js';
-import { auxiliaryTokens, engineeringTimeouts, turnCost, unlimitedBudget } from './turn-budget.js';
+import {
+  auxiliaryTokens,
+  consultationFloor,
+  engineeringFloor,
+  engineeringTimeouts,
+  replyLimit,
+  turnCost,
+  unlimitedBudget,
+} from './turn-budget.js';
 import { type WorkerScope, workerModel } from './worker-model.js';
 import type { ObserveWorker } from './worker-thread.js';
 
@@ -27,7 +34,7 @@ export {
   fitsConsultation,
   workerCapabilityContext,
 } from './main-consultation.js';
-export { engineeringOutputLimit, reportFrames } from './worker-model.js';
+export { reportFrames } from './worker-model.js';
 
 // RT04 applies its limit to each serialized message. Keep each correction
 // intact and in order. The final context check can still leave a later one queued.
@@ -148,7 +155,12 @@ export function engineeringSource(
             }
             const context = charge?.context;
             const result = context
-              ? attachHistory(request, context, role === 'developer' || role === 'reviewer' ? role : 'main')
+              ? attachHistory(
+                  request,
+                  context,
+                  role === 'developer' || role === 'reviewer' ? role : 'main',
+                  engineeringFloor(s.provider, request.maxTokens),
+                )
               : module && guidance.length && meter?.context
                 ? attachHistory(request, { ...meter.context, remaining: () => allowance, history: [] })
                 : { request, removed: 0 };
@@ -234,6 +246,7 @@ function createMain(projectId: string, reservation = 16384, accountingWindow = r
     const current = active;
     requireThat(current && agent === 'main', 'DENIED');
     const { settings: s, signal, session } = current;
+    const window = current.tuning?.window ?? cap.tokens;
     const actual =
       s.provider === 'local'
         ? localSession(
@@ -308,10 +321,11 @@ function createMain(projectId: string, reservation = 16384, accountingWindow = r
         limits: {
           ...defaults,
           ...cap,
-          window: current.tuning?.window ?? cap.tokens,
-          output: consultationOutput,
+          window,
+          output: replyLimit(window),
           retries: 0,
         },
+        outputFloor: consultationFloor,
         price: { revision: 1, input: s.rate, cached: s.rate, output: s.rate },
       },
       gateway: current.goal.bind({
@@ -338,7 +352,7 @@ function createMain(projectId: string, reservation = 16384, accountingWindow = r
               return result;
             }
             if (current.context) {
-              const prepared = attachHistory(request, current.context);
+              const prepared = attachHistory(request, current.context, 'main', consultationFloor);
               removed = prepared.removed;
               request = prepared.request;
             }

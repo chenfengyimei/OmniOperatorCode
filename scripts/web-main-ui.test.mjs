@@ -27,6 +27,15 @@ const text = '使用子代理探索代码，新建 rain.txt，写 10 行与雨�
 const note = '已生成十行雨景短句，末尾保留换行。';
 const report = '**改动**\n\n- ' + note + '\n- 文件为 `rain.txt`。';
 const summary = '十行短句从清晨的屋檐写到夜里的河面，每行描写一种不同的雨声。';
+// Exercise a Main response beyond the independent OW01 Worker-note limit.
+const finalParagraph = '最后一句落在夜雨轻拍的河面。';
+const longReport = [
+  '## 已完成',
+  summary,
+  ...Array.from({ length: 80 }, (_, i) => '段落 ' + (i + 1) + '。' + summary),
+  finalParagraph,
+  '- **文件** `rain.txt`\n- **内容** 10 行短句',
+].join('\n\n');
 const inspectText = '只读分析 index.html、rain.txt 这两个文件各有什么内容';
 const workerText = '使用子代理探索代码，新建 cloud.txt，写 10 行关于云的短句。';
 const workerNote = '按要求完成了十行关于云的短句。';
@@ -484,6 +493,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     } else {
       assert(body.messages[0].content.includes('reporting a verified isolated candidate'));
       assert(data.includes(note) && data.includes(text) && !data.includes('index.html'));
+      assert(body.max_tokens > 2048 && body.max_tokens <= 16384);
       assert.equal(++calls, 1);
     }
     res.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -507,7 +517,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
                         ? workerAnswer
                         : inspect
                           ? analysis
-                          : '## 已完成\n\n' + summary + '\n\n- **文件** `rain.txt`\n- **内容** 10 行短句',
+                          : longReport,
             },
             finish_reason: null,
           },
@@ -1010,6 +1020,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     assert.equal(result.state, 'completed', JSON.stringify(result));
     const reply = turn.getByText(summary, { exact: true }).first();
     await reply.waitFor();
+    await turn.getByText(finalParagraph, { exact: true }).waitFor();
     assert.equal(creates, 1);
     assert.equal(createChecks, 1);
     assert.equal(submits, 1);
@@ -1145,6 +1156,8 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await rainNotes.waitFor({ state: 'detached' });
     await page.reload();
     await reply.waitFor();
+    await turn.getByText(finalParagraph, { exact: true }).waitFor();
+    assert.equal(calls, 1);
     assert.equal(
       (await call({ action: 'thread', session: submitted.session, after: 0, watermark: 0 })).total,
       1,

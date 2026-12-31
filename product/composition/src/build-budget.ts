@@ -3,8 +3,13 @@ import { defaults } from '@omnioperator/rt-budget';
 import type { ModelBinding } from '@omnioperator/wb-contracts';
 import { workerPrompt } from './harness-prompts.js';
 import { promptBytes } from './model-context.js';
-import { changeTokens, engineeringLeaseMs, engineeringTimeouts } from './turn-budget.js';
-import { engineeringOutputLimit } from './worker-model.js';
+import {
+  changeTokens,
+  engineeringFloor,
+  engineeringLeaseMs,
+  engineeringOutputLimit,
+  engineeringTimeouts,
+} from './turn-budget.js';
 
 export const developerCriteria = 'Verified unit suite on the final candidate.';
 type Model = Pick<ModelBinding, 'provider' | 'rate'> & Partial<Pick<ModelBinding, 'tokens'>>;
@@ -48,7 +53,7 @@ export function engineeringLimits(
     runMs: engineeringLeaseMs,
     ...engineeringTimeouts,
     window,
-    output: Math.min(engineeringOutputLimit(model.provider), Math.floor(window / 2)),
+    output: engineeringOutputLimit(window),
     parallel: 1,
     batch: 1,
     retries: 0,
@@ -67,7 +72,7 @@ export function fitsInstruction(
   const assignment = JSON.stringify({ objective, inputs: [], criteria: developerCriteria, format: 'json' });
   return (
     Array.from(assignment).length <= 65536 &&
-    promptBytes(assignment) + promptBytes(workerPrompt) + limits.output <=
+    promptBytes(assignment) + promptBytes(workerPrompt) + engineeringFloor(model.provider, limits.output) <=
       Math.min(limits.window, limits.tokens)
   );
 }

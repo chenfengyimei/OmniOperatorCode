@@ -60,34 +60,42 @@ test('only confirmed transient pre-stream throttling can back off before a measu
   }
 });
 
-test('a refused summary cannot silently fall through to another model request', async () => {
-  const local = await serve((req, res) => {
-    if (req.messages[0]?.content.startsWith('Summarize'))
-      res.writeHead(429).end(JSON.stringify({ error: { code: 'insufficient_quota' } }));
-    else sse(res, answer('ack'));
-  });
-  const rt = createRuntime({ memory: true });
-  try {
-    const agent = await rt.createAgent({
-      id: 'summary',
-      identity: owner,
-      config: { definition, price, limits: { ...limits, window: 1200, output: 128 } },
-      bindings: [],
-      gateway: gateway(localSession(local.base, 'fixture'), { binding: 'test', allow: () => true }),
-      summarize: true,
+test.each([128, 512])(
+  'a refused summary cannot fall through to another request with output ceiling %i',
+  async (output) => {
+    const local = await serve((req, res) => {
+      if (req.messages[0]?.content.startsWith('Summarize'))
+        res.writeHead(429).end(JSON.stringify({ error: { code: 'insufficient_quota' } }));
+      else sse(res, answer('ack'));
     });
-    const session = agent.openSession();
-    await session.inspect(session.submit('a'.repeat(480)));
-    const second = await session.inspect(session.submit('b'.repeat(460)));
-    expect(local.seen).toHaveLength(2);
-    expect(local.seen[1]?.messages[0]?.content).toMatch(/^Summarize/);
-    expect(second).toMatchObject({
-      state: 'failed',
-      reason: 'RATE_LIMIT',
-      usage: { tokens: 0, costMicros: 0, unknown: false },
-    });
-  } finally {
-    await rt.close();
-    local.close();
-  }
-});
+    const rt = createRuntime({ memory: true });
+    try {
+      const agent = await rt.createAgent({
+        id: 'summary',
+        identity: owner,
+        config: {
+          definition,
+          price,
+          limits: { ...limits, window: 1200, output },
+          ...(output > 128 && { outputFloor: 128 }),
+        },
+        bindings: [],
+        gateway: gateway(localSession(local.base, 'fixture'), { binding: 'test', allow: () => true }),
+        summarize: true,
+      });
+      const session = agent.openSession();
+      await session.inspect(session.submit('a'.repeat(480)));
+      const second = await session.inspect(session.submit('b'.repeat(460)));
+      expect(local.seen).toHaveLength(2);
+      expect(local.seen[1]?.messages[0]?.content).toMatch(/^Summarize/);
+      expect(second).toMatchObject({
+        state: 'failed',
+        reason: 'RATE_LIMIT',
+        usage: { tokens: 0, costMicros: 0, unknown: false },
+      });
+    } finally {
+      await rt.close();
+      local.close();
+    }
+  },
+);

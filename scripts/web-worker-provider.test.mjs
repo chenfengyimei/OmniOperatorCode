@@ -168,11 +168,8 @@ import { fixture, offline, scenario, workerAnswer } from './owa-lab.mjs';
   assert.throws(() => attachHistory(expanded, { ...ctx, remaining: () => required + 256 }), /BUDGET/);
 }
 
-for (const [provider, output] of [
-  ['deepseek', 8192],
-  ['go', 2048],
-  ['local', 8192],
-]) {
+for (const provider of ['deepseek', 'go', 'local']) {
+  const output = 16384;
   const { perRun, limits } = engineeringLimits({ provider, rate: 1000000 });
   assert.deepEqual(validate('ow24', perRun), perRun);
   assert.equal(perRun.tokens, 262144);
@@ -182,6 +179,8 @@ for (const [provider, output] of [
   assert.equal(perRun.steps, perRun.tools);
   assert.equal(limits.steps, 512);
   assert.equal(limits.output, output);
+  assert.equal(engineeringLimits({ provider, rate: 1 }, 8192).limits.output, 4096);
+  assert.equal(engineeringLimits({ provider, rate: 1 }, 1000000).limits.output, output);
   const selected = engineeringLimits({ provider, rate: 1000000 }, 55501);
   assert.equal(selected.limits.window, 55501);
   assert.deepEqual(selected.perRun, perRun);
@@ -697,8 +696,9 @@ try {
   });
   chunks = [{ content: 'done' }];
   await Array.fromAsync(
-    custom.stream({ model, messages, tools, maxTokens: 8192 }, new AbortController().signal),
+    custom.stream({ model, messages, tools, maxTokens: 16384 }, new AbortController().signal),
   );
+  assert.equal(body.max_tokens, 16384);
   assert.equal(body.reasoning_effort, 'max');
   assert.deepEqual(body.thinking, { type: 'enabled' });
   assert(body.messages[1].content.includes('old'.repeat(3200)));

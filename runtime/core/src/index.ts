@@ -15,10 +15,14 @@ export function configure(config: ExecutionConfig) {
   const limits = validate('rt10', config.limits);
   check('Price', config.price);
   ensure(config.price.cached <= config.price.input);
+  const floor = config.outputFloor;
+  if (floor !== undefined)
+    ensure(Number.isSafeInteger(floor) && floor > 0 && floor <= limits.output, 'INVALID');
   const base = {
     definition,
     limits,
     price: structuredClone(config.price),
+    ...(floor !== undefined && { outputFloor: floor }),
     ...(config.continueOnLimit ? { continueOnLimit: true } : {}),
   };
   ensure(!config.requireFinalTool || config.requireToolUse === true, 'DENIED');

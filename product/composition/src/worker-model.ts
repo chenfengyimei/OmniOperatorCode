@@ -55,6 +55,7 @@ import {
 import { checkKey, checkReceipt, existingCreate, proposedCheck } from './worker-repair.js';
 import type { ObserveWorker } from './worker-thread.js';
 import { toolchainTurn } from './toolchain.js';
+import { engineeringOutputLimit } from './turn-budget.js';
 
 // A single closed Markdown JSON fence is presentation, not part of the
 // contract. Keep the original inner bytes (including duplicate keys) for
@@ -109,10 +110,6 @@ async function collectFrames(stream: ReturnType<ModelSource['stream']>, stopped?
   }
   return frames;
 }
-export function engineeringOutputLimit(provider: ModelSettings['provider']) {
-  return provider === 'go' ? 2048 : 8192;
-}
-
 export type WorkerScope = {
   files: string[];
   writable: string[];
@@ -236,7 +233,7 @@ export function workerModel({
       previousCheck = undefined;
       requireThat(
         req.model === s.model &&
-          req.maxTokens <= engineeringOutputLimit(s.provider) &&
+          req.maxTokens <= engineeringOutputLimit() &&
           req.tools.every((t) => allowed.includes(t.name)),
         'DENIED',
       );

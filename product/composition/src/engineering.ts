@@ -37,7 +37,7 @@ import { projectMcp } from './mcp.js';
 import { scopeSuffix } from './model-context.js';
 import { observeTask, observeWorker } from './observed-work.js';
 import { materialize, openSource } from './snapshot.js';
-import { engineeringLeaseMs } from './turn-budget.js';
+import { engineeringFloor, engineeringLeaseMs } from './turn-budget.js';
 import { type FailedTest, suiteController } from './verification.js';
 import type { Issued, Proof } from './worker-receipts.js';
 import { workerStops } from './worker-stops.js';
@@ -433,6 +433,7 @@ export async function build(
         config: {
           definition: { id: 'coding', revision: 1, model: s.model, system, tools: [] },
           limits: { ...limits },
+          outputFloor: engineeringFloor(s.provider, limits.output),
           price: { input: s.rate, output: s.rate, cached: s.rate, revision: 1 },
           ...(main || reviewer
             ? {}

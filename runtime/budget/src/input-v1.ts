@@ -18,5 +18,16 @@ export function inputRoom(
     tokens -= summaryInput + output;
     money -= cost(price, { input: summaryInput, output, cached: 0, reasoning: 0 });
   }
-  return affordable(price, money, output, Math.min(window, tokens) - output);
+  return affordable(price, money, output, Math.min(window, tokens) - output, 'input');
+}
+
+/** Quote only. An actual send still requires the atomic RT10 reservation. */
+export function outputRoom(
+  { charges, limits, price }: Pick<RunRecord, 'charges' | 'limits' | 'price'>,
+  input: number,
+) {
+  ensure(Number.isSafeInteger(input) && input >= 0, 'INVALID');
+  const used = totals(charges);
+  const cap = Math.min(limits.output, Math.min(limits.window, limits.tokens - used.tokens) - input);
+  return affordable(price, limits.costMicros - used.costMicros, input, cap, 'output');
 }

@@ -1,12 +1,33 @@
 import { test, expect } from 'vitest';
 import { totals, settle, reserve, within, maximum, defaults, backoff } from '@omnioperator/rt-budget';
-import { inputRoom } from '@omnioperator/rt-budget/input-v1';
+import { inputRoom, outputRoom } from '@omnioperator/rt-budget/input-v1';
 import type { Charge } from '@omnioperator/rt-contracts';
 import { limits, usage } from './fixtures.ts';
 const ledger = () => ({
   charges: [] as Charge[],
   limits: { ...limits, tokens: 400, costMicros: 1000 },
   price: { revision: 1, input: 1000000, output: 2000000, cached: 0 },
+});
+test('reply quotes honour outstanding holds, separate rates, rounding and the context ceiling', () => {
+  const data = ledger();
+  data.limits.tokens = 10000;
+  data.price.output = 2_000_001;
+  reserve(data, 'prior', 55, 32);
+  settle(data, 'prior', undefined);
+  const old = structuredClone(data.charges);
+  const output = outputRoom(data, 100);
+  expect(output).toBe(389);
+  expect(data.charges).toEqual(old);
+  expect(() => reserve(structuredClone(data), 'next', 100, output + 1)).toThrow('BUDGET');
+  reserve(structuredClone(data), 'next', 100, output);
+  data.price.output = 0;
+  expect(outputRoom(data, 881)).toBe(0);
+  expect(outputRoom(data, 880)).toBe(data.limits.output);
+  data.price.input = 0;
+  expect(outputRoom(data, data.limits.window - 7)).toBe(7);
+  data.limits.tokens = 100;
+  expect(outputRoom(data, 10)).toBe(3);
+  expect(() => outputRoom(data, -1)).toThrow('INVALID');
 });
 test('reservation, actual usage, duplicate and missing metering', () => {
   const data = ledger();
