@@ -18,8 +18,9 @@ const jvmBuild =
   /(?:^|\/)(?:pom\.xml|(?:build|settings)\.gradle(?:\.kts)?|gradle\.lockfile|libs\.versions\.toml)$/i;
 const nativeBuild = /(?:^|\/)(?:GNUmakefile|CMakePresets\.json|[^/]+\.(?:ninja|mk))$/i;
 const nativeHeader = /\.(?:h|hh|hpp|hxx|inc|inl)$/i;
-const supportFile =
-  /(?:^|\/)(?:package-lock\.json|pnpm-(?:workspace|lock)\.yaml|tsconfig(?:\.\w+)?\.json|README\.md|[^/]+\.(?:jsx|tsx|vue|svelte|scss))$/i;
+const nodeManifest =
+  /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-(?:workspace|lock)\.yaml|[jt]sconfig(?:\.[\w.-]+)?\.json)$/i;
+const supportFile = /(?:^|\/)(?:README\.md|[^/]+\.(?:jsx|tsx|vue|svelte|scss))$/i;
 function commandFile(name: string) {
   return (
     !excludedCommandPath.test(name) &&
@@ -28,6 +29,7 @@ function commandFile(name: string) {
       jvmBuild.test(name) ||
       nativeBuild.test(name) ||
       nativeHeader.test(name) ||
+      nodeManifest.test(name) ||
       supportFile.test(name))
   );
 }
@@ -115,7 +117,7 @@ export function scriptInputs(message: string, index: WorkspaceItem[], readable: 
       if (scriptFile.test(file)) return true;
       if (jvm && jvmBuild.test(file)) return true;
       if (native && (nativeBuild.test(file) || nativeHeader.test(file))) return true;
-      if (node && nodeLauncher.test(file)) return true;
+      if (node && (nodeLauncher.test(file) || nodeManifest.test(file))) return true;
       if (testEntry.test(file)) return false;
       // Keep launcher imports in scripts/ or tools/ and explicit entry points
       // read-only. Do not pull in unrelated programs or test suites.

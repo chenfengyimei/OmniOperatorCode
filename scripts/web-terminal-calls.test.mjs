@@ -280,11 +280,13 @@ import {
   toolchainHeaderV2,
   toolchainHeaderV3,
   toolchainHeaderV4,
+  toolchainHeaderV5,
   toolchainPrograms,
   toolchainProgramsV1,
   toolchainProgramsV2,
   toolchainProgramsV3,
   toolchainProgramsV4,
+  toolchainProgramsV5,
 } from '@omnioperator/cp-core';
 import { toolchainScript } from '../coding/host/dist/toolchain.js';
 import { toolchainReport, toolchainTurn } from '../product/composition/dist/toolchain.js';
@@ -299,14 +301,15 @@ test('paired inventories retain their exact release order and identifiers', () =
   const previous = win + ' pwsh python3 pip pip3 npx corepack Get-Command curl.exe tar.exe';
   const archive = previous + ' omni-pack omni-unzip';
   assert.deepEqual(
-    [toolchainHeaderV2, toolchainHeaderV3, toolchainHeaderV4, toolchainHeader],
-    ['omni-tools/v2', 'omni-tools/v3', 'omni-tools/v4', 'omni-tools/v4'],
+    [toolchainHeaderV2, toolchainHeaderV3, toolchainHeaderV4, toolchainHeaderV5, toolchainHeader],
+    ['omni-tools/v2', 'omni-tools/v3', 'omni-tools/v4', 'omni-tools/v5', 'omni-tools/v5'],
   );
   for (const [catalog, bash, ps] of [
     [toolchainProgramsV1, base, win],
     [toolchainProgramsV2, extended, previous],
     [toolchainProgramsV3, extended, archive],
     [toolchainProgramsV4, extended, archive + ' yarn'],
+    [toolchainProgramsV5, extended, archive + ' yarn omni-ps'],
   ]) {
     assert.equal(catalog.bash.join(' '), bash);
     assert.equal(catalog.powershell.join(' '), ps);
@@ -339,6 +342,7 @@ for (const windows of [false, true]) {
       assert.match(scripts, /tar.exe -cf/);
       assert.match(scripts, /omni-pack \$probe/);
       assert.match(scripts, /omni-unzip \$zip/);
+      assert.match(scripts, /omni-ps\.cmd 'Write-Output 42'/);
     } else {
       assert.match(scripts, /omni-tty bash -c 'test -t 0 && test -t 1 && test -t 2/);
       assert.match(scripts, /javap -version/);
@@ -351,7 +355,15 @@ for (const windows of [false, true]) {
     const legacyText = toolchainReport(shell, legacyLines.join('\n'));
     assert(!legacyText.includes('基础清单'));
     if (windows) assert(!legacyText.includes('yarn'));
-    assert.equal((windows ? toolchainProgramsV4.powershell : toolchainProgramsV4.bash).length, names.length);
+    const v4 = [
+      toolchainHeaderV4,
+      ...rows.slice(0, (windows ? toolchainProgramsV4.powershell : toolchainProgramsV4.bash).length),
+    ];
+    assert.doesNotMatch(toolchainReport(shell, v4.join('\n')), /omni-ps/);
+    if (windows) {
+      assert.throws(() => toolchainReport(shell, [toolchainHeaderV4, ...rows].join('\n')), /REVIEW/);
+      assert.throws(() => toolchainReport(shell, [toolchainHeaderV5, ...v4.slice(1)].join('\n')), /REVIEW/);
+    }
     if (windows)
       assert.throws(
         () =>
@@ -361,7 +373,7 @@ for (const windows of [false, true]) {
           ),
         /REVIEW/,
       );
-    assert.throws(() => toolchainReport(shell, ['omni-tools/v5', ...rows].join('\n')), /REVIEW/);
+    assert.throws(() => toolchainReport(shell, ['omni-tools/v6', ...rows].join('\n')), /REVIEW/);
     assert.match(toolchainReport(shell, old.join('\n') + '\n'), /基础清单/);
     assert.equal(toolchainReport(shell, lines.join('\r\n') + '\r\n'), text);
     const v2 = [

@@ -317,6 +317,7 @@ if (process.argv[2] === 'cancel') {
             'shell:check':
               'omni-ps "if (!(Test-Path -LiteralPath app.js)) { exit 11 }; Write-Output (6 * 7)"',
             'shell:fail': 'omni-ps "exit 7"',
+            args: 'node args.cjs',
             typecheck: 'tsc --ignoreConfig --noEmit --skipLibCheck main.ts',
             test: 'node --test test/app.test.cjs',
             precheck: 'exit /b 8',
@@ -326,6 +327,7 @@ if (process.argv[2] === 'cancel') {
         }),
       ],
       ['check.cjs', "console.log('package-check', require('./app.js'));"],
+      ['args.cjs', 'console.log(JSON.stringify(process.argv.slice(2)));'],
       ['verify.cmd', '@call scripts\\check.cmd\r\n'],
       ['scripts/check.cmd', '@node check.cjs\r\n'],
       ['main.ts', 'export const ok: number = 42;'],
@@ -460,7 +462,8 @@ if (process.argv[2] === 'cancel') {
   assert.match(report, /cmd[.]exe 10[.]/);
   assert.match(report, /PowerShell 5[.]/);
   assert.match(report, /(?:　|、)yarn(?: |、|$)/m);
-  assert.equal(rows.length, 23);
+  assert.equal(rows.length, 24);
+  assert.match(report, /已运行.*omni-ps/);
   assert.match(report, /tsc 6[.]0[.]3/);
   assert.match(report, /已运行.*Get-Command/);
   assert.match(report, /curl[.]exe/);
@@ -665,6 +668,10 @@ if ($command.Path -ne ($PSHOME+'\powershell.exe')) { exit 8 }
   const nestedRun = await shell('node --run=check', { cwd: 'test' });
   assert.equal(nestedRun.exit, 0, nestedRun.output);
   assert.equal(nestedRun.output.trim(), 'package-check 42');
+  const forwarded = await shell('node --run=args -- "前端 App" --mode=dev \'one two\' ""', { cwd: 'test' });
+  assert.equal(forwarded.exit, 0);
+  assert.deepEqual(JSON.parse(forwarded.output), ['前端 App', '--mode=dev', 'one two', '']);
+  console.log('Windows node --run literal options, Unicode, quotes and empty argument passed.');
   const typecheck = await shell('node --run typecheck');
   assert.equal(typecheck.exit, 0, typecheck.output);
   for (const line of ['node --test', 'node --run test']) {

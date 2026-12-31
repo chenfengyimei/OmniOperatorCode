@@ -56,6 +56,8 @@ O10 延续现有协议和安全边界，不新增平行状态机。代码重构�
 
 ### 本轮接续节点
 
+N177、N182、N189 补验 [O10-AG 项目脚本参数和子终端探测](../acceptance/OPTIMIZATION.md#o10-ag-项目脚本参数和子终端探测)。复核包管理器的锁文件输入、Windows 参数透传和嵌套命令清单。
+
 N177、N182、N189 补验 [O10-AF VZ 升级空间和原子校验](../acceptance/OPTIMIZATION.md#o10-af-vz-升级空间和原子校验)。核对磁盘耗尽、失败暂存清理、版本间共享只读程序及重连后的开发路径。
 
 N177、N182、N189 补验 [O10-AE JVM 动态库随镜像交付](../acceptance/OPTIMIZATION.md#o10-ae-jvm-动态库随镜像交付)。专项复核 JAR 运行时加载的 glibc 依赖和离线构建。

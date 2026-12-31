@@ -5,7 +5,30 @@ import { diagnosticArguments, prepareCommand } from '@omnioperator/cp-core';
 import { diagnosticCommandArgs } from '../coding/host/dist/diagnostics.js';
 // Only the standalone decoder is called here. The guest entry point runs
 // exclusively in its own process, with the original platform checks intact.
-import { diagnosticArgs } from '../sandbox/providers/dist/development-guest.js';
+import { diagnosticArgs, windowsPackageCommand } from '../sandbox/providers/dist/development-guest.js';
+
+test('Windows package arguments are literal tokens, never reparsed shell fragments', () => {
+  assert.deepEqual(windowsPackageCommand('NODE.EXE --run=check:app'), { name: 'check:app', suffix: '' });
+  assert.deepEqual(windowsPackageCommand('node --run build -- --mode=dev "前端 App" \'one two\' ""'), {
+    name: 'build',
+    suffix: ' "--mode=dev" "前端 App" "one two" ""',
+  });
+  assert.deepEqual(windowsPackageCommand('node --run check -- src\\app.js .\\'), {
+    name: 'check',
+    suffix: ' "src\\app.js" ".\\\\"',
+  });
+  for (const text of [
+    'node --run test | echo other',
+    'node --run missing -- "$(echo 42)"',
+    'node --run build -- %TEMP%',
+    'node --run check -- first; second',
+    'node --run name -- "..&whoami"',
+    'node --run verify -- "unfinished',
+    'node --run test -- un"quoted',
+    'node --run test -- a\nnext',
+  ])
+    assert.equal(windowsPackageCommand(text), undefined, text);
+});
 
 for (const windows of [false, true]) {
   const shell = windows ? 'PowerShell' : 'Bash';

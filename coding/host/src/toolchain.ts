@@ -54,6 +54,12 @@ foreach ($tool in '${toolchainPrograms.powershell.join("','")}') {
         [Console]::Out.WriteLine("$tool missing")
         continue
       }
+      if ($tool -eq 'omni-ps') {
+        $reply = & omni-ps.cmd 'Write-Output 42' 2>&1
+        if ($LASTEXITCODE -eq 0 -and ($reply -join ' ') -ceq '42') { $state='ok' }
+        [Console]::Out.WriteLine("$tool $state")
+        continue
+      }
       if ($tool -eq 'tar.exe') {
         [IO.File]::WriteAllText($testFile,'ok')
         $direct = $false

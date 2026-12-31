@@ -96,14 +96,18 @@ export const toolchainProgramsV3 = Object.freeze({
   powershell: Object.freeze([...toolchainProgramsV2.powershell, 'omni-pack', 'omni-unzip'] as const),
 });
 
-// v4 is the current catalog. Every row is still a closed, fixed probe. New
-// programs belong here so old v1/v2/v3 receipts remain parseable.
+// The v4 PowerShell catalog added Yarn. Preserve its exact wire order.
 export const toolchainHeaderV4 = 'omni-tools/v4';
 export const toolchainProgramsV4 = Object.freeze({
   bash: toolchainProgramsV3.bash,
   powershell: Object.freeze([...toolchainProgramsV3.powershell, 'yarn'] as const),
 });
 
-// These aliases are the current catalog used by new host and product code.
-export const toolchainHeader = toolchainHeaderV4;
-export const toolchainPrograms = toolchainProgramsV4;
+// v5 checks that a child shell can actually execute an inbox cmdlet.
+export const toolchainHeaderV5 = 'omni-tools/v5';
+export const toolchainProgramsV5 = Object.freeze({
+  bash: toolchainProgramsV4.bash,
+  powershell: Object.freeze([...toolchainProgramsV4.powershell, 'omni-ps'] as const),
+});
+export const toolchainHeader = toolchainHeaderV5;
+export const toolchainPrograms = toolchainProgramsV5;

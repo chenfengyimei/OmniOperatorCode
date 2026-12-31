@@ -53,7 +53,7 @@ Linux 受管 Bash 构建最多使用 256 个进程和线程，单进程可打开
 | `运行 node --version` 或 `/run node --version` | 交给当前隔离解释器，自动模式下单独的版本探测无需提供项目源码 |
 | `/run node --test` | 在授权副本里用 Node 24 自带的测试工具发现并执行测试。显示测试工具报告的总数、通过、失败、取消、跳过和待办。零项会单独标出。输出不完整时不推断测试数量 |
 | `/run Get-Command node,tsc,cmd.exe` | Windows 原生环境的 PowerShell 命令。切换解释器请用设置中的工程环境选择器 |
-| `/run node --run check` | 运行最近的 package.json 中的 check 脚本。内置 PowerShell 支持单独的 `node --run 名称` 和 `node --run=名称`，在项目副本内解析后用系统 cmd.exe 执行单行脚本。Linux 使用 Node 24 自带入口。不会自动运行 pre/post 钩子或安装依赖 |
+| `/run node --run check` | 运行最近的 package.json 中的 check 脚本。内置 PowerShell 支持单独的 `node --run 名称` 和 `node --run=名称`，在项目副本内解析后用系统 cmd.exe 执行单行脚本。可在 `--` 后传入字面参数，例如 `/run node --run build -- --mode=dev "前端 App"`。复杂表达式交由当前解释器处理。Linux 使用 Node 24 自带入口。不会自动运行 pre/post 钩子或安装依赖 |
 | `在 src 子目录运行 node 检查 index.js 的数值` | 只读命令。会在批准清单内寻找 src 的输入。带有明确修改目标时进入开发流程 |
 | `/run bash scripts/check.sh` | Bash 读取获准的脚本和项目输入。脚本需要的依赖必须已在客机或本轮清单内 |
 | `/test` 或「运行单元测试」 | 运行当前配置的固定检查，自动模式可附带已识别的配套测试。检查范围见预览，空项目不会生成虚假的通过结果 |
@@ -63,7 +63,7 @@ Linux 受管 Bash 构建最多使用 256 个进程和线程，单进程可打开
 
 ### 开发后运行项目脚本
 
-例如发送「修改 backend/count.js，修改后先运行 node --run check，再运行 unit」。自动范围会在预览中列出常用的项目清单、Shell 启动文件、批处理脚本和相关辅助程序。请在 Worker 会话里展开命令，核对解释器、目录、参数和退出码。脚本内的文件改动只保留在本次副本，项目修改仍由编辑工具提交。执行过程中需要联网下载的依赖和清单以外的文件不会自动出现。
+例如发送「修改 backend/count.js，修改后先运行 node --run check，再运行 unit」。自动范围会在预览中列出常用的项目清单、锁文件、JS 和 TS 配置、Shell 启动文件、批处理脚本和相关辅助程序。请在 Worker 会话里展开命令，核对解释器、目录、参数和退出码。脚本内的文件改动只保留在本次副本，项目修改仍由编辑工具提交。执行过程中需要联网下载的依赖和清单以外的文件不会自动出现。
 
 单个开发 Worker 处理明确的根包 `node --run check`、`test`、`lint`、`typecheck` 或 `build` 请求时，项目脚本和最终单测各有独立回执。源码再次修改后要检查新版本。从子目录运行也能识别根包，但存在更近的 package.json 时该子包的成功不能证明根包通过。非零退出会交回 Worker 排查，结果未确认则停止自动重试。带管道、额外参数、多条脚本、条件式请求及多 Worker 分工按普通工具流程处理。手动范围不会自动增加文件。
 
@@ -137,8 +137,8 @@ tar.exe -xzOf source.tar.gz index.js
 
 结果按已确认版本、已运行、未找到、启动或检查失败、超时和版本未确认分组。整体退出码 0 表示核对已完成，缺少的工具会单独列出。模型提示和 `/tools` 共用[执行端探测清单](../../coding/core/src/toolchain.ts)。切换环境后请重新查询。只返回基础清单的旧执行端会明确提示还有命令未检测。
 
-- **Bash**　当前 `omni-tools/v4` 检查 48 项，包括编译器、npm/pnpm/Yarn、Python/pytest、Go、Rust、Maven、Gradle、Ninja、JDK、压缩工具、检索工具和 `omni-tty`。伪终端检查会在当次命令内核对三个标准流。镜像中没有某个程序时，清单会标为「未找到」。
-- **PowerShell**　当前 `omni-tools/v4` 探测 22 项，可能显示「未找到」。探测范围包括系统解释器、`Get-Command`、Node、TypeScript、Yarn、`findstr.exe`、`tar.exe` 和 `curl.exe`。Windows PowerShell 5 的 `curl` 是别名。固定查询 `/run curl --version` 会使用 `curl.exe --version`。其他命令需要原生工具时，请写出 `.exe` 后缀。
+- **Bash**　当前 `omni-tools/v5` 检查 48 项，包括编译器、npm/pnpm/Yarn、Python/pytest、Go、Rust、Maven、Gradle、Ninja、JDK、压缩工具、检索工具和 `omni-tty`。伪终端检查会在当次命令内核对三个标准流。镜像中没有某个程序时，清单会标为「未找到」。
+- **PowerShell**　当前 `omni-tools/v5` 探测 23 项，可能显示「未找到」。探测范围包括系统解释器、`Get-Command`、Node、TypeScript、Yarn、`omni-ps`、`findstr.exe`、`tar.exe` 和 `curl.exe`。Windows PowerShell 5 的 `curl` 是别名。固定查询 `/run curl --version` 会使用 `curl.exe --version`。其他命令需要原生工具时，请写出 `.exe` 后缀。
 - **实际可用性**　确认版本后，可用 `/run` 执行具体检查。比如在 PowerShell 运行 `/run Get-ChildItem -File | Select-Object Name`，在 Bash 运行 `/run find src -type f`。两者都只能看见本次授权副本中的文件。
 
 模型看到的平台提示根据本轮执行端生成。固定检查支持的程序由 CP 的 `fixedPrograms`、已登记平台和实际镜像共同决定。Linux 使用 Node、Python、Go、Rust、GCC/G++ 和 Java。CP12 内部标识 `gxx` 对应命令行的 `g++`。Windows 原生用 Node 运行固定检查和随包 TypeScript 编译器，受管 PowerShell 可以调用清单内的系统命令和项目随附命令，但不会假定 Git、Python、JDK 或用户包管理器已经安装。需要 Linux 编译器或完整 GNU 工具链时，从设置切换到已配对的 WSL2 环境，切换后执行端会重新投影为 Linux Bash。

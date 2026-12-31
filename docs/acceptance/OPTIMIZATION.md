@@ -1551,3 +1551,9 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 
 - 在客机独立临时目录执行 product-guest-runtime.test.mjs，覆盖损坏归档、正确清单配错误内容、缓存软链接、非只读缓存、双版本共享、旧版本回退、已发布文件被篡改以及失败清理。产品包完整性、架构、格式、lint、Sandbox 契约和范围核对通过。
 - 实际执行 product-pair.mjs --resume --sync-runtime，新版本和 0500 缓存链接到同一程序，原安装仍为独立 0755。重复同步返回 changedBoot=false，未产生新配对。新配对通过 Chromium 的 Python 调查和三模块 Super 全流程，复核八条桥接记录、62 秒构建和 HTTP、DOM、SVG 改动。使用真实隔离和脚本模型。
+
+## O10-AG 项目脚本参数和子终端探测
+
+2026-12-31，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-430](../decisions/README.md#adr-430-项目脚本参数和子终端探测)。
+
+bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a595391921169d350b005bf00f15c6f5bf67c97649`。先复现脚本输入预览缺失锁文件。修复后 build、Windows 传输、工具清单和终端命令 19 项通过。Web 设置、沙盒、工程提示和能力共 105 通过、1 跳过。架构、工程、沙盒、格式、lint 通过。纯参数解析不代表 Windows 真机转发成功，系统级结果另列。

@@ -11,10 +11,12 @@ import {
   toolchainHeaderV2,
   toolchainHeaderV3,
   toolchainHeaderV4,
+  toolchainHeaderV5,
   toolchainProgramsV1,
   toolchainProgramsV2,
   toolchainProgramsV3,
   toolchainProgramsV4,
+  toolchainProgramsV5,
 } from '@omnioperator/cp-core';
 import { requireThat } from '@omnioperator/product-core';
 import type { ModelSource } from '@omnioperator/rt-gateway';
@@ -25,6 +27,7 @@ const inventories = new Map<string, { bash: readonly string[]; powershell: reado
   [toolchainHeaderV2, toolchainProgramsV2],
   [toolchainHeaderV3, toolchainProgramsV3],
   [toolchainHeaderV4, toolchainProgramsV4],
+  [toolchainHeaderV5, toolchainProgramsV5],
 ] as const);
 
 // Expose a closed vocabulary, never a path, arbitrary command output or
@@ -35,7 +38,7 @@ export function toolchainReport(shell: DiagnosticShell, output: string) {
   const versioned = inventories.get(header);
   if (versioned) lines.shift();
   const catalog = versioned ?? toolchainProgramsV1;
-  const checksArchives = header === toolchainHeaderV3 || header === toolchainHeaderV4;
+  const checksArchives = catalog.powershell.some((tool) => tool === 'omni-pack');
   const windows = shell === 'powershell-v1';
   const programs = windows ? catalog.powershell : catalog.bash;
   requireThat(lines.length === programs.length, 'REVIEW');

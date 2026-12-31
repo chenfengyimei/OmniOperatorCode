@@ -1116,13 +1116,27 @@ test('script commands include project dependencies but never widen writable file
     for (const file of scripts) writeFileSync(join(path, 'scripts', file), 'echo ok');
     writeFileSync(join(path, 'index.js'), 'module.exports = 42;');
     writeFileSync(join(path, 'package.json'), '{"scripts":{"check":"bash scripts/check.sh"}}');
+    const manifests = [
+      'yarn.lock',
+      'npm-shrinkwrap.json',
+      'pnpm-lock.yaml',
+      'tsconfig.app.json',
+      'jsconfig.json',
+    ];
+    for (const file of manifests) writeFileSync(join(path, file), '{}');
+    writeFileSync(join(path, 'gradle.properties'), 'local-only');
     writeFileSync(join(path, 'vendor', 'other.js'), 'ignored');
     writeFileSync(join(path, 'unknown.dat'), 'ignored');
     await call({ action: 'scan', key: randomUUID() });
     await call({ action: 'prepareBuild', stamp: (await status()).stamp, key: randomUUID() });
     const preview = (text: string) =>
       call<{ files: string[] }>({ action: 'turnPreview', mode: 'build', text });
-    const inputs = ['index.js', 'package.json', ...scripts.map((file) => 'scripts/' + file)].sort();
+    const inputs = [
+      'index.js',
+      'package.json',
+      ...manifests,
+      ...scripts.map((file) => 'scripts/' + file),
+    ].sort();
     for (const text of [
       '/run bash scripts/check.sh',
       '/shell sh ./scripts/check.sh',
@@ -1130,6 +1144,8 @@ test('script commands include project dependencies but never widen writable file
       '/powershell & .\\scripts\\check.ps1',
       '/run cmd.exe /d /c scripts\\check.cmd',
       '/run node scripts/check.cjs',
+      '/run node --run check -- "前端 App" --mode=dev',
+      '/run yarn run check',
       '/run python3 scripts/check.py',
       '/run powershell.exe -File ".\\scripts\\check.ps1"',
       '/shell bash -eu "scripts/check.sh"',
@@ -1158,6 +1174,7 @@ test('script commands include project dependencies but never widen writable file
     for (const text of [
       '修改 index.js 并运行 bash scripts/check.sh',
       '修改 index.js 后运行 node --run check',
+      '修改 index.js 后运行 pnpm run check',
     ]) {
       const view = await preview(text);
       expect(view, text).toMatchObject({ issue: 'none', writable: ['index.js'], required: ['index.js'] });
@@ -1165,6 +1182,8 @@ test('script commands include project dependencies but never widen writable file
         expect.arrayContaining(['scripts/check.sh', 'scripts/lib.bash', 'scripts/check.cjs', 'package.json']),
       );
       expect(view.files).not.toContain('vendor/other.js');
+      expect(view.files).not.toContain('gradle.properties');
+      expect(view.files).toEqual(expect.arrayContaining(manifests));
     }
   }));
 

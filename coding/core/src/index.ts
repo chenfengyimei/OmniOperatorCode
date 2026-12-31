@@ -16,9 +16,11 @@ export {
   toolchainHeaderV2,
   toolchainHeaderV3,
   toolchainHeaderV4,
+  toolchainHeaderV5,
   toolchainPrograms,
   toolchainProgramsV1,
   toolchainProgramsV2,
   toolchainProgramsV3,
   toolchainProgramsV4,
+  toolchainProgramsV5,
 } from './toolchain.js';

@@ -192,15 +192,41 @@ function windowsEnvironment() {
   };
 }
 
+// Recognize only a standalone package command with literal arguments.
+// Expressions, redirection, substitution and pipelines belong to the
+// requested interpreter, never a second pass through a package script.
+export function windowsPackageCommand(line: string) {
+  const match =
+    /^[ \t]*node(?:\.exe)?[ \t]+--run(?:[ \t]+|=)([a-z0-9_][\w:.@/-]*)(?:[ \t]+(--)(?=[ \t]|$))?[ \t]*/i.exec(
+      line,
+    );
+  const name = match?.[1];
+  if (!match || !name || !match[0].includes('--run')) return;
+  const offset = match[0].length;
+  if (offset === line.length) return { name, suffix: '' };
+  if (!match[2]) return;
+  const arg = /(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^ \t\r\n"']+))(?=[ \t]|$)[ \t]*/y;
+  arg.lastIndex = offset;
+  const parts = [];
+  while (arg.lastIndex < line.length) {
+    const token = arg.exec(line);
+    if (!token) return;
+    const value = token[1] ?? token[2] ?? token[3];
+    if (value === undefined || !/^[\p{L}\p{M}\p{N} _.:/@,=+\\-]*$/u.test(value)) return;
+    // Escape final backslashes before the Windows argv closing quote.
+    parts.push(' "' + value.replace(/\\+$/, (slashes) => slashes + slashes) + '"');
+  }
+  return { name, suffix: parts.join('') };
+}
+
 // Node 24's native --run walks every parent up to the drive root. A
 // disposable AppContainer cannot inspect those ancestors. Resolve a
 // standalone named script in this materialized copy only, before launch.
 // A failed script is never retried through another interpreter.
 function windowsPackageRun(args: string[], root: string, cwd: string) {
-  const name = /^\s*node(?:\.exe)?[ \t]+--run(?:[ \t]+|=)([a-zA-Z0-9_][\w:.@/-]*)\s*$/.exec(
-    args.at(-1) ?? '',
-  )?.[1];
-  if (!name) return;
+  const parsed = windowsPackageCommand(args.at(-1) ?? '');
+  if (!parsed) return;
+  const { name, suffix } = parsed;
   const failure = (message: string) => ({
     cwd,
     args: [...args.slice(0, -1), "[Console]::Error.WriteLine('" + message + "'); exit 1"],
@@ -216,6 +242,8 @@ function windowsPackageRun(args: string[], root: string, cwd: string) {
         const script = scripts && Object.hasOwn(scripts, name) ? scripts[name] : undefined;
         if (typeof script !== 'string' || !script.trim()) return failure('Missing package script.');
         if (!script.isWellFormed() || /[\r\n\0]/.test(script)) return failure('Invalid package script.');
+        if (script.length + suffix.length > 8191)
+          return failure('Package command exceeds the cmd.exe line limit.');
         // PowerShell's stop-parsing token passes the selected script to
         // the pinned cmd interpreter without evaluating it as PowerShell.
         return {
@@ -225,7 +253,7 @@ function windowsPackageRun(args: string[], root: string, cwd: string) {
             '& $env:ComSpec --% /d /s /c "%OMNI_RUN_COMMAND%"\nexit $LASTEXITCODE',
           ],
           env: {
-            OMNI_RUN_COMMAND: script,
+            OMNI_RUN_COMMAND: script + suffix,
             NODE_RUN_PACKAGE_JSON_PATH: manifest,
             NODE_RUN_SCRIPT_NAME: name,
           },
