@@ -958,6 +958,7 @@ test.each(['fresh', 'indexed', 'README'])(
         ['用 TSX 写一个计数组件', 'index.tsx', 'node'],
         ['用 JSX 写一个计数组件', 'index.jsx', 'node'],
         ['写一个 Bash 脚本', 'main.sh', 'node'],
+        ['写一个 Zsh 脚本', 'main.zsh', 'node'],
       ] as const) {
         const run = await submit(text);
         expect((await run.result(AbortSignal.timeout(5000))).state).toBe('approval');

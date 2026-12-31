@@ -81,7 +81,7 @@ function inspectNativeCopy() {
 // Exercise native registration, scope rebinding and recovery without a
 // WSL installation. Only the paired Linux metadata is synthetic. No
 // executable in the synthetic fixture is ever invoked.
-async function switchWindowsEngine(call, original) {
+async function switchWindowsEngine(call, original, withScripts = false) {
   const { engineChange, windowsEngine } = await import('../services/web/dist/bootstrap.js');
   const { confirmPowerShell, chooseEngine, engineRegistration } = await import(
     '../services/web/dist/directory.js'
@@ -89,7 +89,7 @@ async function switchWindowsEngine(call, original) {
   const signal = new AbortController().signal;
   assert.equal(await confirmPowerShell(signal, async () => ''), false);
   assert.equal(await confirmPowerShell(signal, async (_s, info) => (info.engine ? 'ok' : '')), true);
-  const directory = join(base, 'wsl-metadata');
+  const directory = join(base, withScripts ? 'wsl-script-metadata' : 'wsl-metadata');
   mkdirSync(directory);
   const path = realpathSync(directory);
   const fixture = JSON.stringify({ image: 'sha256:' + digest('image'), executableDigest: digest('guest') });
@@ -109,6 +109,25 @@ async function switchWindowsEngine(call, original) {
     /INVALID/,
   );
   const registration = JSON.stringify({ path, manifest: digest(fixture), bridge: digest(bridge) });
+  async function confirmEntry(file) {
+    const view = await call({ action: 'buildOptions' });
+    const { items } = await call({ action: 'files', index: view.index, after: 0 });
+    assert.equal(items[view.check]?.file, file);
+    assert.deepEqual(view.files, [view.check]);
+    assert.deepEqual(view.writable, [view.check]);
+    const next = await call({ action: 'turnPreview', mode: 'build', text: '修改 ' + file });
+    assert.equal(next.issue, 'none');
+    assert.deepEqual(next.writable, [file]);
+  }
+  if (withScripts) {
+    writeFileSync(join(workspace, 'start.sh'), 'echo 42', { flag: 'wx' });
+    writeFileSync(join(workspace, 'start.ps1'), 'Write-Output 42', { flag: 'wx' });
+    await call({ action: 'scan', key: randomUUID() });
+    const before = await call({ action: 'buildDefaults' });
+    assert.equal(before.state, 'prepare');
+    await call({ action: 'prepareBuild', stamp: before.stamp, key: randomUUID() });
+    await confirmEntry('start.ps1');
+  }
   const stale = engineChange(root);
   engineChange(root)(() => registration, 'wsl2');
   assert.throws(() => stale(() => assert.fail('stale selection read')), /CONFLICT/);
@@ -127,10 +146,17 @@ async function switchWindowsEngine(call, original) {
     assert.equal((await call({ action: 'buildDefaults' })).state, 'ready');
   };
   await rebind('wsl2');
+  if (withScripts) await confirmEntry('start.sh');
   const restore = windowsEngine(root, engineRegistration);
   assert.equal(restore.path, original.path);
   engineChange(root)(restore.read, 'windows');
   await rebind('windows');
+  if (withScripts) {
+    await confirmEntry('start.ps1');
+    console.log(
+      'Windows selected PowerShell, Bash, then PowerShell script checks using synthetic WSL2 metadata.',
+    );
+  }
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'build-engine.json'))), original);
   console.log(
     'Windows: rejected a fake WSL executable, rebound synthetic WSL metadata, restored the verified built-in kit',
@@ -401,6 +427,7 @@ try {
       }
       assert.equal((await call({ action: 'buildDefaults' })).state, 'ready');
       assert.equal((await call({ action: 'readiness' })).state, 'declared');
+      if (occupied && boot === boots - 1) await switchWindowsEngine(call, engine, true);
     }
     await stopWindow();
   }

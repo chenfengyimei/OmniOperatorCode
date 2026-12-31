@@ -34,8 +34,8 @@ const platforms = {
   other: '—',
 } as const;
 const testEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
-const protectedTest = /(?:^|[/.])(?:check|test|spec)\.(?:[jt]sx|sh|bash|ps1|psm1)$/i;
-const scriptFile = /\.(?:sh|bash|ps1|psm1)$/i;
+const protectedTest = /(?:^|[/.])(?:check|test|spec)\.(?:[jt]sx|sh|bash|zsh|ps1|psm1)$/i;
+const scriptFile = /\.(?:sh|bash|zsh|ps1|psm1)$/i;
 function supportedScript(file: string, platform: BuildOptions['platform'] | undefined) {
   if (!scriptFile.test(file)) return true;
   return /\.(?:ps1|psm1)$/i.test(file)
@@ -48,6 +48,7 @@ const readOnlyTest = (file: string) =>
   /(?:^|\/)test_[^/]+\.py$|[^/]_test\.(?:py|go|rs|c|cc|cpp|cxx)$|[^/]Test\.java$/.test(file);
 const checkable = (file: string, platform: BuildOptions['platform'] | undefined) =>
   !protectedTest.test(file) &&
+  !(platform === 'windows' && /\.(?:py|java|c|cc|cpp|cxx|go|rs)$/i.test(file)) &&
   (scriptFile.test(file)
     ? supportedScript(file, platform)
     : /\.(?:[cm]?[jt]s|[jt]sx|py|c|cc|cpp|cxx|go|rs|java|html|css)$|^[a-z0-9\p{Script=Han}][a-z0-9_\p{Script=Han}.-]{0,62}\.txt$/iu.test(
@@ -124,7 +125,7 @@ export function EnvironmentSettings({
   const sequence = useRef(0);
   const dialog = useRef<AbortController | undefined>(undefined);
   const read = useCallback(
-    async (keep?: { index: number; entries: Entry[] }) => {
+    async (keep?: { index: number; entries: Entry[]; platform: BuildOptions['platform'] }) => {
       const n = ++sequence.current;
       const [status, options] = await Promise.all([
         request<Readiness>({ action: 'readiness' }),
@@ -153,12 +154,19 @@ export function EnvironmentSettings({
       }
       if (n !== sequence.current) return;
       set({ status, ...(options && { options }), ...batch });
-      if (keep && keep.index === options?.index) return;
+      if (keep && keep.index === options?.index && keep.platform === options.platform) return;
       setTerminal(options?.terminal === true);
       period(options?.duration ?? 'day');
       select(
         options?.source === 'managed'
-          ? { files: options.files, writable: options.writable, check: options.check ?? -1 }
+          ? {
+              files: options.files,
+              writable: options.writable.filter((id) => {
+                const row = batch.entries[id];
+                return row && supportedScript(row.file, options.platform);
+              }),
+              check: options.check ?? -1,
+            }
           : recommend(batch.entries, options?.platform),
       );
       filter('');
@@ -295,7 +303,11 @@ export function EnvironmentSettings({
         refresh();
       }
       if (action === 'read' || action === 'save') controls.build.check();
-      await read(action === 'choose' && options ? { index: options.index, entries } : undefined);
+      await read(
+        action === 'choose' && options
+          ? { index: options.index, entries, platform: options.platform }
+          : undefined,
+      );
       tick(Date.now());
       if (action === 'save')
         report(

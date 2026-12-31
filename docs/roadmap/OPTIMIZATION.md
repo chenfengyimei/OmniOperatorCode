@@ -56,6 +56,8 @@ O10 延续现有协议和安全边界，不新增平行状态机。代码重构�
 
 ### 本轮接续节点
 
+N177、N182、N189 补验 [O10-AJ 切换执行端和 Zsh 语法检查](../acceptance/OPTIMIZATION.md#o10-aj-切换执行端和-zsh-语法检查)。拆分自动入口，核对 Windows 和 Linux 切换、脚本解释器、共享设置和三模块开发。
+
 N177、N182、N189 补验 [O10-AI 脚本编辑和独立复验](../acceptance/OPTIMIZATION.md#o10-ai-脚本编辑和独立复验)。核对命令输入、脚本源码、平台选择、独立复验和交付。
 
 N177、N182、N189 补验 [O10-AH JSX 和 TSX 组件检查](../acceptance/OPTIMIZATION.md#o10-ah-jsx-和-tsx-组件检查)。打通自动选取、手动配置、编辑、语法检查、混合类型检查和工作台说明。补记 Windows、Linux 专项和本地推理。

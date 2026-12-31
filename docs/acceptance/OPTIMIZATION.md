@@ -1578,3 +1578,11 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - `web-modules.test.mjs --dedicated-guest` 使用 Chromium 149、专用 VZ Linux ARM64 和回环脚本模型，sh 与 Bash 各自复现语法错误、读取诊断、修正、Node 测试启动对应解释器并核对结果 76、独立复验、保存，测试原文不变。另测项目脚本失败后编辑和复测。修正复验索引前，本机 Qwen3-4B 用例主动读取源码和测试、调用 Bash、修改、测试并保存。未联测外部模型。
 - 命令、项目检查和传输 30 项通过。Web 与 Agent 能力 431 通过、1 跳过。test:web-modules、web-team、web:setup、web:smoke、架构、工程、格式与 lint 通过。最后对不支持的平台收紧默认选择。Windows 原生脚本检查已加入专项，结果另记。没有 WSL2 真机证据。
 - 补记 [fa6d0e27 的三平台 CI](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52882648811)，Linux x64、Windows x64、macOS ARM64 通过。该次没有执行 Windows 专项，不包含本节点改动。
+
+## O10-AJ 切换执行端和 Zsh 语法检查
+
+2026-12-31，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-433](../decisions/README.md#adr-433-切换执行端和-zsh-语法检查)。基于 395cea2f，源码与测试暂存差异 SHA-256 为 `9898edee1eced539bc565f833deb67bde0d3fae926553e7691e5cd93278facd5`。
+
+- 原本请求写 Zsh 脚本选到 index.js，指定 count.zsh 的固定检查返回 INVALID。新增平台切换、脚本分组、保护测试、只读模式和空目录用例，项目检查 13 项通过。Web 与能力 431 通过、1 跳过。web:build、check:web、web:setup、web:smoke、test:web-modules、架构、格式、lint 通过。test:web-arcs 选中 1 项通过，4 项未选。
+- 本机旧配对只含 Bash 和 dash，未用宿主解释器代替。在新同步的专用 VZ Linux ARM64 上，Chromium 与脚本模型的 sh 失败修复、同一 Super 空目录三模块开发和原 Worker 续改通过。核对 Node 失败修复、Bash 7 → 0、62 秒命令、子代理执行、Main 查询与纠正、八次桥接、独立复验、保存和 HTTP、DOM、SVG 12 → 76。
+- [395cea2f Windows 原生专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52885587297) 通过。PowerShell 解析失败和修复通过，含 throw 的脚本未执行，TSX、管道、findstr、中文目录、12000 码点和 UTF-8 标准输入、退出 7、子解释器、包脚本、源与目录包 Edge Super 会话、自动修复与 AppContainer 写回通过。新增脚本切换和 Linux Zsh 由后续专项验证。

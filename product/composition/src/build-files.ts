@@ -8,7 +8,14 @@ import { candidateFileLimit, candidateLimits } from '@omnioperator/wb-contracts'
 import { type BuildTarget, checkable, componentSource, newTargets, plainName } from './build-target.js';
 import type { PathClaims } from './workspace-paths.js';
 import { supportsDevelopmentProgram, type AgentExecutionKind } from './agent-capabilities.js';
-import { scriptCheck, scriptEngine, shellSource, shellTest, supportsScriptCheck } from './script-check.js';
+import {
+  scriptCheck,
+  scriptEngine,
+  shellSource,
+  shellTest,
+  supportsScriptCheck,
+  zshSource,
+} from './script-check.js';
 
 export const maxBuildFileBytes = candidateLimits.fileBytes;
 const extendedSuiteTimeoutMs = developmentLimits.checkMs;
@@ -487,6 +494,7 @@ const templates = {
   'index.tsx': '// New file',
   'index.jsx': '// New file',
   'main.sh': '# New file',
+  'main.zsh': '# New file',
   'main.ps1': '# New file',
   'index.html': '<!-- New file -->',
   'index.css': '/* New file */',
@@ -649,7 +657,9 @@ export function additionalChecks(
             ? 'web'
             : componentSource.test(f)
               ? 'component'
-              : (scriptEngine(f) ?? 'other'),
+              : zshSource.test(f)
+                ? 'zsh'
+                : (scriptEngine(f) ?? 'other'),
     ),
   )) {
     for (const batch of batches(group ?? [])) {
@@ -752,6 +762,7 @@ export function starterFile(message: string): keyof typeof templates {
     ?.toLowerCase();
   if (name && Object.hasOwn(templates, name)) return name as keyof typeof templates;
   if (/\b(?:powershell|ps1)\s*(?:脚本|script\b)/i.test(message)) return 'main.ps1';
+  if (/\bzsh\s*(?:脚本|script\b)/i.test(message)) return 'main.zsh';
   if (/\b(?:bash|sh)\s*(?:脚本|script\b)/i.test(message)) return 'main.sh';
   if (/\bjava\b|\.java\b/i.test(message)) return 'Main.java';
   if (/python|\bpy\b|\.py\b|flask|django|fastapi/i.test(message)) return 'main.py';

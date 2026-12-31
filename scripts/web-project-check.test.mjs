@@ -21,6 +21,56 @@ const changed = 'b'.repeat(64);
 const files = ['package.json', 'api/src/count.js', 'ui/package.json', 'ui/src/count.js'];
 const tracker = (shell = 'bash-v1') => packageCheckProgress(command, files, shell);
 
+test('the automatic check follows the selected peer without changing a compatible entry', async () => {
+  const { automaticEntry } = await import('../product/composition/dist/build-entry.js');
+  const items = ['main.py', 'run.ps1', 'run.sh', 'task.zsh', 'src/app.js', 'test.sh'].map((file) => ({
+    file,
+    size: 10,
+  }));
+  const scripts = items.slice(1, 4);
+  for (const mode of ['vz', 'wsl2', 'linux']) {
+    assert.equal(automaticEntry(scripts, mode, 0), 1);
+    assert.equal(automaticEntry(scripts, mode, 2), 2);
+    assert.equal(automaticEntry(scripts.slice(0, 1), mode, 0), 'starter');
+    assert.equal(automaticEntry(items, mode, 0), 0);
+    assert.equal(automaticEntry(items, mode, 4), 4);
+  }
+  assert.equal(automaticEntry(items, 'windows', 0), 4);
+  assert.equal(automaticEntry(items, 'windows', 1), 1);
+  assert.equal(automaticEntry(scripts, 'windows', 2), 0);
+  assert.equal(automaticEntry(scripts.slice(1), 'windows', 0), 'starter');
+  assert.equal(automaticEntry([items[0]], 'windows'), 'starter');
+  assert.equal(automaticEntry([items[5]], 'wsl2'), 'starter');
+  assert.equal(automaticEntry([], 'windows'), 'starter');
+});
+
+test('Zsh sources get their own fixed, non-executing parser and remain read-only on Windows', () => {
+  const script = 'src/count.zsh';
+  const suite = checkSuite(script, true);
+  assert.equal(starterFile('写一个 Zsh 脚本'), 'main.zsh');
+  assert.equal(starterContent(script), '# New file');
+  assert.match(suite.args[1], /\/usr\/bin\/zsh/);
+  assert(!suite.args[1].includes(script));
+  assert.deepEqual(suite.args.slice(2), ['./' + script]);
+  assert(supportsScriptCheck('linux-bash', suite));
+  assert(!supportsScriptCheck('windows-powershell', suite));
+  assert.throws(() => checkSuite('src/check.zsh', true), /DENIED/);
+  assert.throws(
+    () => additionalChecks(['index.js', script], ['index.js'], 'behavior-v3', 'windows-powershell'),
+    /UNAVAILABLE/,
+  );
+  const checks = additionalChecks(
+    ['index.js', 'src/a.sh', script],
+    ['index.js'],
+    'behavior-v3',
+    'linux-bash',
+  );
+  assert.equal(checks.commands.length, 2);
+  assert.equal(new Set(checks.commands.map((c) => c.args[1])).size, 2);
+  assert(groupSuite([script, 'src/more.zsh']));
+  assert.equal(groupSuite([script, 'src/more.sh']), undefined);
+});
+
 test('shell syntax checks match the approved interpreter and keep paths out of executable text', () => {
   for (const [name, engine, other, extension] of [
     ['Bash', 'linux-bash', 'windows-powershell', 'bash'],

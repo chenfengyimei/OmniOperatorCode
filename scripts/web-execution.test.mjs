@@ -377,7 +377,7 @@ async function exercise(label, items) {
   mkdirSync(path, { mode: 0o700 });
   const direct = label === 'work';
   const source = direct ? 'module.exports=;\n' : 'module.exports=42;\n';
-  const hasSource = label !== 'empty' && label !== 'bootstrap';
+  const hasSource = !['empty', 'bootstrap', 'zsh', 'bad-zsh'].includes(label);
   if (hasSource) {
     mkdirSync(join(path, 'src'));
     writeFileSync(join(path, 'src/index.js'), source);
@@ -430,6 +430,8 @@ async function exercise(label, items) {
         : label === 'project'
           ? { 'src/前端 App/value.js': 'module.exports=76;\n' }
           : {};
+  if (label === 'zsh') inputs['count.zsh'] = '#!/usr/bin/env zsh\nprint -r -- "zsh-$((6*7))"\nexit 7\n';
+  if (label === 'bad-zsh') inputs['count.zsh'] = 'print 13; if then\n';
   if (label === 'project') mkdirSync(join(path, 'src/前端 App'));
   if (direct)
     inputs['src/broken.test.cjs'] = "require('node:test').test('broken', () => require('./index.js'));";
@@ -612,6 +614,12 @@ async function exercise(label, items) {
   try {
     for (const item of items) {
       const { run, session } = item;
+      if (label === 'zsh' || label === 'bad-zsh') {
+        const { spec } = db.need('disclosure', run);
+        assert.deepEqual(spec.files, ['count.zsh']);
+        assert.deepEqual(spec.writable, []);
+        if (item.args.suite) assert.match(spec.suite.args[1], /\/usr\/bin\/zsh/);
+      }
       if (label === 'bootstrap') {
         const { spec } = db.need('disclosure', run);
         assert.deepEqual(spec.writable, []);
@@ -756,6 +764,14 @@ try {
       ? [packages, yarn, pytest, pytestFailure, maven, gradle, nativeBuild, javaArchive, ninja, archiveTree]
       : []),
   ]);
+  if (hosted) {
+    // A valid script can still return 7. Syntax checks must never run it.
+    await exercise('zsh', [
+      { ...check },
+      { text: '运行 zsh count.zsh', args: { command: 'zsh -f ./count.zsh' }, exit: 7, output: /zsh-42/ },
+    ]);
+    await exercise('bad-zsh', [{ ...check, exit: 1 }]);
+  }
   await exercise('work', [
     { ...inventory, text: '/toolchain' },
     { ...version, text: '/shell node --version' },

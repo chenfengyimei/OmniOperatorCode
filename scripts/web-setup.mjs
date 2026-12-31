@@ -54,6 +54,7 @@ try {
   save(join(first, 'widget.tsx'), 'export const Widget = () => <div/>;');
   save(join(first, 'widget.spec.jsx'), 'export const sample = <div/>;');
   save(join(first, 'orders.bash'), 'echo 42');
+  save(join(first, 'orders.zsh'), 'print 42');
   save(join(first, 'orders.ps1'), 'Write-Output 42');
   save(join(first, 'orders.test.sh'), 'exit 7');
   save(
@@ -224,6 +225,9 @@ try {
   } else await button('更换环境目录').waitFor();
   assert(await dialog.getByLabel('可写 orders.test.sh').isDisabled());
   assert(await dialog.getByLabel('可写 orders.ps1').isDisabled());
+  await dialog.getByLabel('可写 orders.zsh').check();
+  await verification.selectOption({ label: '检查语法 · orders.zsh' });
+  await dialog.getByLabel('读取 orders.zsh').uncheck();
   await dialog.getByLabel('可写 orders.bash').check();
   await verification.selectOption({ label: '检查语法 · orders.bash' });
   await verification.selectOption({ label: '运行测试 · check.mjs' });

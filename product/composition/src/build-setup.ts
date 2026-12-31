@@ -12,7 +12,6 @@ import {
 } from '@omnioperator/wb-contracts';
 import {
   candidateBytes,
-  checkable,
   checkSuite,
   fitsCandidate,
   hasComponents,
@@ -21,8 +20,6 @@ import {
   testEntry,
 } from './build-files.js';
 import { buildIsBusy } from './build-recovery.js';
-import { plainName } from './build-target.js';
-import { hasCommandInputs } from './command-inputs.js';
 import {
   declaration,
   type DefaultBuild,
@@ -37,7 +34,7 @@ import {
 import { checksum, pins } from './link.js';
 import { confirmedTransition, defaultInstallation, privateWrite, registeredEngine } from './profile.js';
 import { readSource } from './workspace.js';
-import { scriptEngine } from './script-check.js';
+import { automaticEntry, scriptSupported, supportedEntry } from './build-entry.js';
 
 const platform =
   process.platform === 'linux'
@@ -167,7 +164,8 @@ export function configureBuild(
   const checkFile = file(b.check);
   const files = b.files.map(file);
   requireThat(
-    [checkFile, ...b.writable.map(file)].every((name) => scriptSupported(name, view.platform)),
+    supportedEntry(checkFile, view.platform) &&
+      b.writable.every((i) => scriptSupported(file(i), view.platform)),
     'UNAVAILABLE',
   );
   return saveScope(
@@ -259,50 +257,6 @@ function saveScope(
   return { id: p.id, revision: view.index };
 }
 
-function scriptSupported(file: string, platform: BuildOptions['platform']) {
-  const engine = scriptEngine(file);
-  return (
-    !engine ||
-    (platform !== 'other' && engine === (platform === 'windows' ? 'windows-powershell' : 'linux-bash'))
-  );
-}
-// Prefer a source entry over a launcher. Only its fixed check may run.
-function entry(items: WorkspaceItem[], platform: BuildOptions['platform']) {
-  let best = -1,
-    score = -1;
-  for (const [i, item] of items.entries()) {
-    const name = item.file;
-    if (
-      !item.size ||
-      item.size > maxBuildFileBytes ||
-      !checkable.test(name) ||
-      !scriptSupported(name, platform) ||
-      (/\.txt$/i.test(name) && (!plainName(name) || /^(?:readme|licen[cs]e)\./i.test(name))) ||
-      testEntry.test(name) ||
-      /(?:^|\/)(?:tests?|fixtures?|vendor|build|generated|out)\/|(?:\.d|\.config|_test)\.[^/]+$/i.test(name)
-    )
-      continue;
-    const rank =
-      (scriptEngine(name) ? 0 : /\.txt$/i.test(name) ? 8 : 16) +
-      Number(/(?:^|\/)src\//.test(name)) * 4 +
-      Number(/(?:^|\/)(?:index|main|app|server|lib)\.[^/]+$/i.test(name)) * 2 +
-      Number(!name.includes('/'));
-    if (rank > score) {
-      score = rank;
-      best = i;
-    }
-  }
-  return best;
-}
-
-// Preserve the preferred editable source. If only project tools exist,
-// bind an empty selection and choose the command inputs at approval time.
-function initialSelection(items: WorkspaceItem[], platform: BuildOptions['platform']) {
-  if (starterProject(items)) return 'starter';
-  const file = entry(items, platform);
-  return file >= 0 ? file : hasCommandInputs(items) ? 'starter' : 'empty';
-}
-
 export function defaultsView(
   db: Journal,
   p: ProductProject,
@@ -349,7 +303,7 @@ export function defaultsView(
     )
       return result('manual');
     if (!model || !ready()) return result('model');
-    if (old.starter && items && initialSelection(items, view.platform) === 'empty') return result('empty');
+    if (old.starter && items && automaticEntry(items, view.platform) === 'empty') return result('empty');
     return result(
       view.changed || validity(old.expires, db.now()) !== 'declared' || !validForModel(old, model)
         ? 'prepare'
@@ -357,7 +311,7 @@ export function defaultsView(
     );
   }
   if (!model || !ready()) return result('model');
-  if (items && initialSelection(items, view.platform) === 'empty') return result('empty');
+  if (items && automaticEntry(items, view.platform) === 'empty') return result('empty');
   return result('prepare');
 }
 
@@ -396,13 +350,12 @@ export function prepareDefaults(
   const starter = view.source === 'managed' && declaration(directory, p.id).starter;
   const initial = view.source === 'none' || starter;
   const fromStarter = starter || !!db.get<DefaultBuild>('settings', 'default-build')?.fromStarter;
-  const check = initial
-    ? initialSelection(items, view.platform)
-    : starterProject(items)
-      ? 'starter'
-      : view.check;
+  // Only an existing automatic scope can get here. On a confirmed
+  // engine switch do not keep the previous interpreter's fixed check.
+  const check = automaticEntry(items, view.platform, initial ? null : view.check);
+  const reselect = initial || check !== view.check;
   if (check === 'starter') {
-    requireThat(initial || fromStarter, 'DENIED');
+    requireThat(initial || fromStarter || !starterProject(items), 'DENIED');
     return saveScope(db, p, directory, view, verify, 'starter', 'day', { starter: 'single-v1' });
   }
   requireThat(typeof check === 'number' && check >= 0, 'DENIED');
@@ -414,8 +367,8 @@ export function prepareDefaults(
       action: 'configureBuild',
       key: b.key,
       stamp: view.stamp,
-      files: initial ? [check] : view.files,
-      writable: initial ? [check] : view.writable,
+      files: reselect ? [check] : view.files,
+      writable: reselect ? [check] : view.writable,
       check,
       duration: 'day',
     },
