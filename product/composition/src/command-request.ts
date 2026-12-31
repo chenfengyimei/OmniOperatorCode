@@ -22,7 +22,7 @@ function directoryHint(text: string) {
   const matches = text.matchAll(
     /(?:在|进入|\bin\b)[ \t]*(?:(['"`])([\p{L}\p{M}\p{N} _.\-\\/]{1,514})\1|“([\p{L}\p{M}\p{N} _.\-\\/]{1,514})”|([\p{L}\p{M}\p{N}_.\-\\/]{1,514}?))(?:[ \t]*(?:子?目录(?:下|中)?|文件夹(?:下|中)?|(?:sub)?directory\b))?(?:[ \t]*[,，])?[ \t]*(?:运行|执行|调用|跑|run\b|execute\b)/giu,
   );
-  let hint: { name: string; leading: boolean; quotedPrefix: number } | undefined;
+  let hint: { name: string; leading: boolean; prefix: number } | undefined;
   for (const match of matches) {
     const raw = match[2] ?? match[3] ?? match[4];
     if (!raw) return;
@@ -36,7 +36,9 @@ function directoryHint(text: string) {
     )
       return;
     const leading = match.index === 0;
-    hint ??= { name, leading, quotedPrefix: leading && !match[4] ? match[0].length : 0 };
+    // Unquoted prose such as 在修复后运行 must still be scanned for edits.
+    const path = !match[4] || /^[\w./\\-]+$/.test(raw);
+    hint ??= { name, leading, prefix: leading && path ? match[0].length : 0 };
   }
   return hint;
 }
@@ -44,6 +46,43 @@ function directoryHint(text: string) {
 export function commandDirectory(message: string) {
   const text = requestBody(message);
   return executionDeclined(text) ? undefined : directoryHint(text)?.name;
+}
+
+function action(text: string) {
+  return text.replace(/^(?:(?:请你?|帮我|麻烦你?|直接|仅|只|先|在终端中?|能否|please\b|can you\b)\s*)+/i, '');
+}
+
+// A direct script request needs its imports too. Match the launch position,
+// not a filename passed to a reader such as cat or Get-Content.
+export function directScript(text: string) {
+  const request = action(text);
+  const line = request.replace(
+    /^(?:(?:运行|执行|调用|跑)\s*(?:脚本\s*)?|(?:run|execute|invoke)\s+(?:script\s+)?)(?:&\s*)?/i,
+    '',
+  );
+  if (line === request && !/^\.[\\/]/.test(line)) return false;
+  return /^(?:"[^"\r\n]+|'[^'\r\n]+|[^\s"';&|]+)\.(?:sh|bash|zsh|ps1|cmd|bat|[cm]?[jt]s|py)(?=$|[\s"'，。；、;&|])/i.test(
+    line,
+  );
+}
+
+// Mask only command operands when scanning for a second, editable goal.
+// This string is never sent to a shell or used to grant access to a file.
+function withoutOperands(text: string) {
+  return text
+    .replace(
+      /\b(?:bash|sh|zsh|cmd|pwsh|powershell|node|python3?)(?:\.exe)?[ \t]+(?:-[a-z]*c|-command|\/c|-e)[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*')/gi,
+      ' ',
+    )
+    .replace(/\b(?:node(?:\.exe)?[ \t]+--run|(?:npm|pnpm|yarn)[ \t]+run)(?:=|[ \t]+)[\w:./@-]+/gi, ' ')
+    .replace(/\b(?:npm|pnpm|yarn)[ \t]+(?:add|remove|update|upgrade|patch)\b/gi, ' ')
+    .replace(/\b(?:echo|printf|Write-Output)[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*')/gi, ' ')
+    .replace(/(?<!\S)--?[\w-]+(?:=[\w:./@-]+)?/g, ' ')
+    .replace(/"[^"\r\n]+\.[a-z0-9]+"|'[^'\r\n]+\.[a-z0-9]+'/gi, ' ')
+    .replace(
+      /(?:(?<![\p{L}\p{M}\p{N}_./\\-])|(?<=运行|执行|调用|脚本|跑))(?:[a-z0-9_./\\-]|\p{Script=Han}+(?=[./\\]))[\p{L}\p{M}\p{N}_./\\-]*?\.[a-z0-9]+(?![a-z0-9_./\\-])/giu,
+      ' ',
+    );
 }
 
 // Classify the current instruction only. A pasted source reference or a
@@ -55,15 +94,11 @@ export function executionRequestKind(input: string): ExecutionRequestKind | unde
   if (toolchainRequest(text)) return 'command';
   if (/^\/(?:shell|bash|powershell|run)\b/i.test(text)) return 'command';
   if (/^\/test(?:\s|$)/i.test(text)) return 'test';
-  const request = text.replace(
-    /^(?:(?:请你?|帮我|麻烦你?|直接|仅|只|先|在终端中?|能否|please\b|can you\b)\s*)+/i,
-    '',
-  );
+  const request = action(text);
   // A quoted path like "fix api" is not an instruction to change code.
   // Still check the entire requested action for an edit or repair.
   const directory = directoryHint(request);
-  const goal = request
-    .slice(directory?.quotedPrefix ?? 0)
+  const goal = withoutOperands(request.slice(directory?.prefix ?? 0))
     .trimStart()
     .replace(/\bWrite-(?:Output|Host|Error|Warning|Verbose|Debug|Information)\b/gi, '')
     .replace(/\bgit\s+(?:add|remove|restore|patch)\b/gi, 'git')
@@ -81,7 +116,7 @@ export function executionRequestKind(input: string): ExecutionRequestKind | unde
   // A directory before the verb used to fall through to an editable job.
   // Explicit directory commands run through the read-only terminal. A fixed
   // configured suite cannot promise to use an arbitrary working directory.
-  if (directory?.leading) return 'command';
+  if (directory?.leading || directScript(request)) return 'command';
   const command =
     /\b(?:bash|sh|zsh|shell|powershell|pwsh|cmd|npm|pnpm|yarn|npx|bun|pip3?|pytest|cargo|cmake|ctest|make|ninja|git|node|python3?|go|javac?|jar|javap|mvn|gradle|curl|omni-pack|omni-unzip|omni-ps|zip|unzip|tar|gzip|rustc|gcc|clang|cc|tsc|ls|pwd|dir|rg|grep|find|cat|sed|awk|jq|echo|whoami|uname|which|where|printf)\b|(?:g|c|clang)\+\+(?=\s|$)|(?:Get|Test|Measure|Select|Write|Resolve)-[a-z]+\b/i;
   const run = /^(?:运行|执行|调用|跑|run\b|execute\b)/i.test(request);

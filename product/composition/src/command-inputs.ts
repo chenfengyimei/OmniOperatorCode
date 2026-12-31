@@ -2,6 +2,7 @@ import { publicPath } from '@omnioperator/product-core';
 import type { WorkspaceItem } from '@omnioperator/pd-contracts';
 import {
   commandDirectory,
+  directScript,
   excludedCommandPath,
   executionDeclined,
   toolchainRequest,
@@ -39,6 +40,7 @@ function commandFile(name: string) {
 // package tasks even when the path uses Windows separators or quotes.
 function invokesScript(text: string) {
   return (
+    directScript(text) ||
     /(?:\b(?:bash|sh|zsh|source|cmd|powershell|pwsh|node|python3?)(?:\.exe)?[ \t]+(?:[-/][\w-]+[ \t]+)*|^\/(?:run|shell|bash|powershell)[ \t]+(?:&[ \t]+)?|(?:运行|执行|调用)[ \t]+)(?:"[^"\r\n]*|'[^'\r\n]*|[^\s"';&|]+)\.(?:sh|bash|zsh|ps1|cmd|bat|[cm]?[jt]s|py)(?=$|[\s"'，。；、;&|])/i.test(
       text,
     ) ||

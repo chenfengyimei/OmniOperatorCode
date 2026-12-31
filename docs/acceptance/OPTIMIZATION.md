@@ -1586,3 +1586,11 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - 原本请求写 Zsh 脚本选到 index.js，指定 count.zsh 的固定检查返回 INVALID。新增平台切换、脚本分组、保护测试、只读模式和空目录用例，项目检查 13 项通过。Web 与能力 431 通过、1 跳过。web:build、check:web、web:setup、web:smoke、test:web-modules、架构、格式、lint 通过。test:web-arcs 选中 1 项通过，4 项未选。
 - 本机旧配对只含 Bash 和 dash，未用宿主解释器代替。在新同步的专用 VZ Linux ARM64 上，Chromium 与脚本模型的 sh 失败修复、同一 Super 空目录三模块开发和原 Worker 续改通过。核对 Node 失败修复、Bash 7 → 0、62 秒命令、子代理执行、Main 查询与纠正、八次桥接、独立复验、保存和 HTTP、DOM、SVG 12 → 76。
 - [395cea2f Windows 原生专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52885587297) 通过。PowerShell 解析失败和修复通过，含 throw 的脚本未执行，TSX、管道、findstr、中文目录、12000 码点和 UTF-8 标准输入、退出 7、子解释器、包脚本、源与目录包 Edge Super 会话、自动修复与 AppContainer 写回通过。新增脚本切换和 Linux Zsh 由后续专项验证。
+
+## O10-AK 终端请求和脚本参数
+
+2026-12-31，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-434](../decisions/README.md#adr-434-终端请求和脚本参数)。基于 85cc3460，源码与测试暂存差异 SHA-256 为 `96de64fd759afa90f136b3c3f85b3cf8d4c09621c0d5176bf9a6dafb92f763a2`。
+
+- 修复前 13 个包含 update、create、fix、更新的请求未归为命令。新增的能力和预览两项测试均失败，预览将 scripts/check.py 设为必改且可写。修复后核对 Bash、PowerShell、cmd、Python、Node、包任务、目录和复合开发要求，手动范围不变。
+- web:build、项目检查 14 项、Web 与 Agent 能力 431 通过、1 跳过。check:web、web:setup、test:web-modules、web:smoke、格式、lint 和架构通过。test:web-arcs 选中 1 项通过，4 项未选。
+- Chromium 149、专用 VZ Linux ARM64 和回环脚本模型运行 web-execution.test.mjs。Super 的 `运行 bash scripts/update.sh` 读取 src/helper.bash 和 src/index.js，返回 shell-check 42。断言 writable、createRoots 为空，副本内创建的 scratch.txt 未落入项目，源文件逐字一致。另核对直接 Work、空项目、一次性终端、超时未确认、失败后成功、重开日志和篡改回执。未调用外部模型。

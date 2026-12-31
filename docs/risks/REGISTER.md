@@ -1344,6 +1344,8 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 
 [O10-AG](../acceptance/OPTIMIZATION.md#o10-ag-项目脚本参数和子终端探测) Windows 仅代理独立命令的字面参数。cmd.exe 自身存在长度限制。实际依赖与终端程序须按执行端回执核对。
 
+[O10-AK](../acceptance/OPTIMIZATION.md#o10-ak-终端请求和脚本参数) 自动识别覆盖明确的命令参数。混合自然语言可能存在歧义。执行前仍核对候选，命令不持有工程写回权限。
+
 [O10-AJ](../acceptance/OPTIMIZATION.md#o10-aj-切换执行端和-zsh-语法检查) 旧配对可能缺少 Zsh。自动范围重新选取可用的固定检查，手动范围仍需重新确认。WSL2 登记测试不能证明实际启动和停止。
 
 [O10-AI](../acceptance/OPTIMIZATION.md#o10-ai-脚本编辑和独立复验) 脚本的内置语法检查不证明依赖存在或行为通过。只读启动脚本按原始输入顺序绑定，缺失原始授权或复验结果未知时不能重新写入。

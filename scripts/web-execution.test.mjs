@@ -127,6 +127,12 @@ const shellScript = {
   output: /shell-check 42/,
   exit: 0,
 };
+const updateScript = {
+  text: '运行 bash scripts/update.sh',
+  args: { command: 'bash scripts/update.sh' },
+  output: /shell-check 42/,
+  exit: 0,
+};
 const nodeTests = {
   text: '/run node --test',
   english: true,
@@ -393,6 +399,7 @@ async function exercise(label, items) {
           }),
           'check.cjs': "console.log('package-check',require('./src/index.js'));",
           'verify.sh': 'set -eu\nsource src/helper.bash\nrun_check\n',
+          'scripts/update.sh': 'set -eu\nsource src/helper.bash\nrun_check\nprintf temp > scratch.txt\n',
           'src/helper.bash':
             'run_check() { node -e \'console.log("shell-check",require("./src/index.js"))\'; }\n',
           'src/index.test.cjs':
@@ -633,6 +640,13 @@ async function exercise(label, items) {
         assert(spec.files.includes('src/index.js'));
         assert.deepEqual(spec.writable, []);
       }
+      if (item === updateScript) {
+        const { spec } = db.need('disclosure', run);
+        for (const file of ['scripts/update.sh', 'src/helper.bash', 'src/index.js'])
+          assert(spec.files.includes(file), file);
+        assert.deepEqual(spec.writable, []);
+        assert.deepEqual(spec.createRoots, []);
+      }
       if ([yarn, pytest, pytestFailure, maven, gradle].includes(item)) {
         const { spec } = db.need('disclosure', run);
         for (const file of [
@@ -756,6 +770,7 @@ try {
   ]);
   await exercise('scripts', [
     shellScript,
+    updateScript,
     nodeTests,
     packageScript,
     rust,

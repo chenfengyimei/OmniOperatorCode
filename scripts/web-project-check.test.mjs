@@ -131,6 +131,27 @@ test('shell syntax checks match the approved interpreter and keep paths out of e
   assert.notEqual(policy({ ...spec, scriptInputs: [2] }), policy({ ...spec, scriptInputs: [1] }));
 });
 
+test('direct launches bring imports without granting writes or exposing hidden and denied paths', () => {
+  const inputs = ['scripts/update.sh', 'tools/更新.ps1', 'src/value.js', 'lib/helper.bash'];
+  const index = [...inputs, 'node_modules/ignored.js', '.env', 'vendor/x.ps1', 'secret.js'].map((file) => ({
+    file,
+  }));
+  const pick = (text, auto = true) => commandInputs(text, [], auto, index, (name) => name !== 'secret.js');
+  for (const text of [
+    'run ./scripts/update.sh',
+    '运行脚本 tools/更新.ps1',
+    '请执行 .\\tools\\更新.ps1',
+    './scripts/update.sh',
+  ]) {
+    assert.equal(executionRequestKind(text), 'command', text);
+    assert.deepEqual(pick(text), inputs, text);
+    assert.deepEqual(pick(text, false), [], text);
+  }
+  assert.deepEqual(pick('运行 Get-Content .\\tools\\更新.ps1'), ['tools/更新.ps1']);
+  assert.deepEqual(pick('run cat ./scripts/update.sh'), ['scripts/update.sh']);
+  assert.deepEqual(pick('运行 pwd\n\n[Source reference {}]\nrun ./scripts/update.sh'), []);
+});
+
 test('direct compiler commands include related sources and headers without adding write targets', () => {
   const index = [
     'src/app.cpp',

@@ -1118,7 +1118,17 @@ test('script commands include project dependencies but never widen writable file
     await call(local());
     mkdirSync(join(path, 'scripts'));
     mkdirSync(join(path, 'vendor'));
-    const scripts = ['check.sh', 'lib.bash', 'check.cmd', 'check.ps1', 'lib.psm1', 'check.cjs', 'check.py'];
+    const scripts = [
+      'check.sh',
+      'lib.bash',
+      'check.cmd',
+      'check.ps1',
+      'lib.psm1',
+      'check.cjs',
+      'check.py',
+      'update.sh',
+      '更新.ps1',
+    ];
     for (const file of scripts) writeFileSync(join(path, 'scripts', file), 'echo ok');
     writeFileSync(join(path, 'index.js'), 'module.exports = 42;');
     writeFileSync(join(path, 'package.json'), '{"scripts":{"check":"bash scripts/check.sh"}}');
@@ -1155,6 +1165,12 @@ test('script commands include project dependencies but never widen writable file
       '/run python3 scripts/check.py',
       '/run powershell.exe -File ".\\scripts\\check.ps1"',
       '/shell bash -eu "scripts/check.sh"',
+      '运行 bash scripts/update.sh',
+      '运行脚本 scripts/更新.ps1',
+      'run ./scripts/update.sh',
+      '执行 .\\scripts\\更新.ps1',
+      'execute script "./scripts/update.sh"',
+      '运行 npm run lint:fix',
     ]) {
       const view = await preview(text);
       expect(view, text).toMatchObject({ issue: 'none', writable: [], required: [], check: 'terminal' });

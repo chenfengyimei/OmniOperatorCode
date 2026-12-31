@@ -56,6 +56,7 @@ Linux 受管 Bash 构建最多使用 256 个进程和线程，单进程可打开
 | `/run node --run check` | 运行最近的 package.json 中的 check 脚本。内置 PowerShell 支持单独的 `node --run 名称` 和 `node --run=名称`，在项目副本内解析后用系统 cmd.exe 执行单行脚本。可在 `--` 后传入字面参数，例如 `/run node --run build -- --mode=dev "前端 App"`。复杂表达式交由当前解释器处理。Linux 使用 Node 24 自带入口。不会自动运行 pre/post 钩子或安装依赖 |
 | `在 src 子目录运行 node 检查 index.js 的数值` | 只读命令。会在批准清单内寻找 src 的输入。带有明确修改目标时进入开发流程 |
 | `/run bash scripts/check.sh` | Bash 读取获准的脚本和项目输入。脚本需要的依赖必须已在客机或本轮清单内 |
+| `运行 bash scripts/update.sh` 或 `运行 npm run lint:fix` | 按命令处理。脚本名、选项或任务名里的修改词不授权编辑。命令生成的临时文件不会写入项目 |
 | `/test` 或「运行单元测试」 | 运行当前配置的固定检查，自动模式可附带已识别的配套测试。检查范围见预览，空项目不会生成虚假的通过结果 |
 | 「修复接口并运行测试」 | 进入开发流程。可以先复现已有问题，完成后仍需检查实际变更 |
 
