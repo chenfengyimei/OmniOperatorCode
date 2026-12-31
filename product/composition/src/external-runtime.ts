@@ -211,41 +211,16 @@ export function externalRuntime(
       requireThat(owner.source === s.id && owner.trust === s.trust, 'DENIED');
     }
     const producer = s.producer;
-    const input = reportInputs(db, s);
-    const read = data ? excerpt(data) : undefined;
-    const readLimit = input.length ? 11000 : 24000;
-    const document = read && Array.from(read.content).slice(0, readLimit).join('');
-    // Leave room in the PD message for the assignment and 32 source labels.
-    const limit = Math.floor((document ? 11000 : 22000) / (input.length || 1));
-    const messages = input.map(({ at, name, community, content, truncated }) => {
-      // Include the reported result and revision inside the existing per-row allowance.
-      const entry = community
-        ? [
-            community.type,
-            community.merged ? 'merged' : community.status,
-            community.review,
-            community.conclusion,
-            community.reviewSha ?? community.mergeSha ?? community.sha,
-            content,
-          ]
-            .filter(Boolean)
-            .join(' ')
-        : content;
-      const text = Array.from(entry).slice(0, limit).join('');
-      return [at, name, truncated || text !== entry ? '（摘录）' : '', text].filter(Boolean).join(' ');
-    });
-    const text = [
-      '【Worker · ' + s.name + '】',
-      s.task,
-      ...(document && read
-        ? ['网页内容' + (read.truncated || document !== read.content ? '（摘录）' : ''), document]
-        : []),
-      ...(messages.length ? ['过去 24 小时内最近的订阅消息（最多 32 条）', ...messages] : []),
-    ].join('\n');
+    const prompt = {
+      name: s.name,
+      task: s.task,
+      ...(data && { document: excerpt(data) }),
+      messages: reportInputs(db, s),
+    };
     sync(s.trust);
     db.atomic(() => {
       const run = enqueue(
-        { project: db.project, session: producer, key: digest([job.id, job.slot]), mode: 'ask', text },
+        { project: db.project, session: producer, key: digest([job.id, job.slot]), mode: 'ask', prompt },
         true,
       );
       db.put('external-producer', run, {

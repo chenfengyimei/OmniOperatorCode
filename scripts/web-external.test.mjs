@@ -21,6 +21,8 @@ import { createConversation } from '../product/composition/dist/history.js';
 import { queryRecords } from '../product/composition/dist/main-queries.js';
 import { externalHttp } from '../services/daemon/dist/external-http.js';
 import { registerPullRequestCases } from './web-pr-support.mjs';
+import { externalPrompt } from '../product/composition/dist/external-prompt.js';
+import { externalWindowCases, promptCases } from './web-external-window.mjs';
 import { projectReply } from '../services/web/dist/projection.js';
 import {
   approvalCase,
@@ -1101,3 +1103,6 @@ test('approval prompt preserves the message suffix for source and later Super qu
 test('approved Super dispatches a separately metered Worker through an intercepted provider', (t) =>
   approvedDelegation(t, fixture));
 approvalRestartCases(fixture, test);
+
+promptCases(test, externalPrompt);
+externalWindowCases(test, { fixture, source, subscribe, execute, inbox });

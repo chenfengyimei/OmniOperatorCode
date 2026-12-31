@@ -101,19 +101,7 @@ export function projectHost(
   const models = connections(db, vault, globalModels(root));
   const runs = coordinator(db, project, directory, models, vault, () => external.tick());
   const enqueue: Enqueue = (input, worker) =>
-    runs.submit(
-      input,
-      undefined,
-      undefined,
-      false,
-      true,
-      undefined,
-      undefined,
-      worker ? 'direct' : 'super',
-      undefined,
-      undefined,
-      true,
-    );
+    runs.submit(input, undefined, undefined, false, true, undefined, undefined, worker ? 'direct' : 'super');
   const external = externalRuntime(db, project, enqueue, models.sync, runs.wake, vault, externalPort);
   const sessions = () => db.list<Conversation>('conversation');
   const session = (s: string) => db.need<Conversation>('conversation', s);

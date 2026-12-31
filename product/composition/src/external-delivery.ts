@@ -1,4 +1,4 @@
-import type { ProductInput, ProductProject } from '@omnioperator/pd-contracts';
+import type { ProductProject } from '@omnioperator/pd-contracts';
 import {
   snapshotWebhookDelivery,
   type WebhookDelivery,
@@ -9,10 +9,11 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import { communityEvent, type ExternalHistory } from '@omnioperator/wb-contracts';
 import { routeKey, sourceRow, subscriptions, validateRecipient } from './external-events.js';
 import { deliveryKey, type Stored } from './external-history.js';
+import type { ExternalInput } from './external-prompt.js';
 import { type Source, type Subscription, sensitiveJson, sourceCategory } from './external-records.js';
 
 type Row = ExternalHistory['items'][number];
-export type Enqueue = (input: ProductInput, worker: boolean) => string;
+export type Enqueue = (input: ExternalInput, worker: boolean) => string;
 
 // Index references, not copies of message bodies. A new subscription starts
 // with an empty window even when the same Worker had subscribed previously.
@@ -198,16 +199,16 @@ export function deliverEvent(
   return db.command('external:' + id, stable, () => {
     const community = s.adapter === d.kind ? communityOf(d) : undefined;
     const { content, truncated } = contentOf(d.event, community);
-    const prompt = [
-      '【外部事件 · ' + s.name + '】',
-      s.kind + ' / ' + s.source,
-      s.description,
-      community ? '仓库回调（外部数据） ' + JSON.stringify(community) : '',
-      truncated ? '内容摘录' : '',
+    const prompt = {
+      id,
+      name: s.name,
+      kind: s.kind,
+      provider: s.source,
+      description: s.description,
+      ...(community && { community }),
       content,
-    ]
-      .filter(Boolean)
-      .join('\n');
+      truncated,
+    };
     const targets: Row['targets'] = [];
     const submissions = [];
     const reporters: Subscription[] = [];
@@ -218,7 +219,7 @@ export function deliverEvent(
       try {
         const run = db.savepoint(() => {
           validateRecipient(db, trust, target);
-          const run = enqueue({ project: db.project, session, key, mode: 'ask', text: prompt }, !!worker);
+          const run = enqueue({ project: db.project, session, key, mode: 'ask', prompt }, !!worker);
           db.put('webhook-source', run, {
             run,
             session,
@@ -243,18 +244,11 @@ export function deliverEvent(
       }
     }
     const item: Row = {
-      id,
+      ...prompt,
       source: s.id,
       category: sourceCategory(s),
-      name: s.name,
-      description: s.description,
-      kind: d.kind,
-      provider: d.source,
       deliveryId: d.deliveryId,
       receivedAt: d.receivedAt,
-      content,
-      truncated,
-      ...(community && { community }),
       targets,
       ...(producer && { producer }),
       state: !targets.length

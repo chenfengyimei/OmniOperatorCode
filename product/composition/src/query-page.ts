@@ -3,7 +3,12 @@ export type FitsPage = (page: unknown) => boolean;
 // The caller measures the serialized tool reply together with the current
 // request. Keep complete records when possible. Never split an ID, a status,
 // a task or a Unicode code point to fit a model window.
-export function largest<T>(length: number, render: (count: number) => T, fits: FitsPage, probe = length) {
+export function largest<T>(
+  length: number,
+  render: (count: number) => T,
+  fits: (page: T) => boolean,
+  probe = length,
+) {
   // For large directories probe progressively, so reading one more page
   // does not require serializing the entire remaining directory.
   let low = 1,

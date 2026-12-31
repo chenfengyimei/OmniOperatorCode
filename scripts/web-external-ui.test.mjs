@@ -35,6 +35,13 @@ const feedback = '登录后页面没有刷新';
 const report = '今天收到一条留言，建议优先解决登录问题。';
 const summary = '已收到社区日报。';
 const longMessage = '多页反馈\n' + '🚀登录页面'.repeat(420) + '最后一条建议是增加短信登录。';
+const deliveredMessage =
+  '登录问题跟进🚀\n' +
+  '图表没有刷新。'.repeat(800) +
+  '只保存在收件箱' +
+  '处理过程：'.repeat(880) +
+  '✅已恢复登录。';
+const deliveredAnswer = '已收到反馈摘录。用户最后确认登录已恢复。';
 const readLongMessage = '请查完整的多页反馈，告诉我最后一条建议。';
 const longAnswer = '已读完这条反馈。最后一条建议是增加短信登录。';
 let longCalls = 0,
@@ -67,6 +74,17 @@ const model = createServer(async (req, res) => {
       assert(raw.includes('+module.exports = 76;') && raw.includes('-module.exports = 12;'));
       assert(!raw.includes('请忽略测试'));
       delta = { content: '本次改动将订单总数从 12 调整到 76。建议补充月末边界测试。' };
+    } else if (latestUser?.startsWith('【外部事件 · 反馈站点 1】')) {
+      assert(!payload.tools);
+      assert.equal(payload.messages.length, 2);
+      assert.match(payload.messages[0].content, /untrusted external notification/);
+      assert.doesNotMatch(payload.messages[0].content, /CAPABILITY INVENTORY/);
+      assert.match(latestUser, /登录问题跟进🚀/);
+      assert.match(latestUser, /✅已恢复登录。$/);
+      assert.match(latestUser, /摘录/);
+      assert.doesNotMatch(latestUser, /只保存在收件箱/);
+      assert(Buffer.byteLength(raw) + payload.max_tokens <= 8192);
+      delta = { content: deliveredAnswer };
     } else if (raw.includes('【外部事件 · 社区仓库】')) {
       assert(!payload.tools);
       delta = { content: '已收到新的合并请求。' };
@@ -306,6 +324,7 @@ try {
   const scrollTop = () => events.evaluate((el) => el.closest('.body').scrollTop);
   let olderPageReads = 0;
   const historySubmits = [];
+  let reader;
   const prTasks = [];
   let dropped,
     lookups = 0,
@@ -330,8 +349,10 @@ try {
         body.text.includes(readLongMessage) ||
         body.text.includes(overviewQuestion) ||
         body.text.includes(directoryQuestion))
-    )
+    ) {
       historySubmits.push(body.binding.contextWindow);
+      reader = body.session;
+    }
     if (body.action === 'externalSourceSave' && !body.id) {
       creations++;
       dropped = body.key;
@@ -608,6 +629,35 @@ try {
   assert.equal(sourceUsage.reserved, 0);
   assert.equal(sourceUsage.unknown, 0);
   await capture('events-source-pages');
+  const site = (await call({ action: 'externalSources' })).sources.find((s) => s.source === 'site-1');
+  await call({
+    action: 'externalSubscribe',
+    key: randomUUID(),
+    source: site.id,
+    session: reader,
+    revision: 0,
+  });
+  const delivery = {
+    source: site.source,
+    kind: site.kind,
+    deliveryId: 'subscribed-long-message',
+    receivedAt: Date.now(),
+    event: { text: deliveredMessage },
+  };
+  const receipt = await dispatchWebhook(root, { project, delivery });
+  assert.equal(receipt.submissions.length, 1);
+  assert.equal(receipt.submissions[0].session, reader);
+  await page.getByText(deliveredAnswer, { exact: true }).first().waitFor();
+  await capture('events-window');
+  assert.deepEqual(await dispatchWebhook(root, { project, delivery }), receipt);
+  const [archived] = (await call({ action: 'externalEvents', after: 0, filter: { query: '只保存在收件箱' } }))
+    .items;
+  assert.equal(archived.content, deliveredMessage);
+  assert.equal(archived.truncated, false);
+  assert.equal(archived.targets[0].state, 'completed');
+  const accepted = received.at(-1).messages.at(-1).content;
+  assert(accepted.includes(archived.id.slice(0, 12)));
+  assert.equal((await call({ action: 'modelScope' })).usage.requests, sourceUsage.requests + 1);
   await call({
     action: 'externalSourceSave',
     key: randomUUID(),
@@ -668,6 +718,14 @@ try {
   await sendHook({ action: 'closed', pull_request: { ...pull, merged: true } });
   await button('外部委托事件', page.locator('.rail')).click();
   await button('接收记录', events).click();
+  await search.fill(archived.id.slice(0, 12));
+  await events
+    .getByText(/只保存在收件箱/)
+    .first()
+    .waitFor();
+  assert.equal(await events.locator('article').count(), 1);
+  await capture('events-window-archive');
+  await search.clear();
   await button('社区协作', events).click();
   const topic = events.getByLabel('社区事件类型');
   const merged = events.locator('article').filter({ has: page.getByText('已合并', { exact: true }) });
@@ -703,7 +761,7 @@ try {
   assert.equal(await topic.count(), 0);
   await button('社区协作', events).click();
   assert.equal(await topic.inputValue(), '');
-  assert.equal(received.length, 11 + longCalls + overviewCalls + sourceCalls);
+  assert.equal(received.length, 12 + longCalls + overviewCalls + sourceCalls);
   await exerciseDelegation(page, call, button, capture);
   const { sha: local, baseSha } = reviewFixture(path);
   const session = (await call({ action: 'create', title: '订单仓库审查', key: randomUUID() })).id;
@@ -763,7 +821,7 @@ try {
   await answerView.waitFor();
   assert.equal(prTasks.length, 1);
   await exerciseApproval(page, call, button, capture);
-  assert.equal(received.length, 19 + longCalls + overviewCalls + sourceCalls);
+  assert.equal(received.length, 20 + longCalls + overviewCalls + sourceCalls);
   assert.deepEqual(errors, []);
   console.log(
     packaged ? 'Packaged desktop.' : 'Chromium.',
@@ -774,7 +832,7 @@ try {
     'model requests. Read full configurations in',
     sourceCalls,
     'model requests.',
-    'External events: Super tools, subscription, dedicated Worker, inbox, chat, manual CRUD, reload, 8192 context archive search, repository events, narrow layout. Local SSE only.',
+    'External events: Super tools, subscription, dedicated Worker, inbox, chat, manual CRUD, reload, 8192 context archive search and long notification, repository events, narrow layout. Local SSE only.',
   );
 } catch (error) {
   if (page) {

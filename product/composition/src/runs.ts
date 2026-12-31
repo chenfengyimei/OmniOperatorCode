@@ -34,6 +34,7 @@ import { environmentLimit, environmentSnapshot } from './environment.js';
 import { observationReport } from './execution-receipts.js';
 import { sourceDelegation } from './external-delegation.js';
 import { approvedExternal, externalCapabilities, producerFor } from './external-tools.js';
+import { type ExternalInput, externalPrompt } from './external-prompt.js';
 import { preparePullRequest, PullRequestError } from './external-pr.js';
 import { addExternalTask, type StartTask } from './external-task.js';
 import { nodeTestAnswer, nodeTestRequest } from './fixed-probes.js';
@@ -119,7 +120,7 @@ export function coordinator(
   }
   const home = (session: string) => db.get<{ session: string }>('worker-source', session)?.session ?? session;
   function submit(
-    input: ProductInput,
+    raw: ProductInput | ExternalInput,
     check?: import('./verification.js').Recheck,
     choice?: Selection,
     direct = false,
@@ -129,18 +130,29 @@ export function coordinator(
     family?: Family,
     budgetPrompt?: true,
     externalAccess?: true,
-    background = false,
     pr = false,
   ) {
+    const id = db.id();
+    const trust = project().revision;
+    const background = 'prompt' in raw;
+    let input: ProductInput;
+    if (background) {
+      requireThat(!choice && raw.mode === 'ask' && !externalAccess && !check, 'DENIED');
+      const { prompt, ...fields } = raw;
+      // The selected model and the actual PD09 text are sealed together.
+      // Only host-created notifications and reports can be excerpted here.
+      models.bind(id, raw.session, models.eventSelection(raw.session, trust), trust, true);
+      const window = db.get<TurnTuning>('turn-tuning', id)?.window ?? Infinity;
+      input = { ...fields, text: externalPrompt(prompt, window, workerRole(db, trust, raw.session)) };
+    } else input = raw;
     cleanText(input.text);
-    requireThat(Array.from(input.text).length <= 32768);
+    requireThat(Array.from(input.text).length <= objectiveLimit);
     requireThat(db.need<Conversation>('conversation', input.session).state === 'open', 'CONFLICT');
     const pendingRuns = queue();
     requireThat(pendingRuns.length < pendingRunLimit, 'BUDGET');
     // Save follow-ups as queued PD runs. They acquire no approval or snapshot
     // until the preceding instruction has finished its independent recheck.
-    const id = db.id();
-    if (!check) bindFamily(db, input.session, project().revision, input.mode, direct, family);
+    if (!check) bindFamily(db, input.session, trust, input.mode, direct, family);
     let concurrent: ProductRun | undefined;
     if (!check && input.mode === 'build') {
       const others = pendingRuns.filter((r) => r.mode === 'build');
@@ -196,12 +208,7 @@ export function coordinator(
         db.remove('next-intervention', input.session);
       }
     }
-    const trust = project().revision;
-    if (background) {
-      requireThat(!choice && input.mode === 'ask' && !externalAccess && !check, 'DENIED');
-      choice = models.eventSelection(input.session, trust);
-    }
-    const permission = check ? undefined : models.bind(id, input.session, choice, trust, background || pr);
+    const permission = check || background ? undefined : models.bind(id, input.session, choice, trust, pr);
     db.put('input', id, input);
     db.put('binding', id, {
       model: settings()?.revision ?? 0,
@@ -271,7 +278,6 @@ export function coordinator(
             direct ? 'direct' : 'super',
             undefined,
             undefined,
-            false,
             true,
           ),
         );
@@ -576,20 +582,21 @@ export function coordinator(
     const conversation = work
       ? undefined
       : {
-          workerContext: readOnly
-            ? ''
-            : main.workerCapabilityContext(
-                environmentSnapshot(
-                  directory,
-                  p.id,
-                  s,
-                  db.now(),
-                  p.revision,
-                  db.get<number>('workspace', 'revision'),
-                  db.get('workspace', 'delivered-config'),
-                  db,
+          workerContext:
+            readOnly || incoming || producer
+              ? ''
+              : main.workerCapabilityContext(
+                  environmentSnapshot(
+                    directory,
+                    p.id,
+                    s,
+                    db.now(),
+                    p.revision,
+                    db.get<number>('workspace', 'revision'),
+                    db.get('workspace', 'delivered-config'),
+                    db,
+                  ),
                 ),
-              ),
           role: workerRole(db, p.revision, run.session) ?? (producer ? ('developer' as const) : undefined),
           ...(binding.discussion && { discussion: true as const }),
           ...(incoming && { incoming: true as const }),
