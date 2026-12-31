@@ -764,6 +764,17 @@ try {
     await page.locator('.rail .project b').filter({ hasText: b.name }).waitFor();
     await field.waitFor();
     assert.equal(await panes.count(), 0);
+    stage = 'new project default allowances';
+    await page.locator('.profile-trigger').click();
+    await page.getByRole('menuitem', { name: '预算中心' }).click();
+    await dialog.getByLabel('Token 上限', { exact: true }).waitFor();
+    assert.equal(await limit('tokens').inputValue(), '0');
+    assert.equal(await limit('cost').inputValue(), '0');
+    assert.equal(await limit('rate').inputValue(), '1');
+    assert.deepEqual(await dialog.locator('.budget-balances b').allTextContents(), ['不限', '不限']);
+    assert.equal(await dialog.locator('.budget-balances progress').count(), 0);
+    await capture('default-budget');
+    await button('关闭设置').click();
   }
   if (empty) {
     stage = 'first build request';

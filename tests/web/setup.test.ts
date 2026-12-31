@@ -14,8 +14,7 @@ import { Worker } from 'node:worker_threads';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { projectHost } from '@omnioperator/product-host';
 import { connect } from '@omnioperator/product-sdk';
-import { projectModel } from '@omnioperator/product-sdk/model-v1';
-import { workbench } from '@omnioperator/product-sdk/workbench-v1';
+import { local, open } from './settings-fixture.js';
 import { openJournal } from '@omnioperator/product-store';
 import type {
   BuildOptions,
@@ -23,7 +22,6 @@ import type {
   Preferences,
   ThreadPage,
   WebCommand,
-  WorkbenchRequest,
 } from '@omnioperator/wb-contracts';
 import { workbenchRequest } from '@omnioperator/wb-contracts';
 import { startWeb } from '@omnioperator/web-gateway';
@@ -31,66 +29,7 @@ import { expect, test, vi } from 'vitest';
 import { lab, localModel } from '../product/fixture.js';
 
 const assets = resolve('interfaces/cli/dist/web');
-async function open(root: string, project: string, trust: number) {
-  const { generation } = (await workbench(
-    { project, trust, generation: 0, body: { action: 'open' } },
-    root,
-  )) as { generation: number };
-  return <T = unknown>(body: WorkbenchRequest['params']['body']) =>
-    workbench({ project, trust, generation, body }, root) as Promise<T>;
-}
-const local = () =>
-  ({
-    action: 'modelConfigure',
-    provider: 'local',
-    port: 11434,
-    name: 'Local',
-    model: 'offline',
-    key: randomUUID(),
-    revision: 0,
-  }) as const;
 const sha = (data: string) => createHash('sha256').update(data).digest('hex');
-
-test('project allowances default to unlimited, remain independent and survive model changes and restart', () =>
-  lab(async ({ root, p, client, stop }) => {
-    const call = await open(root, p.id, p.info.revision);
-    await call(local());
-    const free = { tokens: 0, cost: 0, rate: 1000000 };
-    const scope = { action: 'modelScope' } as const;
-    const check = async (limits: typeof free) => {
-      expect((await call<ModelScope>(scope)).model).toMatchObject(limits);
-      for (const command of [{ action: 'usage' }, { action: 'snapshot', after: 0, watermark: 0 }] as const)
-        expect(await call(command)).toMatchObject({ model: { tokens: limits.tokens, cost: limits.cost } });
-      expect(await projectModel(client, p, root)).toMatchObject(limits);
-      if (!limits.tokens || !limits.cost)
-        await expect(client.call('model.get', { project: p.id })).rejects.toThrow('VERSION');
-    };
-    await check(free);
-    let previous = free;
-    for (const next of [
-      free,
-      { ...free, tokens: 1000000 },
-      { ...free, cost: 1000000 },
-      { ...free, tokens: 1000000, cost: 1000000 },
-      free,
-    ]) {
-      const change = { action: 'setBudget', key: randomUUID(), revision: 1, previous, ...next } as const;
-      await call(change);
-      if (previous !== next) await expect(call({ ...change, key: randomUUID() })).rejects.toThrow('CONFLICT');
-      await check(next);
-      previous = next;
-    }
-    await call({ ...local(), revision: 1, model: 'second', name: 'Second' });
-    await check(free);
-    await stop();
-    const daemon = await startDaemon(root);
-    try {
-      const reopened = await open(root, p.id, p.info.revision);
-      expect(await reopened(scope)).toMatchObject({ model: { ...free, model: 'second' } });
-    } finally {
-      await daemon.close();
-    }
-  }));
 
 test('first accepted web message binds a family across pages and competing clients', () =>
   lab(async ({ root, p }) => {

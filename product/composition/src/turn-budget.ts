@@ -46,6 +46,10 @@ export function turnCost(tokens: number, rate: number) {
   return Number((BigInt(tokens) * BigInt(rate) + 999999n) / 1000000n);
 }
 
+export function unlimitedBudget(model: Pick<ModelBinding, 'tokens' | 'cost'>) {
+  return model.tokens === 0 && model.cost === 0;
+}
+
 const remaining = (limit: number, used: number) => (limit === 0 ? Infinity : limit - used);
 const fits = (limit: number, used: number) => Number.isSafeInteger(used) && (limit === 0 || used <= limit);
 

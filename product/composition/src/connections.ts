@@ -74,6 +74,24 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
   const discovered = new Map<string, { revision: number; slot: string; models: Map<string, Effort[]> }>();
   const current = () => db.get<string>('settings', 'connection');
   const settings = () => db.get<ModelSettings>('settings', 'model');
+  // Earlier workbenches persisted their automatic allowances alongside
+  // every first connection, including projections from another project.
+  // Never infer consent from matching numbers alone. Cache only a refusal
+  // to migrate so a later explicit save cannot be mistaken for a default.
+  let keepLegacyBudget = db.get<boolean>('settings', 'preserve-budget') === true;
+  function inheritedBudget(model: ModelSettings, projected: boolean) {
+    if (
+      keepLegacyBudget ||
+      model.project !== db.project ||
+      model.tokens !== 1_000_000 ||
+      model.cost !== 1_000_000 ||
+      model.rate !== 1_000_000
+    )
+      return false;
+    const history = db.modelBudgetHistory();
+    keepLegacyBudget = !projected || history.revision !== model.revision || history.web || history.direct;
+    return !keepLegacyBudget && !db.runsInStates(pendingStates).length;
+  }
   // Read before opening a journal transaction. The profile is authoritative.
   // A failed projection can be recovered on the next read without undoing a
   // newer profile write or repeating a credential change.
@@ -94,9 +112,11 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
       }
     }
     requireThat(!projected || !!state.model, 'REVIEW');
+    const upgrade = state.model && local && inheritedBudget(local, projected === true);
     if (
       state.model &&
-      (local?.revision !== state.revision ||
+      (upgrade ||
+        local?.revision !== state.revision ||
         selected !== (state.current ?? undefined) ||
         local.provider !== state.model.provider ||
         local.model !== state.model.model ||
@@ -107,7 +127,7 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
         project: db.project,
         revision: state.revision,
         ...state.model,
-        ...limits(local),
+        ...limits(upgrade ? undefined : local),
       });
       projectModel(next, state.current ?? undefined);
     }
@@ -117,6 +137,9 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
     try {
       db.atomic(() => {
         db.put('settings', 'profile', true);
+        // Re-projecting a shared connection creates a new model.configured
+        // event. It cannot establish the origin of an earlier unverified cap.
+        if (keepLegacyBudget) db.put('settings', 'preserve-budget', true);
         saveSettings(db, model, connection);
       });
     } catch {

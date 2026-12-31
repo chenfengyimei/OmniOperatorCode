@@ -3,7 +3,7 @@ import { requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelBinding } from '@omnioperator/wb-contracts';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
-import { auxiliaryTokens, changeTokens, extendHold, turnCost } from './turn-budget.js';
+import { auxiliaryTokens, changeTokens, extendHold, turnCost, unlimitedBudget } from './turn-budget.js';
 
 type Charge = {
   id: string;
@@ -43,6 +43,7 @@ type Options = {
 // begin and finish participate in the run's own state-change transaction.
 export function turnMeter(db: Journal, id: string, model: ModelBinding, options: Options) {
   const { kind, window, valid } = options;
+  const uncapped = unlimitedBudget(model);
   const charge: Charge = { id, requests: 0, tokens: options.tokens, cost: options.cost, state: 'reserved' };
   const protectedTokens = Math.min(81920, window + 8192);
   const auxiliary = new Set<string>();
@@ -53,17 +54,31 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
   let exhausted = false;
 
   const balance = () => charge.tokens - spent - outstanding;
+  function grow(increment: number) {
+    const extra = extendHold(model, projectUsage(db), charge, increment);
+    if (!extra) return;
+    db.atomic(() => {
+      const current = db.need<Charge>('charge', id);
+      requireThat(
+        current.state === 'reserved' &&
+          current.tokens === charge.tokens &&
+          current.cost === charge.cost &&
+          current.requests === charge.requests,
+        'CONFLICT',
+      );
+      db.put('charge', id, { ...charge, ...extra });
+    });
+    Object.assign(charge, extra);
+  }
   function remaining(room = kind === 'query' ? Math.min(options.tokens, window) : window) {
     if (exhausted) return 0;
     const free = balance();
-    if (free >= room || !(kind === 'change' || (kind === 'query' && requests)) || !valid()) return free;
+    // The first query can already include the complete tool catalogue.
+    const renewable = kind === 'change' || (kind === 'query' && (uncapped || requests > 0));
+    if (free >= room || !renewable || !valid()) return free;
     // Re-read other conversations' reservations before every extension.
     const increment = kind === 'change' ? Math.max(changeTokens, room) : room - free;
-    const extra = extendHold(model, projectUsage(db), charge, increment);
-    if (extra) {
-      db.atomic(() => db.put('charge', id, { ...charge, ...extra }));
-      Object.assign(charge, extra);
-    }
+    grow(increment);
     return balance();
   }
   function admit() {
@@ -81,6 +96,13 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
   }
   function checkBalance() {
     if (balance() >= 0) return;
+    // A provider can report more than the local estimate (e.g. reasoning
+    // tokens). On an uncapped project bring the durable hold up to the
+    // actual exposure, including siblings, before accepting another call.
+    if (uncapped && !exhausted && valid()) {
+      grow(-balance());
+      if (balance() >= 0) return;
+    }
     exhausted = true;
     // Commit the actual exposure before returning the failure. Recovery
     // may see this hold before finish() runs. This is never new credit.
@@ -96,7 +118,7 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
     requireThat(inFlight, 'DENIED');
     record(n, 0);
     inFlight = false;
-    // A real overrun stops the turn but must still be billed at its actual size.
+    // A capped overrun still stops the turn and is billed at its actual size.
     checkBalance();
   }
   function reserve(key: string, protect = 0, amount = auxiliaryTokens) {

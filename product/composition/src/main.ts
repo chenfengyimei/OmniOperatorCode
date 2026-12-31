@@ -17,7 +17,7 @@ import {
 import { offeredQueries } from './main-queries.js';
 import { attachHistory, type PromptContext, PromptOverflow, promptBytes } from './model-context.js';
 import { modelCheck } from './settings.js';
-import { auxiliaryTokens, engineeringTimeouts } from './turn-budget.js';
+import { auxiliaryTokens, engineeringTimeouts, turnCost, unlimitedBudget } from './turn-budget.js';
 import { type WorkerScope, workerModel } from './worker-model.js';
 import type { ObserveWorker } from './worker-thread.js';
 
@@ -211,7 +211,7 @@ export function engineeringSource(
   });
 }
 
-function createMain(projectId: string, reservation = 16384) {
+function createMain(projectId: string, reservation = 16384, accountingWindow = reservation, rate = 0) {
   type Invocation = Consultation & {
     settings: ModelSettings;
     tuning?: TurnTuning;
@@ -226,7 +226,10 @@ function createMain(projectId: string, reservation = 16384) {
     failure: (reason: string, rejected: boolean) => void;
   };
   let active: (Invocation & { goal: ReturnType<typeof bindObjective>; contacted: boolean }) | undefined;
-  const cap = { tokens: reservation, costMicros: 1000000000, steps: 1, tools: 0 };
+  // RT and OWA settle the final answer independently of the project hold.
+  // Cover one full response window without reserving it in the user ledger.
+  const tokens = Math.max(reservation, accountingWindow);
+  const cap = { tokens, costMicros: Math.max(1_000_000_000, turnCost(tokens, rate)), steps: 1, tools: 0 };
   const runtime = runtimeAdapter({ memory: true, maxWorkers: 2 }, (id, agent) => {
     const current = active;
     requireThat(current && agent === 'main', 'DENIED');
@@ -412,7 +415,13 @@ function createMain(projectId: string, reservation = 16384) {
 // Consultation is stateless outside the journal. Do not share mutable model or
 // stream callbacks across concurrent conversations or keep cleared turns alive.
 export async function consult(project: string, ...args: Parameters<ReturnType<typeof createMain>['ask']>) {
-  const main = createMain(project, args[2].reservation);
+  const { reservation, settings, tuning } = args[2];
+  const main = createMain(
+    project,
+    reservation,
+    unlimitedBudget(settings) ? tuning?.window : undefined,
+    settings.rate,
+  );
   try {
     return await main.ask(...args);
   } finally {

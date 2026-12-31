@@ -1634,3 +1634,12 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - web:build 后 test:web-external 通过 11 项宿主测试和浏览器用例。实际在 Super 输入框发送 `/events 查找存档里最早的留言`，回环脚本模型先读到空页，再用返回的游标找到订阅前的留言，核对了空投递名单和最终回答。宿主用例覆盖删除来源、旧审批、撤权、未知状态、审批后到达的新消息、Unicode 跨段读取和 Worker 接收人隔离。
 - test:web-main 通过，包含 42 项专项和浏览器派工、并发、引导、断线恢复、交付及总结。Web 与产品 Webhook 的 22 个 Vitest 文件共 434 通过、1 个 Windows 专项跳过。check:web、check:arch、lint、format:check 和 web:smoke 通过。test:web-arcs 选中 1 项通过、4 项未选。
 - [三平台 Verify](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52895697496) 的目标为 79dd5cdd，三项通过，两项 Recheck 和一项 AppContainer 诊断未运行。该次 CI 早于 O10-AO 和本次改动。未连接真实平台、付费模型或执行远端写入，未复验安装包。
+
+## O10-AQ 项目预算默认不限与跨窗口结算
+
+2026-12-31，基于 `bd39c711` 的 `optimize` 工作树。macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149。见 [ADR-440](../decisions/README.md#adr-440-项目预算默认不限与跨窗口结算)。
+
+- **默认与旧项目**　新项目创建和连接投影使用 Token `0`、费用 `0`，两个维度分别表示不限。曾经明确通过 `setBudget` 或 PD `model.set` 保存过旧的 100 万上限的项目继续保留该上限。没有明确保存证据、且没有在途运行的旧自动默认值只迁移一次为不限，历史用量、费率和账本不变。缺少受信项目投影时不猜测用户意图，也不自动迁移。
+- **不限额运行**　Main 的首个查询可以使用完整的会话上下文窗口。供应商回报超过初始预留时，账本按实际暴露扩大预留，Main、Worker 和 Subagent 的用量继续计入历史。查询可用容量只读估算，不会改写账本，重启后仍可继续。
+- **设置与兼容**　预算页默认显示 `0` 和「不限」，可以单独设置 Token 或费用上限，也可以把任一项设回 `0`。旧版网关仍拒绝不可表示的零值，当前 WB 版本协商后才开放不限额输入。调度并发的默认 5 个 Worker、5 个 Subagent 保持不变，它与累计 Token 预算是两个独立配置域。
+- **本机验证**　`pnpm run web:build`、`pnpm exec vitest run tests/web/budget.test.ts tests/web/setup.test.ts`（30 通过、1 跳过）、`node --test scripts/web-turn-meter.test.mjs scripts/web-main-queries.test.mjs`（22 通过）、`pnpm run check:web`、`pnpm run test:web-arcs`、`pnpm run format:check`、`pnpm run lint` 和 `pnpm run check:arch` 均通过。真实付费供应商、整日运行和三平台真机未在本节点取证。

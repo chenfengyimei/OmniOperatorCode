@@ -1029,6 +1029,8 @@ dialog:has(.project-manager){max-width:min(546px,94%);padding-bottom:14px}
 .web-preview>iframe{width:100%;flex:1;min-height:0;border:none;background:white;color-scheme:light}
 
 .budget-center .settings-section-head>div{min-width:0;overflow-wrap:anywhere}
+.budget-center .budget-fields{align-items:start}
+@media(min-width:961px){.budget-center .budget-fields:has(.limit-input){grid-template-columns:repeat(2,minmax(0,1fr))}}
 .budget-center .budget-fields legend{font-weight:500;color:var(--text)}
 .limit-input{position:relative}
 .limit-input input{font-size:16px;font-weight:600;padding-right:68px;font-variant-numeric:tabular-nums}

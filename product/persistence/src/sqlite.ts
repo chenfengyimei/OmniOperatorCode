@@ -214,6 +214,21 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       .all()
       .map((r) => String(r['id']));
   }
+  // Old WB saves have a project-local intent. PD model.set stores its
+  // complete result in commands even after the project changes providers.
+  // Return only evidence of those writes, never credentials or transcripts.
+  function modelBudgetHistory() {
+    const configured = row(`SELECT body FROM events WHERE session=''
+      AND json_extract(body,'$.kind')='model.configured' ORDER BY seq DESC LIMIT 1`);
+    const event = configured && validateTurn('pd11', JSON.parse(String(configured['body'])));
+    const revision = event?.project === project && event.subject === project ? event.revision : undefined;
+    const web = !!row(`SELECT 1 FROM records WHERE kind='web-intent'
+      AND json_extract(body,'$.action')='setBudget'
+      AND json_extract(body,'$.state') IS NOT 'declined' LIMIT 1`);
+    const direct = !!row(`SELECT 1 FROM commands WHERE json_type(result,'$.tokens') IS NOT NULL
+      AND json_type(result,'$.rate') IS NOT NULL AND json_type(result,'$.cost') IS NOT NULL LIMIT 1`);
+    return { revision, web, direct };
+  }
   function latestBuild() {
     const last = row(`SELECT r.id FROM records r WHERE r.kind='run' AND json_extract(r.body,'$.mode')='build'
       AND NOT EXISTS (SELECT 1 FROM records a WHERE a.kind='run-after' AND a.id=r.id)
@@ -659,6 +674,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     hasSessionRuns,
     sessionHistory,
     reservedRuns,
+    modelBudgetHistory,
     latestBuild,
     runHeaders,
     reviewIds,
