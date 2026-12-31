@@ -20,6 +20,17 @@ pnpm run app:start
 
 `pnpm run app:smoke` 通过 Playwright 在临时项目中启动真实 Electron 与 Chromium 并在 Super 模式发消息。模型由本地回环服务模拟。测试不使用个人档案、付费模型或容器，截图写入本地 dist 目录。构建和运行脚本供开发使用，终端用户使用经平台验证的安装包。
 
+预算跨版本回归需要显式提供旧包和新包的可执行文件，不读取安装中的用户档案。
+
+```sh
+OMNI_WEB_SCREENSHOTS=temp/o10-bu/actual \
+node scripts/app-budget-upgrade.mjs \
+  /path/to/old/OmniOperatorCode.app/Contents/MacOS/OmniOperatorCode \
+  /path/to/new/OmniOperatorCode.app/Contents/MacOS/OmniOperatorCode
+```
+
+脚本使用临时 `OMNICODE_HOME`、临时项目和本机回环 SSE 模型。它验证旧版自动预算升级为 `0/0`、同一 Super 历史可见，以及主动保存的正数上限不会被覆盖。输出的模拟 Token 只用于迁移回归，不能当作供应商账单或三平台安装验收。
+
 ## 边界
 
 预加载只向顶层工作台暴露 app-host.v1。主进程校验窗口、帧、来源、动作与参数，拒绝读取剪贴板、任意路径和程序。工作台只在用户请求复制时写入剪贴板。通知只提示有待处理事项，不含会话内容。系统浏览器只打开 HTTP 或 HTTPS 链接。App 只接受与随包构建一致的网关授权。构建标识损坏或资源校验失败时拒绝启动。产品操作仍使用原 WB 签名通道、审批和隔离机制。

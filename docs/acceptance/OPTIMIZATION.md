@@ -1921,3 +1921,14 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - **收件**　`test:web-external` 41 项与 Chromium 149 通过。覆盖两名订阅者、日报 Worker、重启、重投、已删除来源、无索引历史、错误授信、时间与会话、模拟相同输入、原始目标缺失和收件丢失。浏览器实测从 Super 通知打开唯一原始收件，核对实际模型输入、投递详情、键盘展开与收起、刷新失效、长文中段命中、重复高亮、390 像素深色布局，查看前后调用数相同。
 - **组合**　`test:web-main` 76 项与浏览器、`app:journey --background` 验证原开发 Worker 接收一次并可从面板定位到同一投递。桌面焦点和剪贴板用测试替身。`test:web-modules` 同一 Super 三批保存、原 Worker 续改与错误恢复通过，61 次回环请求累计 122 万模拟 Token，真实 HTTP、DOM 和 SVG 结果从 12 变为 76，工程执行端为合成实现。Web、产品 Webhook、集成、恢复和安全 537 项通过，1 项 Windows、4 项专用容器跳过。`test:web-arcs` 选中 1 项通过，另 4 项未选。`web:smoke`、格式、静态检查、类型、架构、`check:web` 与 `check:product-api` 通过。`audit:scope` 为 82 层、81 包、775 份源码、163 Schema、78 锁。
 - **桌面包**　`app:package --dir` 本机严格验签通过，Electron 45.8.2，kit `906fa0da495c6e4a7cbff100d7f20b8ab4e6f6749839b4412c08eb444adcdae1`，Web `40253a35284e9eccdb0f588932910d12ff6a5eee1e8927164fc83c8ea1c7fdb1`。同包复验 O10-BS 通知、事件定位与搜索。新装、模拟旧默认升级各从同一 Super 输入框发 46 条，刷新后跨过百万 Token，最终各 1,050,768，未确认和预留归零。使用临时档案和本机回环模型，未联测付费供应商、第三方实网、专用客机或原生 Windows、Linux 桌面，未公证或发布。
+
+## O10-BU 桌面预算跨版本迁移回归
+
+2026-12-31，在 `a1660fbce8edfafdd1d89433f995d79e56c3367d` 的 `optimize` 工作树上，使用 macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。交叉版本脚本为 `scripts/app-budget-upgrade.mjs`，只接受操作者显式提供的两个已验签桌面可执行文件，所有状态写入临时 `omni-app-cross-budget-*` 档案，结束后删除，不读取用户真实资料。
+
+- **自动默认迁移**　旧目录包 kit `6e828db0ce95972b5d24fd3635f5fa356a10d56d4f38c8e8f639aa7b9721ff3a` 看到旧自动值 `1,000,000 Token / 1,000,000 微美元`。新包 kit `906fa0da495c6e4a7cbff100d7f20b8ab4e6f6749839b4412c08eb444adcdae1` 接续同一项目和 Super 会话，预算中心显示 `0/0`，脚本发送 41 条后续讨论并收到 41 条回复，账本为 41 次、1,012,500 个模拟 Token、预留和未确认均为 0。旧会话的第一条回复在新包中可见。
+- **主动保存的上限**　旧包显式保存相同的 `1,000,000 Token / 1 美元` 后关闭，再由新包读取同一项目。新包仍显示两个正数上限，已结算的 12,500 个模拟 Token 和原 Super 历史均可见。该分支专门验证主动配置不会被升级迁移覆盖，长程新包续发已由自动默认迁移场景覆盖。
+- **界面与模型链路**　两种场景都从真实 Electron 输入框提交，回环 SSE 模型只在本机监听，提交的会话、模式和回复逐条核对。脚本对首条旧版讨论使用明确的“只讨论”话术，避免把旧版本的裸“继续”规则误当预算失败。截图和临时日志保存在被 Git 忽略的 `temp/o10-bu/actual`。
+- **检查**　`pnpm exec biome format --write scripts/app-budget-upgrade.mjs`、`pnpm exec biome check scripts/app-budget-upgrade.mjs` 和上述交叉版本脚本通过。未调用付费模型或远端 CI，未改动 `dev`、`main`、历史快照或用户安装。
+
+- **未测范围**　本节点没有使用真实供应商账单、Windows/Linux 原生桌面、整日运行或真实第三方账号。`0` 只表示项目累计 Token 与费用不限，模型上下文、授权、隔离、供应商限流及用户主动上限仍然生效。
