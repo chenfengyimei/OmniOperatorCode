@@ -446,6 +446,31 @@ test('one explicit script must run against the approved path, interpreter and fi
   }
 });
 
+test('offline package wrappers preserve the requested task without accepting arbitrary arguments', () => {
+  for (const [input, command] of [
+    ['npm run check', 'npm --offline --silent run check'],
+    ['pnpm run lint:fix', 'pnpm --offline --silent run lint:fix'],
+    ['yarn test', 'yarn --offline --silent test'],
+  ]) {
+    const text = request(input);
+    const check = projectCheckProgress(text, ['package.json', 'backend/count.js'], 'bash-v1');
+    assert(check, input);
+    assert.equal(observe(check, { command }), undefined, input);
+  }
+  for (const input of [
+    'npm run check -- --fix',
+    'npm --foo run check',
+    'pnpm run check && echo ok',
+    'yarn test --watch',
+    'npm run check, then npm test',
+  ])
+    assert.equal(
+      requestedProjectCheck(request(input), ['package.json', 'backend/count.js'], 'bash-v1'),
+      undefined,
+      input,
+    );
+});
+
 test('script evidence ignores examples, alternate platforms, path expansion and ambiguous requests', () => {
   const scripts = ['verify.sh', 'verify.ps1', 'package.json', 'private/x.sh', 'tools/verify.ps1'];
   for (const input of [

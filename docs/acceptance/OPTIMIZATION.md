@@ -1597,7 +1597,7 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 
 ## O10-AL 项目脚本请求、回执与失败恢复
 
-2026-12-31，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-435](../decisions/README.md#adr-435-项目脚本请求回执与失败恢复)。基于 8284ae94，暂存源码与测试差异 SHA-256 为 `4b5a90d201e3177da901789c484ff61f4d7d4cc4cf97b4c949839a545dc9996a`。
+2026-12-31，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-435](../decisions/README.md#adr-435-项目脚本请求回执与失败恢复)。基于 8284ae94，暂存源码与测试差异 SHA-256 为 `39dd9af955382873f48e2cc65777a115c4739ab3b989806ddd1e18586c5eaddd`。
 
 - 新增 `project-command.ts`，覆盖 `bash/sh/zsh/node/python` 脚本、Windows PowerShell 和 cmd 脚本、`npm/pnpm/yarn` 任务及 `node --run`。严格拒绝路径扩展、额外参数、多命令、跨执行端、引用示例和缺少批准输入。把项目检查从 `worker-model.ts` 拆出，保存现有最近清单和回执门禁。
 - web:build、项目命令 16 项、Web 与 Agent 能力 431 通过、1 跳过，check:web、web:setup、test:web-modules、web:smoke、test:web-arcs 选中 1 项通过，格式、lint 和架构通过。真实本地 Qwen3-4B 在专用 VZ 和 Chromium 中修改代码后执行 Bash 脚本和 Node 包任务，分别验证失败恢复与 0 退出、单测和写回。脚本模型还复验 Bash 7 → 0、Node 1 → 0、超时未确认和篡改回执。

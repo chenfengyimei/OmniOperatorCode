@@ -11,8 +11,24 @@ const launcher =
   /(\b(?:bash|sh|zsh|node|python3?|powershell(?:\.exe)?[ \t]+-File|cmd(?:\.exe)?[ \t]+\/c)|&)[ \t]+(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([\p{L}\p{N}\p{M}_./\\-]+[\p{L}\p{N}]))/u;
 const invocation = new RegExp(packageTask.source + '|' + launcher.source, 'gu');
 const script = new RegExp('^' + launcher.source + '$', 'u');
+const packageCommand =
+  /^(npm|pnpm|yarn)(?:[ \t]+(?:--offline|--silent|--no-fund|--no-audit|--ignore-scripts))*[ \t]+(?:run[ \t]+([\w:@/-]+)|test)$/;
+
+function packageLiteral(text: string) {
+  const match = packageCommand.exec(text);
+  if (!match) return;
+  const manager = match[1];
+  const task = match[2];
+  return {
+    command: task ? manager + ' run ' + task : manager + ' test',
+    file: 'package.json',
+    nearest: false,
+  };
+}
 
 function literal(text: string, shell: DiagnosticShell) {
+  const packageRun = packageLiteral(text);
+  if (packageRun) return packageRun;
   const task = /^(node[ \t]+--run|(?:npm|pnpm|yarn)[ \t]+run)(?:=|[ \t]+)([\w:@/-]+)$/.exec(text);
   if (task?.[1] && task[2]) {
     if (text.includes('=') && !text.startsWith('node')) return;
@@ -20,9 +36,6 @@ function literal(text: string, shell: DiagnosticShell) {
     const name = task[1].replace(/[ \t]+/, ' ');
     return { command: name + ' ' + task[2], file: 'package.json', nearest: name === 'node --run' };
   }
-  if (/^(?:npm|pnpm|yarn)[ \t]+test$/.test(text))
-    return { command: text.replace(/[ \t]+/, ' '), file: 'package.json', nearest: false };
-
   const parts = script.exec(text);
   const program = parts?.[1]?.replace(/[ \t]+/g, ' ');
   const raw = parts?.[2] ?? parts?.[3] ?? parts?.[4];
