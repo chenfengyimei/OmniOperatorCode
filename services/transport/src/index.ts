@@ -1,11 +1,16 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   chmodSync,
+  closeSync,
+  fsyncSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmdirSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { connect, createServer, type Socket } from 'node:net';
@@ -44,10 +49,30 @@ export function address(root: string) {
   if (Buffer.byteLength(path) < 100) return path;
   return join(privateDirectory('/tmp/omnicode-' + tag), 'control.sock');
 }
+// Only the daemon holding the exclusive registry lock publishes an identity.
+// The SDK may poll concurrently while the daemon is starting. An incomplete
+// file at the final path would be indistinguishable from a damaged identity.
+function publishIdentity(file: string) {
+  const staged = file + '.' + randomUUID() + '.tmp';
+  const fd = openSync(staged, 'wx', 0o600);
+  let published = false;
+  try {
+    try {
+      writeFileSync(fd, randomBytes(32));
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    requireThat(!lstatSync(file, { throwIfNoEntry: false }), 'CONFLICT');
+    renameSync(staged, file);
+    published = true;
+  } finally {
+    if (!published) unlinkSync(staged);
+  }
+}
 export function key(root: string, create = false) {
   const file = join(root, 'identity');
-  if (create && !lstatSync(file, { throwIfNoEntry: false }))
-    writeFileSync(file, randomBytes(32), { mode: 0o600, flag: 'wx' });
+  if (create && !lstatSync(file, { throwIfNoEntry: false })) publishIdentity(file);
   const s = lstatSync(file, { throwIfNoEntry: false });
   requireThat(s, 'UNAVAILABLE');
   requireThat(

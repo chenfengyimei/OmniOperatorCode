@@ -1383,3 +1383,5 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 [引号与工作目录](../acceptance/OPTIMIZATION.md#o10-u-引号与工作目录)已覆盖有成对引号的中文和空格路径。多目录、空目录、无法唯一定位到获准文件的目录仍不生成执行提示。工具执行结果仍以命令实际工作目录和退出码为准。
 
 [解释器与跨平台复验](../acceptance/OPTIMIZATION.md#o10-v-解释器版本与跨平台复验)确认 Windows AppContainer 下 tar.exe 能返回版本但不能直接打包。macOS 26 托管机默认工作区启动曾返回 DENIED。两项须分别定位和复验，保留原始失败。
+
+[首启握手与身份发布](../acceptance/OPTIMIZATION.md#o10-w-首启握手与身份发布)已复现并消除新建期间的空文件读取窗口。已有损坏身份仍拒绝。进程在重命名前被强制结束可能留下仅当前用户可读的临时文件，该文件不会作为有效身份使用。

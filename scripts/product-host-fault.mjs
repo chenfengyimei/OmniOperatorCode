@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import fs, { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { connect } from '@omnioperator/product-sdk';
+import { key } from '@omnioperator/product-transport';
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'oc-host-cut-')));
 const root = join(dir, 'private');
@@ -38,7 +39,56 @@ async function cut(p) {
   assert(child.kill('SIGKILL'));
   await exited;
 }
+// Stop the very first writer after open and again after a short write.
+// An SDK greeting must see either no identity or a complete private one.
+function checkIdentityPublication() {
+  const home = join(dir, 'first-launch');
+  mkdirSync(home, { mode: 0o700 });
+  const file = join(home, 'identity');
+  const write = fs.writeFileSync;
+  let attempts = 0;
+  try {
+    fs.writeFileSync = (path, data, options) => {
+      attempts++;
+      const close = typeof path !== 'number';
+      const fd = close ? fs.openSync(path, options.flag, options.mode) : path;
+      try {
+        assert.throws(() => key(home), /UNAVAILABLE/);
+        write(fd, data.subarray(0, 8));
+        assert.throws(() => key(home), /UNAVAILABLE/);
+        if (attempts === 1) throw Error('interrupted write');
+        write(fd, data.subarray(8));
+      } finally {
+        if (close) fs.closeSync(fd);
+      }
+    };
+    syncBuiltinESMExports();
+    assert.throws(() => key(home, true), /interrupted write/);
+    assert.deepEqual(fs.readdirSync(home), []);
+    const issued = key(home, true);
+    assert.equal(issued.length, 32);
+    assert(issued.equals(key(home)));
+    assert(issued.equals(key(home, true)));
+    assert.equal(attempts, 2);
+    assert.deepEqual(fs.readdirSync(home), ['identity']);
+  } finally {
+    fs.writeFileSync = write;
+    syncBuiltinESMExports();
+  }
+  fs.linkSync(file, join(home, 'linked'));
+  assert.throws(() => key(home), /DENIED/);
+  fs.unlinkSync(join(home, 'linked'));
+  for (const size of [0, 8, 33]) {
+    write(file, Buffer.alloc(size));
+    assert.throws(() => key(home, true), /DENIED/);
+    assert.equal(fs.statSync(file).size, size);
+  }
+  console.log(
+    'Daemon identity: concurrent SDK read, interrupted creation and invalid existing files checked',
+  );
+}
 try {
+  checkIdentityPublication();
   childProcess.fork = (file, args, ...rest) => {
     assert.equal(file.href, new URL('../services/daemon/dist/child.js', import.meta.url).href);
     assert.equal(args[0], root);
