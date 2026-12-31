@@ -325,6 +325,7 @@ if (process.argv[2] === 'cancel') {
       ['verify.cmd', '@call scripts\\check.cmd\r\n'],
       ['scripts/check.cmd', '@node check.cjs\r\n'],
       ['main.ts', 'export const ok: number = 42;'],
+      ['src/前端 App/value.js', 'module.exports = 76;'],
     ],
   });
   writeFileSync(join(project, 'candidate.json'), initial);
@@ -467,22 +468,43 @@ if (process.argv[2] === 'cancel') {
   assert.equal(pipeline.exit, 0);
   assert.equal(pipeline.output.trim(), 'module.exports = 42;');
   console.log('Windows PowerShell pipeline and findstr.exe read edited source');
-  if (/tar[.]exe [0-9]/.test(report)) {
-    const archive = await shell(
-      'tar.exe -cf source.tar app.js; if ($LASTEXITCODE -ne 0) { exit 9 }; tar.exe -xOf source.tar app.js',
+  const nested = await shell('node -p "require(\'./value.js\')"', { cwd: 'src/前端 App' });
+  assert.equal(nested.exit, 0);
+  assert.equal(nested.output.trim(), '76');
+  console.log('Windows PowerShell Unicode subdirectory passed');
+  // Evaluate the independent copies before asserting so a failure cannot
+  // conceal another tool's outcome. Keep private profile paths out of CI.
+  const utilityChecks = [];
+  async function checkUtility(name, script) {
+    const result = await shell(script);
+    const matched = result.output.trim() === 'module.exports = 42;';
+    const diagnostics = result.output.match(
+      /(?:archive|create|extract|curl)[=:]-?\d+|access (?:is )?denied|failed to open|can't open|cannot open|permission denied|no such file|file not found|cannot stat|could not|error opening|read.disk|invalid argument|couldn't open|could not open|not permitted|not supported|not found|invalid (?:path|option)|unknown option|can't restore|warning|fatal|exception/gi,
     );
-    assert.equal(archive.exit, 0);
-    assert.equal(archive.output.trim(), 'module.exports = 42;');
-    assert(!existsSync(join(project, 'source.tar')));
-    console.log('Windows tar.exe round-trip passed');
+    console.log('Windows utility', name, result.exit, matched, diagnostics?.slice(0, 10));
+    utilityChecks.push({ name, exit: result.exit, matched });
   }
   if (/curl[.]exe [0-9]/.test(report)) {
-    const local = await shell(
-      "$url = [Uri]::new([IO.Path]::Combine([Environment]::CurrentDirectory, 'app.js')).AbsoluteUri; curl.exe --disable --fail --silent --proto '=file' $url",
+    await checkUtility(
+      'curl.exe file',
+      "$url = [Uri]::new([IO.Path]::Combine([Environment]::CurrentDirectory, 'app.js')).AbsoluteUri; curl.exe --disable --fail --silent --show-error --proto '=file' $url; if ($LASTEXITCODE -ne 0) { Write-Output ('curl=' + $LASTEXITCODE); exit 10 }",
     );
-    assert.equal(local.exit, 0);
-    assert.equal(local.output.trim(), 'module.exports = 42;');
-    console.log('Windows curl.exe local file passed');
+  }
+  if (/tar[.]exe [0-9]/.test(report)) {
+    for (const [name, flags] of [
+      ['tar.exe', ''],
+      ['tar.exe portable', '--no-acls --no-fflags --no-xattrs --numeric-owner'],
+    ]) {
+      await checkUtility(
+        name,
+        `tar.exe -cf source.tar ${flags} app.js; if ($LASTEXITCODE -ne 0) { Write-Output ('create=' + $LASTEXITCODE); exit 9 }; tar.exe -xOf source.tar app.js; if ($LASTEXITCODE -ne 0) { Write-Output ('extract=' + $LASTEXITCODE); exit 11 }`,
+      );
+    }
+    assert(!existsSync(join(project, 'source.tar')));
+  }
+  for (const { name, exit, matched } of utilityChecks) {
+    assert.equal(exit, 0, name);
+    assert(matched, name);
   }
   const readOnly = await shell(
     "try { $f = [IO.File]::Open($env:OMNI_TSC,'Open','Write','ReadWrite'); $f.Dispose(); exit 22 } catch [UnauthorizedAccessException] { Write-Output 'read-only' }",
