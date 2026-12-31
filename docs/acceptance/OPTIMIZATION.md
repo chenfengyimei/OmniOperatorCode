@@ -1512,3 +1512,8 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 
 - **基线**　[Ubuntu x64 专项 52877724370](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52877724370) 在 `083d6f42` 制备成功。实际运行 Yarn 脚本返回 42，pytest 正反例分别返回 0 和 1，Maven validate 返回 0 但 Jansi 在 noexec 目录加载失败。Gradle 因缺少外部 echo 和打开文件过多返回 1。此轮未通过。
 - **本机**　从 `ac479b0f` 复现策略未声明进程预算。修正后 build、product-checks、check:sandbox、check:arch、lint、format:check 和 bash -n 通过。临时文档脚本触发架构检查，移出源码扫描范围后重跑通过。集成、沙盒和工程共 334 项通过、23 项跳过。配置反例覆盖缺失 nofile、硬上限和任务数不符。新镜像需在专用 Ubuntu 单列结果。
+- **专用客机**　`b70c56cc` 的运行时更新至现有 VZ。真实 Linux ARM64 客机、Chromium、脚本模型的 29 个请求通过，包含新预算和容器配置复核。此旧镜像仍缺少新工具。
+
+### O10-AA Windows 嵌套命令分步核验
+
+[Windows 专项 52879148668](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52879148668) 在 `ac479b0f` 核对了 23 行清单、PowerShell 5.1、cmd、Node、TypeScript、归档、中文目录和长命令。随后组合探测在约 24 秒后退出 1。保留原有子命令的退出断言，拆分系统解释器查找、cmd 调用、子进程内命令和项目脚本，单独记录各步状态。显式限制本次查找的自动模块扫描。未确认嵌套启动成功。

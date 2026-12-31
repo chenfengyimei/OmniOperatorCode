@@ -313,7 +313,7 @@ if (process.argv[2] === 'cancel') {
         JSON.stringify({
           scripts: {
             check: 'node check.cjs',
-            shell: 'powershell.exe -NoLogo -NoProfile -NonInteractive -Command "Write-Output (6 * 7)"',
+            shell: 'powershell.exe -NoLogo -NoProfile -NonInteractive -Command "[Console]::WriteLine(6 * 7)"',
             typecheck: 'tsc --ignoreConfig --noEmit --skipLibCheck main.ts',
             test: 'node --test test/app.test.cjs',
             precheck: 'exit /b 8',
@@ -605,15 +605,36 @@ Write-Output 'archive-rejections-ok'`);
   const packageRun = await shell('node --run check');
   assert.equal(packageRun.exit, 0, packageRun.output);
   assert.equal(packageRun.output.trim(), 'package-check 42');
-  const powershell = await shell(String.raw`
+  // Distinguish discovery from child startup and script evaluation.
+  // Windows PowerShell 5 can try to autoload unrelated desktop modules
+  // on discovery. A nested interpreter does not inherit imported cmdlets.
+  const discovery = await shell(String.raw`
+$PSModuleAutoLoadingPreference='None'
 $command = Get-Command powershell.exe -CommandType Application -ErrorAction Stop
 if ($command.Path -ne ($PSHOME+'\powershell.exe')) { exit 8 }
-& cmd.exe /d /c powershell.exe -NoLogo -NoProfile -NonInteractive -Command "Write-Output shell-ok"`);
-  assert.equal(powershell.exit, 0, errors(powershell));
-  assert.equal(powershell.output.trim(), 'shell-ok');
+[Console]::Out.WriteLine('discovery-ok')`);
+  const powershell = await shell(`
+& cmd.exe /d /c powershell.exe -NoLogo -NoProfile -NonInteractive -Command "[Console]::WriteLine('shell-ok')"`);
+  const nestedCmdlet = await shell(
+    '& cmd.exe /d /c powershell.exe -NoLogo -NoProfile -NonInteractive -Command "Write-Output shell-ok"',
+  );
   const scriptShell = await shell('node --run shell');
-  assert.equal(scriptShell.exit, 0, errors(scriptShell));
-  assert.equal(scriptShell.output.trim(), '42');
+  const shellChecks = [
+    [discovery, 'discovery-ok'],
+    [powershell, 'shell-ok'],
+    [nestedCmdlet, 'shell-ok'],
+    [scriptShell, '42'],
+  ];
+  for (const [result, expected] of shellChecks) {
+    const tags = result.output.match(
+      /\b(?:\w+(?:Exception|Error|NotFound|Denied)|Get-Command|powershell[.]exe|shell-ok|discovery-ok|42|not recognized|cannot find|Access is denied)\b/gi,
+    );
+    console.log('Nested PowerShell', expected, result.exit, result.output.length, tags?.slice(0, 12));
+  }
+  for (const [result, expected] of shellChecks) {
+    assert.equal(result.exit, 0, expected);
+    assert.equal(result.output.trim(), expected);
+  }
   console.log('Windows: system PowerShell discovered and invoked by cmd.exe and a package script.');
   const batch = await shell('cmd.exe /d /c verify.cmd');
   assert.equal(batch.exit, 0, batch.output);
