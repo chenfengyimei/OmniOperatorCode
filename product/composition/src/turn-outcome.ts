@@ -1,6 +1,6 @@
 import type { ProductRun } from '@omnioperator/pd-contracts';
 import { fault, requireThat } from '@omnioperator/product-core';
-import type { Journal } from '@omnioperator/product-store';
+import { digest, type Journal } from '@omnioperator/product-store';
 import { modelOnlyStop } from './build-recovery.js';
 import type { BuildStopped } from './engineering.js';
 import { storeReport } from './main-report.js';
@@ -24,6 +24,7 @@ type Outcome = {
   account: ReturnType<typeof turnMeter>;
   trust: number;
   check: Recheck | undefined;
+  pr?: { base: string; partial: boolean };
   observation?: Parameters<typeof sealObservation>[3];
   kind: 'local' | 'bridge' | 'inspect' | 'consult';
   answer: string | FailedTest | undefined;
@@ -57,6 +58,10 @@ export function settleTurn(db: Journal, id: string, change: Change, result: Outc
   if (answer !== undefined) {
     if (check) sealVerification(db, id, check);
     const completed = change(current, 'completed', { answer });
+    if (result.pr) {
+      const { base, partial } = result.pr;
+      db.put('external-task-proof', id, { base, partial, seal: digest([id, answer, base, partial]) });
+    }
     // Bridged responses already have their own stream of model milestones.
     if (kind !== 'bridge')
       db.event({

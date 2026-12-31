@@ -252,6 +252,19 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       .all(trust)
       .map((r) => JSON.parse(String(r['body'])) as Omit<ProductRun, 'answer'>);
   }
+  // Pre-WB 1.51 rows have no direct ID index. Resolve the exact row in
+  // SQLite without decoding every previous delivery into the host.
+  function deliverySequence(trust: number, id: string) {
+    const kind = 'external-page:' + trust;
+    return (
+      get<number>('external-index:' + trust, id) ??
+      Number(
+        row("SELECT id FROM records WHERE kind=? AND json_extract(body,'$.item.id')=? LIMIT 1", kind, id)?.[
+          'id'
+        ],
+      )
+    );
+  }
   // Project only the run state from actual delivery targets. Neither the
   // external payload nor the conversation history leaves SQLite. A Worker
   // snapshot is restricted to that session and its granted sources here,
@@ -722,6 +735,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     latestBuild,
     runHeaders,
     deliveryProgress,
+    deliverySequence,
     reviewIds,
     sessionTurnIds,
     latestRecheck,

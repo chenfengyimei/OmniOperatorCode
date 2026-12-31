@@ -27,6 +27,7 @@ import { engineeringSource } from '../product/composition/dist/main.js';
 import { buildAnswer, buildReply, explanation } from '../product/composition/dist/main-report.js';
 import { verifyCandidate } from '../product/composition/dist/verification.js';
 import { inventory, publishIndex } from '../product/composition/dist/workspace.js';
+import { prChecks } from './web-pr-support.mjs';
 import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
 
 let text = '创建一个qwq.txt文件，然后写10行文本，随意内容';
@@ -152,6 +153,19 @@ globalThis.fetch = async (url, options) => {
   assert.equal(new URL(url).hostname, '127.0.0.1');
   const body = JSON.parse(options.body);
   assert(!body.tools?.length);
+  if (fault === 'pr-review') {
+    assert(body.messages[0].content.includes('read-only file snapshots'));
+    assert(body.messages.at(-1).content.includes('+module.exports = 76;'));
+    const frames = [
+      { choices: [{ index: 0, delta: { content: '审查完成。' }, finish_reason: null }] },
+      { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+      { choices: [], usage: { prompt_tokens: 32, completion_tokens: 8, total_tokens: 40 } },
+    ];
+    return new Response(
+      frames.map((f) => 'data: ' + JSON.stringify(f) + '\n\n').join('') + 'data: [DONE]\n\n',
+      { headers: { 'content-type': 'text/event-stream' } },
+    );
+  }
   if (fault.startsWith('stop-')) {
     const finish_reason = fault === 'stop-filter' ? 'content_filter' : 'length';
     const frames = [{ choices: [{ index: 0, delta: {}, finish_reason }] }];
@@ -372,7 +386,14 @@ try {
     note: '页面版本更新为 2。',
   };
   let decisions = 1;
+  const exits = [0, 1, 0];
   syntheticExecutor({
+    observation(spec) {
+      assert.deepEqual(spec.files, ['index.js']);
+      const exit = exits.shift();
+      assert.notEqual(exit, undefined);
+      return exit;
+    },
     get text() {
       return text;
     },
@@ -765,6 +786,10 @@ try {
     ['review', 'BRIDGE_LOST', 'settled', 3],
     ['review', 'BRIDGE_LOST', 'unknown', 2],
   ]);
+  fault = 'pr-review';
+  await prChecks(folder, start);
+  await prChecks(folder, start, true);
+  assert.deepEqual(exits, []);
   console.log(
     'Offline Super coordinator, synthetic receipts, one Main summary, Work, mismatch, fallback, read-only verification, exclusive create and undo passed.',
   );

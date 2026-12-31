@@ -505,6 +505,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     }
     if (e.body.action.startsWith('external') || 'externalAccess' in e.body) {
       ensure(minor >= 44 && p.direct?.sequence && p.mode === 'work');
+      if (e.body.action === 'externalTask') ensure(minor >= 51);
       if ('externalAccess' in e.body) ensure(e.body.mode === 'ask' && !!e.body.family && !e.body.anchor);
     }
     if (e.body.action === 'moveMessage') ensure(minor >= 26 && p.direct?.sequence && p.mode === 'work');

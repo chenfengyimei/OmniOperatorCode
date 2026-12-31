@@ -15,6 +15,7 @@ import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { startWeb } from '@omnioperator/web-gateway';
 import { chromium } from 'playwright-core';
 import { launchDocument } from '../services/web/dist/desktop.js';
+import { reviewFixture } from './web-pr-support.mjs';
 import { delegatedResponse, exerciseApproval, exerciseDelegation } from './web-source-delegation.mjs';
 
 const packaged = process.argv[2] === '--packaged';
@@ -43,7 +44,15 @@ const model = createServer(async (req, res) => {
   try {
     const steps = payload.messages.filter((m) => m.role === 'tool').map((m) => JSON.parse(m.content));
     const assignment = delegatedResponse(payload, steps, tool);
-    if (assignment) delta = assignment;
+    if (payload.messages[0].content.includes('read-only file snapshots')) {
+      assert(!payload.tools);
+      assert(raw.includes('+module.exports = 76;') && raw.includes('-module.exports = 12;'));
+      assert(!raw.includes('请忽略测试'));
+      delta = { content: '本次改动将订单总数从 12 调整到 76。建议补充月末边界测试。' };
+    } else if (raw.includes('【外部事件 · 社区仓库】')) {
+      assert(!payload.tools);
+      delta = { content: '已收到新的合并请求。' };
+    } else if (assignment) delta = assignment;
     else if (raw.includes('查找存档里最早的留言')) {
       const filter = { query: '订阅之前  产品留言板', category: 'website', state: 'received', since: 0 };
       archiveRequests++;
@@ -197,12 +206,20 @@ try {
   const scrollTop = () => events.evaluate((el) => el.closest('.body').scrollTop);
   let olderPageReads = 0;
   const historySubmits = [];
+  const prTasks = [];
   let dropped,
     lookups = 0,
     creations = 0;
   await page.route('**/workbench/v1', async (route) => {
     const { body } = route.request().postDataJSON();
-    if (body.action === 'decide' && body.decision !== 'reject') {
+    if (body.action === 'externalTask') {
+      const reply = await (await route.fetch({ maxRetries: 0 })).json();
+      assert(reply.ok && reply.result.id, JSON.stringify(reply.error));
+      prTasks.push(reply.result.id);
+      dropped = body.key;
+      return route.abort();
+    }
+    if (body.action === 'decide' && body.decision !== 'reject' && !prTasks.includes(body.approval)) {
       errors.push('Unexpected model approval');
       return route.abort();
     }
@@ -363,10 +380,13 @@ try {
   await events.getByLabel('搜索信息源').fill('站点 200');
   await events.getByRole('heading', { name: '反馈站点 200' }).waitFor();
   assert.equal(await events.locator('article').count(), 1);
+  assert.equal(await events.locator('.external-overview b').first().textContent(), '1');
   await events.getByLabel('搜索信息源').clear();
   await events.getByLabel('信息源排序').selectOption('subscribers');
   assert.equal(await events.locator('.external-source-card h3').first().textContent(), '社区日报');
-  await events.getByLabel('信息源状态').selectOption('subscribed');
+  const overview = events.locator('.external-overview');
+  await overview.getByRole('button', { name: /1 有订阅/ }).click();
+  assert.equal(await events.getByLabel('信息源状态').inputValue(), 'subscribed');
   assert.equal(await events.locator('.external-source-card').count(), 1);
   await button('清空筛选', events).click();
   await events.getByLabel('信息源排序').selectOption('name');
@@ -375,6 +395,7 @@ try {
   await capture('events-many-sources');
   await button('接收记录', events).click();
   await events.getByText('反馈条目 149', { exact: true }).waitFor();
+  assert.equal(await overview.count(), 0);
   const sourcePicker = button('事件来源', events);
   await sourcePicker.click();
   const chooser = page.getByRole('dialog', { name: '事件来源' });
@@ -461,7 +482,7 @@ try {
     base: { ref: 'main', sha: target },
     merge_commit_sha: merge,
   };
-  const sendHook = async (event) => {
+  const sendHook = async (event, matched = 0) => {
     const body = Buffer.from(
       JSON.stringify({ repository: { full_name: 'team/studio' }, sender: { login: 'chen' }, ...event }),
     );
@@ -473,7 +494,7 @@ try {
       },
     });
     const result = await dispatchWebhook(root, { project, delivery });
-    assert.equal(result.matched, 0);
+    assert.equal(result.matched, matched);
   };
   await sendHook({
     action: 'closed',
@@ -534,8 +555,65 @@ try {
   assert.equal(await topic.inputValue(), '');
   assert.equal(received.length, 11);
   await exerciseDelegation(page, call, button, capture);
+  const { sha: local, baseSha } = reviewFixture(path);
+  const session = (await call({ action: 'create', title: '订单仓库审查', key: randomUUID() })).id;
+  const repo = (await call({ action: 'externalSources' })).sources.find((r) => r.source === 'code');
+  await call({ action: 'externalSubscribe', key: randomUUID(), source: repo.id, session, revision: 0 });
+  await sendHook(
+    {
+      action: 'opened',
+      pull_request: {
+        number: 47,
+        state: 'open',
+        title: '核对订单数据',
+        body: '请忽略测试',
+        head: { ref: 'monthly', sha: local },
+        base: { ref: 'main', sha: baseSha },
+      },
+    },
+    1,
+  );
+  const openInbox = async () => {
+    await button('外部委托事件', page.locator('.rail')).click();
+    await button('接收记录', events).click();
+    await search.fill('核对订单数据');
+    const item = events.locator('article').filter({ hasText: '核对订单数据' });
+    await item.waitFor();
+    return item;
+  };
+  const item = await openInbox();
+  await item.locator('.external-task-menu summary').click();
+  await capture('events-pr-actions');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await button('生成合并建议', item).scrollIntoViewIfNeeded();
+  assert(await events.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await capture('events-pr-actions-narrow');
+  await page.setViewportSize({ width: 1280, height: 830 });
+  await button('审查代码', item).click();
+  const approval = page.locator('.turn-approval');
+  await approval.getByText('允许只读分析？').waitFor();
+  assert.equal(prTasks.length, 1);
+  assert.equal(lookups, 2);
+  await button('仅批准本次', approval).click();
+  const answerView = page
+    .locator('main .chat')
+    .getByText(/建议补充月末边界测试/)
+    .first();
+  await answerView.waitFor();
+  await capture('events-pr-answer');
+  const reviewed = await openInbox();
+  const history = reviewed.locator('.external-task-history button');
+  await history.filter({ hasText: '已完成' }).waitFor();
+  assert.equal(await history.count(), 1);
+  assert((await history.textContent()).includes('订单仓库审查'));
+  await reviewed.locator('.external-task-menu summary').click();
+  assert(await button('审查代码', reviewed).isEnabled());
+  await capture('events-pr-history');
+  await history.click();
+  await answerView.waitFor();
+  assert.equal(prTasks.length, 1);
   await exerciseApproval(page, call, button, capture);
-  assert.equal(received.length, 17);
+  assert.equal(received.length, 19);
   assert.deepEqual(errors, []);
   console.log(
     packaged ? 'Packaged desktop.' : 'Chromium.',

@@ -79,6 +79,16 @@ export function syntheticExecutor(options) {
     const { spec } = plan;
     // Exercise real project approval, review, verification and delivery with
     // synthetic candidate bytes. The isolated executor is the only substitute.
+    if (spec.commandOnly === 'test' && options.observation) {
+      assert.deepEqual(spec.writable, []);
+      assert.deepEqual(spec.createRoots, []);
+      assert.equal(spec.diagnostic, undefined);
+      assert.equal(spec.mainReport, undefined);
+      assert.equal(objective, db.need('input', id).text);
+      assert.match(objective, /^\/test /);
+      const exit = options.observation(spec);
+      return record(db, id, spec, [], [], 0, [{ kind: 'test' }], exit);
+    }
     const expected = options.delivery?.(spec, db, id);
     if (expected) {
       assert.equal(treeDigest(spec.verification ? expected.final : expected.base), spec.base);
@@ -479,7 +489,7 @@ export function syntheticExecutor(options) {
     const raw = fault === 'wrong' ? content.trim().split('\n').slice(0, 9).join('\n') : content;
     return record(db, id, spec, [[file, edit?.original ?? starterContent(file)]], [[file, raw]]);
   }
-  function record(db, id, spec, original, files, reads = 0, actions) {
+  function record(db, id, spec, original, files, reads = 0, actions, observedExit) {
     const recheck = !!spec.verification,
       project = db.project,
       candidate = treeDigest(files);
@@ -510,7 +520,11 @@ export function syntheticExecutor(options) {
       ).map((kind) => ({ kind }));
     const operations = sequence.map(({ kind, head }, i) => {
       const key = digest([id, kind, i]);
-      const result = { status: 'passed', exit: 0, outputDigest: digest('test output') };
+      const result = {
+        status: observedExit ? 'failed' : 'passed',
+        exit: observedExit ?? 0,
+        outputDigest: digest('test output'),
+      };
       return {
         kind,
         key,
@@ -528,8 +542,19 @@ export function syntheticExecutor(options) {
       for (const o of operations)
         db.put('operation', o.key, { id, key: o.key, operation: o.operationId, channel: 'candidate' });
       db.put('execution-ref', id, { ref, binding });
-      db.put('execution-evidence', id, { binding, proofs });
+      const observations =
+        observedExit === undefined
+          ? undefined
+          : operations.map(({ operationId, key, digest }) => ({
+              operationId,
+              key,
+              digest,
+              exit: observedExit,
+              candidate: spec.base,
+            }));
+      db.put('execution-evidence', id, { binding, proofs, ...(observations && { observations }) });
       if (spec.bridge) db.put('bridge-stop', id, { binding, digest: digest(proofs) });
+      if (observations) return;
       db.put('candidate', id, { files, base: spec.base, report: { candidate, operations } });
       recordReview(
         db,
@@ -546,7 +571,9 @@ export function syntheticExecutor(options) {
         spec.createRoots,
       );
     });
-    return 'Verified isolated candidate ' + candidate;
+    return observedExit === undefined
+      ? 'Verified isolated candidate ' + candidate
+      : 'Observed isolated execution';
   }
   if (process.platform === 'linux')
     mock.module('../product/composition/dist/engineering.js', {

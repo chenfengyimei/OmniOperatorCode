@@ -7,6 +7,9 @@ import {
   existsSync,
   fsyncSync,
   lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
   openSync,
   readFileSync,
   readdirSync,
@@ -16,7 +19,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { requireThat } from '@omnioperator/product-core';
+import { caps, requireThat } from '@omnioperator/product-core';
 import { digest } from '@omnioperator/product-store';
 import { checksum, restricted } from './link.js';
 
@@ -348,4 +351,131 @@ export function repository(root: string, directory: string, project: string) {
     return { facts, commit, remote };
   }
   return { initial, writer };
+}
+
+// Local PR inspection is independent of the writer pin, signing identity and
+// branch protections. Never load a project's Git config, hooks, replacements,
+// filters, remotes or aliases. Only a fixed system Git can read the object DB.
+function localHead(dot: string) {
+  const head = regular(join(dot, 'HEAD'), 1024).toString().trim();
+  if (!head.startsWith('ref: ')) return head;
+  const ref = head.slice(5);
+  requireThat(/^refs\/heads\/[\w./-]+$/.test(ref) && !ref.includes('..') && !ref.includes('//'), 'DENIED');
+  const file = join(dot, ref);
+  if (existsSync(file)) return regular(file, 128).toString().trim();
+  const packed = regular(join(dot, 'packed-refs')).toString().split(/\r?\n/);
+  return packed.find((line) => line.endsWith(' ' + ref))?.split(' ')[0];
+}
+
+export function pullRequestObjects(
+  root: string,
+  directory: string,
+  head: string,
+  base: string,
+  contents: boolean,
+) {
+  const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+  requireThat(oid.test(head) && oid.test(base) && head.length === base.length, 'DENIED');
+  const dot = join(root, '.git'),
+    objects = join(dot, 'objects');
+  for (const path of [dot, objects])
+    requireThat(realpathSync(path) === path && lstatSync(path).isDirectory(), 'DENIED');
+  for (const path of ['commondir', 'objects/info/alternates', 'objects/info/http-alternates'])
+    requireThat(!lstatSync(join(dot, path), { throwIfNoEntry: false }), 'DENIED');
+  for (const entry of readdirSync(objects, { withFileTypes: true })) {
+    requireThat(!entry.isSymbolicLink(), 'DENIED');
+    // Git follows loose objects and commit-graph files as well as packs.
+    // No entry in those directories may redirect a read outside the repository.
+    if (!entry.isDirectory()) continue;
+    const child = join(objects, entry.name);
+    if (entry.name === 'pack' || /^[0-9a-f]{2}$/i.test(entry.name))
+      requireThat(
+        readdirSync(child, { withFileTypes: true }).every((f) => f.isFile()),
+        'DENIED',
+      );
+    if (entry.name === 'info') {
+      for (const f of readdirSync(child, { withFileTypes: true })) {
+        requireThat(!f.isSymbolicLink(), 'DENIED');
+        if (f.name === 'commit-graphs')
+          requireThat(
+            f.isDirectory() &&
+              readdirSync(join(child, f.name), { withFileTypes: true }).every((g) => g.isFile()),
+            'DENIED',
+          );
+      }
+    }
+  }
+  if (localHead(dot) !== head) return;
+  const windows = process.platform === 'win32';
+  const program = windows
+    ? join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'Git', 'cmd', 'git.exe')
+    : '/usr/bin/git';
+  requireThat(
+    isAbsolute(program) &&
+      !relative(program, realpathSync(program)) &&
+      (isAbsolute(relative(root, program)) || /^\.\.[\\/]/.test(relative(root, program))),
+    'DENIED',
+  );
+  if (process.platform === 'darwin')
+    requireThat(
+      existsSync('/Library/Developer/CommandLineTools/usr/bin/git') ||
+        existsSync('/Applications/Xcode.app/Contents/Developer/usr/bin/git'),
+      'UNAVAILABLE',
+    );
+  const scratch = mkdtempSync(join(directory, 'pr-objects-'));
+  try {
+    mkdirSync(join(scratch, 'refs'));
+    writeFileSync(join(scratch, 'HEAD'), head + '\n');
+    writeFileSync(
+      join(scratch, 'config'),
+      head.length === 64 ? '[core]\nrepositoryformatversion = 1\n[extensions]\nobjectFormat = sha256\n' : '',
+    );
+    const read = (args: string[]) =>
+      execFileSync(program, ['--no-pager', '--git-dir=' + scratch, ...args], {
+        cwd: scratch,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 10000,
+        maxBuffer: caps.text,
+        env: {
+          GIT_CONFIG_NOSYSTEM: '1',
+          GIT_CONFIG_GLOBAL: windows ? 'NUL' : '/dev/null',
+          GIT_OBJECT_DIRECTORY: objects,
+          GIT_NO_REPLACE_OBJECTS: '1',
+          GIT_NO_LAZY_FETCH: '1',
+          GIT_TERMINAL_PROMPT: '0',
+          GIT_OPTIONAL_LOCKS: '0',
+          GIT_ALLOW_PROTOCOL: '',
+          HOME: scratch,
+          PATH: dirname(program),
+          LANG: 'C',
+          ...(windows && { SystemRoot: process.env['SystemRoot'] }),
+        },
+      });
+    const ancestor = read(['merge-base', '--all', base, head]).toString().trim();
+    requireThat(oid.test(ancestor), 'CONFLICT');
+    const tree = (id: string) => read(['ls-tree', '-r', '-z', id]);
+    const before = tree(ancestor),
+      after = tree(head);
+    const data = contents
+      ? read([
+          'diff-tree',
+          '--no-commit-id',
+          '--no-ext-diff',
+          '--no-textconv',
+          '--no-renames',
+          '--no-color',
+          '--unified=5',
+          '-p',
+          '-r',
+          ancestor,
+          head,
+          '--',
+        ])
+      : undefined;
+    requireThat(localHead(dot) === head, 'CONFLICT');
+    return { ancestor, before, after, data };
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }

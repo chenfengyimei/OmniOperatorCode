@@ -1405,6 +1405,14 @@ export type WebCommand =
       key: string;
       id: string;
       revision: number;
+    }
+  | {
+      action: 'externalTask';
+      key: string;
+      event: string;
+      session: string;
+      worker?: string;
+      operation: 'review' | 'test' | 'merge-plan';
     };
 
 export interface ModelScope {
@@ -1676,6 +1684,18 @@ export interface ExternalHistory {
       run?: string;
       state?: 'queued' | 'approval' | 'paused' | 'running' | 'completed' | 'cancelled' | 'failed' | 'review';
       reason?: string;
+    }[];
+    /**
+     * @minItems 0
+     * @maxItems 256
+     */
+    actions?: {
+      id: string;
+      session: string;
+      worker?: string;
+      operation: 'review' | 'test' | 'merge-plan';
+      requestedAt: number;
+      state: 'queued' | 'approval' | 'paused' | 'running' | 'completed' | 'cancelled' | 'failed' | 'review';
     }[];
   }[];
   next: number | null;

@@ -534,6 +534,7 @@ test.each([
   '1.48.0',
   '1.49.0',
   '1.50.0',
+  '1.51.0',
 ] as const)(
   'WB %s restores the target first and reserves setup for current signed direct windows',
   (version) => {
@@ -620,6 +621,14 @@ test.each([
       );
       expect(() => tab.ordered(++n, { ...manage, mode: 'build' }, target)).toThrow('DENIED');
     }
+    if (minor >= 51)
+      commands.push({
+        action: 'externalTask',
+        key: randomUUID(),
+        operation: 'review',
+        event: 'a'.repeat(64),
+        session: randomUUID(),
+      });
     if (minor < 18) delete (commands[3] as { permission?: string }).permission;
     if (minor >= 31) {
       commands.push(

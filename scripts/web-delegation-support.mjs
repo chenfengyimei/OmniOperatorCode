@@ -219,24 +219,13 @@ export function delegationCases(fixture, register) {
   }
 }
 
-export async function assignmentCase(t) {
-  const p = { id: randomUUID(), trusted: true, revision: 1 };
-  const db = openJournal(':memory:', p.id);
-  t.after(() => db.close());
+// Seed a prior assignment using the real roster and thread bindings.
+export function previousDeveloper(db, p, session, parent) {
   const trust = p.revision;
-  const session = db.atomic(() => createConversation(db, trust, 'Main').id);
-  const parent = {
-    id: randomUUID(),
-    session,
-    project: p.id,
-    key: randomUUID(),
-    state: 'running',
-    mode: 'ask',
-    created: db.now(),
-    revision: 2,
-  };
   const earlier = {
-    ...parent,
+    project: p.id,
+    session,
+    created: db.now(),
     id: randomUUID(),
     key: randomUUID(),
     mode: 'build',
@@ -248,7 +237,7 @@ export async function assignmentCase(t) {
   const rowId = workerRowId(db, trust, 'developer', workerId);
   db.atomic(() => {
     db.put('session-family', session, { trust, family: 'super' });
-    for (const row of [earlier, parent]) {
+    for (const row of parent ? [earlier, parent] : [earlier]) {
       db.put('run', row.id, row);
       db.put('binding', row.id, { trust });
     }
@@ -272,6 +261,26 @@ export async function assignmentCase(t) {
     db.put('worker-thread', earlier.id, { payload, seal: digest(payload) });
     saveRoster(db, roster);
   });
+  return { workerId, rowId };
+}
+
+export async function assignmentCase(t) {
+  const p = { id: randomUUID(), trusted: true, revision: 1 };
+  const db = openJournal(':memory:', p.id);
+  t.after(() => db.close());
+  const trust = p.revision;
+  const session = db.atomic(() => createConversation(db, trust, 'Main').id);
+  const parent = {
+    id: randomUUID(),
+    session,
+    project: p.id,
+    key: randomUUID(),
+    state: 'running',
+    mode: 'ask',
+    created: db.now(),
+    revision: 2,
+  };
+  const { workerId, rowId } = previousDeveloper(db, p, session, parent);
   const snapshot = approvedExternal(db, trust, session, false);
   let valid = true,
     attempts = 0;

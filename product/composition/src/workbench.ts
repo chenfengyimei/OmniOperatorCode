@@ -24,6 +24,7 @@ import type { Plan } from './engineering.js';
 import { environmentView } from './environment.js';
 import { changeExternal } from './external-events.js';
 import { readExternalEvents } from './external-history.js';
+import type { StartTask } from './external-task.js';
 import type { externalRuntime } from './external-runtime.js';
 import { diffReference } from './feedback.js';
 import { createConversation, recordTitle } from './history.js';
@@ -89,6 +90,7 @@ export async function dispatch(
     id: string;
     revision: number;
   },
+  startTask: StartTask,
 ) {
   const { trust, body: b, generation } = params;
   const verify = () => {
@@ -106,6 +108,7 @@ export async function dispatch(
       'modelScope',
       'readiness',
       'submit',
+      'externalTask',
       'feedback',
       'verify',
       'buildOptions',
@@ -897,6 +900,22 @@ export async function dispatch(
   };
   function save() {
     db.atomic(() => db.put('web-intent', entry.key, entry));
+  }
+  // A local task has no external effect until the scheduler wakes. Its
+  // accepted intent is part of the admission transaction, with no gap in
+  // which a restart can leave an accepted run behind a checking receipt.
+  if (b.action === 'externalTask') {
+    verify();
+    let receipt: ReturnType<typeof startTask>;
+    try {
+      receipt = startTask(b, entry);
+    } catch (error) {
+      entry.reason = fault(error);
+      entry.state = 'declined';
+      save();
+      throw error;
+    }
+    return projectReply(receipt);
   }
   save();
   let out: unknown;

@@ -36,25 +36,26 @@ export const sourceAdapters = Object.freeze(Object.keys(sourceTypes));
 export type Subscription = ExternalRegistry['subscriptions'][number];
 export type Job = { id: string; revision: number; slot: string; run?: string; issue?: string; done?: true };
 
-// Check structured credential fields as well as the ordinary text screen.
+// A patch or a partial JSON message may start mid-object. Screen quoted
+// credential keys there as well as parsed keys in a complete JSON message.
+const credentialField =
+  /password|authorization|(?:access[_-]?|refresh[_-]?)?token|secret|app[_-]?secret|api[_-]?key|cookie/i;
+const credentialName = new RegExp('^(?:' + credentialField.source + ')$', 'i');
+const credentialSyntax = new RegExp(`["'](?:${credentialField.source})["']\\s*:`, 'i');
+export function sensitiveFragment(text: string) {
+  return credentialSyntax.test(text);
+}
 export function sensitiveJson(text: string) {
   if (!text.startsWith('{') && !text.startsWith('[')) return false;
   try {
     return sensitiveFields(JSON.parse(text));
   } catch {
-    return /"(?:password|authorization|(?:access[_-]?|refresh[_-]?)?token|secret|app[_-]?secret|api[_-]?key|cookie)"\s*:/i.test(
-      text,
-    );
+    return sensitiveFragment(text);
   }
 }
 function sensitiveFields(data: unknown): boolean {
   if (!data || typeof data !== 'object') return false;
-  return Object.entries(data).some(
-    ([k, v]) =>
-      /^(?:password|authorization|(?:access[_-]?|refresh[_-]?)?token|secret|app[_-]?secret|api[_-]?key|cookie)$/i.test(
-        k,
-      ) || sensitiveFields(v),
-  );
+  return Object.entries(data).some(([k, v]) => credentialName.test(k) || sensitiveFields(v));
 }
 // Provider is a user-defined routing key. Classify the actual adapter, including
 // custom signed relays with an explicit channel kind, never a name or a slug.
@@ -150,7 +151,16 @@ export function eventArguments(raw: Record<string, unknown>, session: string) {
 export function receivedBy(row: ExternalHistory['items'][number], session: string) {
   const targets = row.targets.filter((t) => t.session === session && t.run);
   if (!targets.length) return;
-  return { ...row, state: 'delivered' as const, targets };
+  const { actions: all, ...event } = row;
+  const actions = all?.filter(
+    (action) => action.session === session && targets.some((t) => t.worker === action.worker),
+  );
+  return {
+    ...event,
+    state: 'delivered' as const,
+    targets,
+    ...(actions?.length ? { actions } : {}),
+  };
 }
 
 // The model sees a detached, approval-bound view. No journal, callbacks,
@@ -197,6 +207,7 @@ export type ExternalRecords = ReturnType<typeof externalSnapshot> & {
     trust: number;
     workerOnly: boolean;
     head: number;
+    tasks?: Record<string, NonNullable<ExternalHistory['items'][number]['actions']>>;
     progress?: Record<string, NonNullable<EventSearch['progress']>>;
   };
 };

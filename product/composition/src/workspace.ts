@@ -77,7 +77,13 @@ function checkedFile<T>(
   }
 }
 
-function readBytes(fd: number, size: number, mode: 'source' | 'inventory' | 'digest') {
+function readBytes(
+  fd: number,
+  size: number,
+  mode: 'source' | 'inventory' | 'digest',
+  git?: 'sha1' | 'sha256',
+) {
+  const blob = git && createHash(git).update('blob ' + size + '\0');
   const chunk = Buffer.alloc(Math.min(size, caps.chunk)),
     hash = createHash('sha256'),
     parts: Buffer[] = [],
@@ -94,18 +100,19 @@ function readBytes(fd: number, size: number, mode: 'source' | 'inventory' | 'dig
     if (mode === 'inventory') blocks.push(createHash('sha256').update(chunk.subarray(0, n)).digest('hex'));
     pos += n;
     hash.update(chunk.subarray(0, n));
+    blob?.update(chunk.subarray(0, n));
     if (mode === 'source') parts.push(Buffer.from(chunk.subarray(0, n)));
   }
-  return { size, digest: hash.digest('hex'), parts, blocks };
+  return { size, digest: hash.digest('hex'), parts, blocks, blob: blob?.digest('hex') };
 }
 
-function read(root: string, file: string, collect: boolean, available: number) {
+function read(root: string, file: string, collect: boolean, available: number, git?: 'sha1' | 'sha256') {
   const { value, identity } = checkedFile(root, file, available, (fd, size) =>
-    readBytes(fd, size, collect ? 'source' : 'inventory'),
+    readBytes(fd, size, collect ? 'source' : 'inventory', git),
   );
   const { size, digest, parts, blocks } = value;
   const item = validate('pd15', { file, size, digest });
-  return { item, parts, identity, blocks };
+  return { item, parts, identity, blocks, blob: value.blob };
 }
 // Normalize only source I/O that occurs before publishing an index or reading
 // a preview. An unrelated write failure keeps its original recovery semantics.
@@ -152,14 +159,24 @@ function walkWorkspace(path: string, visit: (file: string, available: number) =>
   return { occupied, visited, bytes, skipped };
 }
 
-export function inventory(path: string, mode?: 'scan') {
+// PR checks compare raw Git blob IDs in the same checked read as the
+// workspace digest. Ordinary indexing and its stored shape are unchanged.
+export function inventory(path: string, mode?: 'scan', expected?: ReadonlyMap<string, string>) {
   const entries: WorkspaceItem[] = [],
     identities: string[] = [],
     chunks: string[][] = [];
   const { occupied, visited, bytes, skipped } = walkWorkspace(
     path,
     (file, available) => {
-      const { item, identity, blocks } = read(path, file, false, available);
+      const oid = expected?.get(file);
+      const { item, identity, blocks, blob } = read(
+        path,
+        file,
+        false,
+        available,
+        oid ? (oid.length === 40 ? 'sha1' : 'sha256') : undefined,
+      );
+      if (expected) requireThat(oid && blob === oid, 'CONFLICT');
       entries.push(item);
       identities.push(identity);
       chunks.push(blocks);
@@ -167,6 +184,7 @@ export function inventory(path: string, mode?: 'scan') {
     },
     mode === 'scan',
   );
+  if (expected) requireThat(entries.length === expected.size, 'CONFLICT');
   return {
     entries,
     identities,

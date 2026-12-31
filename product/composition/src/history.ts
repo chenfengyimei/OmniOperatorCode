@@ -93,7 +93,8 @@ export function conversationHistory(db: Journal, session: string, trust: number,
     if (run.state !== 'completed' || run.answer === undefined || db.get('recheck', id)) return;
     // External bodies are untrusted. They remain visible in the thread and
     // inbox, never promoted to a previous user instruction in a later run.
-    if (db.get('webhook-source', id) || db.get('external-producer', id)) return;
+    if (db.get('webhook-source', id) || db.get('external-producer', id) || db.get('external-task', id))
+      return;
     const next = db.get<string>('module-next', id);
     const child = next && db.get<ProductRun>('run', next);
     if (

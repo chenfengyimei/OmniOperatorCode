@@ -5,7 +5,9 @@ import { externalSearchFields, workbenchRequest } from '@omnioperator/wb-contrac
 import type { Vault } from './connections.js';
 import { archiveReader } from './external-archive.js';
 import { changeExternal, sources, subscriptions } from './external-events.js';
-import { readExternalEvents } from './external-history.js';
+import { eventById, readExternalEvents } from './external-history.js';
+import type { StartTask } from './external-task.js';
+import { approvedTasks } from './external-task-records.js';
 import {
   type ExternalAccess,
   type ExternalRecords,
@@ -39,8 +41,15 @@ export function approvedExternal(
     requireThat(states.includes(state), 'DENIED');
     progress[id] = state as NonNullable<EventSearch['progress']>;
   }
+  const snapshot = externalSnapshot(
+    session,
+    workerOnly,
+    sources(db, trust),
+    recipients,
+    readExternalEvents(db, trust),
+  );
   return {
-    ...externalSnapshot(session, workerOnly, sources(db, trust), recipients, readExternalEvents(db, trust)),
+    ...snapshot,
     ...(!workerOnly && { delegation: 'create-v1' as const }),
     archive: {
       project: db.project,
@@ -48,6 +57,7 @@ export function approvedExternal(
       workerOnly,
       head,
       progress,
+      tasks: approvedTasks(db, trust, snapshot.events, worker),
     },
   };
 }
@@ -80,6 +90,7 @@ export function externalCapabilities(
   valid: () => boolean,
   vault?: Vault,
   changed?: () => void,
+  taskExternal?: StartTask,
 ) {
   function check() {
     requireThat(
@@ -116,6 +127,59 @@ export function externalCapabilities(
   const detached = new Map<string, number>();
   function manageExternal(raw: Record<string, unknown>, onCreate?: (row: Source) => void) {
     check();
+    if (raw['operation'] === 'task') {
+      requireThat(!workerOnly && taskExternal, 'DENIED');
+      requireThat(
+        Object.keys(raw).every((key) =>
+          ['operation', 'event', 'session', 'worker', 'taskOperation'].includes(key),
+        ) &&
+          typeof raw['event'] === 'string' &&
+          (raw['session'] === undefined || typeof raw['session'] === 'string') &&
+          (raw['worker'] === undefined || typeof raw['worker'] === 'string') &&
+          (raw['taskOperation'] === 'review' ||
+            raw['taskOperation'] === 'test' ||
+            raw['taskOperation'] === 'merge-plan'),
+        'INVALID',
+      );
+      const archive = snapshot.archive;
+      // Earlier approvals do not include the task capability. Resolve older
+      // immutable rows against this approval's original high-water mark.
+      requireThat(archive?.tasks && !onCreate, 'DENIED');
+      const event = raw['event'];
+      requireThat(/^[a-f0-9]{64}$/.test(event), 'DENIED');
+      const approved = eventById(db, p.revision, event, archive.head);
+      const recipient = raw['session'] ?? raw['worker'] ?? run.session;
+      const target = approved.targets.find(
+        (t) => t.run && (t.session === recipient || t.worker === recipient),
+      );
+      requireThat(target && (raw['worker'] === undefined || raw['worker'] === target.worker), 'DENIED');
+      const { session, worker } = target;
+      const operation = raw['taskOperation'];
+      const key = db.id();
+      const checked = workbenchRequest({
+        jsonrpc: '2.0',
+        method: 'workbench.v1',
+        id: key,
+        params: {
+          project: p.id,
+          trust: p.revision,
+          generation: db.generation,
+          body: {
+            action: 'externalTask',
+            key,
+            event,
+            session,
+            ...(worker !== undefined && { worker }),
+            operation,
+          },
+        },
+      }).params.body;
+      requireThat(checked.action === 'externalTask', 'DENIED');
+      return taskExternal({
+        ...checked,
+        key: digest([p.id, p.revision, run.id, event, session, worker, operation]),
+      });
+    }
     let decoded: ExternalWrite;
     try {
       decoded = agentCommand(db, p, run.session, raw);

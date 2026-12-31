@@ -8,7 +8,7 @@ import { fault, privateText, requireThat, safeText } from '@omnioperator/product
 import { digest, type Journal } from '@omnioperator/product-store';
 import { communityEvent, type ExternalHistory } from '@omnioperator/wb-contracts';
 import { routeKey, sourceRow, subscriptions, validateRecipient } from './external-events.js';
-import type { Stored } from './external-history.js';
+import { deliveryKey, type Stored } from './external-history.js';
 import { type Source, type Subscription, sensitiveJson, sourceCategory } from './external-records.js';
 
 type Row = ExternalHistory['items'][number];
@@ -142,10 +142,6 @@ export function managedRoute(db: Journal, p: ProductProject, d: WebhookDelivery,
   return s;
 }
 
-function deliveryKey(db: Journal, trust: number, source: string, deliveryId: string) {
-  return digest(['external-event.v1', db.project, trust, source, deliveryId]);
-}
-
 // Only the built-in HTTP listener has just verified the exact original
 // bytes. Older PR/issue receipts omit community. On conflict require their
 // full former digest, including the body-derived ID, without creating a
@@ -272,6 +268,7 @@ export function deliverEvent(
     const previous = db.get<number>('external-head', String(trust)) ?? 0;
     const { sequence } = db.event({ kind: 'external.received', subject: id, revision: 1 });
     db.put('external-page:' + trust, String(sequence), { item, previous } satisfies Stored);
+    db.put('external-index:' + trust, id, sequence);
     db.put('external-head', String(trust), sequence);
     if (document) db.put('external-document', s.id, document);
     for (const sub of reporters) {

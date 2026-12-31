@@ -1988,6 +1988,7 @@ const executionState = choice(
   'failed',
   'review',
 );
+const externalTaskOperation = choice('review', 'test', 'merge-plan');
 const registryView = (expanded: boolean) =>
   record({
     ...externalScope,
@@ -2051,7 +2052,7 @@ export const communitySchema = record(
   { type: communityType, repository: repositoryName, ...communityDetails },
   Object.keys(communityDetails),
 );
-const eventHistoryView = (expanded: boolean, community = false) =>
+const eventHistoryView = (expanded: boolean, community = false, tasks = false) =>
   record({
     ...externalScope,
     cursor: nat,
@@ -2081,8 +2082,24 @@ const eventHistoryView = (expanded: boolean, community = false) =>
             ]),
             16384,
           ),
+          ...(tasks && {
+            actions: list(
+              record(
+                {
+                  id: run,
+                  session,
+                  worker: id,
+                  operation: externalTaskOperation,
+                  requestedAt: num(0, Number.MAX_SAFE_INTEGER),
+                  state: executionState,
+                },
+                ['worker'],
+              ),
+              256,
+            ),
+          }),
         },
-        community ? ['producer', 'community'] : ['producer'],
+        [...(community ? ['community'] : []), ...(tasks ? ['actions'] : []), 'producer'],
       ),
       16,
     ),
@@ -2091,6 +2108,7 @@ const eventHistoryView = (expanded: boolean, community = false) =>
 export const externalHistorySchema = eventHistoryView(false);
 export const externalHistorySchema48 = eventHistoryView(true);
 export const externalHistorySchema50 = eventHistoryView(true, true);
+export const externalHistorySchema51 = eventHistoryView(true, true, true);
 export const externalReceiptSchema = record({ id, revision, duplicate: yes }, ['duplicate']);
 const externalCommand = (action: string, fields: Shape = {}, write = false, optional: string[] = []) => ({
   protocol: 'WB20',
@@ -2259,9 +2277,26 @@ export const catalogue50 = catalogue49.map((command) =>
     ? externalCommand('externalEvents', { after, filter: eventFilterSchema }, false, ['filter'])
     : command,
 );
+// WB 1.51 adds a controlled action surface for community events. The action
+// starts a new build task in the selected subscribed conversation. It never
+// merges, publishes or writes back. Approval remains per inspection or test.
+export const catalogue51 = [
+  ...catalogue50,
+  externalCommand(
+    'externalTask',
+    {
+      event: id,
+      session,
+      worker: id,
+      operation: externalTaskOperation,
+    },
+    true,
+    ['worker'],
+  ),
+];
 // Each public wire version has a pinned command catalogue. Only these exact
 // keys can be negotiated, accepted or used for capability checks.
-export const latestWebVersion = '1.50.0';
+export const latestWebVersion = '1.51.0';
 export const protocolCatalogues = Object.freeze({
   '1.0.0': original,
   '1.1.0': second,
@@ -2313,10 +2348,11 @@ export const protocolCatalogues = Object.freeze({
   '1.47.0': catalogue47,
   '1.48.0': catalogue48,
   '1.49.0': catalogue49,
-  [latestWebVersion]: catalogue50,
+  '1.50.0': catalogue50,
+  [latestWebVersion]: catalogue51,
 });
-export const requestSchema = wire(latestWebVersion, catalogue50);
-export const ipcSchema = local(catalogue50);
+export const requestSchema = wire(latestWebVersion, catalogue51);
+export const ipcSchema = local(catalogue51);
 export const replySchema = {
   oneOf: [
     record({ ok: { const: true }, request: uuid, result: { type: 'object', maxProperties: 64 } }),

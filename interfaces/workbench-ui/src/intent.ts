@@ -114,7 +114,7 @@ export function resolvedIntent(original: Pending, reply: Intent | null) {
     return;
   if (
     reply.state === 'accepted' &&
-    ['prepare', 'create', 'submit', 'feedback', 'verify'].includes(original.action) &&
+    ['prepare', 'create', 'submit', 'feedback', 'verify', 'externalTask'].includes(original.action) &&
     !hasId(reply.reference)
   )
     return;
@@ -312,10 +312,12 @@ export async function verifiedIntent(original: Pending, binding: WriteBinding, r
     return;
   if (reply.state === 'declined') {
     if (!hasId(reply.reason) || reply.revision !== undefined) return;
-    if ((original.action === 'submit' || original.action === 'create') && reply.reference !== undefined)
+    if (['submit', 'create', 'externalTask'].includes(original.action) && reply.reference !== undefined)
       return;
   } else {
     if (reply.reason !== undefined) return;
+    // An external task can also join an existing run after its initial revision.
+    if (original.action === 'externalTask' && (reply.revision === undefined || reply.revision < 1)) return;
     // The journal captures creation, not the current revision of the run.
     if (['create', 'submit', 'feedback'].includes(original.action) && reply.revision !== 1) return;
   }

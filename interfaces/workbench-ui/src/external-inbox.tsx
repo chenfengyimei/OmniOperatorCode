@@ -23,12 +23,15 @@ type Props = {
   cursor: number;
   expanded: boolean;
   communityEvents: boolean;
+  taskActions: boolean;
+  blocked: boolean;
+  write: (command: Extract<WebCommand, { action: 'externalTask' }>) => Promise<boolean>;
   request: Request;
   en: boolean;
   sources: Source[];
   targets: { id: string; label: string }[];
   label: (id: string) => string;
-  openChat: (id: string, worker?: string) => void;
+  openChat: (id: string, worker?: string, run?: string) => void;
   focus: string;
   onFocusChange: (source: string) => void;
 };
@@ -198,6 +201,9 @@ function Results({
   sources,
   label,
   openChat,
+  taskActions,
+  blocked,
+  write,
 }: Props & { search: string }) {
   const byId = useMemo(() => new Map(sources.map((s) => [s.id, s])), [sources]);
   const [rows, setRows] = useState<ExternalHistory['items']>([]);
@@ -341,25 +347,115 @@ function Results({
                   <p className="text">{row.content}</p>
                 )}
                 {row.truncated && <small>{en ? 'Excerpt' : '仅展示摘录'}</small>}
+                {!!row.actions?.length && (
+                  <details className="external-task-history" open={row.actions.length <= 3}>
+                    <summary>
+                      {en ? 'PR tasks' : '处理记录'} · {row.actions.length}
+                    </summary>
+                    <div>
+                      {row.actions.toReversed().map((task) => (
+                        <button
+                          type="button"
+                          key={task.id}
+                          title={task.id}
+                          onClick={() => openChat(task.session, task.worker, task.id)}
+                        >
+                          <b>
+                            {task.operation === 'review'
+                              ? en
+                                ? 'Review'
+                                : '审查'
+                              : task.operation === 'test'
+                                ? en
+                                  ? 'Tests'
+                                  : '测试'
+                                : en
+                                  ? 'Merge advice'
+                                  : '合并建议'}
+                          </b>
+                          <span>{label(task.worker ?? task.session)}</span>
+                          <time dateTime={new Date(task.requestedAt).toJSON() ?? undefined}>
+                            {new Date(task.requestedAt).toLocaleString()}
+                          </time>
+                          <span className={'external-result ' + task.state}>
+                            {task.operation === 'test' && task.state === 'completed'
+                              ? en
+                                ? 'View result'
+                                : '查看测试结果'
+                              : status(task.state, en)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </details>
+                )}
                 {(!row.community || row.targets.length > 0) && (
                   <div className="external-card-actions">
                     {!row.targets.length && (
                       <small>{en ? 'No subscribers at receipt time' : '触发时没有订阅会话'}</small>
                     )}
                     {row.targets.map((t) => (
-                      <button
-                        type="button"
-                        className="outline"
-                        key={t.session}
-                        title={label(t.worker ?? t.session) + ' · ' + t.session}
-                        onClick={() => openChat(t.session, t.worker)}
-                      >
-                        <span>{label(t.worker ?? t.session)}</span>
-                        <b className={'external-result ' + (t.state ?? (t.run ? 'delivered' : 'failed'))}>
-                          {status(t.state ?? t.reason ?? (t.run ? 'delivered' : 'failed'), en)}
-                        </b>
-                        {t.state && t.reason ? ' · ' + t.reason : ''}
-                      </button>
+                      <div className="external-target" key={t.session}>
+                        <button
+                          type="button"
+                          className="outline"
+                          title={label(t.worker ?? t.session) + ' · ' + t.session}
+                          onClick={() => openChat(t.session, t.worker, t.run)}
+                        >
+                          <span>{label(t.worker ?? t.session)}</span>
+                          <b className={'external-result ' + (t.state ?? (t.run ? 'delivered' : 'failed'))}>
+                            {status(t.state ?? t.reason ?? (t.run ? 'delivered' : 'failed'), en)}
+                          </b>
+                          {t.state && t.reason ? ' · ' + t.reason : ''}
+                        </button>
+                        {taskActions &&
+                          row.community?.type === 'pull_request' &&
+                          t.run &&
+                          t.worker !== t.session && (
+                            <details className="external-task-menu">
+                              <summary>{en ? 'Process PR' : '处理 PR'}</summary>
+                              <div>
+                                {(
+                                  [
+                                    ['review', en ? 'Review code' : '审查代码'],
+                                    ['test', en ? 'Run isolated tests' : '运行隔离测试'],
+                                    ['merge-plan', en ? 'Merge recommendation' : '生成合并建议'],
+                                  ] as const
+                                ).map(([operation, text]) => {
+                                  const task = row.actions?.find(
+                                    (item) =>
+                                      item.session === t.session &&
+                                      item.worker === t.worker &&
+                                      item.operation === operation &&
+                                      ['queued', 'approval', 'paused', 'running', 'review'].includes(
+                                        item.state,
+                                      ),
+                                  );
+                                  return (
+                                    <button
+                                      type="button"
+                                      key={operation}
+                                      disabled={blocked || !!task}
+                                      onClick={() =>
+                                        void write({
+                                          action: 'externalTask',
+                                          key: crypto.randomUUID(),
+                                          event: row.id,
+                                          session: t.session,
+                                          ...(t.worker && { worker: t.worker }),
+                                          operation,
+                                        })
+                                      }
+                                    >
+                                      {text}
+                                      {task && ' · ' + status(task.state, en)}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </details>
+                          )}
+                      </div>
                     ))}
                   </div>
                 )}

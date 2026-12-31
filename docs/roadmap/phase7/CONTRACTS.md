@@ -600,3 +600,11 @@ WB19 的只读 `turnPreview` 新增阻断原因 `superRequired`。仅当 `mode=w
 WB20 的 `externalEvents.filter.topic` 可选 `issue`、`pull_request`、`issue_comment`、`pull_request_comment`、`review`、`check` 或 `merged`。最后一项只匹配明确报告合并的 PR 事件。与来源、时间、投递和单个接收者的进度条件取交集。旧客户端不发送这个条件。
 
 `ExternalHistory.items[].community` 是仓库回调的可选只读投影。字段依据 [WB Schema](../../../product/web/src/schema.ts) 生成，允许按仓库、分支、提交、审查和检查结论搜索。1.49 及更早版本读取时省略该对象，1.47 及更早版本继续省略分类。旧记录不回填推断值。保持现有 IPC 命令、授权、存储主键与所有旧协议锁。升级同一工作台和网关即可使用，回退后原有回执仍保留。
+
+## WB 1.51 · PR 处理记录
+
+WB20 新增写请求 `externalTask`。必填 `key`、`event`、`session` 和 `operation`，开发 Worker 另传 `worker`。操作为 `review`、`test` 或 `merge-plan`。只针对当前项目授信内 GitHub 或 Gitee 的 `pull_request`，接收者必须与已产生运行的投递目标一致。请求不能附带命令、路径、补丁或地址。
+
+`ExternalReceipt.id` 为受理的运行编号，`revision` 为受理修订。同键同请求重放原回执，同键不同参数拒绝。同一收件者的相同未决操作可由新键加入。响应丢失只按原意图查证，不能另键自动重试。收件列表保留原始 `targets`，另以可选 `actions` 按受理顺序投影每个事件最近 256 个处理任务。每项含运行编号、接收会话、可选 Worker、操作、受理时间（Unix 毫秒）和运行状态。投影窗口不删除历史运行，也不限制旧未决任务的查证。测试运行结束时需看退出码。
+
+共用工作台、客户端、网关与宿主一起升级。1.50 及更早版本省略 `actions` 且不能发送新动作。保留原投递、原审批和旧锁。回退操作见 [ADR-461](../../decisions/README.md#adr-461-外部事件中的-pr-审查与测试)。

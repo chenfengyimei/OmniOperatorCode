@@ -40,7 +40,7 @@ import origins from './provider-ids.json' with { type: 'json' };
 import {
   eventFilterSchema,
   externalRegistrySchema48,
-  externalHistorySchema50,
+  externalHistorySchema51,
   communitySchema,
   externalReceiptSchema,
   activitySchema,
@@ -51,7 +51,7 @@ import {
   buildDefaultsSchema,
   buildOptionsSchema45,
   type catalogue,
-  catalogue50,
+  catalogue51,
   latestWebVersion,
   sessionDirectorySchema,
   sessionDirectorySchema40,
@@ -229,7 +229,7 @@ export { eventTopics, externalSearchFields } from './schema.js';
 export const externalEventFilter =
   checker<NonNullable<Extract<WebCommand, { action: 'externalEvents' }>['filter']>>(eventFilterSchema);
 export const externalRegistry = checker<ExternalRegistry>(externalRegistrySchema48);
-export const externalHistory = checker<ExternalHistory>(externalHistorySchema50);
+export const externalHistory = checker<ExternalHistory>(externalHistorySchema51);
 export const communityEvent =
   checker<NonNullable<ExternalHistory['items'][number]['community']>>(communitySchema);
 export const externalReceipt = checker<ExternalReceipt>(externalReceiptSchema);
@@ -382,7 +382,7 @@ export function modelScope(value: unknown) {
     throw Error('INVALID');
   return result;
 }
-export const workbenchRequest = byAction<WorkbenchRequest>(catalogue50.filter(routed));
+export const workbenchRequest = byAction<WorkbenchRequest>(catalogue51.filter(routed));
 export const reply = checker<unknown>(replySchema);
 export function descriptions() {
   return structuredClone(protocolCatalogues[latestWebVersion]);

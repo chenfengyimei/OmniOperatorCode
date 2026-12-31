@@ -20,6 +20,7 @@ import { Confirm, describe, Icon } from './ui.js';
 type Props = {
   expanded: boolean;
   communityEvents: boolean;
+  taskActions: boolean;
   request: Request;
   project: Project;
   generation: number;
@@ -29,11 +30,12 @@ type Props = {
   refresh: () => void;
   directory: SessionDirectory | undefined;
   cursor: number;
-  openChat: (id: string, worker?: string) => void;
+  openChat: (id: string, worker?: string, run?: string) => void;
 };
 export function ExternalEvents({
   expanded,
   communityEvents,
+  taskActions,
   request,
   project,
   generation,
@@ -78,6 +80,7 @@ export function ExternalEvents({
   const busy = useRef(false);
   const [unknown, hold] = useState<{
     creating: boolean;
+    recipient?: { session: string; worker?: string };
     action: string;
     key: string;
     binding: ReturnType<typeof bindWrite>;
@@ -116,6 +119,7 @@ export function ExternalEvents({
     if (receipt?.state === 'accepted') {
       hold(undefined);
       setError('');
+      if (item.recipient) openChat(item.recipient.session, item.recipient.worker, receipt.reference);
       if (item.creating && receipt.reference) revealSource(receipt.reference);
       update();
       return true;
@@ -139,10 +143,14 @@ export function ExternalEvents({
       key: command.key,
       action: command.action,
       binding: bindWrite(project, command),
+      ...(command.action === 'externalTask' && {
+        recipient: { session: command.session, ...(command.worker && { worker: command.worker }) },
+      }),
     };
     try {
       const result = await request<ExternalReceipt>(command);
       if (!result.id || !result.revision) throw Error('REVIEW');
+      if (receipt.recipient) openChat(receipt.recipient.session, receipt.recipient.worker, result.id);
       if (receipt.creating) revealSource(result.id);
       update();
       return true;
@@ -163,7 +171,7 @@ export function ExternalEvents({
     () => eventDirectory(sources, registry, directory, en),
     [sources, registry, directory, en],
   );
-  const { visibleSources, counts } = useMemo(
+  const { visibleSources, counts, overview } = useMemo(
     () => filter(sourceQuery, sourceState, sourceCategory, sort, session),
     [filter, sourceQuery, sourceState, sourceCategory, sort, session],
   );
@@ -209,6 +217,32 @@ export function ExternalEvents({
           </button>
         ))}
       </div>
+      {tab === 'sources' && sources.length > 0 && (
+        <fieldset className="external-overview">
+          <legend>{en ? 'Filter matching sources by status' : '按状态筛选匹配的信息源'}</legend>
+          {(
+            [
+              ['all', en ? 'All sources' : '全部信息源'],
+              ['active', en ? 'Running' : '正常运行'],
+              ['attention', en ? 'Needs attention' : '需处理'],
+              ['subscribed', en ? 'With subscribers' : '有订阅'],
+            ] as const
+          ).map(([state, title]) => (
+            <button
+              type="button"
+              key={state}
+              aria-pressed={sourceState === state}
+              onClick={() => {
+                filterSourceState(state);
+                showSources(16);
+              }}
+            >
+              <b>{overview[state]}</b>
+              <span>{title}</span>
+            </button>
+          ))}
+        </fieldset>
+      )}
       {(error || readError) && (
         <p className="external-events-error" role="alert">
           {error || readError}
@@ -265,7 +299,7 @@ export function ExternalEvents({
                   }}
                 >
                   <option value="all">{en ? 'All statuses' : '全部状态'}</option>
-                  <option value="active">{status('active', en)}</option>
+                  <option value="active">{en ? 'Running' : '正常运行'}</option>
                   <option value="paused">{status('paused', en)}</option>
                   <option value="attention">{en ? 'Needs attention' : '需处理'}</option>
                   {session && <option value="mine">{en ? 'Current chat' : '当前会话订阅'}</option>}
@@ -362,7 +396,9 @@ export function ExternalEvents({
                           (s.schedule.startsWith('every:') ? (en ? ' min' : ' 分钟') : '')}
                     </small>
                   </div>
-                  <span className={'external-state ' + (s.issue ? 'failed' : s.state)}>
+                  <span
+                    className={'external-state ' + (s.issue && s.issue !== 'READING' ? 'failed' : s.state)}
+                  >
                     {status(s.issue ?? s.state, en)}
                   </span>
                   {expanded && (
@@ -606,6 +642,9 @@ export function ExternalEvents({
           cursor={cursor}
           expanded={expanded}
           communityEvents={communityEvents}
+          taskActions={taskActions}
+          write={write}
+          blocked={blocked}
           en={en}
           sources={sources}
           targets={targets}

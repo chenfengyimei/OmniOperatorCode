@@ -3,6 +3,30 @@ import type { Project, Request, Run } from './channel.js';
 import { engineeringMode } from '@omnioperator/workbench-client';
 
 const reasons: Record<string, [string, string]> = {
+  PR_METADATA: [
+    '事件缺少 PR 的源提交或基准提交，无法验证本次变更。',
+    'This event lacks a PR head or base commit. The change could not be verified.',
+  ],
+  PR_CHECKOUT: [
+    '当前工作区没有检出这个 PR 的源提交，未执行检查。',
+    'The project is not checked out at the PR head. No checks ran.',
+  ],
+  PR_HISTORY: [
+    '无法读取本地 Git 仓库或共同祖先，未执行检查。请确认完整提交历史在本机可用。',
+    'Git or the common ancestor is unavailable. Check that both commits are available locally.',
+  ],
+  PR_WORKTREE: [
+    '工作区内容与 PR 提交或已索引的文件不一致，未执行检查。',
+    'The working tree differs from the PR head or indexed files. No checks ran.',
+  ],
+  PR_SCOPE: [
+    '变更为空、含受保护的路径或无法安全展示的内容，未执行检查。',
+    'Changes are empty or include protected paths or content that cannot be reviewed.',
+  ],
+  PR_SETUP: [
+    '还没有可用的隔离检查或项目索引，未运行测试。',
+    'No isolated check or workspace index is available. No tests ran.',
+  ],
   MODEL_QUOTA: [
     '供应商额度不足，请充值或切换模型。',
     'Provider quota exhausted. Add credit or switch models.',

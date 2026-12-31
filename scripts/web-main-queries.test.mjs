@@ -241,6 +241,62 @@ test('8192 window keeps approved event tools, repeated reads, source receipts an
   assert(sent[3].messages.some((m) => m.role === 'tool' && JSON.parse(m.content).id === 'subscribed'));
 });
 
+test('8192 lets Main look up a PR then submit its review to the actual Worker', async () => {
+  const event = 'b'.repeat(64),
+    worker = 'c'.repeat(64),
+    session = randomUUID();
+  const key = randomUUID();
+  const row = {
+    id: event,
+    source: randomUUID(),
+    name: '仓库',
+    kind: 'github',
+    provider: 'repo',
+    category: 'community',
+    receivedAt: Date.now(),
+    deliveryId: randomUUID(),
+    state: 'delivered',
+    description: '仓库通知',
+    community: {
+      type: 'pull_request',
+      number: '123',
+      repository: 'team/widget',
+      sha: 'a'.repeat(40),
+      baseSha: 'f'.repeat(40),
+    },
+    content: '核对订单查询',
+    truncated: false,
+    targets: [{ run: randomUUID(), session, worker, state: 'completed' }],
+  };
+  const writes = [];
+  const params = { operation: 'task', taskOperation: 'review', event, worker };
+  const { sent, events } = await ask(
+    [],
+    [
+      [query('find', 'list_external_events', { topic: 'pull_request' })],
+      [query('start', 'manage_external_source', params)],
+    ],
+    96,
+    undefined,
+    {
+      external: { session: randomUUID(), sources: [], events: [row], older: false },
+      manageExternal(args) {
+        writes.push(args);
+        return { id: key, revision: 1 };
+      },
+      delegateExternal() {
+        assert.fail('No source creation');
+      },
+    },
+    8192,
+  );
+  assert.deepEqual(events, ['main.external-events', 'main.external-manage']);
+  assert.equal(sent[1].tools.length, 4);
+  assert.equal(JSON.parse(sent[1].messages.at(-1).content).records[0].targets[0].worker, worker);
+  assert.equal(JSON.parse(sent[2].messages.at(-1).content).id, key);
+  assert.deepEqual(writes, [params]);
+});
+
 test('8192 Worker and ordinary Main queries cannot access unauthorized source management', async () => {
   const manage = query('blocked', 'manage_external_source', {
     operation: 'delete',

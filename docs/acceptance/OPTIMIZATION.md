@@ -1834,3 +1834,15 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - **回归**　首次静态检查发现未显式声明的局部类型，架构检查发现本轮临时实验脚本。补类型并将临时复现留作非执行文本后，类型、格式、静态和 `check:web` 通过。外部事件 33 项、Main 61 项及浏览器、多模块、Web 冒烟通过。合成执行端同一 Super 三次交付、恢复与前后端 HTTP、DOM、SVG 12 → 76 通过。未验证实网供应商、真实外部账号、原生 Windows 或 Linux，未公证或发布。
 
 **预算中心补测**　2026-12-31，基于 `09366e4e` 的工作树。沿用已有的双零默认和旧自动值迁移，明确标注每百万 Token 的估算单价。改动前后均运行 `node scripts/web-budget-ui.test.mjs`，本机 Chromium 同一 Super 42 次发送、回环脚本模型 42 次回复，100 万处刷新后继续至 105 万。改后将估算单价从 1 改为 2.5，验证累计费用未重算、Token 和费用上限仍为 0，另测显式限额和恢复不限。未使用真实凭据或供应商计费。
+
+## O10-BL 外部事件中的 PR 审查与测试
+
+2026-12-31，基于 `3ba4e062` 的 `optimize` 工作树，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。见 [ADR-461](../decisions/README.md#adr-461-外部事件中的-pr-审查与测试)。
+
+- **协议与恢复**　`pnpm run generate` 生成 WB 1.51，122 个动作，Schema 摘要 `38a98b293ea32e3004bb0a1cdc02380fb0aaf71d628d03a29f4ebdb7dc520fd7`。旧锁不变。复核 1.50 省略操作、旧审批拒绝新增动作、审批后重启、受理回滚、同键重放、不同键加入未决操作、256 条显示窗口外的未决任务、越过 4,100 条后续记录查询旧投递及拒绝批准后新增的投递。
+- **本机仓库**　使用一次性真实 Git 仓库与两个提交，核对 packed refs 和分离 HEAD 下的共同祖先及 `index.js` 由 12 变为 76 的差异。通过本机网关、宿主和 SQLite 复验 GitHub 审查，外部正文中夹带的命令没有进入审查。模型未获工具。拒绝错误收件人、回收的 Worker、错误 HEAD、批准后工作区变动、受保护文件和 JSON 凭据字段。没有工程声明时返回 `PR_SETUP`。
+- **测试证据**　在 Gitee 事件中用同一会话读取最新审查和检查结果，双收件时仅向 Worker 投影自己的记录。使用合成 CP 回执核对退出码 0、1、遗漏 `other.js` 和破坏回执后建议暂缓。未创建候选和写回。本次未验证第三方真实账号、远端 CI 或自动合并。
+- **真实界面**　`pnpm run app:package --dir` 生成 Electron 45.8.2 目录包，kit 为 `ef699bb4b3858c7e8d2d8d73a0101bbe47de996bd56c8799231df81b1751e787`，Web 为 `1f5e5c63a0cc2edb2b870dacc38e1d050750cbdfed02ce04a24346548383f36a`。Chromium 与同包 `web-external-ui.test.mjs --packaged` 覆盖 205 个信息源、状态计数与检索、390 像素窄屏、委托创建、截断受理响应后只查原键、只读批准、结果显示与点击处理记录返回会话。两次同包 `web-budget-ui.test.mjs --packaged` 分测新装及 `--upgrade`，各 42 次输入框发送、42 次回环回复，在 100 万 Token 处刷新后继续到 105 万。Token 与费用上限均为 0。均使用临时用户目录和脚本模型。
+- **链路**　首次 `test:web-main` 暴露 8,192 上下文的后续查询丢失工具。缩短重复说明后保留原审批范围，增加查找 PR 后派给实际 Worker 的回归。`test:web-main` 的 Node 组 62 项及浏览器通过。`test:web-external` 的 Node 组 37 项及浏览器通过。`test:web-modules` 的同一 Super 三次保存、复用 Worker、丢回执和恢复、HTTP、DOM 和 SVG 12 → 76 通过，执行端为替身。`web:smoke` 通过，`test:web-arcs` 选中 1 项通过，4 项未选。
+- **全仓检查**　`pnpm run audit:scope` 统计 82 层、81 包、767 个源码文件、163 份 Schema、76 份锁。`pnpm run verify` 通过，其中 Vitest 174 个文件共 1,860 项通过，7 个文件、42 项跳过。`check:web`、`check:product-api` 和 `test:contracts` 通过，契约专项 253 项。安全、集成与恢复专项 88 项通过，4 项跳过。补齐说明后 `check:docs` 通过。
+- **未测**　专用 VZ 临时目录缺少原配对文件 `bridge.json`，`product-pair.mjs --resume --sync-runtime` 在配对前返回 ENOENT。未重置客机、替换密钥或改用用户容器。未实跑本轮 PR 的专用客机测试、实网模型、原生 Windows 和 Linux 桌面。未公证、安装或发布。全范围验收仍在进行。

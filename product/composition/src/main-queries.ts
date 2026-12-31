@@ -365,6 +365,8 @@ export function queryRecords(
             'task',
             'schedule',
             'url',
+            'event',
+            'taskOperation',
           ].includes(k),
         ),
       'DENIED',

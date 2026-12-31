@@ -68,11 +68,15 @@ function projection(body: WebCommand, value: unknown, minor: number) {
     case 'externalEvents': {
       const page = externalHistory(value);
       ensure(!body.after || page.next === null || page.next < body.after, 'CONFLICT');
-      if (minor >= 50) return page;
+      if (minor >= 51) return page;
       return {
         ...page,
-        items: page.items.map(({ community: _, category, ...row }) =>
-          minor >= 48 ? { ...row, category } : row,
+        items: page.items.map(({ actions: _, community, category, ...row }) =>
+          minor >= 50
+            ? { ...row, category, ...(community && { community }) }
+            : minor >= 48
+              ? { ...row, category }
+              : row,
         ),
       };
     }
@@ -81,6 +85,7 @@ function projection(body: WebCommand, value: unknown, minor: number) {
     case 'externalSubscribe':
     case 'externalUnsubscribe':
     case 'externalRun':
+    case 'externalTask':
       return externalReceipt(value);
     case 'review':
       // Older clients cannot distinguish a page manifest from a complete diff.

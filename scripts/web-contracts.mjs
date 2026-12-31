@@ -176,9 +176,11 @@ const {
   catalogue48,
   catalogue49,
   catalogue50,
+  catalogue51,
   externalRegistrySchema48,
   externalHistorySchema48,
   externalHistorySchema50,
+  externalHistorySchema51,
   modelBindingSchema47,
   modelScopeSchema47,
   protocolCatalogues,
@@ -294,7 +296,8 @@ await check('1.46.0', currentCatalogue, wire('1.46.0', currentCatalogue), local(
 await check('1.47.0', catalogue47, wire('1.47.0', catalogue47), local(catalogue47));
 await check('1.48.0', catalogue48, wire('1.48.0', catalogue48), local(catalogue48));
 await check('1.49.0', catalogue49, wire('1.49.0', catalogue49), local(catalogue49));
-await check(latest, catalogue50, requestSchema, ipcSchema);
+await check('1.50.0', catalogue50, wire('1.50.0', catalogue50), local(catalogue50));
+await check(latest, catalogue51, requestSchema, ipcSchema);
 assert.deepEqual(checked, Object.keys(protocolCatalogues));
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(version, '1.' + checked.length + '.0');
@@ -345,7 +348,13 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     ...(minor >= 44 && {
       ExternalRegistry: minor >= 48 ? externalRegistrySchema48 : externalRegistrySchema,
       ExternalHistory:
-        minor >= 50 ? externalHistorySchema50 : minor >= 48 ? externalHistorySchema48 : externalHistorySchema,
+        minor >= 51
+          ? externalHistorySchema51
+          : minor >= 50
+            ? externalHistorySchema50
+            : minor >= 48
+              ? externalHistorySchema48
+              : externalHistorySchema,
       ExternalReceipt: externalReceiptSchema,
     }),
     ...(minor >= 40 && {

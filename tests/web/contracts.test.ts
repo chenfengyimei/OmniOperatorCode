@@ -177,11 +177,24 @@ test.each(descriptions())(
           expect(() => envelope({ ...read, body: { ...body, filter } })).toThrow('INVALID');
         delete body.filter;
       }
-      const latest = { ...current, version: '1.44.0' };
+      const latest = { ...current, version: body.action === 'externalTask' ? '1.51.0' : '1.44.0' };
       expect(write).toBe('key' in body);
       expect(envelope(latest)).toEqual(latest);
-      expect(() => envelope({ ...latest, version: '1.43.0' })).toThrow('INVALID');
+      expect(() =>
+        envelope({ ...latest, version: body.action === 'externalTask' ? '1.50.0' : '1.43.0' }),
+      ).toThrow('INVALID');
       expect(() => envelope({ ...latest, body: { ...body, extra: true } })).toThrow('INVALID');
+      if (body.action === 'externalTask') {
+        for (const operation of ['test', 'review', 'merge-plan'])
+          expect(envelope({ ...latest, body: { ...body, operation } }).body).toMatchObject({ operation });
+        for (const change of [
+          { operation: 'merge' },
+          { operation: 'publish' },
+          { command: 'custom' },
+          { url: 'https://example.invalid' },
+        ])
+          expect(() => envelope({ ...latest, body: { ...body, ...change } })).toThrow('INVALID');
+      }
       if (body.action !== 'submit') return;
       expect(() => envelope({ ...latest, body: { ...body, externalAccess: false } })).toThrow('INVALID');
       delete body.externalAccess;

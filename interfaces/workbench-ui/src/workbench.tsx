@@ -243,6 +243,7 @@ function ProjectView({
     budgets: channel.budgets,
     unlimitedBudget: channel.unlimitedBudget,
     externalEvents: channel.externalEvents,
+    externalTasks: channel.externalTasks,
     routing: channel.routing,
   };
   const compact = preferences.value?.compact ?? localCompact;
@@ -360,6 +361,7 @@ function ProjectView({
     families: channel.families,
     budgets: channel.budgets,
     externalEvents: channel.externalEvents,
+    externalTasks: channel.externalTasks,
     openBudget: () => openSettings('budget'),
     routing: channel.routing,
     workerStep: channel.workerStep,
@@ -423,10 +425,15 @@ function ProjectView({
     return () => document.removeEventListener('focusin', track);
   }, []);
   const openChat = useCallback(
-    (s: string) => {
+    (s: string, targetRun?: string) => {
       if (!s) archive(false);
       selectTab(0);
-      navigate({ ...home, session: s, panel: inspectorOpen ? 'tabs' : undefined });
+      navigate({
+        ...home,
+        session: s,
+        ...(targetRun && { run: targetRun }),
+        panel: inspectorOpen ? 'tabs' : undefined,
+      });
       drawer(false);
       show('');
     },
@@ -970,10 +977,10 @@ function ProjectView({
     else if (!inspectorOpen || panel !== 'tabs') showInspector();
     drawer(false);
   }
-  async function openEventChat(id: string, workerId?: string | null) {
+  async function openEventChat(id: string, workerId?: string | null, targetRun?: string) {
     eventVisit.current?.abort();
     // Dedicated report sessions have no development roster.
-    if (workerId === undefined || workerId === id) return openChat(id);
+    if (workerId === undefined || workerId === id) return openChat(id, targetRun);
     const original = visit.current;
     const controller = new AbortController();
     eventVisit.current = controller;
@@ -1709,6 +1716,7 @@ function ProjectView({
                 <ExternalEvents
                   expanded={channel.eventSearch}
                   communityEvents={channel.communityEvents}
+                  taskActions={channel.externalTasks === true}
                   key={project.id + ':' + project.trust}
                   directory={directory.rows}
                   openChat={openEventChat}

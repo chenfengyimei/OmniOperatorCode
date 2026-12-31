@@ -10,7 +10,8 @@ export type Write = Extract<
       | 'externalSourceChange'
       | 'externalSubscribe'
       | 'externalUnsubscribe'
-      | 'externalRun';
+      | 'externalRun'
+      | 'externalTask';
   }
 >;
 export const adapters: Record<Source['adapter'], [string, string]> = {

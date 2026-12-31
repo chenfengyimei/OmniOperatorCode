@@ -54,33 +54,48 @@ export function eventDirectory(
       .join(' ')
       .toLowerCase();
     const ids = [s.id, ...recipients.flatMap((r) => [r.worker, r.session])].join(' ').toLowerCase();
-    return { s, recipients, text, ids, category: categoryOf(s) };
+    const attention = !!s.issue && s.issue !== 'READING';
+    const flags = {
+      all: true,
+      active: s.state === 'active' && !attention,
+      attention,
+      subscribed: recipients.length > 0,
+    };
+    return { s, recipients, text, ids, category: categoryOf(s), flags };
   });
   function filter(query: string, state: string, group: 'all' | Category, sort: string, session: string) {
     const terms = query.trim().toLowerCase().split(/\s+/);
     const counts = new Map<string, number>();
-    const rows = index.filter(({ s, recipients, text, ids, category }) => {
+    const overview = { all: 0, active: 0, attention: 0, subscribed: 0 };
+    const rows = index.filter(({ s, recipients, text, ids, category, flags }) => {
       // A short number in a source name should not match random UUID fragments.
       if (!terms.every((term) => text.includes(term) || (term.length >= 6 && ids.includes(term))))
         return false;
+      // Summary shortcuts count matches within the current search and category.
+      // The category tabs in turn count matches within the selected status.
+      const included = group === 'all' || category === group;
+      if (included) {
+        overview.all++;
+        if (flags.active) overview.active++;
+        if (flags.attention) overview.attention++;
+        if (flags.subscribed) overview.subscribed++;
+      }
       if (state === 'mine') {
         if (!session || !recipients.some((r) => r.session === session || r.worker === session)) return false;
-      } else if (state === 'subscribed') {
-        if (!recipients.length) return false;
       } else if (state === 'none') {
-        if (recipients.length) return false;
-      } else if (state === 'attention') {
-        if (!s.issue) return false;
-      } else if (state !== 'all' && s.state !== state) return false;
+        if (flags.subscribed) return false;
+      } else if (state === 'paused') {
+        if (s.state !== 'paused') return false;
+      } else if (!Object.hasOwn(flags, state) || !flags[state as keyof typeof flags]) return false;
       for (const key of [category, 'all']) counts.set(key, (counts.get(key) ?? 0) + 1);
-      return group === 'all' || category === group;
+      return included;
     });
     if (sort === 'subscribers') rows.sort((a, b) => b.recipients.length - a.recipients.length);
     if (sort === 'name') {
       const collator = new Intl.Collator(en ? 'en' : 'zh-CN', { numeric: true, sensitivity: 'base' });
       rows.sort((a, b) => collator.compare(a.s.name, b.s.name));
     }
-    return { visibleSources: rows.map(({ s }) => s), counts };
+    return { visibleSources: rows.map(({ s }) => s), counts, overview };
   }
   return { targets, title, subscribers, reportFeeds, filter };
 }

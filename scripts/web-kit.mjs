@@ -91,6 +91,7 @@ try {
     '1.48.0',
     '1.49.0',
     '1.50.0',
+    '1.51.0',
   ]);
   assert((await (await fetch(origin)).text()).includes(build));
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });

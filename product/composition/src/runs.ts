@@ -34,6 +34,8 @@ import { environmentLimit, environmentSnapshot } from './environment.js';
 import { observationReport } from './execution-receipts.js';
 import { sourceDelegation } from './external-delegation.js';
 import { approvedExternal, externalCapabilities, producerFor } from './external-tools.js';
+import { preparePullRequest, PullRequestError } from './external-pr.js';
+import { addExternalTask, type StartTask } from './external-task.js';
 import { nodeTestAnswer, nodeTestRequest } from './fixed-probes.js';
 import { conversationHistory, localHistory } from './history.js';
 import { type Inspection, inspectionReply, investigation, isInvestigation } from './investigation.js';
@@ -128,6 +130,7 @@ export function coordinator(
     budgetPrompt?: true,
     externalAccess?: true,
     background = false,
+    pr = false,
   ) {
     cleanText(input.text);
     requireThat(Array.from(input.text).length <= 32768);
@@ -185,7 +188,7 @@ export function coordinator(
       direct = db.need<{ direct?: true }>('binding', check.run).direct === true;
       db.put('recheck', id, check);
       db.put('verification', check.run, id);
-    } else if (input.mode === 'build' && !direct && !inspect) {
+    } else if (input.mode === 'build' && !direct && !inspect && !pr) {
       const order = db.get<import('./collaboration.js').Mandate>('next-intervention', input.session);
       if (order) {
         requireThat(order.trust === project().revision, 'DENIED');
@@ -198,7 +201,7 @@ export function coordinator(
       requireThat(!choice && input.mode === 'ask' && !externalAccess && !check, 'DENIED');
       choice = models.eventSelection(input.session, trust);
     }
-    const permission = check ? undefined : models.bind(id, input.session, choice, trust, background);
+    const permission = check ? undefined : models.bind(id, input.session, choice, trust, background || pr);
     db.put('input', id, input);
     db.put('binding', id, {
       model: settings()?.revision ?? 0,
@@ -206,11 +209,17 @@ export function coordinator(
       ...(permission && { permission, permissionGeneration: db.generation }),
       ...(direct ? { direct: true } : {}),
       ...(inspect && { inspect: true }),
+      ...(pr && { pr: true }),
       ...(input.mode === 'build' && !inspect && !check && { policy: budgetCenter(db).policy }),
       ...(budgetPrompt && { budgetPrompt }),
       ...(externalAccess && { externalAccess }),
       ...(family === 'super' && input.mode === 'ask' && { discussion: true }),
-      ...(workbench && !inspect && input.mode === 'build' && !direct && !check && { mainReport: true }),
+      ...(workbench &&
+        !inspect &&
+        !pr &&
+        input.mode === 'build' &&
+        !direct &&
+        !check && { mainReport: true }),
     });
     save({
       id,
@@ -241,6 +250,37 @@ export function coordinator(
     }
     return id;
   }
+  const externalTask: StartTask = (command, intent) => {
+    const p = project();
+    const receipt = addExternalTask(
+      db,
+      p,
+      command,
+      (input, direct) => {
+        requireThat(settings(), 'UNAVAILABLE');
+        const choice = models.eventSelection(input.session, p.revision);
+        return get(
+          submit(
+            input,
+            undefined,
+            choice,
+            direct,
+            true,
+            undefined,
+            undefined,
+            direct ? 'direct' : 'super',
+            undefined,
+            undefined,
+            false,
+            true,
+          ),
+        );
+      },
+      intent,
+    );
+    wake();
+    return receipt;
+  };
   function disclosure(
     run: ProductRun,
     text: string,
@@ -425,6 +465,7 @@ export function coordinator(
       discussion?: true;
       externalAccess?: true;
       inspect?: true;
+      pr?: true;
     }>('binding', run.id);
     requireThat(p.trusted && binding.trust === p.revision, 'DENIED');
     if (engineering) requireThat(!db.runsInStates(['review']).some((v) => blocksNewBuild(db, v)), 'REVIEW');
@@ -441,58 +482,94 @@ export function coordinator(
     let text = (input.mode === 'plan' ? 'Return an actionable plan only.\n' : '') + input.text;
     if (mandate && collaboration) collaboration.checkMandate(directory, p, mandate);
     requireThat(inspect === (binding.inspect === true), 'CONFLICT');
+    requireThat(!!binding.pr === !!db.get('external-task', run.id), 'DENIED');
+    const pr = binding.pr
+      ? preparePullRequest(
+          db,
+          p,
+          directory,
+          run,
+          input,
+          binding,
+          availableInput(s, usage(), tuning.window),
+          tuning.window,
+        )
+      : undefined;
+    if (pr) {
+      requireThat(!check && !link && !mandate && !saveInstruction(db, run.id), 'DENIED');
+      if (pr.advice) {
+        db.atomic(() => change(change(run, 'running'), 'completed', { answer: pr.advice }));
+        return;
+      }
+    }
     const readOnly = inspect
-      ? investigation(
+      ? (pr?.readOnly ??
+        investigation(
           db,
           p,
           input.text,
           !!binding.direct,
           availableInput(s, usage(), tuning.window),
           tuning.window,
-        )
+        ))
       : undefined;
     if (readOnly) {
       requireThat(run.mode === 'build' && !engineering && !db.get('recheck', run.id) && !mandate, 'DENIED');
       text = readOnly.prompt;
       consultation = readOnly.consultation;
     }
-    const work =
-      engineering && !readOnly
-        ? engineering.prepareBuild(
-            directory,
-            p,
-            db.get('workspace', 'index') ?? [],
-            s,
-            db.get<number>('workspace', 'revision') ?? 0,
-            db.get<string[]>('workspace', 'identities') ?? [],
-            db.get<string[][]>('workspace', 'chunks') ?? [],
-            mandate,
-            check
-              ? {
-                  check,
-                  target: db.need<{ spec: ReturnType<typeof prepareBuild>['spec'] }>('disclosure', check.run)
-                    .spec.target,
-                  files: db.need<{ files: import('@omnioperator/cp-core').FileEntry[] }>(
-                    'candidate',
-                    check.run,
-                  ).files,
-                }
-              : undefined,
-            input.text,
-            db.get('workspace', 'delivered-config'),
-            binding.direct,
-            {
-              journal: db,
-              run: run.id,
-              mainReport: binding.mainReport === true,
-              tuning,
-              allowBatch: !!saveInstruction(db, run.id),
-              assigned:
-                check || link ? undefined : roster(db, p.revision, run.id)?.members.map((m) => m.files),
-              continuation: link,
-            },
-          )
-        : undefined;
+    let work: ReturnType<typeof prepareBuild> | undefined;
+    try {
+      work =
+        engineering && !readOnly
+          ? engineering.prepareBuild(
+              directory,
+              p,
+              db.get('workspace', 'index') ?? [],
+              s,
+              db.get<number>('workspace', 'revision') ?? 0,
+              db.get<string[]>('workspace', 'identities') ?? [],
+              db.get<string[][]>('workspace', 'chunks') ?? [],
+              mandate,
+              check
+                ? {
+                    check,
+                    target: db.need<{ spec: ReturnType<typeof prepareBuild>['spec'] }>(
+                      'disclosure',
+                      check.run,
+                    ).spec.target,
+                    files: db.need<{ files: import('@omnioperator/cp-core').FileEntry[] }>(
+                      'candidate',
+                      check.run,
+                    ).files,
+                  }
+                : undefined,
+              input.text,
+              db.get('workspace', 'delivered-config'),
+              binding.direct,
+              {
+                journal: db,
+                run: run.id,
+                mainReport: binding.mainReport === true,
+                tuning,
+                allowBatch: !!saveInstruction(db, run.id),
+                assigned:
+                  check || link ? undefined : roster(db, p.revision, run.id)?.members.map((m) => m.files),
+                continuation: link,
+              },
+            )
+          : undefined;
+    } catch (error) {
+      if (pr && error instanceof Error && ['UNAVAILABLE', 'TARGET_SCOPE'].includes(error.message))
+        throw new PullRequestError('PR_SETUP');
+      throw error;
+    }
+    if (pr)
+      requireThat(
+        readOnly ||
+          (work?.spec.commandOnly === 'test' && !work.spec.writable.length && !work.spec.createRoots.length),
+        'DENIED',
+      );
     // Use the same host capability inventory for admission and execution.
     const incoming = !!db.get('webhook-source', run.id);
     const producer = producerFor(db, run, p.revision);
@@ -619,7 +696,7 @@ export function coordinator(
       }
       // A named target is a new assignment. Exclude unrelated history.
       const prior =
-        incoming || producer || link || work?.spec.target
+        pr || incoming || producer || link || work?.spec.target
           ? []
           : conversationHistory(db, run.session, p.revision, historyLimit).reverse();
       if (
@@ -704,6 +781,7 @@ export function coordinator(
         trust: p.revision,
         check,
         ...(work?.spec.commandOnly && { observation: s }),
+        ...(pr?.proof && { pr: pr.proof }),
         kind: work ? (work.spec.bridge ? 'bridge' : 'local') : readOnly ? 'inspect' : 'consult',
         answer,
         error,
@@ -884,6 +962,7 @@ export function coordinator(
                 valid,
                 vault,
                 externalChanged,
+                externalTask,
               )
             : undefined;
         answer = await main.consult(db.project, run.id, text.slice(historyUnits), {
@@ -1033,7 +1112,7 @@ export function coordinator(
                 unlink(db, r);
                 change(r, 'failed', {
                   reason:
-                    e instanceof TargetError
+                    e instanceof TargetError || e instanceof PullRequestError
                       ? e.reason
                       : e instanceof Error && e.message === 'SUPER_REQUIRED'
                         ? 'SUPER_REQUIRED'
@@ -1068,6 +1147,7 @@ export function coordinator(
   }
   return {
     submit,
+    externalTask,
     get,
     context,
     localHistory: (session: string) => localHistory(db, session, all(session)),

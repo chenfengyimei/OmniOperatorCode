@@ -1,8 +1,9 @@
 import type { ProductRun } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
-import type { Journal } from '@omnioperator/product-store';
+import { digest, type Journal } from '@omnioperator/product-store';
 import { externalHistory, type ExternalHistory, type WebCommand } from '@omnioperator/wb-contracts';
 import { sourceCategory, type Source } from './external-records.js';
+import { withEventTasks } from './external-task-records.js';
 
 type Row = ExternalHistory['items'][number];
 type Filter = NonNullable<Extract<WebCommand, { action: 'externalEvents' }>['filter']>;
@@ -100,6 +101,23 @@ export function historicalRow(db: Journal, trust: number, sequence: number) {
   return { item, previous };
 }
 
+export function deliveryKey(db: Journal, trust: number, source: string, deliveryId: string) {
+  return digest(['external-event.v1', db.project, trust, source, deliveryId]);
+}
+
+export function eventById(
+  db: Journal,
+  trust: number,
+  id: string,
+  head = db.get<number>('external-head', String(trust)) ?? 0,
+) {
+  const sequence = db.deliverySequence(trust, id);
+  requireThat(Number.isSafeInteger(sequence) && sequence > 0 && sequence <= head, 'DENIED');
+  const { item } = historicalRow(db, trust, sequence);
+  requireThat(item.id === id && deliveryKey(db, trust, item.source, item.deliveryId) === id, 'DENIED');
+  return item;
+}
+
 export function readExternalEvents(db: Journal, trust: number, after = 0, filter: Filter = {}) {
   const items: Row[] = [];
   const terms = searchTerms(filter.query);
@@ -108,8 +126,9 @@ export function readExternalEvents(db: Journal, trust: number, after = 0, filter
   // Bound synchronous journal work even for a search with no matches.
   // The next cursor always points at the first unexamined record.
   for (let n = 0; next && items.length < 16 && n < 128; n++) {
-    const { item, previous } = historicalRow(db, trust, next);
-    if (matchesEvent(item, filter, terms) && resolveTargets(db, trust, item, filter)) {
+    const { item: original, previous } = historicalRow(db, trust, next);
+    if (matchesEvent(original, filter, terms) && resolveTargets(db, trust, original, filter)) {
+      const item = withEventTasks(db, trust, original);
       bytes += Buffer.byteLength(JSON.stringify(item));
       if (items.length && bytes > 1024 * 1024) break;
       items.push(item);

@@ -173,6 +173,7 @@ export function projectHost(
           },
           runs.wake,
           runs.route,
+          runs.externalTask,
         ),
       );
     if (r.method === 'webhook.v1') {

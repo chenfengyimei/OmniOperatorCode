@@ -20,6 +20,7 @@ import {
 import { createConversation } from '../product/composition/dist/history.js';
 import { queryRecords } from '../product/composition/dist/main-queries.js';
 import { externalHttp } from '../services/daemon/dist/external-http.js';
+import { registerPullRequestCases } from './web-pr-support.mjs';
 import { projectReply } from '../services/web/dist/projection.js';
 import {
   approvalCase,
@@ -106,7 +107,7 @@ async function fixture(
   }
   try {
     await restart();
-    await fn({ web, request, restart, vault, trust, root });
+    await fn({ web, request, restart, vault, trust, root, path });
   } finally {
     await host?.close();
     rmSync(base, { recursive: true, force: true });
@@ -558,6 +559,9 @@ test('authenticated repository webhooks separate review, merge and remote test r
     }
   });
 });
+
+registerPullRequestCases(test, { fixture, source, subscribe, secret, inbox });
+
 test('the HTTP listener recognizes the exact legacy issue receipt but SDK callers cannot change its content', async () => {
   await fixture(async ({ web, request, restart }) => {
     const saved = await web(source('github', { kind: 'github', secret }));

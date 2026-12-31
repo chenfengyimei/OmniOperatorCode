@@ -20,7 +20,7 @@ export function archiveReader(
   const allowed = new Set(
     snapshot.sources.filter((s) => s.subscriptions.some((t) => t.session === run.session)).map((s) => s.id),
   );
-  const recent = new Map(snapshot.events.map((item) => [item.id, item.targets]));
+  const recent = new Map(snapshot.events.map((item) => [item.id, item]));
   return ({ offset, sequence, start, ...filter }: EventSearch) => {
     check();
     requireThat(
@@ -42,12 +42,15 @@ export function archiveReader(
     requireThat(Number.isSafeInteger(next) && next >= 0 && next <= scope.head, 'DENIED');
     for (let i = 0; next && records.length < 4 && i < 128; i++) {
       const key = next;
-      const { item: original, previous } = historicalRow(db, scope.trust, key);
+      const { item: stored, previous } = historicalRow(db, scope.trust, key);
+      const approved = recent.get(stored.id);
+      const actions = approved?.actions ?? scope.tasks?.[stored.id];
+      const original = actions?.length ? { ...stored, actions } : stored;
       next = sequence ? 0 : previous;
       if (workerOnly && !allowed.has(original.source)) continue;
       const item = workerOnly ? receivedBy(original, run.session) : original;
       if (!item || !matchesEvent(item, filter, terms)) continue;
-      const observed = recent.get(item.id);
+      const observed = approved?.targets;
       const targets = observed
         ? observed.filter((t) => !workerOnly || (t.session === run.session && t.run))
         : item.targets.map((t) => {

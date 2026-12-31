@@ -317,6 +317,35 @@ for (const reference of [undefined, '', randomUUID()]) {
 // Lexicographic proposal fields, with the host's file order unchanged.
 // web-ticket-history.mjs also obtains this digest from the actual store.
 const project = { id: randomUUID(), trust: 3 };
+{
+  const action = 'externalTask',
+    key = randomUUID();
+  const command = { action, key, session: randomUUID(), operation: 'review', event: '1'.repeat(64) };
+  const binding = bindWrite(project, command);
+  const accepted = {
+    action,
+    key,
+    hash: await binding.digest,
+    at: 1,
+    trust: 3,
+    state: 'accepted',
+    reference: randomUUID(),
+    revision: 5,
+  };
+  assert.equal(await verifiedIntent(command, binding, accepted), accepted);
+  for (const invalid of [
+    { revision: undefined },
+    { revision: 0 },
+    { revision: -1 },
+    { reference: undefined },
+    { state: 'declined', revision: undefined, reason: 'CONFLICT' },
+  ])
+    assert.equal(await verifiedIntent(command, binding, { ...accepted, ...invalid }), undefined);
+  assert.equal(
+    await verifiedIntent(command, bindWrite(project, { ...command, operation: 'test' }), accepted),
+    undefined,
+  );
+}
 // Reference bytes use the journal's canonical order. The UI sees the
 // same nested fields in dispatch order, including line anchors.
 for (const action of ['create', 'submit', 'feedback']) {
