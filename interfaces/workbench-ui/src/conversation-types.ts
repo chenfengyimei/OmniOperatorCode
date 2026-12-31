@@ -92,6 +92,7 @@ export type ChatProps = {
   title: (name: string) => void;
   clear: () => void;
   choose: (id: string) => void;
+  openDelegated?: (id: string) => void;
   inspect: (id: string) => void;
   reviews: (r: ChatLinks) => void;
   inbox: () => void;

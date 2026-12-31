@@ -36,68 +36,70 @@ type Outcome = {
 // Commit charge, result and proof together. A cancelled or superseded turn
 // still owes its usage, but cannot publish a second answer.
 export function finishTurn(db: Journal, id: string, change: Change, result: Outcome) {
+  db.atomic(() => settleTurn(db, id, change, result));
+}
+
+// A delegated source and its Worker receipt must commit in one transaction.
+export function settleTurn(db: Journal, id: string, change: Change, result: Outcome) {
   const { account, trust, check, kind, answer, error, stopped, failure, summary } = result;
   const work = kind === 'local' || kind === 'bridge';
-  db.atomic(() => {
-    const current = db.need<ProductRun>('run', id);
-    account.finish();
-    if (current.state !== 'running') return;
-    if (typeof answer === 'object') {
-      requireThat(check && !account.contacted && answer.status === 'failed', 'REVIEW');
-      sealVerification(db, id, check, answer);
-      change(current, 'failed', { reason: 'TEST_FAILED' });
-      const receipt = verification(db, check.run, trust);
-      requireThat(receipt?.job === id && receipt.test?.status === 'failed', 'REVIEW');
-      return;
-    }
-    if (answer !== undefined) {
-      if (check) sealVerification(db, id, check);
-      const completed = change(current, 'completed', { answer });
-      // Bridged responses already have their own stream of model milestones.
-      if (kind !== 'bridge')
-        db.event({
-          kind: kind === 'inspect' ? 'inspection.completed' : 'model.response',
-          subject: id,
-          session: current.session,
-          run: id,
-          revision: completed.revision,
-        });
-      if (work && !check && result.observation) sealObservation(db, completed, trust, result.observation);
-      else if (work && !check) {
-        sealBuild(db, completed);
-        if (summary) storeReport(db, completed, trust, summary);
-      }
-      return;
-    }
-    if (work && !check && failure && modelOnlyStop(db, current)) {
-      change(current, 'failed', { reason: failure });
-      return;
-    }
-    if (
-      work &&
-      !check &&
-      stopped &&
-      account.contacted &&
-      !account.pending &&
-      !failure &&
-      db.get('execution-evidence', id) &&
-      (kind !== 'bridge' || db.get('bridge-stop', id))
-    ) {
-      sealStopped(db, change(current, 'failed', { reason: stopped.reason }), trust);
-      return;
-    }
-    if (
-      db.get('bridge-intent', id) ||
-      (check && db.get('execution-ref', id)) ||
-      (work && failure) ||
-      (account.contacted && (account.pending || work))
-    ) {
-      change(current, 'review', {
-        reason:
-          failure ?? (db.get('bridge-lost', id) ? 'BRIDGE_LOST' : work ? 'REVIEW' : 'MODEL_INTERRUPTED'),
+  const current = db.need<ProductRun>('run', id);
+  account.finish();
+  if (current.state !== 'running') return;
+  if (typeof answer === 'object') {
+    requireThat(check && !account.contacted && answer.status === 'failed', 'REVIEW');
+    sealVerification(db, id, check, answer);
+    change(current, 'failed', { reason: 'TEST_FAILED' });
+    const receipt = verification(db, check.run, trust);
+    requireThat(receipt?.job === id && receipt.test?.status === 'failed', 'REVIEW');
+    return;
+  }
+  if (answer !== undefined) {
+    if (check) sealVerification(db, id, check);
+    const completed = change(current, 'completed', { answer });
+    // Bridged responses already have their own stream of model milestones.
+    if (kind !== 'bridge')
+      db.event({
+        kind: kind === 'inspect' ? 'inspection.completed' : 'model.response',
+        subject: id,
+        session: current.session,
+        run: id,
+        revision: completed.revision,
       });
-      return;
+    if (work && !check && result.observation) sealObservation(db, completed, trust, result.observation);
+    else if (work && !check) {
+      sealBuild(db, completed);
+      if (summary) storeReport(db, completed, trust, summary);
     }
-    change(current, 'failed', { reason: failure ?? fault(error) });
-  });
+    return;
+  }
+  if (work && !check && failure && modelOnlyStop(db, current)) {
+    change(current, 'failed', { reason: failure });
+    return;
+  }
+  if (
+    work &&
+    !check &&
+    stopped &&
+    account.contacted &&
+    !account.pending &&
+    !failure &&
+    db.get('execution-evidence', id) &&
+    (kind !== 'bridge' || db.get('bridge-stop', id))
+  ) {
+    sealStopped(db, change(current, 'failed', { reason: stopped.reason }), trust);
+    return;
+  }
+  if (
+    db.get('bridge-intent', id) ||
+    (check && db.get('execution-ref', id)) ||
+    (work && failure) ||
+    (account.contacted && (account.pending || work))
+  ) {
+    change(current, 'review', {
+      reason: failure ?? (db.get('bridge-lost', id) ? 'BRIDGE_LOST' : work ? 'REVIEW' : 'MODEL_INTERRUPTED'),
+    });
+    return;
+  }
+  change(current, 'failed', { reason: failure ?? fault(error) });
 }

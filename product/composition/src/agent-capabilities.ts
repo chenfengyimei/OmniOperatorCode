@@ -6,6 +6,7 @@ import {
   toolchainPrograms,
 } from '@omnioperator/cp-core';
 import type { ExecutionRequestKind } from './command-request.js';
+
 export type { ExecutionRequestKind } from './command-request.js';
 export { executionDeclined, executionRequestKind, toolchainRequest } from './command-request.js';
 
@@ -22,6 +23,7 @@ export const mainQueryToolNames = Object.freeze([
   'list_external_sources',
   'list_external_events',
   'manage_external_source',
+  'delegate_external_source',
   'list_super_sessions',
   'get_super_records',
   'list_worker_sessions',
@@ -230,7 +232,7 @@ export function agentToolSurface(
       add(
         name,
         name.includes('external') ? 'integration' : 'main-query',
-        name === 'manage_external_source' ? 'journal' : 'none',
+        name === 'manage_external_source' || name === 'delegate_external_source' ? 'journal' : 'none',
       );
   } else if (kind !== 'unavailable') {
     if (role === 'worker') {

@@ -1,11 +1,13 @@
+import { engineeringMode, textModes } from '@omnioperator/workbench-client';
 import { type ReactNode, useEffect, useState } from 'react';
 import { label } from './board/data.js';
 import { choiceIntro, isPlanReply, planChoices, planDraft, questionFor } from './board/progress.js';
 import { ChangeSummary } from './changes.js';
 import type { Run } from './channel.js';
 import type { Grant } from './chat-approval.js';
+import type { ChatProps } from './conversation-types.js';
 import { Text } from './markdown.js';
-import { engineeringMode, textModes } from '@omnioperator/workbench-client';
+import { CopyMessage, GuidedMessage, MessageTurn } from './message-turn.js';
 import { ToolObservation } from './observations.js';
 import { ReplyPage } from './reply-resources.js';
 import { requestText } from './request-text.js';
@@ -15,8 +17,6 @@ import { mainQuery, ToolActivity, toolEvent, useTurnTrace } from './tool-activit
 import { TurnApproval } from './turn-approval.js';
 import { interrupted, reasonText, recoverableTurn, referenceStart } from './turn-recovery.js';
 import { Confirm, Icon, Status, when } from './ui.js';
-import type { ChatProps } from './conversation-types.js';
-import { CopyMessage, MessageTurn, GuidedMessage } from './message-turn.js';
 
 function ModelWait({ started, en }: { started: boolean; en: boolean }) {
   const [slow, setSlow] = useState(false);
@@ -74,6 +74,7 @@ export function Turn({
   inbox,
   worker,
   openTeam,
+  openDelegated,
   canApprove,
   projectResults,
   summary,
@@ -82,7 +83,7 @@ export function Turn({
   grant,
 }: Pick<
   ChatProps,
-  'tools' | 'events' | 'inspect' | 'inbox' | 'worker' | 'openTeam' | 'commands' | 'epoch'
+  'tools' | 'events' | 'inspect' | 'inbox' | 'worker' | 'openTeam' | 'openDelegated' | 'commands' | 'epoch'
 > & {
   children: ReactNode;
   guidance: Run[] | undefined;
@@ -172,6 +173,14 @@ export function Turn({
       !!trace?.developer.assignment ||
       !!trace?.reviewer?.assignment ||
       !!trace?.hasTools);
+  const delegated =
+    family === 'super' && run.mode === 'ask'
+      ? [
+          ...new Set(
+            relevant.flatMap((e) => (e.kind === 'main.external-assigned' && e.subject ? [e.subject] : [])),
+          ),
+        ]
+      : [];
   const activity =
     (family === 'super' && run.mode === 'ask' && relevant.some((e) => mainQuery(e.kind))) ||
     (engineering &&
@@ -500,6 +509,15 @@ export function Turn({
           <ModelWait key={text.length} started={!!text} en={en} />
         ))}
       {answered && run.delivery === 'saved' && run.webPage && <ReplyPage page={run.webPage} />}
+      {openDelegated &&
+        delegated.map((id) => (
+          <button key={id} type="button" className="outline worker-link" onClick={() => openDelegated(id)}>
+            <Icon name="chat" size={15} />
+            {en ? 'View Worker conversation' : '查看 Worker 会话'}
+            {delegated.length > 1 && ' · ' + id.slice(0, 8)}
+            <Icon name="arrow" size={13} />
+          </button>
+        ))}
       {teamFailed && (
         <button type="button" className="outline worker-link" onClick={reloadTeam}>
           {en ? 'Reload Worker' : '重新读取 Worker'}

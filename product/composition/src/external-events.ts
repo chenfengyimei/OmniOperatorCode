@@ -1,8 +1,8 @@
 import type { Conversation, ProductProject } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import type { ExternalWrite, Save, Source, Subscription, Job } from './external-records.js';
-import { VaultUnavailable, type Vault } from './connections.js';
+import { type Vault, VaultUnavailable } from './connections.js';
+import type { ExternalWrite, Job, Save, Source, Subscription } from './external-records.js';
 import { createConversation } from './history.js';
 import { readDirectory } from './session-directory.js';
 import { sessionFamily } from './session-mode.js';
@@ -40,7 +40,7 @@ function sessionRow(db: Journal, id: string) {
 }
 // A directory Worker can exist before its first chat. Create its normal
 // continuation once, in the same transaction as the new subscription.
-function workerSession(db: Journal, trust: number, id: string) {
+export function workerSession(db: Journal, trust: number, id: string) {
   for (let after: number | null = 0; after !== null; ) {
     const page = readDirectory(db, trust, after, db.cursor());
     const w = page.workers.find((row) => row.id === id || row.workerId === id || row.linked === id);
@@ -258,9 +258,11 @@ export function changeExternal(
   b: ExternalWrite,
   agent = false,
   vault?: Vault,
+  onCreate?: (row: Source) => void,
 ) {
   requireThat(p.id === db.project && p.trusted, 'DENIED');
   const secret = b.action === 'externalSourceSave' ? b.secret : undefined;
+  requireThat(!onCreate || (agent && b.action === 'externalSourceSave' && !b.id), 'DENIED');
   const key = agent ? 'agent:' + b.key : b.key;
   const scoped = secret ? { action: b.action, key } : b;
   requireThat(!agent || !secret, 'DENIED');
@@ -271,6 +273,7 @@ export function changeExternal(
     if (b.action === 'externalSourceSave') {
       const slot = secret ? 'external:' + db.id() : undefined;
       const result = save(db, p, b, agent, slot);
+      if (onCreate) onCreate(sourceRow(db, p, result.id));
       if (slot && secret) {
         requireThat(!agent && vault, 'DENIED');
         try {

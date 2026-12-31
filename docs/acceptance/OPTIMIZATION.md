@@ -1789,3 +1789,11 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - **回归**　`test:web-main` 54 项及浏览器、`app:journey --background` 均展开审批核对默认不限，复验首次保存、丢回执、并发分批、原 Worker 续改和一次总结。两者使用合成执行端。预算和设置 31 项通过，NTFS 专项 1 项跳过。`web:setup`、`web:smoke`、`test:web-arcs` 指定浏览器场景、`check:web`、格式、静态与类型检查通过。另 4 项 ARCS 场景未选。工作台构建 `b1dac9a35609ec6b9ca25f01b1ccf960a90b5d1e733afdc5bc8519ad2cc53011`。上次全仓验证及专用客机结果见 O10-BE。
 
 - **剩余边界**　工作台使用项目费率估算，实际费用以供应商账单为准。模型用量为本机脚本回报，未调用付费模型，未进行整日持续运行或新版三平台安装验证。
+
+## O10-BG Main 委托 Worker 创建外部信息源
+
+2026-12-31，基于 `fd1ccaef` 的 `optimize` 工作树，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。见 [ADR-456](../decisions/README.md#adr-456-main-委托-worker-创建外部信息源)。
+
+改前基线为 web-main-queries、test:web-external 和 Chromium 外部事件工作台。改后通过 product-host 构建、Workbench UI typecheck、check:web、check:protocols、check:arch、web-contracts、web-main-queries、test:web-external、Chromium 外部事件工作台，以及 23 个本机外部事件和委托回归，其中成功、恶意提案、主会话取消、Worker 取消、撤权、重启、并行委托和拦截的非本地供应商审批均通过。截图保存在 temp/opt-output/bg-screen，未写入 Git。
+
+- **剩余边界**　回归仍使用本机回环模型和拦截的供应商传输，没有真实 GitHub、Gitee、QQ、飞书或付费模型写入。真实外部平台签名、账号权限、网络中断和整日运行仍需专项取证。旧安装包不包含本次变更。

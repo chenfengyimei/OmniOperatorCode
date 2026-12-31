@@ -118,6 +118,21 @@ export function boardActivity(
         proof: 'observed',
       };
     }
+    if (
+      e.kind === 'main.external-assigned' &&
+      e.session === run.session &&
+      item.mode === 'ask' &&
+      db.get<{ discussion?: true }>('binding', run.id)?.discussion &&
+      sessions.has(e.subject)
+    )
+      return {
+        ...item,
+        kind: 'assignment',
+        agent: 'main',
+        state: 'delegated',
+        reference: e.subject,
+        proof: 'observed',
+      };
     if (e.session === run.session && e.subject === run.id) {
       if (
         item.mode === 'ask' &&
@@ -160,7 +175,15 @@ export function boardActivity(
       }
       return {
         ...item,
-        agent: e.revision === 1 && state === 'queued' ? 'user' : item.mode === 'work' ? 'worker' : 'main',
+        agent: db.get<{ sourceParent?: string }>('binding', run.id)?.sourceParent
+          ? state === 'queued'
+            ? 'main'
+            : 'worker'
+          : e.revision === 1 && state === 'queued'
+            ? 'user'
+            : item.mode === 'work'
+              ? 'worker'
+              : 'main',
         kind:
           e.revision === 1 && state === 'queued'
             ? 'request'

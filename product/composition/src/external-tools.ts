@@ -1,23 +1,23 @@
-import type { Conversation, ProductApproval, ProductRun, ProductProject } from '@omnioperator/pd-contracts';
+import type { Conversation, ProductApproval, ProductProject, ProductRun } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { workbenchRequest } from '@omnioperator/wb-contracts';
+import type { Vault } from './connections.js';
 import { archiveReader } from './external-archive.js';
+import { changeExternal, sources, subscriptions } from './external-events.js';
 import { readExternalEvents } from './external-history.js';
-import { sources, subscriptions, changeExternal } from './external-events.js';
 import {
-  eventArguments,
-  externalSnapshot,
-  sourceView,
-  subscriptionView,
-  type Subscription,
-  InvalidExternalArguments,
   type ExternalAccess,
   type ExternalRecords,
   type ExternalWrite,
+  eventArguments,
+  externalSnapshot,
+  InvalidExternalArguments,
   type Source,
+  type Subscription,
+  sourceView,
+  subscriptionView,
 } from './external-records.js';
-import type { Vault } from './connections.js';
 
 export function approvedExternal(
   db: Journal,
@@ -33,6 +33,7 @@ export function approvedExternal(
       subscriptions(db, trust),
       readExternalEvents(db, trust),
     ),
+    ...(!workerOnly && { delegation: 'create-v1' as const }),
     archive: {
       project: db.project,
       trust,
@@ -101,7 +102,7 @@ export function externalCapabilities(
   };
   if (workerOnly) return { external };
   const detached = new Map<string, number>();
-  function manageExternal(raw: Record<string, unknown>) {
+  function manageExternal(raw: Record<string, unknown>, onCreate?: (row: Source) => void) {
     check();
     let decoded: ExternalWrite;
     try {
@@ -127,7 +128,7 @@ export function externalCapabilities(
       command.action === 'externalSubscribe' ? (detached.get(target) ?? 0) : 0,
     ]);
     const before = db.cursor();
-    const result = changeExternal(db, p, { ...command, key }, true, vault);
+    const result = changeExternal(db, p, { ...command, key }, true, vault, onCreate);
     const wrote = db.cursor() !== before;
     if (wrote) changed?.();
     if (link) {

@@ -9,17 +9,19 @@ import { offeredQueries, queryEvent } from '../product/composition/dist/main-que
 import { promptParts } from '../product/composition/dist/model-context.js';
 
 test('Main inventory agrees with actual descriptions, events and role filters', () => {
-  const tools = offeredQueries(true, false, true);
+  const tools = offeredQueries(true, false, true, true);
   assert.deepEqual(
     tools.map((t) => t.name),
     mainQueryToolNames,
   );
   assert.equal(new Set(tools.map((t) => queryEvent(t.name))).size, tools.length);
   assert.deepEqual(
-    offeredQueries(true, true, true).map((t) => t.name),
+    offeredQueries(true, true, true, true).map((t) => t.name),
     ['list_external_sources', 'list_external_events'],
   );
   assert(!offeredQueries(false, false).some((t) => t.name.includes('external')));
+  assert(!offeredQueries(true, false, true).some((t) => t.name === 'delegate_external_source'));
+  assert(!offeredQueries(false, false, true, true).some((t) => t.name === 'delegate_external_source'));
   assert.throws(() => queryEvent('bash'), /DENIED/);
 });
 

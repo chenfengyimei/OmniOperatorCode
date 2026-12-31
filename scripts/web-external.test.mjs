@@ -8,19 +8,25 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseLocal } from '@omnioperator/product-core';
-import { projectHost, identify } from '@omnioperator/product-host';
-import { projectReply } from '../services/web/dist/projection.js';
-import { externalHttp } from '../services/daemon/dist/external-http.js';
-import { queryRecords } from '../product/composition/dist/main-queries.js';
+import { identify, projectHost } from '@omnioperator/product-host';
+import { openJournal } from '@omnioperator/product-store';
 import { deliverEvent } from '../product/composition/dist/external-delivery.js';
-import { createConversation } from '../product/composition/dist/history.js';
+import { changeExternal, nextTime } from '../product/composition/dist/external-events.js';
 import {
   agentCommand,
   approvedExternal,
   externalCapabilities,
 } from '../product/composition/dist/external-tools.js';
-import { changeExternal, nextTime } from '../product/composition/dist/external-events.js';
-import { openJournal } from '@omnioperator/product-store';
+import { createConversation } from '../product/composition/dist/history.js';
+import { queryRecords } from '../product/composition/dist/main-queries.js';
+import { externalHttp } from '../services/daemon/dist/external-http.js';
+import { projectReply } from '../services/web/dist/projection.js';
+import {
+  approvalCase,
+  approvedDelegation,
+  assignmentCase,
+  delegationCases,
+} from './web-delegation-support.mjs';
 
 const secret = 'temporary-only-' + randomUUID();
 const source = (adapter = 'hmac', options = {}) => ({
@@ -924,3 +930,10 @@ test('Main sees only its own changes after approval, without duplicating a sourc
   valid = false;
   assert.throws(() => manage(create), /DENIED/);
 });
+
+test('the assignment is bound to the approved developer, grant, spending limits and source operation', assignmentCase);
+delegationCases(fixture, test);
+test('approval prompt preserves the message suffix for source and later Super queries', () =>
+  fixture(approvalCase));
+test('approved Super dispatches a separately metered Worker through an intercepted provider', (t) =>
+  approvedDelegation(t, fixture));

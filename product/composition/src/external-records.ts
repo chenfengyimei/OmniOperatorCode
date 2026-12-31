@@ -20,9 +20,42 @@ export type Source = Omit<Save, 'key' | 'action' | 'secret' | 'state'> & {
   producer?: string;
   nextAt?: number;
 };
+// The compiler checks inventory completeness against WB. WB still validates
+// the actual configuration, including every adapter-specific field.
+const sourceTypes = {
+  github: true,
+  gitee: true,
+  hmac: true,
+  qq: true,
+  feishu: true,
+  agent: true,
+  custom: true,
+  url: true,
+} satisfies Record<Source['adapter'], true>;
+export const sourceAdapters = Object.freeze(Object.keys(sourceTypes));
 export type Subscription = ExternalRegistry['subscriptions'][number];
 export type Job = { id: string; revision: number; slot: string; run?: string; issue?: string; done?: true };
 
+// Check structured credential fields as well as the ordinary text screen.
+export function sensitiveJson(text: string) {
+  if (!text.startsWith('{') && !text.startsWith('[')) return false;
+  try {
+    return sensitiveFields(JSON.parse(text));
+  } catch {
+    return /"(?:password|authorization|(?:access[_-]?|refresh[_-]?)?token|secret|app[_-]?secret|api[_-]?key|cookie)"\s*:/i.test(
+      text,
+    );
+  }
+}
+function sensitiveFields(data: unknown): boolean {
+  if (!data || typeof data !== 'object') return false;
+  return Object.entries(data).some(
+    ([k, v]) =>
+      /^(?:password|authorization|(?:access[_-]?|refresh[_-]?)?token|secret|app[_-]?secret|api[_-]?key|cookie)$/i.test(
+        k,
+      ) || sensitiveFields(v),
+  );
+}
 // Provider is a user-defined routing key. Classify the actual adapter, including
 // custom signed relays with an explicit channel kind, never a name or a slug.
 export function sourceCategory(
@@ -148,6 +181,7 @@ export function externalSnapshot(
 }
 // An old approval contains neither this descriptor nor access to the archive.
 export type ExternalRecords = ReturnType<typeof externalSnapshot> & {
+  delegation?: 'create-v1';
   archive?: { project: string; trust: number; workerOnly: boolean; head: number };
 };
 export type EventSearch = {

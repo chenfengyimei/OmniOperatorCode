@@ -1495,3 +1495,7 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 ### 项目预算与审批金额显示
 
 [O10-BF](../acceptance/OPTIMIZATION.md#o10-bf-项目预算与审批金额显示) 工作台使用项目费率估算，实际费用以供应商账单为准。模型用量为本机脚本回报，未调用付费模型，未进行整日持续运行或新版三平台安装验证。
+
+### Main 委托 Worker 创建外部信息源
+
+[O10-BG](../acceptance/OPTIMIZATION.md#o10-bg-main-委托-worker-创建外部信息源) 回归仍使用本机回环模型和拦截的供应商传输，没有真实 GitHub、Gitee、QQ、飞书或付费模型写入。真实外部平台签名、账号权限、网络中断和整日运行仍需专项取证。旧安装包不包含本次变更。

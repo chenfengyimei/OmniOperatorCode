@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
 import type { SessionDirectory, WebCommand } from '@omnioperator/wb-contracts';
+import { useEffect, useState } from 'react';
 import { key, NotSent, type Tools } from './channel.js';
 import { bindWrite, recoverIntent } from './intent.js';
 import { useOperationReceipt } from './receipt.js';
@@ -106,11 +106,17 @@ export function useSessionDirectory(
   }
   return {
     rows,
-    async linkedWorker(id: string, session: string, signal: AbortSignal) {
+    async eventRecipient(id: string | null, session: string, signal: AbortSignal) {
       // A subscription can create the continuation after the last sidebar
       // snapshot. Revalidate both identifiers on a single directory cursor.
       const current = await read(tools, signal, activity);
-      return current.workers.find((row) => row.id === id && row.linked === session && !row.recycled);
+      // A source assignment carries the receiving session. For subscriptions
+      // also require the exact directory ID that was recorded at delivery.
+      if (id === null && current.sessions.some((row) => row.id === session && row.family === 'direct'))
+        return session;
+      return current.workers.find(
+        (row) => (id === null || row.id === id) && row.linked === session && !row.recycled,
+      );
     },
     failed,
     receipt,

@@ -520,15 +520,17 @@ export function board(db: Journal, p: ProductProject, q: Query) {
   });
   const edge = (source: Node | null, target: Node, edge: Edge['edge']) =>
     edges.push({ source, target, edge });
-  const root = node('run', run.id, summary.state, summary.mode === 'work' ? 'worker' : 'main', {
+  const sourceTask = !!db.get<{ sourceParent?: string }>('binding', run.id)?.sourceParent;
+  const root = node('run', run.id, summary.state, summary.mode === 'work' || sourceTask ? 'worker' : 'main', {
     updated: summary.updated,
     block: summary.block,
     proof: summary.proofs ? 'observed' : 'missing',
   });
   const approval = db.get<ProductApproval>('approval', run.id);
   if (info) {
-    const context = node('context', run.session, 'observed', 'user');
-    edge(node('goal', run.session, 'observed', 'user'), context, 'context');
+    const requester = sourceTask ? 'main' : 'user';
+    const context = node('context', run.session, 'observed', requester);
+    edge(node('goal', run.session, 'observed', requester), context, 'context');
     edge(context, root, 'input');
   } else {
     edge(null, root, 'origin');

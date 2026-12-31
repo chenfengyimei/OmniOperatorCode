@@ -7,9 +7,9 @@ import {
 import { fault, privateText, requireThat, safeText } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { communityEvent, type ExternalHistory } from '@omnioperator/wb-contracts';
-import { sourceCategory, type Source, type Subscription } from './external-records.js';
 import { routeKey, sourceRow, subscriptions, validateRecipient } from './external-events.js';
 import type { Stored } from './external-history.js';
+import { type Source, type Subscription, sensitiveJson, sourceCategory } from './external-records.js';
 
 type Row = ExternalHistory['items'][number];
 export type Enqueue = (input: ProductInput, worker: boolean) => string;
@@ -60,25 +60,6 @@ export function excerpt(value: string) {
     return { content: '[内容已脱敏]', truncated: false };
   const points = Array.from(clean);
   return { content: points.slice(0, 24000).join(''), truncated: points.length > 24000 };
-}
-function sensitiveJson(text: string) {
-  if (!text.startsWith('{') && !text.startsWith('[')) return false;
-  try {
-    return sensitiveFields(JSON.parse(text));
-  } catch {
-    return /"(?:password|authorization|(?:access[_-]?|refresh[_-]?)?token|secret|app[_-]?secret|api[_-]?key|cookie)"\s*:/i.test(
-      text,
-    );
-  }
-}
-function sensitiveFields(data: unknown): boolean {
-  if (!data || typeof data !== 'object') return false;
-  return Object.entries(data).some(
-    ([k, v]) =>
-      /^(?:password|authorization|(?:access[_-]?|refresh[_-]?)?token|secret|app[_-]?secret|api[_-]?key|cookie)$/i.test(
-        k,
-      ) || sensitiveFields(v),
-  );
 }
 // Never treat a user-defined webhook with a provider-looking name as the
 // built-in repository adapter. Validate even the trusted local IPC path.

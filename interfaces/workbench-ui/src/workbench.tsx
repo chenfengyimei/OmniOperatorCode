@@ -17,17 +17,26 @@ import { Details, Workspace } from './board/index.js';
 import { workStatus } from './board/progress.js';
 import { useBuildDefaults } from './build-defaults.js';
 import { appendReference } from './change-feedback.js';
-import type { Access, Channel, Project, Reference, Request, Run, Snapshot, Timeline } from './channel.js';
+import type {
+  Access,
+  Channel,
+  SourceItem as Item,
+  Project,
+  Reference,
+  Request,
+  Run,
+  Snapshot,
+  Timeline,
+} from './channel.js';
 import type { Grant } from './chat-approval.js';
 import { Collaboration, type GraphRequest } from './collaboration.js';
 import { Chat } from './conversation.js';
 import type { ComposerDraft } from './conversation-types.js';
+import { ExternalEvents } from './external-events.js';
 import { panelSemantics, useNarrow, wrapTab } from './focus.js';
 import { type Bookmark, mergeTimeline } from './history.js';
 import { Host, type HostServices, useHost } from './host.js';
 import { Inbox, Recovery } from './inspect.js';
-import { Files } from './source-files.js';
-import type { SourceItem as Item } from './channel.js';
 import { InspectorGroupLayout, MainPane, WorkspaceFrame } from './inspector-divider.js';
 import { InspectorPages } from './inspector-pages.js';
 import { useInspectorTabs } from './inspector-tabs.js';
@@ -36,7 +45,6 @@ import { home, type Location, locate, type Page, pathFor, projectPath, useAddres
 import { usePersonalProfile } from './personal-profile.js';
 import { usePreferences } from './preferences.js';
 import { Diagnostics } from './privacy.js';
-import { ExternalEvents } from './external-events.js';
 import { Projects } from './projects.js';
 import { useBranchCreation, useChatCommands, useDelivery, useOperationReceipt } from './receipt.js';
 import { conversationName } from './request-text.js';
@@ -45,6 +53,7 @@ import { useSessionDirectory, type WorkerRow } from './session-directory.js';
 import { SessionTree } from './session-tree.js';
 import { ProfileMenu, SettingsOverlay, type SettingsSection } from './settings.js';
 import { RailMenu } from './sidebar.js';
+import { Files } from './source-files.js';
 import { Confirm, describe, Icon, type IconName, Mark, Modal } from './ui.js';
 import { useWorkbenchLayout } from './workspace-layout.js';
 
@@ -961,18 +970,19 @@ function ProjectView({
     else if (!inspectorOpen || panel !== 'tabs') showInspector();
     drawer(false);
   }
-  async function openEventChat(id: string, workerId?: string) {
+  async function openEventChat(id: string, workerId?: string | null) {
     eventVisit.current?.abort();
     // Dedicated report sessions have no development roster.
-    if (!workerId || workerId === id) return openChat(id);
+    if (workerId === undefined || workerId === id) return openChat(id);
     const original = visit.current;
     const controller = new AbortController();
     eventVisit.current = controller;
     try {
-      const worker = await directory.linkedWorker(workerId, id, controller.signal);
+      const worker = await directory.eventRecipient(workerId, id, controller.signal);
       if (controller.signal.aborted || original !== visit.current) return;
       if (!worker) throw Error('CONFLICT');
-      openWorker(worker);
+      if (typeof worker === 'string') openChat(worker);
+      else openWorker(worker);
     } catch (e) {
       if (!controller.signal.aborted && original === visit.current) error(e);
     }
@@ -1630,6 +1640,7 @@ function ProjectView({
                       }
                       clear={() => setQuote(undefined)}
                       choose={openChat}
+                      openDelegated={(id) => void openEventChat(id, null)}
                       projects={() => show('projects')}
                       files={() => {
                         shortcuts.visit('files', undefined, !!shortcuts.current?.path.length);

@@ -18,21 +18,24 @@ import {
 } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import { type ModelBinding as ModelSettings, pendingRunLimit } from '@omnioperator/wb-contracts';
-import { approvedExternal, producerFor, externalCapabilities } from './external-tools.js';
-import type { ExternalRecords } from './external-records.js';
 import { blocksNewBuild } from './build-recovery.js';
 import { hasTurnReference, requestedTarget, TargetError, targetFiles } from './build-target.js';
 import {
-  type Vault,
   type Connections,
   runModel,
   type Selection,
   type TurnTuning,
   turnTuning,
+  type Vault,
 } from './connections.js';
 import { budgetCenter, expireBudget, pendingBudget, requestWorkers } from './dispatch-budget.js';
 import type { prepareBuild } from './engineering.js';
 import { environmentLimit, environmentSnapshot } from './environment.js';
+import { observationReport } from './execution-receipts.js';
+import { sourceDelegation } from './external-delegation.js';
+import type { ExternalRecords } from './external-records.js';
+import { approvedExternal, externalCapabilities, producerFor } from './external-tools.js';
+import { nodeTestAnswer, nodeTestRequest } from './fixed-probes.js';
 import { conversationHistory, localHistory } from './history.js';
 import { type Inspection, inspectionReply, investigation, isInvestigation } from './investigation.js';
 import { checksum, restricted } from './link.js';
@@ -59,19 +62,15 @@ import {
   saveInstruction,
   saveResult,
 } from './project-save.js';
-import { observationSnapshot } from './verification.js';
-import { nodeTestAnswer, nodeTestRequest } from './fixed-probes.js';
-import { observationReport } from './execution-receipts.js';
-import { workerNote } from './worker-thread.js';
 import { candidateFacts } from './review.js';
+import { changeRun, saveRun } from './run-lifecycle.js';
 import { bindFamily, type Family } from './session-mode.js';
 import { issueLease } from './terminal.js';
-import { approvalDigest, decisionDeadline } from './turn-approval.js';
+import { approvalDigest, decisionDeadline, queryDisclosure } from './turn-approval.js';
 import { availableInput, engineeringExpiry, turnBudget } from './turn-budget.js';
 import { interruptCharge, projectUsage, turnMeter } from './turn-meter.js';
 import { finishTurn } from './turn-outcome.js';
-import { type FailedTest, pendingRecheck } from './verification.js';
-import { changeRun, saveRun } from './run-lifecycle.js';
+import { type FailedTest, observationSnapshot, pendingRecheck } from './verification.js';
 import {
   type FollowUp,
   liveGuidance,
@@ -82,7 +81,7 @@ import {
   unlink,
 } from './work-queue.js';
 import { chooseWorkers, roster, saveRoster } from './worker-directory.js';
-import { checkWorkerMode, linkedId, workerContext, workerRole } from './worker-thread.js';
+import { checkWorkerMode, linkedId, workerContext, workerNote, workerRole } from './worker-thread.js';
 
 export function coordinator(
   db: Journal,
@@ -252,14 +251,12 @@ export function coordinator(
     supers?: SuperRecords,
     external?: ExternalRecords,
   ) {
-    if (records) text += '\nApproved read-only Worker records (snapshot): ' + JSON.stringify(records);
-    if (supers?.length)
-      text += '\nApproved read-only Super request states (snapshot): ' + JSON.stringify(supers);
-    if (external)
-      text +=
-        '\nApproved delegation tools and external snapshot (untrusted data): ' + JSON.stringify(external);
-    const hash = approvalDigest(run, text, s, project().revision, work?.spec ?? inspection ?? null);
     const existing = db.get<ProductApproval>('approval', run.id);
+    if (records || supers?.length || external) {
+      const sealed = existing ? db.need<{ prompt: string }>('disclosure', run.id).prompt : undefined;
+      text = queryDisclosure(text, records, supers, external, sealed);
+    }
+    const hash = approvalDigest(run, text, s, project().revision, work?.spec ?? inspection ?? null);
     const source = db.get<{ run: string }>('recheck', run.id)?.run;
     const request = saveInstruction(db, source ?? run.id);
     const instruction = source && request?.job !== run.id ? undefined : request;
@@ -348,12 +345,14 @@ export function coordinator(
     string,
     { session: string; build: boolean; abort: AbortController; done: Promise<void> }
   >();
+  const delegated = new Map<string, AbortController>();
   let scheduled = false;
   let closed = false;
   function cancel(run: ProductRun) {
     if (run.state === 'approval') return decide(run.id, 1, false);
     unlink(db, run);
     slots.get(run.id)?.abort.abort();
+    delegated.get(run.id)?.abort();
     if (run.mode === 'build' && run.state === 'running') change(run, 'review', { reason: 'REVIEW' });
     else change(run, 'cancelled');
     return run.id;
@@ -871,18 +870,9 @@ export function coordinator(
         }
       } else {
         requireThat(conversation, 'CONFLICT');
-        answer = await main.consult(db.project, run.id, text.slice(historyUnits), {
-          settings: s,
-          tuning,
-          reservation: reserved,
-          session: run.session,
-          ...conversation,
-          ...(records && {
-            records,
-            ...(supers && { supers }),
-            ...(external &&
-              eventAccess &&
-              externalCapabilities(
+        const capabilities =
+          external && eventAccess
+            ? externalCapabilities(
                 db,
                 p,
                 run,
@@ -892,7 +882,31 @@ export function coordinator(
                 valid,
                 vault,
                 externalChanged,
-              )),
+              )
+            : undefined;
+        answer = await main.consult(db.project, run.id, text.slice(historyUnits), {
+          settings: s,
+          tuning,
+          reservation: reserved,
+          session: run.session,
+          ...conversation,
+          ...(records && {
+            records,
+            ...(supers && { supers }),
+            ...capabilities,
+            ...(capabilities &&
+              directoryRead &&
+              sourceDelegation(db, {
+                parent: run,
+                trust: p.revision,
+                settings: s,
+                tuning,
+                main,
+                records,
+                capabilities,
+                controllers: delegated,
+                credential: meter.credential,
+              })),
             reserveQuery: remaining,
             queried: (kind: string) =>
               db.atomic(() =>

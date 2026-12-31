@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { createGitHubWebhookAdapter } from '@omnioperator/product-daemon/webhook-v1';
@@ -15,6 +15,7 @@ import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { startWeb } from '@omnioperator/web-gateway';
 import { chromium } from 'playwright-core';
 import { launchDocument } from '../services/web/dist/desktop.js';
+import { delegatedResponse, exerciseApproval, exerciseDelegation } from './web-source-delegation.mjs';
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'web-events-')));
 const path = join(base, 'project'),
@@ -38,7 +39,9 @@ const model = createServer(async (req, res) => {
   let delta;
   try {
     const steps = payload.messages.filter((m) => m.role === 'tool').map((m) => JSON.parse(m.content));
-    if (raw.includes('查找存档里最早的留言')) {
+    const assignment = delegatedResponse(payload, steps, tool);
+    if (assignment) delta = assignment;
+    else if (raw.includes('查找存档里最早的留言')) {
       const query = '订阅之前';
       assert(payload.tools.some((t) => t.function.name === 'list_external_events'));
       if (!steps.length) delta = tool('list_external_events', { query }, 0);
@@ -165,6 +168,10 @@ try {
     creations = 0;
   await page.route('**/workbench/v1', async (route) => {
     const { body } = route.request().postDataJSON();
+    if (body.action === 'decide' && body.decision !== 'reject') {
+      errors.push('Unexpected model approval');
+      return route.abort();
+    }
     if (body.action === 'externalEvents' && body.after) olderPageReads++;
     if (body.action === 'externalSourceSave' && !body.id) {
       creations++;
@@ -480,6 +487,9 @@ try {
   await button('社区协作', events).click();
   assert.equal(await topic.inputValue(), '');
   assert.equal(received.length, 11);
+  await exerciseDelegation(page, call, button, capture);
+  await exerciseApproval(page, call, button, capture);
+  assert.equal(received.length, 17);
   assert.deepEqual(errors, []);
   console.log(
     'External events browser: Super tools, subscription, dedicated Worker, inbox, chat, manual CRUD, reload, repository events, narrow layout. Local SSE only.',

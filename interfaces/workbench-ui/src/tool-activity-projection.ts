@@ -1,7 +1,7 @@
 import type { DevelopmentTeam, WorkerThread } from '@omnioperator/wb-contracts';
+import { pairOperations } from '@omnioperator/workbench-client';
 import type { Timeline } from './channel.js';
 import { assignmentText } from './request-text.ts';
-import { pairOperations } from '@omnioperator/workbench-client';
 
 export type Tool = WorkerThread['calls'][number]['name'];
 export type Events = Timeline['events'];
@@ -46,6 +46,24 @@ const queries = {
     'Listed events',
     '核对消息和投递状态。',
     'Checked message delivery.',
+  ],
+  'main.external-assigned': [
+    '委托 Worker 配置信息源',
+    'Assigned source setup to a Worker',
+    'Worker 正在按本次委托准备渠道配置。',
+    'The Worker received this source configuration request.',
+  ],
+  'main.external-delegate': [
+    '收到 Worker 的创建回执',
+    'Received the Worker’s creation receipt',
+    '已保存信息源。接收状态和订阅关系可在外部委托事件中查看。',
+    'The source was saved. Check credentials, activation and subscriptions in External events.',
+  ],
+  'main.external-failed': [
+    '未取得信息源创建回执',
+    'No source creation receipt',
+    '可在外部委托事件中核对已有来源。',
+    'Check the existing sources in External events.',
   ],
   'main.external-manage': [
     '管理外部委托',
@@ -227,11 +245,14 @@ export function mainRows(trace: Trace | undefined, events: Events, en: boolean, 
   for (const event of events) {
     if (mainQuery(event.kind)) {
       const copy = queries[event.kind];
+      const assignment = event.kind === 'main.external-assigned';
+      if (assignment) sent++;
+      if (event.kind === 'main.external-delegate') received++;
       rows.push({
         key: 'query-' + event.sequence,
-        icon: 'search',
+        icon: assignment ? 'person' : event.kind === 'main.external-delegate' ? 'chat' : 'search',
         at: event.at,
-        title: copy[en ? 1 : 0],
+        title: copy[en ? 1 : 0] + (assignment && event.subject ? ' · ' + event.subject.slice(0, 8) : ''),
         detail: copy[en ? 3 : 2],
       });
       continue;

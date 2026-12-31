@@ -311,7 +311,14 @@ function createMain(projectId: string, reservation = 16384, accountingWindow = r
         (!r.tools.length ||
           (!!directory &&
             JSON.stringify(r.tools) ===
-              JSON.stringify(offeredQueries(!!current.external, !!current.role, !!current.manageExternal)))),
+              JSON.stringify(
+                offeredQueries(
+                  !!current.external,
+                  !!current.role,
+                  !!current.manageExternal,
+                  !!current.delegateExternal,
+                ),
+              ))),
     });
     return {
       id,
@@ -339,14 +346,18 @@ function createMain(projectId: string, reservation = 16384, accountingWindow = r
         ...gate,
         async decide(request, inner, delta) {
           try {
-            // Queries and scoped event operations stay inside the host. No CP port,
-            // dispatch capability, or mutable project handle reaches this loop.
+            // Keep queries and scoped assignments inside the host. No CP port or journal reaches the model.
             if (directory && current.context) {
+              const delegate = current.delegateExternal;
               const result = await queryDiscussion(request, directory, current.context, {
                 supers: current.supers,
                 external: current.external,
                 worker: !!current.role,
                 ...(current.manageExternal ? { manageExternal: current.manageExternal } : {}),
+                ...(delegate && {
+                  delegate: (input: Record<string, unknown>) =>
+                    delegate(input, AbortSignal.any([inner, signal])),
+                }),
                 queried: current.queried,
                 reserve: current.reserveQuery,
                 decide: (prepared) => {

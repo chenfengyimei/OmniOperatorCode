@@ -1,25 +1,25 @@
+import { engineeringMode, type modes as modeChoices, modeInfo } from '@omnioperator/workbench-client';
 import { useLayoutEffect, useState } from 'react';
 import { AutomaticBuildDelivery } from './automatic-delivery.js';
 import { isPlanReply, planDraft, questionFor, requestHeading } from './board/progress.js';
 import { defaultBuildText } from './build-preflight.js';
+import { Composer } from './composer.js';
+import { useComposerDraft } from './composer-draft.js';
+import { useComposerMenus } from './composer-menus.js';
+import { useComposerModel } from './composer-model.js';
+import { useComposerPreview } from './composer-preview.js';
+import { useComposerSend } from './composer-send.js';
+import { displayTurns } from './conversation-feed.js';
+import { Turn } from './conversation-turn.js';
+import type { ChatProps } from './conversation-types.js';
 import { useHistory } from './history.js';
-import { engineeringMode, type modes as modeChoices, modeInfo } from '@omnioperator/workbench-client';
+import { MessageTurn } from './message-turn.js';
 import { WorkingFolder } from './projects.js';
 import { ReplyResources } from './reply-resources.js';
 import type { Restore } from './resume-turn.js';
+import { BranchContext, MergedMessages, SessionActions } from './session-history.js';
 import { referenceStart } from './turn-recovery.js';
 import { Icon, Mark } from './ui.js';
-import type { ChatProps } from './conversation-types.js';
-import { MessageTurn } from './message-turn.js';
-import { MergedMessages, BranchContext, SessionActions } from './session-history.js';
-import { Turn } from './conversation-turn.js';
-import { useComposerDraft } from './composer-draft.js';
-import { useComposerModel } from './composer-model.js';
-import { useComposerMenus } from './composer-menus.js';
-import { useComposerPreview } from './composer-preview.js';
-import { useComposerSend } from './composer-send.js';
-import { Composer } from './composer.js';
-import { displayTurns } from './conversation-feed.js';
 
 export function Chat(props: ChatProps) {
   return (
@@ -261,6 +261,7 @@ function ChatBody(props: ChatProps) {
           {shown?.map((r) => (
             <Turn
               key={r.id}
+              {...(props.openDelegated && { openDelegated: props.openDelegated })}
               guidance={guidance.get(r.id)}
               waitingForBudget={headPage?.budgetRequest?.run === r.id}
               family={family}

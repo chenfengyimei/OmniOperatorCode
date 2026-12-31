@@ -154,6 +154,7 @@ export function TurnApproval({
   );
   const roots = Array.isArray(details?.['createRoots']) ? details['createRoots'] : [];
 
+  const context = row.prompt.slice(0, scope.approval?.contextUnits ?? 0);
   const includesReference = /\[(Source|Diff) reference /i.test(row.prompt);
   const count = format(Array.from(row.prompt).length);
   return (
@@ -223,6 +224,14 @@ export function TurnApproval({
               </span>
             )}
             <span> · {scope.model?.origin}</span>
+            {context.includes('Approved delegation tools and external snapshot') &&
+              context.includes('"delegation":"create-v1"') && (
+                <p>
+                  {en
+                    ? 'Main can manage sources and subscriptions. Each delegated setup uses a separate Worker request to this model and counts toward project usage.'
+                    : 'Main 可管理信息源和订阅。每次委托 Worker 配置都会单独请求当前模型，计入项目用量。'}
+                </p>
+              )}
             <p>
               {en ? `Request · ${count} characters` : `请求正文 ${count} 字符`}
               {inspect

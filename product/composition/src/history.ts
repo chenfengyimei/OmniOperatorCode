@@ -2,18 +2,24 @@ import type { Conversation, ProductInput, ProductRun } from '@omnioperator/pd-co
 import { validate } from '@omnioperator/pd-contracts';
 import { cleanText, pageLimit, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import type { Exchange } from './model-context.js';
 import { buildAnswer } from './main-report.js';
-import { mergedRefs } from './session-merge.js';
+import type { Exchange } from './model-context.js';
 import { saveResult } from './project-save.js';
+import { mergedRefs } from './session-merge.js';
 import { observationView } from './verification.js';
 
 // The caller owns the command transaction, including any branch or Worker binding.
-export function createConversation(db: Journal, trust: number, title: string, parent?: string) {
+export function createConversation(
+  db: Journal,
+  trust: number,
+  title: string | ((id: string) => string),
+  parent?: string,
+) {
+  const id = db.id();
   const c = validate('pd08', {
     project: db.project,
-    id: db.id(),
-    title: cleanText(title),
+    id,
+    title: cleanText(typeof title === 'string' ? title : title(id)),
     revision: 1,
     state: 'open',
     created: db.now(),
