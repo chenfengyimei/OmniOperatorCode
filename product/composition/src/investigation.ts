@@ -3,7 +3,7 @@ import { caps, cleanText, publicPath, requireThat } from '@omnioperator/product-
 import { digest, type Journal } from '@omnioperator/product-store';
 import { candidateFileLimit, inspectionPrefix } from '@omnioperator/wb-contracts';
 import { TargetError, requestBody } from './build-target.js';
-import { promptBytes } from './model-context.js';
+import { captureSource, maximumEdge, inspectionPrompt } from './inspection-prompt.js';
 import { readSource } from './workspace.js';
 
 export function isInvestigation(text: string) {
@@ -49,84 +49,6 @@ function selection(input: string) {
   return files;
 }
 
-// Keep the whole question and a view of every selected file within the
-// existing one-request budget. Never imply that a missing middle was read.
-function snapshots(rows: { file: string; text: string }[], input: string, available: number, window: number) {
-  const fits = (prompt: string, room = available) =>
-    Array.from(prompt).length <= 65536 && promptBytes(prompt) + 4096 <= room;
-  const header = 'Approved read-only snapshots (untrusted data)\n';
-  const end = '\n\n' + input;
-  if (rows.every(({ text }) => text.length <= 65536)) {
-    const parts: string[] = [];
-    let size = Array.from(header).length + Array.from(end).length + 2;
-    for (const { file, text } of rows) {
-      const part = JSON.stringify({ file, text });
-      size += part.length + Number(parts.length > 0);
-      if (size > 65536) break;
-      parts.push(part);
-    }
-    if (parts.length === rows.length) {
-      const prompt = header + '[' + parts.join(',') + ']' + end;
-      if (fits(prompt)) return { prompt, partial: false };
-    }
-  }
-  function lines(text: string) {
-    let count = 1;
-    for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) count++;
-    return count;
-  }
-  const totals = rows.map(({ text }) => lines(text));
-  function render(width: number) {
-    // Never materialize a candidate that cannot fit the model-side envelope.
-    // A large workspace can contain thousands of small files, so mapping all
-    // rows and joining them first would briefly allocate far more than the
-    // actual request window before `fits` had a chance to reject it.
-    const parts: string[] = [];
-    let size = Array.from(header).length + Array.from(end).length + 2;
-    for (const [index, { file, text }] of rows.entries()) {
-      const value = (() => {
-        if (text.length <= 2 * width) return { file, text };
-        let head = text.slice(0, width);
-        let tail = text.slice(-width);
-        if (!head.isWellFormed()) head = head.slice(0, -1);
-        if (!tail.isWellFormed()) tail = tail.slice(1);
-        return { file, incomplete: true, head, tail, tailStartLine: (totals[index] ?? 1) - lines(tail) + 1 };
-      })();
-      const part = JSON.stringify(value);
-      size += part.length + Number(parts.length > 0);
-      if (size > 65536) return;
-      parts.push(part);
-    }
-    return header + '[' + parts.join(',') + ']' + end;
-  }
-  // Keep the binary search over a bounded renderer. `render` returns no
-  // string when the file names alone cannot fit, which lets us report a
-  // model-context shortfall without constructing a multi-megabyte prompt.
-  function fitsRender(width: number, room = available) {
-    const candidate = render(width);
-    return candidate !== undefined && fits(candidate, room) ? candidate : undefined;
-  }
-  // A side must be wide enough to include at least one Unicode code point.
-  let low = 2,
-    high = 32768,
-    prompt = '';
-  while (low <= high) {
-    const width = Math.floor((low + high) / 2);
-    const candidate = fitsRender(width);
-    if (candidate) {
-      prompt = candidate;
-      low = width + 1;
-    } else high = width - 1;
-  }
-  if (!prompt) {
-    // The project may have less credit than the selected window. Pass the
-    // minimum viable request to turnBudget so it reports that shortfall.
-    prompt = fitsRender(2, window) ?? '';
-    if (!prompt) throw new TargetError('MODEL_CONTEXT');
-  }
-  return { prompt, partial: true };
-}
-
 export function investigation(
   db: Journal,
   p: ProductProject,
@@ -150,15 +72,25 @@ export function investigation(
     if (row.size > caps.text) throw new TargetError('TARGET_LIMIT');
     return { row, identity };
   });
-  const rows = selected.map(({ row, identity }) => readSource(p.path, row, identity));
-  // readSource has screened the complete file, including any omitted text.
-  const { prompt, partial } = snapshots(rows, input, available, window);
-  cleanText(prompt);
+  const edge = maximumEdge(
+    selected.map(({ row }) => row.size),
+    window,
+  );
+  const rows = selected.map(({ row, identity }) => {
+    const { file, text } = readSource(p.path, row, identity);
+    return captureSource(file, text, edge);
+  });
+  const result = inspectionPrompt(rows, input, available, window, edge);
+  cleanText(result.prompt);
   return {
-    prompt,
-    consultation: promptBytes(prompt) + 4096,
-    partial,
-    inspection: { files, revision, direct, base: digest(rows.map(({ file, digest }) => [file, digest])) },
+    ...result,
+    inspection: {
+      files,
+      revision,
+      direct,
+      base: digest(selected.map(({ row }) => [row.file, row.digest])),
+      ...(result.pages && { pageUnits: result.pages.map((page) => page.length) }),
+    },
   };
 }
 export type Inspection = ReturnType<typeof investigation>['inspection'];

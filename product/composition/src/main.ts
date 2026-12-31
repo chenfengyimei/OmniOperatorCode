@@ -231,6 +231,7 @@ export function engineeringSource(
 
 function createMain(projectId: string, reservation = 16384, accountingWindow = reservation, rate = 0) {
   type Invocation = Consultation & {
+    snapshots?: { pages: readonly string[]; input: string };
     settings: ModelSettings;
     tuning?: TurnTuning;
     context?: PromptContext;
@@ -357,6 +358,21 @@ function createMain(projectId: string, reservation = 16384, accountingWindow = r
               delta?.(result.message.content);
               return result;
             }
+            if (current.snapshots) {
+              const last = request.messages.at(-1);
+              requireThat(
+                current.inspect &&
+                  current.context &&
+                  !current.context.history.length &&
+                  !request.tools.length &&
+                  last?.role === 'user' &&
+                  last.content === current.snapshots.input,
+                'DENIED',
+              );
+              const pages = current.snapshots.pages.map((content) => ({ role: 'user' as const, content }));
+              request = { ...request, messages: [...request.messages.slice(0, -1), ...pages, last] };
+              checkTurnMessages(request);
+            }
             if (current.context) {
               const prepared = attachHistory(request, current.context, 'main', consultationFloor);
               removed = prepared.removed;
@@ -417,8 +433,17 @@ function createMain(projectId: string, reservation = 16384, accountingWindow = r
       await host.ready;
       requireThat(!active, 'CONFLICT');
       const room = Math.min(inv.tuning?.window ?? reservation, reservation);
-      const compact = promptBytes(JSON.stringify(text)) + consultationReserve > room;
-      const goal = bindObjective(text, compact ? 'reference' : 'auto');
+      const compact = !!inv.snapshots || promptBytes(JSON.stringify(text)) + consultationReserve > room;
+      // Only split the exact disclosure verified by runs. The model sees
+      // every page in order and the intact question in the final message.
+      if (inv.snapshots)
+        requireThat(
+          inv.inspect &&
+            inv.snapshots.pages.length &&
+            [...inv.snapshots.pages, inv.snapshots.input].join('\n\n') === text,
+          'DENIED',
+        );
+      const goal = bindObjective(inv.snapshots?.input ?? text, compact ? 'reference' : 'auto');
       active = { ...inv, goal, contacted: false };
       try {
         const answer = await client.submit(key, { kind: 'consult', text: goal.reference });

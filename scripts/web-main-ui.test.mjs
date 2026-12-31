@@ -457,7 +457,9 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
         groupReply = '登录和支付两个模块的版本号都改为 2。';
       }
     } else assert.match(body.messages[0].content, /directly in Markdown/);
-    const inspect = body.messages[0].content.includes('approved read-only file snapshots');
+    const inspect = body.messages.some(
+      (m) => m.role === 'user' && m.content.includes('Approved read-only snapshots (untrusted data)'),
+    );
     const follow = data.includes(workerQuestion);
     const progress =
       (data.includes(progressQuestion) && body.messages[0].content.includes('Current work')) ||
@@ -487,6 +489,8 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       assert(!data.includes('仅新建 rain.txt'));
       assert.equal(++calls, 3);
     } else if (inspect) {
+      assert.match(body.messages[0].content, /approved read-only file snapshots/);
+      assert(!body.tools?.length);
       assert(data.includes(inspectText) && data.includes('Original page') && data.includes('清晨屋檐滴答。'));
       assert(!data.includes(summary) && !data.includes(note));
       assert.equal(++calls, 2);

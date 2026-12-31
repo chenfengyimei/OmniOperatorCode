@@ -522,6 +522,7 @@ export function coordinator(
           ...(incoming && { incoming: true as const }),
           ...(producer && { reportSource: { attached: producer.attached } }),
           ...(readOnly && { inspect: true as const }),
+          ...(readOnly?.pages && { snapshots: { pages: readOnly.pages, input: input.text } }),
         };
     const directoryRead = conversation?.discussion && !conversation.role && !readOnly && !incoming;
     const eventAccess = !!(

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { projectHost } from '@omnioperator/product-host';
 import { projectModel } from '@omnioperator/product-sdk/model-v1';
@@ -708,3 +708,156 @@ test('WB 1.30 restores the Super context limit, slider position and effort after
       vi.unstubAllGlobals();
     }
   }));
+
+test(
+  'one approved read-only request can use its full model window without dropping source or splitting Unicode',
+  () =>
+    lab(async ({ root, path, p, stop }) => {
+      await stop();
+      const host = projectHost(root, join(root, 'projects', p.id), p.info);
+      const requests: string[] = [];
+      vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+        expect(url.href).toBe('https://api.deepseek.com/v1/chat/completions');
+        requests.push(String(init.body));
+        return new Response(
+          [
+            { choices: [{ index: 0, delta: { content: '核实完成' }, finish_reason: 'stop' }] },
+            { choices: [], usage: { prompt_tokens: 51000, completion_tokens: 4 } },
+          ]
+            .map((row) => 'data: ' + JSON.stringify(row) + '\n\n')
+            .join('') + 'data: [DONE]\n\n',
+          { headers: { 'content-type': 'text/event-stream' } },
+        );
+      });
+      try {
+        const call = await openHost(host, p.id, p.info.revision);
+        const account = await call<Saved>({ ...configure(), provider: 'deepseek', model: 'deepseek-flash' });
+        const source =
+          '// FIRST\n' +
+          '// 每行有引号 " 🌳 和反斜杠 \\\n'.repeat(5400) +
+          '// KEEP THE MIDDLE\n' +
+          'z'.repeat(150000) +
+          '\n// LAST';
+        const unicode = '// ' + '🌳'.repeat(34000);
+        writeFileSync(join(path, 'tree.js'), unicode);
+        writeFileSync(join(path, 'large.js'), source);
+        writeFileSync(join(path, 'tiny.js'), 'export const tiny = 123;');
+        writeFileSync(join(path, 'unrelated.js'), 'HIDDEN SOURCE');
+        await call({ action: 'scan', key: randomUUID() });
+        const cases = [
+          { mode: 'build', files: 'large.js、tiny.js', window: 1000000, partial: false },
+          { mode: 'work', files: 'tree.js', window: 300000, partial: false },
+          { mode: 'work', files: 'large.js、tiny.js', window: 180000, partial: true },
+        ] as const;
+        for (const [i, item] of cases.entries()) {
+          const chat = await call<Saved>({ action: 'create', title: 'Read ' + i, key: randomUUID() });
+          const text = '只读分析 ' + item.files + '，解释最后一行';
+          const scope = {
+            mode: item.mode,
+            text,
+            binding: {
+              revision: account.revision,
+              connection: account.id,
+              model: 'deepseek-flash',
+              contextWindow: item.window,
+            },
+          };
+          const preview = await call<{ tokens: number }>({ action: 'turnPreview', ...scope });
+          expect(preview).toMatchObject({ issue: 'none', requests: 1, tools: 0 });
+          const run = await call<Saved>({
+            action: 'submit',
+            key: randomUUID(),
+            session: chat.id,
+            revision: chat.revision,
+            ...scope,
+          });
+          const ticket = await vi.waitFor(
+            async () => {
+              const { items } = await call<{ items: (Saved & { digest: string })[] }>({
+                action: 'inbox',
+                after: 0,
+                watermark: 0,
+              });
+              expect(items[0]?.id).toBe(run.id);
+              return items[0];
+            },
+            { timeout: 5000 },
+          );
+          if (!ticket) throw Error('missing disclosure');
+          expect(requests).toHaveLength(i);
+          await call({
+            action: 'decide',
+            approval: run.id,
+            key: randomUUID(),
+            decision: 'approve',
+            revision: ticket.revision,
+            digest: ticket.digest,
+          });
+          const result = await vi.waitFor(
+            async () => {
+              const { items } = await call<{ items: { state: string; answer: string; reason?: string }[] }>({
+                action: 'thread',
+                session: chat.id,
+                after: 0,
+                watermark: 0,
+              });
+              expect(items[0]).toMatchObject({ state: 'completed' });
+              return items[0];
+            },
+            { timeout: 6000 },
+          );
+          expect(requests).toHaveLength(i + 1);
+          expect(result?.answer.includes('未检查省略的内容')).toBe(item.partial);
+          const raw = requests[i] ?? '';
+          const wire = JSON.parse(raw);
+          expect(wire.tools ?? []).toEqual([]);
+          const messages = wire.messages
+            .filter((m: { role: string }) => m.role === 'user')
+            .map((m: { content: string }) => m.content) as string[];
+          const joined = messages.join('\n');
+          expect(joined.endsWith(text)).toBe(true);
+          expect(joined.includes('HIDDEN SOURCE')).toBe(false);
+          expect(messages.every((m) => m.isWellFormed() && Array.from(m).length <= 65536)).toBe(true);
+          expect(Buffer.byteLength(raw) + wire.max_tokens).toBeLessThanOrEqual(preview.tokens);
+          expect(preview.tokens).toBeLessThanOrEqual(item.window);
+          if (item.files === 'tree.js') {
+            expect(messages).toHaveLength(1);
+            expect(joined.includes(unicode)).toBe(true);
+          } else {
+            expect(messages.length).toBeGreaterThan(1);
+            expect(joined.includes('export const tiny = 123;')).toBe(true);
+            expect(joined.includes('// FIRST')).toBe(true);
+            expect(joined.includes('// LAST')).toBe(true);
+            expect(joined.includes('KEEP THE MIDDLE')).toBe(!item.partial);
+            expect(messages.at(-1)).toBe(text);
+            const rows = messages
+              .slice(0, -1)
+              .flatMap((m) => JSON.parse(m.slice(m.indexOf('['))))
+              .filter((row) => row.file === 'large.js');
+            if (!item.partial) {
+              expect(rows.map((row) => row.text).join('') === source).toBe(true);
+            } else {
+              const head = rows
+                .filter((row) => row.section === 'head')
+                .map((row) => row.text)
+                .join('');
+              const tail = rows
+                .filter((row) => row.section === 'tail')
+                .map((row) => row.text)
+                .join('');
+              expect(rows.every((row) => row.incomplete === true)).toBe(true);
+              expect(head.length > 0 && source.startsWith(head)).toBe(true);
+              expect(tail.length > 0 && source.endsWith(tail)).toBe(true);
+              expect(rows.find((row) => row.section === 'tail').startLine).toBe(
+                source.slice(0, -tail.length).split('\n').length,
+              );
+            }
+          }
+        }
+      } finally {
+        await host.close();
+        vi.unstubAllGlobals();
+      }
+    }),
+  30000,
+);
