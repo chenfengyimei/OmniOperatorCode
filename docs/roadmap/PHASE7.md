@@ -10,6 +10,8 @@
 
 O10-AU [模型输出按上下文和剩余额度适配](../acceptance/OPTIMIZATION.md#o10-au-模型输出按上下文和剩余额度适配) 已在 `optimize` 完成。Main、工程 Worker、模块 Worker 和摘要请求先保留最低回复空间，再按实际输入、模型窗口和项目账本计算可用输出，避免 2,048/8,192 等旧固定值截断长程任务。项目 Token 与费用仍以 `0` 表示不限，所有显式上限和安全门禁继续有效。
 
+O10-AV [只读分析容量对齐](../acceptance/OPTIMIZATION.md#o10-av-只读分析容量对齐) 已在 `optimize` 完成。只读分析不再硬编码 8 个文件或 8 MiB 单文件上限，改用 WB 当前候选容量，长内容仍按上下文取首尾并明确标记不完整。
+
 N177、N182、N189 补验 [O10-AT Main 咨询与工程步骤时限](../acceptance/OPTIMIZATION.md#o10-at-main-咨询与工程步骤时限)。核对 OWA 咨询、工具等待、短时限和原键重放。
 
 N177、N182、N189 补验 [O10-AP Agent 外部事件历史读取](../acceptance/OPTIMIZATION.md#o10-ap-agent-外部事件历史读取)。在批准的历史范围查询已删除来源、无人订阅消息和跨页正文。

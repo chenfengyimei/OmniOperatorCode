@@ -74,8 +74,8 @@ const reasons: Record<string, [string, string]> = {
     'A file with this name already exists. Request an edit explicitly to change it.',
   ],
   TARGET_LIMIT: [
-    '请求超出本轮范围。只读分析最多选 8 个文件，每个文件不超过 8 MiB。创建文本时请指定 1 到 16,384 行。',
-    'The request exceeds this turn’s limits. Select up to 8 files of at most 8 MiB each for analysis, or specify 1 to 16,384 lines for text creation.',
+    '请求超出当前工程范围。只读分析受项目候选容量约束（最多 16,384 个文件、单文件 64 MiB、总计 512 MiB），长文件会按当前上下文取首尾。创建文本时请指定 1 到 16,384 行。',
+    'The request exceeds the project capacity. Read-only analysis follows the candidate capacity (up to 16,384 files, 64 MiB per file and 512 MiB total); long files are reduced to fit the current context. Text creation accepts 1 to 16,384 lines.',
   ],
   TARGET_MISMATCH: [
     '实际改动与指定文件不符。已拦截该结果，未写回项目。',

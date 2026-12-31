@@ -1256,6 +1256,8 @@ test('read-only Super selects all named files, never starts engineering and reop
       writeFileSync(join(path, 'a.js'), a);
       writeFileSync(join(path, 'b.js'), b);
       writeFileSync(join(path, 'c.js'), 'throw Error("unselected");');
+      const extra = Array.from({ length: 7 }, (_, i) => 'extra-' + i + '.js');
+      for (const file of extra) writeFileSync(join(path, file), 'export const extra = true;\n');
       const text = '只读分析 a.js、b.js 比较行为';
       const query = { action: 'turnPreview', mode: 'build', text, binding: { revision: 1 } } as const;
       await call({ action: 'scan', key: randomUUID() });
@@ -1282,6 +1284,17 @@ test('read-only Super selects all named files, never starts engineering and reop
         });
         expect(JSON.stringify(preview)).not.toContain('never execute');
       }
+      const many = await call({
+        ...query,
+        text: '只读分析 ' + ['a.js', 'b.js', ...extra].join('、') + ' 比较这些模块',
+      });
+      expect(many).toMatchObject({
+        kind: 'inspect',
+        issue: 'none',
+        files: ['a.js', 'b.js', ...extra],
+        writable: [],
+      });
+      const submittedText = '只读分析 ' + ['a.js', 'b.js', ...extra].join('、') + ' 比较这些模块';
       for (const prompt of [
         'a.js、absent.js',
         'a.js， ../b.js',
@@ -1313,6 +1326,7 @@ test('read-only Super selects all named files, never starts engineering and reop
         session: c.id,
         revision: c.revision,
         key: randomUUID(),
+        text: submittedText,
       } as const;
       const { id } = await call<{ id: string }>(submit);
       const run = p.run(id);
@@ -1325,7 +1339,7 @@ test('read-only Super selects all named files, never starts engineering and reop
         approval: { ...approval, mode: 'build' },
       });
       expect(await call({ action: 'inbox', after: 0, watermark: 0 })).toMatchObject({
-        items: [{ id, scope: { inspect: true, files: ['a.js', 'b.js'], writable: [] } }],
+        items: [{ id, scope: { inspect: true, files: ['a.js', 'b.js', ...extra], writable: [] } }],
       });
       expect(model.received).toHaveLength(0);
       await call({
@@ -1339,7 +1353,7 @@ test('read-only Super selects all named files, never starts engineering and reop
       const result = await run.result(AbortSignal.timeout(5000));
       expect(result).toMatchObject({
         state: 'completed',
-        answer: '回答内容\n\n只读分析了 a.js、b.js。未运行项目程序或写入文件。',
+        answer: '回答内容\n\n只读分析了 a.js、b.js、' + extra.join('、') + '。未运行项目程序或写入文件。',
       });
       const transmitted = model.received[0] ?? '';
       expect(transmitted).toContain('never execute');
@@ -1349,7 +1363,14 @@ test('read-only Super selects all named files, never starts engineering and reop
       const thread = { action: 'thread', session: c.id, after: 0, watermark: 0 } as const;
       const expected = {
         items: [
-          { id, state: 'completed', review: false, terminal: false, input: text, answer: result.answer },
+          {
+            id,
+            state: 'completed',
+            review: false,
+            terminal: false,
+            input: submittedText,
+            answer: result.answer,
+          },
         ],
       };
       expect(await call(thread)).toMatchObject(expected);
@@ -1369,6 +1390,7 @@ test('read-only Super selects all named files, never starts engineering and reop
         }
       }
       expect(model.received).toHaveLength(1);
+      for (const file of extra) unlinkSync(join(path, file));
       const db = openJournal(join(root, 'projects', p.id, 'product.sqlite'), p.id);
       try {
         for (const name of [

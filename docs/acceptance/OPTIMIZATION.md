@@ -1677,3 +1677,13 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - **默认与边界**　未提供 `outputFloor` 的普通 Runtime 保留完整输出预留语义。项目 Token 和费用 `0` 仍代表不限，供应商实际回报可以扩大同一笔预留。此改动没有改变模型自身窗口、隔离、授权、未知效果、工作区容量或显式正数预算。免费模型的输入或输出费率为零时按剩余窗口安全计算，不做除零。
 - **回归**　全仓 `pnpm run build` 通过。`pnpm exec vitest run tests/runtime tests/owa tests/web tests/product/store.test.ts tests/product/query-context.test.ts tests/product/recovery.test.ts tests/product/integration.test.ts tests/product/webhook.test.ts` 为 989 项通过、3 项跳过。`pnpm run test:web-main` 的 48 项、`test:web-modules`、`test:web-external`、`web:setup`、`web:smoke`、`test:web-arcs` 和 `app:journey --background` 均通过。浏览器和 Electron 场景使用本地回环/合成模型，未调用付费供应商。
 - **未测范围**　未进行真实 DeepSeek 计费、整日墙钟运行、物理断电以及 Windows、Linux 原生桌面安装包复验。RT10 的安全整数和持久化字节边界仍是物理保护，极端账本需要已结算续接或显式新的分段。
+
+## O10-AV 只读分析容量对齐
+
+2026-12-31，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。基于 `e39878c2` 的 `optimize` 工作树，见 [ADR-445](../decisions/README.md#adr-445-只读分析容量对齐)。
+
+- **问题与修复**　只读分析入口仍把文件列表限制为 8 个，界面错误文案还写成单文件 8 MiB。当前项目候选协议已经允许 16,384 个文件、单文件 64 MiB、总计 512 MiB，这个旧门槛会让跨模块调查在进入模型前直接 `TARGET_LIMIT`。选择器现在沿用 `candidateFileLimit`，重复路径使用集合检查，重复、越界和非法路径仍拒绝。快照装配继续按实际模型上下文裁剪，长文件只保留首尾并明确 `partial`，不会假装读过省略内容。
+- **用户提示**　`TARGET_LIMIT` 的中英文文案改为显示当前候选容量和长文件取首尾的行为，避免把旧的 8 文件/8 MiB 错误地当成系统能力。文件过多或总量超过候选容量仍由项目扫描和候选门禁拒绝，模型窗口不足时返回上下文错误。
+- **实现补强**　选择已建立文件索引映射，避免多文件调查对每个路径重复线性扫描。快照装配按 65,536 码点上界逐项生成，文件名本身无法容纳时直接返回 `MODEL_CONTEXT`，不会先构造不可发送的大字符串。只读回执在文件名清单过长时显示有界样本和总数，仍保留完整的签名文件集合。
+- **回归**　`pnpm run build` 通过。`pnpm exec vitest run tests/web/setup.test.ts` 为 27 项通过、1 项专用 NTFS 故障注入跳过，新增 9 文件只读分析从预览、审批、模型请求到两次重开和去重均覆盖，且不触发工程执行。`tests/web/setup.test.ts tests/web/contracts.test.ts tests/web/direct.test.ts tests/web/budget.test.ts` 为 242 项通过、1 项跳过。`pnpm run test:web-main` 为 48 项通过。格式、协议、文档和工作台检查随后复跑。
+- **未测范围**　未以 16,384 个真实文件构造一次模型请求，未进行真实供应商、Windows/Linux 原生桌面或整日扫描。候选总字节、模型上下文、授权和隔离边界仍然有效。
