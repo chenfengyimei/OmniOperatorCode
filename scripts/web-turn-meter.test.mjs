@@ -6,11 +6,17 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { openJournal } from '@omnioperator/product-store';
+import { defaults } from '@omnioperator/rt-budget';
 import { gateway } from '@omnioperator/rt-gateway';
 import { consult, engineeringSource } from '../product/composition/dist/main.js';
 import { interruptCharge, projectUsage, turnMeter } from '../product/composition/dist/turn-meter.js';
 import { projectReply } from '../services/web/dist/projection.js';
-import { turnBudget, availableInput } from '../product/composition/dist/turn-budget.js';
+import {
+  turnBudget,
+  availableInput,
+  diagnosticWallMs,
+  engineeringTimeouts,
+} from '../product/composition/dist/turn-budget.js';
 import { developerContext } from '../product/composition/dist/team-tasks.js';
 import { engineeringLimits } from '../product/composition/dist/build-budget.js';
 import { connections } from '../product/composition/dist/connections.js';
@@ -377,6 +383,14 @@ test('uncapped projects reserve real windows across concurrent Workers and keep 
   db.atomic(meter.finish);
   assert.deepEqual(projectUsage(db), { ...prior, requests: 11, tokens: 6230000, cost: 6385000 });
   assert.equal(turnBudget(settings, projectUsage(db), 'change', undefined, window).fits, true);
+});
+
+test('an engineering step can wait for a full isolated command receipt after model selection', () => {
+  const { limits } = engineeringLimits({ ...model, tokens: 0 });
+  assert.equal(limits.requestMs, defaults.requestMs);
+  assert.equal(limits.stepMs, defaults.stepMs);
+  assert.equal(limits.requestMs, engineeringTimeouts.requestMs);
+  assert(Math.min(limits.requestMs, limits.stepMs - 4 * 60_000) >= diagnosticWallMs);
 });
 
 test('rolling engineering allocations can fund multiple full windows without overflowing takeover budgets', () => {

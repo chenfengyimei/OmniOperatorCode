@@ -1,5 +1,6 @@
 import { developmentLimits } from '@omnioperator/cp-core';
 import type { ProductUsage } from '@omnioperator/pd-contracts';
+import { defaults } from '@omnioperator/rt-budget';
 import type { ModelBinding } from '@omnioperator/wb-contracts';
 
 // Both the RT10 run and the kernel identity are valid for at most one day.
@@ -34,10 +35,10 @@ export const guestTimeoutMs = bridgeTimeoutMs + 10000;
 export function bridgeWindow(now: number, project: number, ticket: number) {
   return Math.min(bridgeTimeoutMs, Math.max(0, Math.min(project, ticket) - now) + 5000);
 }
-// Only the development kernel opts into the longer P17 bound. A model
-// request and the command it selects can both consume time in one RT step.
+// RT uses requestMs for both model calls and pending tool receipts. The
+// decision and its tool still share one step, bounded by the assignment.
 export const diagnosticWallMs = developmentLimits.bashMs + 10_000;
-export const engineeringTimeouts = { stepMs: diagnosticWallMs + 210_000, requestMs: 180000 } as const;
+export const engineeringTimeouts = Object.freeze({ stepMs: defaults.stepMs, requestMs: defaults.requestMs });
 // Reservation sizes, never per-task spending limits.
 export const auxiliaryTokens = 20480;
 export const changeTokens = 262144;

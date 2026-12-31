@@ -1660,3 +1660,11 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - **项目与签名网关**　临时项目在本机回环服务上保持 1 条运行、1,023 条排队，重复提交返回原编号，额外提交被拒，取消后可补入。另一组以待批 Work 及 1,023 条长 Unicode 消息核对整队读取、末条移到首条、原键重放、旧序冲突、移除和原文读取。老客户端在 65 条时明确返回 `VERSION`。合约另验 1,024 和 1,025 条边界。
 - **工作台**　`pnpm run web:long-queue` 经本机 SDK 预置 1 条待批 Work 和 1,023 条排队消息，在 Chromium 实际打开会话、查看长消息全文、键盘排序和刷新。队列满时点击发送，页面明确说明原因并保留输入。移除一条后再次点击发送，新消息位于队尾。此用例使用测试装配的环境声明，未批准执行、未调用模型。`pnpm run web:setup` 验证新项目两个上限均为 0，余额显示「不限」。
 - **回归**　`pnpm run generate`、`build`、`typecheck`、`check:web`、`check:protocols`、`check:docs`、`check:arch`、`format:check`、`lint` 通过。Web 429 项通过、Windows 专项跳过 1 项，协议契约 253 项通过。Runtime、OWA 与产品运行及存储定向回归共 534 项通过、缺专用容器的两项故障注入跳过。`web:smoke` 和 `test:web-arcs` 的浏览器场景通过。未验证千条任务全部执行完毕、付费供应商、跨日持续运行和三端安装包。
+
+## O10-AT Main 咨询与工程步骤时限
+
+2026-12-31，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。基于 `2621edad`，暂存源码及测试差异 SHA-256 为 `8e9405cd9d4537a21e5b7bd1ec8bf245c4eb9a896163724cbd8d84cab4bf7521`。见 [ADR-443](../decisions/README.md#adr-443-main-咨询与工程步骤时限)。
+
+- 改前四个 OWA 与运行时测试文件 115 项通过，新增反例在模拟晚到四分钟时出现 TIMEOUT。工程单次等待实际为 180,000 毫秒。改后默认和显式二十分钟两种咨询均到达受管 Runtime，同键重复查询只派发一次。显式短时限保留，非法时限拒绝。
+- 模拟时钟核对四分钟决策和五十五分钟工具回执，工具提交一次，两个模型请求均有已知用量，最终回复成功。工程装配另核对实际下发的请求与步骤时限。未进行五十九分钟的墙钟实测。
+- OWA 全目录和 Runtime 的 budget、loop、managed、continuation、attempt-recovery 共 328 项通过。未启用专用容器，跳过一项 OWA 断电注入。web-turn-meter 与 web-main-queries 共 23 项通过，web-worker-provider 与 web-team 的离线回归通过。未调用付费模型、未复验三端安装包。

@@ -10,6 +10,8 @@ import { ensure } from './graph.js';
  */
 export interface OwaCapacity {
   workers: number;
+  /** Outer deadline for a standalone consultation, including queued time. */
+  consultationMs: number;
   planTasks: number;
   tasks: number;
   depth: number;
@@ -25,8 +27,10 @@ export interface OwaCapacity {
   corrections: number;
 }
 
+const consultationWindow = 60 * 60_000;
 export const DEFAULT_CAPACITY: Readonly<OwaCapacity> = Object.freeze({
   workers: 5,
+  consultationMs: consultationWindow,
   planTasks: 1024,
   tasks: 8192,
   depth: 32,
@@ -44,6 +48,7 @@ export const DEFAULT_CAPACITY: Readonly<OwaCapacity> = Object.freeze({
  * only intended to bound resource exhaustion, not normal project size. */
 const HARD_CAPACITY: Readonly<OwaCapacity> = Object.freeze({
   workers: 64,
+  consultationMs: consultationWindow,
   planTasks: 1024,
   tasks: 16384,
   depth: 64,
@@ -59,6 +64,7 @@ const HARD_CAPACITY: Readonly<OwaCapacity> = Object.freeze({
 
 const nonZero = new Set<keyof OwaCapacity>([
   'workers',
+  'consultationMs',
   'planTasks',
   'tasks',
   'depth',

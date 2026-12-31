@@ -576,7 +576,7 @@ export function openProject(options: Options, detach = () => {}) {
         ensure(v.target);
         return JSON.stringify(report(v.target));
       }
-      if (v.kind === 'consult') return main.ask(key, v.text, now() + 60000);
+      if (v.kind === 'consult') return main.ask(key, v.text, now() + capacity.consultationMs);
       if (v.kind === 'steer') {
         ensure(v.target);
         const t = reg.getTask(v.target);

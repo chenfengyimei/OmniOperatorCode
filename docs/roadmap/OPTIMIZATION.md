@@ -56,6 +56,8 @@ O10 延续现有协议和安全边界，不新增平行状态机。代码重构�
 
 ### 本轮接续节点
 
+N177、N182、N189 补验 [O10-AT Main 咨询与工程步骤时限](../acceptance/OPTIMIZATION.md#o10-at-main-咨询与工程步骤时限)。核对 OWA 咨询、工具等待、短时限和原键重放。
+
 N177、N182、N189 补验 [O10-AP Agent 外部事件历史读取](../acceptance/OPTIMIZATION.md#o10-ap-agent-外部事件历史读取)。在批准的历史范围查询已删除来源、无人订阅消息和跨页正文。
 
 N177、N182、N189 补验 [O10-AO 外部事件分类和历史检索](../acceptance/OPTIMIZATION.md#o10-ao-外部事件分类和历史检索)。按来源和接收会话查询历史，核对 Gitee 密码回调、转接类型、稀疏分页和无人订阅时的留存。

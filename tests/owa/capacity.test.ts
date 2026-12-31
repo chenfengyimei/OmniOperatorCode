@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { openProject } from '@omnioperator/owa-composition';
+import { resolveCapacity } from '@omnioperator/owa-core';
 import { control } from '@omnioperator/owa-composition/control-v1';
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
 import { gateway } from '@omnioperator/rt-gateway';
@@ -7,6 +8,48 @@ import { mock, answer, owner, definition, price, limits } from '../runtime/fixtu
 import { agents, output } from './agents.js';
 import { proposal, spec, disk } from './common.js';
 import { options, until } from './system.js';
+
+it.each([undefined, 20 * 60_000])(
+  'Main dispatch honours the consultation window %s and replays once',
+  async (consultationMs) => {
+    // Model the assignment arriving at RT four minutes after its submission.
+    // The managed runtime checks the real wall clock against OWA's deadline.
+    const start = Date.now() - 4 * 60_000;
+    const deadlines: number[] = [];
+    const runtime = agents(() => 'completed');
+    const host = openProject(
+      options({
+        autonomous: false,
+        now: () => start,
+        capacity: consultationMs ? { consultationMs } : {},
+        runtime: {
+          ...runtime,
+          main(request) {
+            deadlines.push(request.deadline);
+            return runtime.main(request);
+          },
+        },
+      }),
+    );
+    try {
+      const client = host.connect();
+      for (let i = 0; i < 2; i++)
+        await expect(client.submit('slow', { kind: 'consult', text: 'review the plan' })).resolves.toBe(
+          'completed',
+        );
+      expect(deadlines).toEqual([start + (consultationMs ?? 60 * 60_000)]);
+      expect(host.usage().steps).toBe(1);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+it('rejects invalid consultation windows and keeps explicit short deadlines', () => {
+  expect(resolveCapacity({ consultationMs: 100 }).consultationMs).toBe(100);
+  for (const consultationMs of [-1, 0, 1.5, NaN, 3600001])
+    expect(() => resolveCapacity({ consultationMs })).toThrow('CAPACITY');
+});
 
 it.each([0, 1, 4])(
   'a plan allows exactly %i structural corrections, with no extra call on replay',

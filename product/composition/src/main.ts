@@ -366,6 +366,7 @@ function createMain(projectId: string, reservation = 16384, accountingWindow = r
   });
   const host = openProject({
     projectId,
+    capacity: { consultationMs: defaults.requestMs },
     owner: 'owner',
     profiles: [],
     runtime: {

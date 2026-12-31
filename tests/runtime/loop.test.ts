@@ -1,4 +1,5 @@
 import { callFacts } from '@omnioperator/rt-contracts/facts-v1';
+import { defaults } from '@omnioperator/rt-budget';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -626,6 +627,42 @@ test('waiting approval releases loop, cancellation checks the existing operation
     expect(cancelled).toBe(true);
     expect(f.run(id).view.state).toBe('cancelled');
   } finally {
+    await f.close();
+  }
+});
+
+test('a slow decision and tool receipt share one step and submit exactly once', async () => {
+  vi.useFakeTimers();
+  const time = vi.spyOn(clock, 'now').mockImplementation(() => Date.now());
+  const submitted: string[] = [];
+  let turns = 0;
+  const f = fixture(
+    mock(async () => {
+      if (++turns > 1) return answer('done');
+      await new Promise((resolve) => setTimeout(resolve, 4 * 60_000));
+      return calls('read');
+    }),
+    {
+      ...port,
+      async submit(key, id) {
+        submitted.push(key);
+        await new Promise((resolve) => setTimeout(resolve, 55 * 60_000));
+        return settled(id);
+      },
+    },
+    defaults,
+  );
+  try {
+    const id = f.runner.submit('slow');
+    await vi.advanceTimersByTimeAsync(59 * 60_000);
+    await f.runner.idle();
+    expect(f.run(id).view).toMatchObject({ state: 'completed', answer: 'done' });
+    expect(submitted).toHaveLength(1);
+    expect(turns).toBe(2);
+    expect(f.run(id).charges.map((item) => item.status)).toEqual(['known', 'known']);
+  } finally {
+    time.mockRestore();
+    vi.useRealTimers();
     await f.close();
   }
 });
