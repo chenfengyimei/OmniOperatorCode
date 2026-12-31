@@ -148,6 +148,20 @@ function omni-unzip([string]$Source,[string]$Destination) {
 }
 `;
 
+// A fresh Windows PowerShell 5.1 process does not inherit loaded cmdlets.
+// Keep this initializer independent of paths supplied by the project. It
+// is also consumed inside cmd.exe double quotes, so no double quotes,
+// percent substitutions or job-specific command text may appear here.
+const windowsShellInit =
+  "$ProgressPreference='SilentlyContinue'; $ErrorActionPreference='Stop'; " +
+  '[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $OutputEncoding=[Console]::OutputEncoding; ' +
+  "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1') -ErrorAction Stop; " +
+  "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop; " +
+  // A full C:\Users\... location probes each private ancestor instead.
+  '$null=New-PSDrive -Name Work -PSProvider FileSystem -Root ([Environment]::CurrentDirectory) -ErrorAction Stop; ' +
+  "Set-Location -LiteralPath 'Work:\\' -ErrorAction Stop; " +
+  "if ($PWD.ProviderPath.TrimEnd([char]92) -ne [Environment]::CurrentDirectory) { throw 'Location' }; ";
+
 function windowsEnvironment() {
   const temp = process.env['TEMP'];
   if (!temp || !/^[a-z]:\\Windows$/i.test(systemRoot)) throw Error('system directories');
@@ -552,10 +566,19 @@ async function runWindowsCheck(
       env = {
         ...env,
         OMNI_NODE: process.execPath,
+        OMNI_PS_INIT: windowsShellInit,
         NODE_OPTIONS: env['NODE_OPTIONS'] + ' --test-isolation=none',
       };
-      if (hasCompiler && !dir.includes(';')) {
-        writeFileSync(join(dir, 'tsc.cmd'), '@"%OMNI_NODE%" "%OMNI_TSC%" %*\r\n', { flag: 'wx' });
+      if (!dir.includes(';')) {
+        if (hasCompiler)
+          writeFileSync(join(dir, 'tsc.cmd'), '@"%OMNI_NODE%" "%OMNI_TSC%" %*\r\n', { flag: 'wx' });
+        // Batch and package scripts cannot inherit PowerShell functions.
+        // Never shadow powershell.exe or rewrite an existing project script.
+        writeFileSync(
+          join(dir, 'omni-ps.cmd'),
+          '@"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoLogo -NoProfile -NonInteractive -OutputFormat Text -Command "%OMNI_PS_INIT%" %*\r\n',
+          { flag: 'wx' },
+        );
         env['PATH'] = env['PATH'] + ';' + dir;
       }
     }
@@ -566,17 +589,11 @@ async function runWindowsCheck(
     let command = args;
     if (shell) {
       const script =
-        "try { $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); " +
-        "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1') -ErrorAction Stop; " +
-        "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop; " +
-        // Resolve relative paths below this PSDrive. Setting a full
-        // C:\\Users\\... location probes each private ancestor instead.
-        '$null=New-PSDrive -Name Work -PSProvider FileSystem -Root ([Environment]::CurrentDirectory) -ErrorAction Stop; ' +
-        "Set-Location -LiteralPath 'Work:\\' -ErrorAction Stop; " +
-        "if ($PWD.ProviderPath.TrimEnd([char]92) -ne [Environment]::CurrentDirectory) { throw 'Location' }; " +
+        'try { ' +
+        windowsShellInit +
         "[IO.File]::WriteAllText($env:OMNI_START,'1') } catch { [Console]::Error.WriteLine('Shell initialization failed: '+$_.Exception.GetType().Name); exit 1 };\n" +
         // PowerShell -Command otherwise collapses nonzero native exit codes to 1.
-        "$ErrorActionPreference='Stop'; $global:LASTEXITCODE=0; $OutputEncoding=[Console]::OutputEncoding;\n" +
+        '$global:LASTEXITCODE=0;\n' +
         // Semicolons are legal in a profile name but split a PATH entry.
         // Bind the verified executable directly in that case.
         (nodeDirectory.includes(';') ? 'Set-Alias -Name node -Value $env:OMNI_NODE\n' : '') +

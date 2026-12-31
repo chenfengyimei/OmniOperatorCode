@@ -314,6 +314,9 @@ if (process.argv[2] === 'cancel') {
           scripts: {
             check: 'node check.cjs',
             shell: 'powershell.exe -NoLogo -NoProfile -NonInteractive -Command "[Console]::WriteLine(6 * 7)"',
+            'shell:check':
+              'omni-ps "if (!(Test-Path -LiteralPath app.js)) { exit 11 }; Write-Output (6 * 7)"',
+            'shell:fail': 'omni-ps "exit 7"',
             typecheck: 'tsc --ignoreConfig --noEmit --skipLibCheck main.ts',
             test: 'node --test test/app.test.cjs',
             precheck: 'exit /b 8',
@@ -615,15 +618,34 @@ if ($command.Path -ne ($PSHOME+'\powershell.exe')) { exit 8 }
 [Console]::Out.WriteLine('discovery-ok')`);
   const powershell = await shell(`
 & cmd.exe /d /c powershell.exe -NoLogo -NoProfile -NonInteractive -Command "[Console]::WriteLine('shell-ok')"`);
-  const nestedCmdlet = await shell(
+  // Probe system auto-discovery independently. The runner may have a
+  // working module cache, or PowerShell may refuse automatic loading.
+  const automatic = await shell(
     '& cmd.exe /d /c powershell.exe -NoLogo -NoProfile -NonInteractive -Command "Write-Output shell-ok"',
   );
+  console.log('Bare child module auto-discovery', automatic.exit, automatic.output.trim() === 'shell-ok');
+  if (automatic.exit === 0) assert.equal(automatic.output.trim(), 'shell-ok');
+  else {
+    assert.equal(automatic.exit, 1);
+    assert.match(automatic.output, /CommandNotFoundException/);
+    assert.match(automatic.output, /Write-Output/);
+  }
+  const nestedCmdlet = await shell(
+    '& cmd.exe /d /c powershell.exe -NoLogo -NoProfile -NonInteractive -Command "%OMNI_PS_INIT% Write-Output shell-ok"',
+  );
+  const managed = await shell(
+    'omni-ps "if (!(Test-Path -LiteralPath app.test.cjs)) { exit 12 }; Write-Output shell-ok"',
+    { cwd: 'test' },
+  );
   const scriptShell = await shell('node --run shell');
+  const packageShell = await shell('node --run shell:check');
   const shellChecks = [
     [discovery, 'discovery-ok'],
     [powershell, 'shell-ok'],
     [nestedCmdlet, 'shell-ok'],
+    [managed, 'shell-ok'],
     [scriptShell, '42'],
+    [packageShell, '42'],
   ];
   for (const [result, expected] of shellChecks) {
     const tags = result.output.match(
@@ -635,7 +657,8 @@ if ($command.Path -ne ($PSHOME+'\powershell.exe')) { exit 8 }
     assert.equal(result.exit, 0, expected);
     assert.equal(result.output.trim(), expected);
   }
-  console.log('Windows: system PowerShell discovered and invoked by cmd.exe and a package script.');
+  assert.equal((await shell('node --run shell:fail')).exit, 7);
+  console.log('Windows: system PowerShell, initialized child cmdlets, cwd, node --run and exit 7 passed.');
   const batch = await shell('cmd.exe /d /c verify.cmd');
   assert.equal(batch.exit, 0, batch.output);
   assert.equal(batch.output.trim(), 'package-check 42');

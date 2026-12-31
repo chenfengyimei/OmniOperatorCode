@@ -66,6 +66,7 @@ test('module and child instructions follow the approved shell only for a live co
     ]) {
       expect(prompt).toContain(engine === 'powershell-v1' ? 'Use PowerShell syntax' : 'tool runs Bash');
       expect(prompt).toContain(engine === 'powershell-v1' ? 'Get-Command' : 'command -v');
+      expect(prompt.includes('omni-ps')).toBe(engine === 'powershell-v1');
       if (engine === 'powershell-v1') expect(prompt).toMatch(/omni-pack.*omni-unzip/);
       else expect(prompt).not.toMatch(/omni-pack|omni-unzip/);
       expect(prompt).not.toContain(engine === 'powershell-v1' ? 'tool runs Bash' : 'PowerShell');

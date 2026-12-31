@@ -1528,3 +1528,11 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - `OMNI_MODULE_RESEARCH=1 OMNI_MODULE_LANGUAGE=python node scripts/web-modules.test.mjs --dedicated-guest <pair>` 通过。Chromium 的 Super 交给一个 Worker，先读源码再委托。子代理按两条查询定位定义和断言，Worker 读回原文后改到 13，测试失败、修到 76、复测和保存，测试文件未改。
 - 同一脚本不设语言变量，专用 VZ 实测三模块开发、复用原三个 Worker、CSS 引导、Node 和 Bash 失败修正、62 秒构建、子代理命令、Main 查看回执、合并复验、写回、重开与 HTTP、DOM、SVG 12 → 76。核对了八条桥接记录。此轮在追加单文件基线选项回归之前完成，追加后重跑 Python 路径。两项均为脚本模型和真实 Linux ARM64 执行，未联测外部模型。
 - 本机补验 `test:web-main`、`test:web-modules`、`check:arch`、`lint`、`format:check`、`check:web` 通过。Web ARCS 通过 1 项，4 项跳过。离线模拟含重启、审批、队列与丢回执恢复。
+
+## O10-AD 嵌套 PowerShell 的模块初始化
+
+2026-12-31，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-427](../decisions/README.md#adr-427-嵌套-powershell-的模块初始化)。
+
+[三端检查](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52879154041) 的 macOS 和普通 Linux 验证通过，Windows 在嵌套命令失败。[拆分实测](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52879850092) 中系统解释器定位、cmd 子解释器输出和 node --run 的计算均通过，自动发现 Write-Output 返回 CommandNotFoundException。已将系统自动发现与受管初始化分开，前者仅接受明确的找不到命令或完全匹配的成功结果，后者必须完整输出、核对工作目录和退出 7。
+
+在 29941a52 上本机 build、Windows 传输检查、脚本语法、架构、Sandbox 契约、格式和 lint 通过。Sandbox 与两组工程提示和能力测试 78 项通过。Windows 原生效果需要用新提交另行联验。

@@ -20,7 +20,7 @@
 | Windows x64 默认 | 系统 Windows PowerShell，AppContainer 和 Job Object | 随包 Node 和 TypeScript，系统命令受隔离策略约束，无需 WSL |
 | Windows x64 可选 | 已登记的专用 WSL2 Linux 环境中的 Bash | 要求专用安装和有效配对，普通 WSL 发行版无法提供所需的执行及停止凭据 |
 
-在 Windows 上，项目脚本可以用 `cmd.exe /d /c powershell.exe -NoProfile -NonInteractive -Command "Write-Output 42"` 调用系统 PowerShell。执行端只把随包 Node、系统命令和系统 PowerShell 等受管目录加入私有 PATH。需要定位 Node 时可用 `$env:OMNI_NODE`，在批处理里用 `"%OMNI_NODE%"`。嵌套调用仍属于同一次任务，沿用相同的权限、截止时间和退出码检查。
+在 Windows 上可以直接使用 `Write-Output 42`。批处理或包脚本需要嵌套 PowerShell 时，先用 `Get-Command omni-ps.cmd` 检查入口，再用 `omni-ps "Write-Output 42"`。批处理也可以写 `powershell.exe -NoProfile -NonInteractive -Command "%OMNI_PS_INIT% Write-Output 42"`。直接启动新解释器时，系统可能无法自动发现外层已经加载的命令。执行端只把随包 Node、系统命令和系统 PowerShell 等受管目录加入私有 PATH。需要定位 Node 时可用 `$env:OMNI_NODE`，在批处理里用 `"%OMNI_NODE%"`。嵌套调用仍属于同一次任务，沿用相同的权限、截止时间和退出码检查。
 
 登记成功只表示声明与执行平台相符。macOS 的 VZ 与 Windows 的 WSL2 在启动任务时还要核验配对凭证。若选择的解释器不可用，先查看设置中的构建环境和会话中的命令回执。
 
