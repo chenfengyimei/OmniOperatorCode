@@ -1569,3 +1569,12 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - 补记 [b8de8db1 Windows 专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52881597924) 成功。裸子进程模块发现仍返回 1，受管入口、子目录、项目脚本及失败码 7 通过。源码与目录包 Edge、NSIS 临时安装的 Electron 均通过默认环境、PowerShell、cmd.exe、Node、真实 AppContainer 写回和 Main 答复。卸载移除程序及快捷方式、保留工作区。
 - 补记 [8f63879c Linux x64 专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52881773534) 成功。重新构建后 Maven 和 Gradle 离线检查通过，Yarn、pytest 正反例、Super 和 Work 命令、九个产品平台用例通过，专用容器已释放。
 - 本机 verify 1,831 通过、42 跳过，web-team、web-worker-provider、test:web-modules、web:smoke 通过。第一次 test:web 与本地模型并行时 WB09 在等待审批条目时超时。保持断言不变，单独三次通过，串行重跑 test:web 421 通过、1 跳过。未证明审批丢失，也未确定超时原因。test:integration 52 通过、4 跳过，test:web-arcs 只选浏览器，1 通过、4 跳过。Windows 组件正反例已接入专项，结果另列。没有测试 WSL2 真机、React 渲染或整日运行。
+
+## O10-AI 脚本编辑和独立复验
+
+2026-12-31，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-432](../decisions/README.md#adr-432-脚本编辑和独立复验)。基于 21dcd2f0 的源码与测试暂存差异 SHA-256 为 `954ea6de28f0957abd8492c6d32d49873fad4cde90936d66772f3c1861c4c830`。
+
+- 原有四种脚本的固定检查均返回 INVALID。首次加入脚本处理后，POSIX sh 用例完成首次检查但在独立复验时尝试从客机查找宿主记录，桥接中断，工作台提示结果未确认，保留该记录。改为由宿主绑定只读输入索引后，在新项目上验证。
+- `web-modules.test.mjs --dedicated-guest` 使用 Chromium 149、专用 VZ Linux ARM64 和回环脚本模型，sh 与 Bash 各自复现语法错误、读取诊断、修正、Node 测试启动对应解释器并核对结果 76、独立复验、保存，测试原文不变。另测项目脚本失败后编辑和复测。修正复验索引前，本机 Qwen3-4B 用例主动读取源码和测试、调用 Bash、修改、测试并保存。未联测外部模型。
+- 命令、项目检查和传输 30 项通过。Web 与 Agent 能力 431 通过、1 跳过。test:web-modules、web-team、web:setup、web:smoke、架构、工程、格式与 lint 通过。最后对不支持的平台收紧默认选择。Windows 原生脚本检查已加入专项，结果另记。没有 WSL2 真机证据。
+- 补记 [fa6d0e27 的三平台 CI](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52882648811)，Linux x64、Windows x64、macOS ARM64 通过。该次没有执行 Windows 专项，不包含本节点改动。

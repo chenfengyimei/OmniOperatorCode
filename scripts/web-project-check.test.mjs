@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { packageCheckProgress, requestedPackageCheck } from '../product/composition/dist/project-check.js';
-import { additionalChecks } from '../product/composition/dist/build-files.js';
+import {
+  additionalChecks,
+  checkSuite,
+  groupSuite,
+  moduleChecks,
+  starterContent,
+  starterFile,
+} from '../product/composition/dist/build-files.js';
+import { scriptInputIndices, supportsScriptCheck } from '../product/composition/dist/script-check.js';
+import { policy } from '../product/composition/dist/verification.js';
 import { commandDirectory, executionRequestKind } from '../product/composition/dist/command-request.js';
 import { commandInputs, scriptInputs } from '../product/composition/dist/command-inputs.js';
 import { proposedCheck } from '../product/composition/dist/worker-repair.js';
@@ -11,6 +20,66 @@ const candidate = 'a'.repeat(64);
 const changed = 'b'.repeat(64);
 const files = ['package.json', 'api/src/count.js', 'ui/package.json', 'ui/src/count.js'];
 const tracker = (shell = 'bash-v1') => packageCheckProgress(command, files, shell);
+
+test('shell syntax checks match the approved interpreter and keep paths out of executable text', () => {
+  for (const [name, engine, other, extension] of [
+    ['Bash', 'linux-bash', 'windows-powershell', 'bash'],
+    ['PowerShell', 'windows-powershell', 'linux-bash', 'psm1'],
+  ]) {
+    const file = starterFile('写一个 ' + name + ' 脚本');
+    assert.equal(file, name === 'Bash' ? 'main.sh' : 'main.ps1');
+    const path = "src/前端 App/a$()'." + extension;
+    const group = groupSuite([file, path]);
+    const single = checkSuite(path, true);
+    assert.equal(starterContent(path), '# New file');
+    assert.deepEqual(moduleChecks([file, path]).suite, group);
+    assert.deepEqual(group.args.slice(-2), ['./' + file, './' + path]);
+    for (const suite of [single, group]) {
+      assert.equal(suite.shell, false);
+      assert.equal(suite.program, 'node');
+      assert.equal(suite.args[0], '-e');
+      assert(!suite.args[1].includes(path));
+      assert(supportsScriptCheck(engine, suite));
+      assert(!supportsScriptCheck(other, suite));
+      assert(!supportsScriptCheck('unavailable', suite));
+    }
+    const plan = (execution, authorized) =>
+      additionalChecks(['main.js', file], ['main.js'], 'behavior-v3', execution, authorized);
+    assert.throws(() => plan(other), /UNAVAILABLE/);
+    assert.throws(() => plan(other, { files: [file], writable: [file] }), /UNAVAILABLE/);
+    const original = { files: ['main.js', file], writable: ['main.js'] };
+    const inputs = scriptInputIndices(original.files, original.writable);
+    assert.deepEqual(inputs, [1]);
+    assert.deepEqual(scriptInputIndices(original.files, [file]), []);
+    const input = plan(other, { ...original, scriptInputs: inputs });
+    assert.equal(input.commands.length, 1);
+    assert(!input.commands[0].args.includes(single.args[1]));
+    assert.deepEqual(plan(engine, { ...original, writable: [], scriptInputs: inputs }), input);
+    assert.equal(plan(engine, { ...original, writable: [] }).commands[0].args[1], single.args[1]);
+    assert.equal(
+      plan(engine, { ...original, writable: [file], scriptInputs: inputs }).commands[0].args[1],
+      single.args[1],
+    );
+    assert.equal(plan(engine, { files: [file], writable: [file] }).commands[0].args[1], single.args[1]);
+    assert.equal(plan(engine, { files: ['main.js'], writable: [] }).commands[0].args[1], single.args[1]);
+    assert.equal(plan(engine).commands[0].args[1], single.args[1]);
+    assert.throws(() => checkSuite('orders.test.' + extension, true), /DENIED/);
+    assert.throws(() => checkSuite('../run.' + extension, true), /DENIED/);
+  }
+  assert.equal(groupSuite(['x.ps1', 'x.sh']), undefined);
+  assert.throws(() => additionalChecks(['test.sh'], [], 'behavior-v3'), /DENIED/);
+  const spec = {
+    configDigest: 'a',
+    image: 'b',
+    executableDigest: 'c',
+    suite: {},
+    workspaceRevision: 1,
+    regression: 'behavior-v3',
+  };
+  assert.equal(policy(spec), policy({ ...spec, scriptInputs: [] }));
+  assert.notEqual(policy(spec), policy({ ...spec, scriptInputs: [1] }));
+  assert.notEqual(policy({ ...spec, scriptInputs: [2] }), policy({ ...spec, scriptInputs: [1] }));
+});
 
 test('direct compiler commands include related sources and headers without adding write targets', () => {
   const index = [

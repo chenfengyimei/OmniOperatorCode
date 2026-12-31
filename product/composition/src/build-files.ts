@@ -8,6 +8,7 @@ import { candidateFileLimit, candidateLimits } from '@omnioperator/wb-contracts'
 import { type BuildTarget, checkable, componentSource, newTargets, plainName } from './build-target.js';
 import type { PathClaims } from './workspace-paths.js';
 import { supportsDevelopmentProgram, type AgentExecutionKind } from './agent-capabilities.js';
+import { scriptCheck, scriptEngine, shellSource, shellTest, supportsScriptCheck } from './script-check.js';
 
 export const maxBuildFileBytes = candidateLimits.fileBytes;
 const extendedSuiteTimeoutMs = developmentLimits.checkMs;
@@ -64,7 +65,9 @@ export const jsEntry = /(?:^|[/.])(?:check|test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/i;
 const legacyTestEntry =
   /(?:^|[/.])(?:check|test|spec)\.(?:[cm]?[jt]s|[jt]sx)$|(?:^|\/)test_[^/]+\.py$|[^/]_test\.(?:py|go)$/i;
 const nativeTest = /(?:_test\.(?:rs|cc|cpp|cxx|c)|[^/]Test\.java)$/;
-export const testEntry = { test: (file: string) => legacyTestEntry.test(file) || nativeTest.test(file) };
+export const testEntry = {
+  test: (file: string) => legacyTestEntry.test(file) || nativeTest.test(file) || shellTest.test(file),
+};
 export type Regression = 'node-test-v1' | 'behavior-v2' | 'behavior-v3';
 export const extendedRegression = (policy?: Regression) =>
   policy === 'behavior-v2' || policy === 'behavior-v3';
@@ -399,6 +402,11 @@ export function checkSuite(file: string, writable: boolean, lines?: number, jsx 
   }
   if (/\.html$/i.test(file)) return suite('node', '--experimental-vm-modules', '-e', webCheck, target);
   if (/\.css$/i.test(file)) return suite('node', '-e', webCheck, target);
+  const syntax = scriptCheck([file]);
+  if (syntax) {
+    requireThat(publicPath(file) && !shellTest.test(file), 'DENIED');
+    return suite('node', ...syntax, target);
+  }
   if (componentSource.test(file)) {
     requireThat(publicPath(file) && !testEntry.test(file), 'DENIED');
     return suite('node', ...componentSyntax, target);
@@ -452,6 +460,8 @@ export function groupSuite(files: string[], jsx = false) {
       "for(const f of process.argv.slice(1))require('node:child_process').execFileSync(process.execPath,['--check',f],{stdio:'inherit',timeout:30000,windowsHide:true})",
     );
   if (files.every((f) => componentSource.test(f))) return suite('node', ...componentSyntax);
+  const syntax = scriptCheck(files);
+  if (syntax) return suite('node', ...syntax);
   if (files.every((f) => /\.[cm]?[jt]s$/i.test(f))) return suite('node', ...typescriptCheck(true, jsx));
   if (files.every((f) => /\.py$/i.test(f)))
     return suite('python', '-X', 'pycache_prefix=/tmp/cache', '-m', 'py_compile');
@@ -476,6 +486,8 @@ const templates = {
   'main.ts': '// New file',
   'index.tsx': '// New file',
   'index.jsx': '// New file',
+  'main.sh': '# New file',
+  'main.ps1': '# New file',
   'index.html': '<!-- New file -->',
   'index.css': '/* New file */',
   'style.css': '/* New file */',
@@ -517,6 +529,7 @@ export function starterContent(file: string) {
   if (/\.html$/i.test(file)) return '<html><body><!-- New file --></body></html>';
   if (/\.css$/i.test(file)) return templates['style.css'];
   if (/\.py$/i.test(file)) return templates['main.py'];
+  if (shellSource.test(file)) return templates['main.sh'];
   if (/\.java$/i.test(file)) return templates['main.js'];
   if (/\.go$/i.test(file)) return templates['main.go'];
   if (/\.rs$/i.test(file)) return templates['main.rs'];
@@ -574,17 +587,24 @@ export function additionalChecks(
   initial: string[],
   regression?: Regression,
   execution: AgentExecutionKind = 'linux-bash',
-  approved?: { files: readonly string[]; writable: readonly string[] },
+  approved?: { files: readonly string[]; writable: readonly string[]; scriptInputs?: readonly number[] },
 ) {
   const baseline = new Set(initial);
   const covers = files.filter((f) => !baseline.has(f));
   const tests = covers.filter((f) => behaviorTest(f, regression));
   const testNames = new Set(tests);
   const scripts = new Set<string>();
+  const shellInputs = new Set<string>();
   if (approved && regression === 'behavior-v3') {
     const writable = new Set(approved.writable);
-    for (const file of approved.files)
-      if (nodeLauncher.test(file) && !writable.has(file) && !baseline.has(file)) scripts.add(file);
+    const inputIndices = new Set(approved.scriptInputs);
+    for (const [i, file] of approved.files.entries()) {
+      if (writable.has(file) || baseline.has(file)) continue;
+      if (nodeLauncher.test(file)) scripts.add(file);
+      // A project script may carry optional launchers for other tasks or
+      // interpreters. Never promote an unrelated input into a required test.
+      if (inputIndices.has(i) && shellSource.test(file)) shellInputs.add(file);
+    }
   }
   requireThat(
     covers.every(
@@ -594,12 +614,13 @@ export function additionalChecks(
           regression === 'node-test-v1' ? jsEntry : regression === 'behavior-v2' ? legacyTestEntry : testEntry
         ).test(f) ||
           testNames.has(f) ||
-          scripts.has(f)),
+          scripts.has(f) ||
+          shellInputs.has(f)),
     ),
     'DENIED',
   );
   const sources = covers.filter((f) => !testNames.has(f) && !scripts.has(f));
-  const programs = sources.filter((f) => checkable.test(f) && !/\.txt$/i.test(f));
+  const programs = sources.filter((f) => checkable.test(f) && !/\.txt$/i.test(f) && !shellInputs.has(f));
   const programNames = new Set(programs);
   const assets = sources.filter((f) => !programNames.has(f));
   const commands = covers.filter((file) => scripts.has(file)).map(nodeSyntax);
@@ -628,7 +649,7 @@ export function additionalChecks(
             ? 'web'
             : componentSource.test(f)
               ? 'component'
-              : 'other',
+              : (scriptEngine(f) ?? 'other'),
     ),
   )) {
     for (const batch of batches(group ?? [])) {
@@ -658,7 +679,9 @@ export function additionalChecks(
   // same platform projection to every generated check, rather than checking
   // only the originally selected suite in engineering-plan.ts.
   requireThat(
-    checked.every((cmd) => supportsDevelopmentProgram(execution, cmd.program)),
+    checked.every(
+      (cmd) => supportsDevelopmentProgram(execution, cmd.program) && supportsScriptCheck(execution, cmd),
+    ),
     'UNAVAILABLE',
   );
   return { covers, commands: checked };
@@ -728,6 +751,8 @@ export function starterFile(message: string): keyof typeof templates {
     .match(/\b(?:index|main|app|server|style|styles|script)\.(?:js|ts|html|css|py|c|cpp|rs|go)\b/i)?.[0]
     ?.toLowerCase();
   if (name && Object.hasOwn(templates, name)) return name as keyof typeof templates;
+  if (/\b(?:powershell|ps1)\s*(?:脚本|script\b)/i.test(message)) return 'main.ps1';
+  if (/\b(?:bash|sh)\s*(?:脚本|script\b)/i.test(message)) return 'main.sh';
   if (/\bjava\b|\.java\b/i.test(message)) return 'Main.java';
   if (/python|\bpy\b|\.py\b|flask|django|fastapi/i.test(message)) return 'main.py';
   if (/\btsx\b/i.test(message)) return 'index.tsx';

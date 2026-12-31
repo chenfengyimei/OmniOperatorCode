@@ -332,6 +332,7 @@ if (process.argv[2] === 'cancel') {
       ['scripts/check.cmd', '@node check.cjs\r\n'],
       ['main.ts', 'export const ok: number = 42;'],
       ['src/前端 App/Count.tsx', 'export const Count = () => <div></span>;'],
+      ['src/前端 App/orders.ps1', 'if ($true) { throw "must not run"'],
       ['src/前端 App/value.js', 'module.exports = 76;'],
     ],
   });
@@ -396,20 +397,28 @@ if (process.argv[2] === 'cancel') {
   if (checked.status !== 'passed') console.log('Windows test errors', errors(checked));
   const { checkSuite } = await import('../product/composition/dist/build-files.js');
   const component = 'src/前端 App/Count.tsx';
-  const checkComponent = () =>
+  const checkSource = (path) =>
     step({
       kind: 'test',
       testWindowMs: 30 * 60000,
       failureOutput: true,
-      command: { ...checkSuite(component, true), timeoutMs: command.timeoutMs },
+      command: { ...checkSuite(path, true), timeoutMs: command.timeoutMs },
       checks: [],
     });
-  const broken = await checkComponent();
+  const broken = await checkSource(component);
   assert.equal(broken.status, 'failed');
   assert.match(broken.output, /TS17002/);
   await step({ kind: 'edit', file: component, before: '</span>', after: '</div>' });
-  assert.equal((await checkComponent()).status, 'passed');
+  assert.equal((await checkSource(component)).status, 'passed');
   console.log('Windows AppContainer: bundled TSX compiler rejected TS17002 and accepted the repair.');
+  const psScript = 'src/前端 App/orders.ps1';
+  const syntax = await checkSource(psScript);
+  assert.equal(syntax.status, 'failed');
+  assert.match(syntax.output, /MissingEndCurlyBrace/);
+  await step({ kind: 'edit', file: psScript, before: 'not run"', after: 'not run" }' });
+  const repaired = await checkSource(psScript);
+  assert.equal(repaired.status, 'passed', repaired.output);
+  console.log('Windows AppContainer: PowerShell syntax error repaired without invoking the script.');
   const shell = (text, { cwd = '.', stdin, timeoutMs = 55 * 60000, excerptBytes } = {}) =>
     step({
       kind: 'command',

@@ -32,6 +32,7 @@ import {
   type ExecutionRequestKind,
 } from './agent-capabilities.js';
 import { sequential } from './dispatch-budget.js';
+import { shellSource } from './script-check.js';
 import {
   mainDispatchPrompt,
   markdownReport,
@@ -435,6 +436,9 @@ export function workerModel({
         if (readable.some((file) => componentSource.test(file)))
           system.content +=
             '\nThe built-in JSX/TSX check parses syntax only. Verify project types and rendering separately when supported.';
+        if (scope.writable.some((file) => shellSource.test(file)))
+          system.content +=
+            '\nThe built-in shell script check parses syntax only. Use the approved terminal separately for requested behavior checks. Do not claim the script ran from syntax results.';
         if (scope.createRoots?.length && view.tools.some((t) => t.name === 'create'))
           system.content +=
             '\nUse create for new supporting files only. Directory roots: ' +

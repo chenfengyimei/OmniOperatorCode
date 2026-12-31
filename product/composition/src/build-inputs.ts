@@ -52,6 +52,7 @@ export type ApprovedInputs = {
   createFiles?: string[];
   createRoots?: string[];
   checkBase?: string[];
+  scriptInputs?: number[];
   regression?: Regression;
   verification?: string;
 };

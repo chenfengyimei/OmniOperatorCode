@@ -34,19 +34,28 @@ const platforms = {
   other: '—',
 } as const;
 const testEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
-const componentTest = /(?:^|[/.])(?:check|test|spec)\.[jt]sx$/i;
+const protectedTest = /(?:^|[/.])(?:check|test|spec)\.(?:[jt]sx|sh|bash|ps1|psm1)$/i;
+const scriptFile = /\.(?:sh|bash|ps1|psm1)$/i;
+function supportedScript(file: string, platform: BuildOptions['platform'] | undefined) {
+  if (!scriptFile.test(file)) return true;
+  return /\.(?:ps1|psm1)$/i.test(file)
+    ? platform === 'windows'
+    : platform === 'linux' || platform === 'wsl2' || platform === 'vz';
+}
 const readOnlyTest = (file: string) =>
   testEntry.test(file) ||
-  componentTest.test(file) ||
+  protectedTest.test(file) ||
   /(?:^|\/)test_[^/]+\.py$|[^/]_test\.(?:py|go|rs|c|cc|cpp|cxx)$|[^/]Test\.java$/.test(file);
-const checkable = (file: string) =>
-  !componentTest.test(file) &&
-  /\.(?:[cm]?[jt]s|[jt]sx|py|c|cc|cpp|cxx|go|rs|java|html|css)$|^[a-z0-9\p{Script=Han}][a-z0-9_\p{Script=Han}.-]{0,62}\.txt$/iu.test(
-    file,
-  );
+const checkable = (file: string, platform: BuildOptions['platform'] | undefined) =>
+  !protectedTest.test(file) &&
+  (scriptFile.test(file)
+    ? supportedScript(file, platform)
+    : /\.(?:[cm]?[jt]s|[jt]sx|py|c|cc|cpp|cxx|go|rs|java|html|css)$|^[a-z0-9\p{Script=Han}][a-z0-9_\p{Script=Han}.-]{0,62}\.txt$/iu.test(
+        file,
+      ));
 function verificationLabel(file: string, en: boolean) {
   if (testEntry.test(file)) return en ? 'Run test' : '运行测试';
-  if (/\.[jt]sx$/i.test(file)) return en ? 'Check syntax' : '检查语法';
+  if (/\.[jt]sx$/i.test(file) || scriptFile.test(file)) return en ? 'Check syntax' : '检查语法';
   return en ? 'Check' : '检查';
 }
 declare const __CANDIDATE__: { files: number; fileBytes: number; bytes: number };
@@ -67,13 +76,14 @@ async function files(request: Request, index: number, after: number) {
     total: batch.total,
   };
 }
-function recommend(entries: Entry[]) {
-  const source = entries.filter((item) => usable(item) && checkable(item.file));
+function recommend(entries: Entry[], platform: BuildOptions['platform'] | undefined) {
+  const source = entries.filter((item) => usable(item) && checkable(item.file, platform));
   const test = source.find((item) => testEntry.test(item.file));
   const code = source
     .filter((item) => !readOnlyTest(item.file))
     .sort(
       (a, b) =>
+        Number(scriptFile.test(a.file)) - Number(scriptFile.test(b.file)) ||
         Number(/\.txt$/i.test(a.file)) - Number(/\.txt$/i.test(b.file)) ||
         Number(b.file.startsWith('src/')) - Number(a.file.startsWith('src/')),
     );
@@ -149,7 +159,7 @@ export function EnvironmentSettings({
       select(
         options?.source === 'managed'
           ? { files: options.files, writable: options.writable, check: options.check ?? -1 }
-          : recommend(batch.entries),
+          : recommend(batch.entries, options?.platform),
       );
       filter('');
     },
@@ -188,7 +198,7 @@ export function EnvironmentSettings({
   const blocked = options?.source === 'invalid' || external;
   const entries = data?.entries ?? [];
   const selected = entries.filter((item) => selection.files.includes(item.id));
-  const checks = selected.filter((item) => checkable(item.file));
+  const checks = selected.filter((item) => checkable(item.file, options?.platform));
   const check = checks.find((item) => item.id === selection.check);
   const chosen = entries.filter((item) => item.file.toLowerCase().includes(query.toLowerCase()));
   const missing = preparingDefaults
@@ -233,7 +243,9 @@ export function EnvironmentSettings({
     if (write && !keep && !next.files.includes(id)) next.files = [...next.files, id];
     if (!write && keep) next.writable = next.writable.filter((i) => i !== id);
     if (!next.files.includes(next.check))
-      next.check = entries.find((item) => next.files.includes(item.id) && checkable(item.file))?.id ?? -1;
+      next.check =
+        entries.find((item) => next.files.includes(item.id) && checkable(item.file, options?.platform))?.id ??
+        -1;
     select(next);
     report('');
   }
@@ -630,7 +642,12 @@ export function EnvironmentSettings({
                           autoComplete="off"
                           type="checkbox"
                           checked={selection.writable.includes(item.id)}
-                          disabled={!usable(item) || readOnlyTest(item.file) || !!busy}
+                          disabled={
+                            !usable(item) ||
+                            readOnlyTest(item.file) ||
+                            !supportedScript(item.file, options.platform) ||
+                            !!busy
+                          }
                           aria-label={(en ? 'Edit ' : '可写 ') + item.file}
                           onChange={() => toggle(item.id, true)}
                         />

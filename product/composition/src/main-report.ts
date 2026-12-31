@@ -9,6 +9,7 @@ import { promptBytes } from './model-context.js';
 import { precedingBatches } from './module-progress.js';
 import { saveInstruction, saveResult } from './project-save.js';
 import { candidateFacts } from './review.js';
+import { shellSource } from './script-check.js';
 import { readSteps } from './team-records.js';
 import { buildEvidence, proofSnapshot, verification } from './verification.js';
 import { workerNote, workerNoteLimit } from './worker-thread.js';
@@ -107,6 +108,10 @@ export function reportInput(
         ...([facts, ...earlier].some((f) => f.changed.some((name) => componentSource.test(name))) && {
           componentCheck:
             'The built-in JSX/TSX check parses syntax only. Do not infer project type checking or rendering.',
+        }),
+        ...([facts, ...earlier].some((f) => f.changed.some((name) => shellSource.test(name))) && {
+          scriptCheck:
+            'The fixed shell script check covers syntax only. Execution requires its own command receipt.',
         }),
         finalIsolatedCheck: 'passed',
         delivery: 'not applied',
@@ -388,8 +393,22 @@ function describeBuild(
             ? ' The built-in JSX/TSX check covers syntax only.'
             : '内置 JSX/TSX 检查仅验证组件语法。'
           : '';
+      const scripts =
+        verified && changed.some((file) => shellSource.test(file))
+          ? en
+            ? ' The built-in shell script check covers syntax only.'
+            : '内置 Shell 脚本检查仅验证语法。'
+          : '';
       const answer =
-        title + (summary ? summary + '\n\n' : '') + lead + fileNames + count + end + verified + detail;
+        title +
+        (summary ? summary + '\n\n' : '') +
+        lead +
+        fileNames +
+        count +
+        end +
+        verified +
+        detail +
+        scripts;
       return { answer, ...(webPage && { webPage }) };
     }
     return (

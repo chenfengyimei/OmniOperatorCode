@@ -46,6 +46,7 @@ import {
 } from './environment.js';
 import { checksum } from './link.js';
 import { scopeSuffix } from './model-context.js';
+import { scriptInputIndices, supportsScriptCheck } from './script-check.js';
 import { type Continuation, independentUnits, inventoryStamp, moduleTarget } from './module-progress.js';
 import { scope as snapshotScope } from './snapshot.js';
 import { developmentWindow } from './turn-budget.js';
@@ -190,16 +191,28 @@ export function prepareBuild(
       ? checkSuite(namedText.file, true, namedText.lines)
       : (explicit ?? fixedSuite(catalogRows.find((r) => r.id === chosen?.suites[0])?.command)));
   const suite = original ? selectedSuite : timedSuite(selectedSuite, regression);
+  const files = entries.map(([file]) => file);
+  const scriptInputs = original
+    ? original.scriptInputs
+    : regression === 'behavior-v3' && !commandOnly
+      ? scriptInputIndices(files, permitted)
+      : undefined;
   // The native Windows kit deliberately contains Node/TypeScript and
   // PowerShell only. Reject a Python/Go/Rust/C++ fixed check at admission so
   // it cannot reach the guest and fail later as an opaque tool error. A
   // registered WSL2 bridge is classified as linux-bash and keeps the complete
   // Linux toolchain.
   if (commandOnly !== 'command') {
-    requireThat(supportsDevelopmentProgram(execution, suite.program), 'UNAVAILABLE');
+    requireThat(
+      supportsDevelopmentProgram(execution, suite.program) && supportsScriptCheck(execution, suite),
+      'UNAVAILABLE',
+    );
     if (entries.length > checkBase.length) {
-      const files = entries.map(([file]) => file);
-      additionalChecks(files, checkBase, regression, execution, { files, writable: permitted });
+      additionalChecks(files, checkBase, regression, execution, {
+        files,
+        writable: permitted,
+        ...(scriptInputs?.length && { scriptInputs }),
+      });
     }
   }
   const extras: string[] = [];
@@ -289,7 +302,8 @@ export function prepareBuild(
     manifest: take(manifestDigest(content)),
     image,
     executableDigest,
-    files: entries.map(([name]) => name),
+    files,
+    ...(scriptInputs?.length && { scriptInputs }),
     writable: recheck ? [] : permitted,
     createRoots: commandOnly || recheck || namedText || !automatic ? [] : creationRoots(permitted),
     ...(commandOnly !== 'command' && entries.length > checkBase.length && { checkBase }),

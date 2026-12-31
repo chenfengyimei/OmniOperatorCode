@@ -56,6 +56,8 @@ O10 延续现有协议和安全边界，不新增平行状态机。代码重构�
 
 ### 本轮接续节点
 
+N177、N182、N189 补验 [O10-AI 脚本编辑和独立复验](../acceptance/OPTIMIZATION.md#o10-ai-脚本编辑和独立复验)。核对命令输入、脚本源码、平台选择、独立复验和交付。
+
 N177、N182、N189 补验 [O10-AH JSX 和 TSX 组件检查](../acceptance/OPTIMIZATION.md#o10-ah-jsx-和-tsx-组件检查)。打通自动选取、手动配置、编辑、语法检查、混合类型检查和工作台说明。补记 Windows、Linux 专项和本地推理。
 
 N177、N182、N189 补验 [O10-AG 项目脚本参数和子终端探测](../acceptance/OPTIMIZATION.md#o10-ag-项目脚本参数和子终端探测)。复核包管理器的锁文件输入、Windows 参数透传和嵌套命令清单。

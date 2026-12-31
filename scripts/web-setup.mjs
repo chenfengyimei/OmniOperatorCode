@@ -53,6 +53,9 @@ try {
   save(join(first, 'check.mjs'), 'import "./main.js";');
   save(join(first, 'widget.tsx'), 'export const Widget = () => <div/>;');
   save(join(first, 'widget.spec.jsx'), 'export const sample = <div/>;');
+  save(join(first, 'orders.bash'), 'echo 42');
+  save(join(first, 'orders.ps1'), 'Write-Output 42');
+  save(join(first, 'orders.test.sh'), 'exit 7');
   save(
     join(first, 'preview.html'),
     [
@@ -219,6 +222,12 @@ try {
     await dialog.getByText('Windows · WSL2 / Bash', { exact: true }).waitFor();
     assert(await button('PowerShell · 内置').isEnabled());
   } else await button('更换环境目录').waitFor();
+  assert(await dialog.getByLabel('可写 orders.test.sh').isDisabled());
+  assert(await dialog.getByLabel('可写 orders.ps1').isDisabled());
+  await dialog.getByLabel('可写 orders.bash').check();
+  await verification.selectOption({ label: '检查语法 · orders.bash' });
+  await verification.selectOption({ label: '运行测试 · check.mjs' });
+  await dialog.getByLabel('读取 orders.bash').uncheck();
   const shellAccess = dialog.getByRole('checkbox', { name: /允许 Worker 在所选文件/ });
   assert(!(await shellAccess.isChecked()));
   await shellAccess.check();

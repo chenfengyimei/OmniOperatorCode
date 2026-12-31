@@ -119,7 +119,7 @@ function lineCount(text: string) {
 }
 
 export const componentSource = /\.[jt]sx$/i;
-const sourceExtension = /\.(?:[jt]sx|[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs|java|html|css|txt)/;
+const sourceExtension = /\.(?:[jt]sx|[cm]?[jt]s|sh|bash|ps1|psm1|py|c|cc|cpp|cxx|go|rs|java|html|css|txt)/;
 export const checkable = new RegExp(sourceExtension.source + '$', 'i');
 const joiner = new RegExp('(?<=' + sourceExtension.source + ')[和与及](?=[\\p{L}\\p{N}_./\\\\-])', 'iu');
 

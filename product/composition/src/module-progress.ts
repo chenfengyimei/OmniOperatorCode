@@ -4,6 +4,7 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import { checkable, creationRoots, insideDirectories, maxBuildFileBytes, testEntry } from './build-files.js';
 import { type BuildTarget, requestBody } from './build-target.js';
 import { moduleSelector, moduleName } from './worker-directory.js';
+import { shellSource } from './script-check.js';
 import { inventory } from './workspace.js';
 
 // Only auto-managed scopes may collect supporting sources. Keep explicitly
@@ -26,6 +27,7 @@ export function existingModules(input: string, index: WorkspaceItem[], named: st
         size > maxBuildFileBytes ||
         !file.includes('/') ||
         !checkable.test(file) ||
+        shellSource.test(file) ||
         testEntry.test(file) ||
         /\.txt$/i.test(file) ||
         /(?:^|\/)(?:tests?|fixtures?|vendor|build|generated|out)\/|(?:\.d|\.config|_test)\.[^/]+$/i.test(file)

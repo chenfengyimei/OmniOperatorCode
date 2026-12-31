@@ -41,6 +41,7 @@ type VerificationSpec = ObservationScope & {
   suite: unknown;
   testSelection?: unknown;
   regression?: import('./build-files.js').Regression;
+  scriptInputs?: number[];
   bridge?: unknown;
   workspaceRevision: number;
   manifest: string;
@@ -83,6 +84,7 @@ export function policy(spec: VerificationSpec) {
     ...(spec.direct ? ['work'] : []),
     ...(spec.target ? [spec.target] : []),
     ...(spec.regression ? [spec.regression] : []),
+    ...(spec.scriptInputs?.length ? [['script-inputs-v1', spec.scriptInputs]] : []),
   ]);
 }
 // Keep the historical reference and authorization. Never rebind an old

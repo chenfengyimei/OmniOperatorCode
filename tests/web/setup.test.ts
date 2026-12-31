@@ -957,6 +957,7 @@ test.each(['fresh', 'indexed', 'README'])(
         ['使用 TypeScript 做一个倒计时', 'index.ts', 'node'],
         ['用 TSX 写一个计数组件', 'index.tsx', 'node'],
         ['用 JSX 写一个计数组件', 'index.jsx', 'node'],
+        ['写一个 Bash 脚本', 'main.sh', 'node'],
       ] as const) {
         const run = await submit(text);
         expect((await run.result(AbortSignal.timeout(5000))).state).toBe('approval');
@@ -1019,6 +1020,7 @@ test.each(['fresh', 'indexed', 'README'])(
       await refused('创建 ../qwq.txt 文件', 'TARGET_SCOPE');
       await refused('创建 qwq.txt 和 note.txt', 'TARGET_AMBIGUOUS');
       await refused('创建 src/Widget.test.tsx', 'TARGET_SCOPE');
+      await refused('新建 scripts/test.sh', 'TARGET_SCOPE');
       const longText = await submit('创建 qwq.txt 写 10000 行');
       expect((await longText.result(AbortSignal.timeout(5000))).state).toBe('approval');
       const longApproval = (await p.approvals()).find((a) => a.id === longText.id);
@@ -1233,9 +1235,19 @@ test('a script, manifest or test can start a terminal before the project has a s
       unlinkSync(join(path, file));
     }
     writeFileSync(join(path, 'main.js'), 'console.log(42)');
+    writeFileSync(join(path, 'orders.sh'), 'echo 12');
+    writeFileSync(join(path, 'orders.ps1'), 'Write-Output 12');
     await call({ action: 'scan', key: randomUUID() });
     await prepare();
     expect(await preview('修改 main.js')).toMatchObject({ issue: 'none', writable: ['main.js'] });
+    expect(await preview('修改 orders.sh')).toMatchObject({ issue: 'none', writable: ['orders.sh'] });
+    expect(await preview('修改 orders.ps1')).not.toMatchObject({ issue: 'none' });
+    expect(await preview('修改 main.js 和 orders.ps1')).not.toMatchObject({ issue: 'none' });
+    expect(await preview('/run bash orders.sh')).toMatchObject({
+      issue: 'none',
+      writable: [],
+      check: 'terminal',
+    });
   }));
 
 test('automatic setup does not treat unsupported existing files as a new project', () =>

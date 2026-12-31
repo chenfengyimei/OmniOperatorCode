@@ -284,6 +284,19 @@ async function browserTrial() {
   const goHelper = 'package count\nvar offset=0\n';
   const cases = {
     ...Object.fromEntries(
+      ['bash', 'sh'].map((dialect) => [
+        dialect,
+        [
+          'count.sh',
+          'count.test.cjs',
+          (dialect === 'sh' ? '#!/bin/sh' : '#!/usr/bin/env bash') + '\nset -eu\necho 12\n',
+          'const {test}=require("node:test"); test("shell orders",()=>{const output=require("node:child_process").execFileSync("/usr/bin/' +
+            (dialect === 'sh' ? 'dash' : 'bash') +
+            '",[__dirname+"/count.sh"],{encoding:"utf8"});require("node:assert/strict").equal(output.trim(),"76");});\n',
+        ],
+      ]),
+    ),
+    ...Object.fromEntries(
       ['tsx', 'jsx'].map((ext) => [
         ext,
         [
@@ -358,6 +371,7 @@ async function browserTrial() {
   const [baseName, testName, source, testSource] = cases[language ?? 'python'];
   const code = 'backend/' + baseName;
   const testFile = 'backend/' + testName;
+  const shellCase = language === 'bash' || language === 'sh';
   const autonomous = process.env.OMNI_MODULE_AUTONOMOUS === '1';
   const terminal = process.env.OMNI_MODULE_TERMINAL === '1';
   if (terminal) assert(localPort && language === 'python' && !autonomous);
@@ -674,6 +688,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         if (step === 4) {
           assert(content.includes('failed'));
           if (language === 'tsx' || language === 'jsx') assert.match(content, /TS17002/);
+          if (shellCase) assert.match(content, /syntax error/i);
           if (language === 'go') {
             const result = body.messages.findLast(
               (m) =>
@@ -688,6 +703,13 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           }
         }
         if (step === 1 || step === 4) return motion('read', { file: code });
+        if ((step === 2 || step === 5) && shellCase)
+          return motion('edit', {
+            file: code,
+            expected: 'observed',
+            before: step === 2 ? 'echo 12' : 'echo 13; if then',
+            after: step === 2 ? 'echo 13; if then' : 'echo 76',
+          });
         if ((step === 2 || step === 5) && (language === 'tsx' || language === 'jsx'))
           return motion('edit', {
             file: code,
@@ -1829,13 +1851,16 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       }
       assert.deepEqual(checks, ['failed', 'passed']);
       if (language === 'tsx' || language === 'jsx') assert.match(job.answer, /JSX|组件语法/);
+      if (shellCase) assert.match(job.answer, /shell script check|脚本检查/i);
       await capture(page, language);
       console.log(
         'Chromium Super, dedicated Linux guest, loopback model:',
         language,
         language === 'tsx' || language === 'jsx'
           ? 'syntax failed with TS17002, repaired, rechecked and saved. Source assertion unchanged.'
-          : 'behavior failed, repaired, rechecked and saved. Companion unchanged.',
+          : shellCase
+            ? 'syntax failed, repaired, shell output verified by Node test and saved. Companion unchanged.'
+            : 'behavior failed, repaired, rechecked and saved. Companion unchanged.',
       );
       return;
     }
