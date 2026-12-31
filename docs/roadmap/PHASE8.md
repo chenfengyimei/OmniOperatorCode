@@ -117,6 +117,8 @@ P8-N08 / P8-A8 的[本轮全链路收尾复验](../acceptance/OPTIMIZATION.md#o1
 
 P8-N08 / P8-A8 补验 [O10-BY](../acceptance/OPTIMIZATION.md#o10-by-当前桌面包的交互与权限复验)。在同一 Web 构建核对源码和当前 macOS 包的八组交互与授权操作。临时安装路径补测升级切换中断、回滚及卸载，保留原安装。
 
+P8-N08 / P8-A8 补验 [O10-BZ](../acceptance/OPTIMIZATION.md#o10-bz-三平台与专用执行端复验)。同一提交通过三平台 CI，Windows 托管机跑通 Edge 首条 Super 会话。另列专用 Ubuntu x64 隔离执行和 Windows 安装版实际写回。当前节点告一段落，原生桌面全覆盖、实网验证和阶段确认仍待完成。
+
 ## 阶段验收门槛
 
 1. 一个 Main 可以完成从空目录到可运行前后端和可视化项目的开发，并能在已有项目中续改多个模块。

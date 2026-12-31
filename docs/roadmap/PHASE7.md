@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N177、N182、N189 补验 [O10-BZ](../acceptance/OPTIMIZATION.md#o10-bz-三平台与专用执行端复验) 三平台与专用执行端复验。`a055fce7` 的 macOS 26 ARM64、Windows Server 2025 x64、Ubuntu 24.04 x64 均通过全仓检查。专用 Ubuntu 和 Windows 安装另有实测。保留本机隔离初始化偶发失败记录。
+
 N173、N175、N193 至 N195 补验 [O10-BY](../acceptance/OPTIMIZATION.md#o10-by-当前桌面包的交互与权限复验) 当前桌面包的交互与权限复验。扫描、隐私审批、消息内容、键盘、焦点、ARCS 登记、草稿回执和启动撤权在源码及当前包上通过。复验包内组件的本地升级、回滚与卸载。
 
 N177、N182、N189 补验 [O10-BX](../acceptance/OPTIMIZATION.md#o10-bx-本轮全链路收尾复验) 本轮全链路收尾复验。同一 Super 从空目录开发、跨模块续改及失联恢复通过本地回环测试。当前 App 与源码共用工作台验收。Windows 安装专项通过，首轮 Linux 存储测试超时已在本机修正，远端复验另记。

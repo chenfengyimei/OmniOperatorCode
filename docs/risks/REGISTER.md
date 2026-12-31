@@ -1571,3 +1571,7 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 ### 当前桌面包的交互与权限复验
 
 [O10-BY](../acceptance/OPTIMIZATION.md#o10-by-当前桌面包的交互与权限复验) 八个探针曾把当前工作台当成历史版本，导致操作旧控件、跳过选模式或误判文本长度。测试已按 ADR-473 使用构建清单，启动撤权检查显式关闭模态框再刷新。当前包回归仅覆盖 macOS ARM64 下的 Chromium 和临时安装，未代替原生安装器、公证或正式在线升级。
+
+### 三平台与专用执行端复验
+
+[O10-BZ](../acceptance/OPTIMIZATION.md#o10-bz-三平台与专用执行端复验) 本机 macOS 两项隔离集成测试首次返回 UNAVAILABLE，同一提交定向复跑、全仓复跑及 macOS 26 托管机均通过。原始异常原因未定位。Windows 签名队列用时 52,935 ms，仍需关注高负载波动。三平台 CI 及独立的 Windows、Ubuntu 专项各有测试边界。保留真实供应商、实网渠道、当前 VZ、实际 WSL2、消费者桌面及整日运行等未测项。

@@ -1986,3 +1986,26 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - **会话和授权**　`web-focus.mjs` 覆盖 320、640、1,024 和 1,400 像素窗口。`web-keyboard.mjs` 与 `web-arcs-keys.mjs` 各验证中英文、宽窄屏四组，后者每组五次尝试、八次查询、两条有效登记。`web-draft-receipts.mjs` 十种回执及修订情形均通过。`web-startup.mjs --revoke --browser` 和加 `--scope` 的两种启动路径均验证 14 项撤权，窗口失去锁定回执后只撤销指定页面，保留同伴连接，浏览器写入为零。上述脚本均验证源码与包。
 - **包内组件**　`node scripts/web-rehearsal.mjs <kit>` 在临时目录校验 1,747 个文件、独占启动、1,024 个连续事件和重开。安装、升级、回滚和卸载通过。注入空间不足、切换前后中断，核对拒绝过期标记、损坏、不兼容和不健康候选。未更改个人安装或执行正式更新。`check:web`、`format:check` 和 `lint` 通过。
 - **范围**　上述界面操作使用 Chromium 149.0.7827.55，独立 Electron 会话和 Windows 安装见 O10-BX。未使用真实第三方凭证，未复跑各历史包、其他浏览器或发布流程。
+
+## O10-BZ 三平台与专用执行端复验
+
+2026-12-31 UTC。Node.js 24.16.0、pnpm 11.25.0。回退基线为 `81acf23ef787de20109848ec02fe8ec15c847158`，仅在 `optimize` 提交。O10-BX、O10-BY 修改测试和说明，未改动 `25e91b48` 的生产代码、公开协议或依赖。本节点只补充记录。
+
+### 同一提交的三平台结果
+
+[GitHub Actions 53022340305](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/53022340305) 在 `a055fce7f695cffdfb79c2da562c286b5d4e33d1` 通过。三端均完成 `pnpm run verify` 和独立内核运行。表中统计为 Vitest，平台及专用环境跳过项单列，两个用时均为完整单例时间。
+
+| 托管平台 | 通过 | 跳过 | 预算迁移 | 签名长队列 |
+| --- | ---: | ---: | ---: | ---: |
+| [macOS 26.7.3 ARM64](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/53022340305/job/164178608965) | 1,865 | 42 | 17,333 ms | 28,082 ms |
+| [Windows Server 2025 x64](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/53022340305/job/164178608689) | 1,836 | 71 | 15,518 ms | 52,935 ms |
+| [Ubuntu 24.04.5 x64](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/53022340305/job/164178608290) | 1,841 | 66 | 8,375 ms | 16,961 ms |
+
+Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 PowerShell、cmd 与 Node 版本，AppContainer 实际执行，验证、写回、Main 回复及已有目录保护通过。切换 WSL2 只使用合成元数据。[Windows 安装器与 Electron 专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/53018127548) 的提交是 `25e91b48`，见 O10-BX。
+
+### 故障与复验依据
+
+- [修复后的初次矩阵](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/53020034377) 使用 `41ade21c43de63c18943c459c7cfa59695b1d59b`。Linux 通过 1,841 项，原先超时的预算迁移和签名队列分别耗时 11,532 ms 与 40,515 ms。Windows 通过 1,836 项。macOS 15 排队 15 分钟后未取得运行器，GitHub 标明 ARM64 容量不足。该矩阵整体失败，按工程规范在 O10-BY 提交上手动选用 macOS 26，结果见上表。
+- [专用 Ubuntu x64](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/53020039299) 在 `41ade21c` 通过。全仓 1,841 项通过、66 项跳过，迁移和签名队列分别耗时 9,957 ms 和 15,833 ms。另行执行安装与回滚、Super 和 Work 浏览器命令、真实本地容器、日志重开及工具检查。覆盖 Bash、Zsh、一次性终端、标准输入、子目录、非零退出、超时与测试成败。工程审批、Worker 修复、回归和停止证据 9 项通过，覆盖 JavaScript、TypeScript、Shell、Python、Go、Rust、C 和 C++。另有 clangd、Skill、MCP 和撤权组合 1 项通过。使用本机回环模型，容器和测试镜像已释放。
+- 本机 macOS ARM64 在 `a055fce7` 初跑 `pnpm run verify` 时 I13 派发和 I14 撤权在 `openNative` 初始化返回 `UNAVAILABLE`，耗时 2,590 ms 和 2,564 ms。原始异常未保留到接口，无法仅凭耗时判断根因。原提交上 `pnpm exec vitest run tests/integration/isolated.test.ts --reporter=verbose` 通过 12 项、跳过 2 项。原样重跑全仓通过 1,865 项、跳过 42 项，I13 和 I14 分别为 784 ms 和 527 ms，独立 Mock 结算一次、无残留。macOS 26 CI 也通过上述两项。未更改隔离策略、执行时限或失败处理。原始失败和两次复验均留在忽略目录 `temp/o10-by/`。
+- 当前节点收尾，长期目标按用户设置暂停。原生消费者桌面三端安装、当前本机 VZ 客机、实际 WSL2、实网模型自主开发与第三方账号、整日运行、物理断电及 N222 剩余项仍未由本轮验证。未创建发布包、标签或新快照，未改动 `dev`、`main` 及历史快照。

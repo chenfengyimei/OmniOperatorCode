@@ -1,10 +1,12 @@
 # 全链路优化与重构
 
-**当前进度 · 2026-12-31（UTC）**　验证基线为 `optimize` 的 `25e91b48`。本轮核对同一个 Super 的多模块开发与续改、外部事件、预算迁移、桌面首启及断线恢复。实测结果和未覆盖的组合见 [O10-BX](../acceptance/OPTIMIZATION.md#o10-bx-本轮全链路收尾复验)。[按组件查看](#组件与组合用例) · [接续检查](#如何续接) · [长期子节点](#o10-长期推进子节点)
+**当前进度 · 2026-12-31（UTC）**　`optimize` 的 `a055fce7` 已通过同提交三平台 CI。本轮收尾记录分为[用户链路与初次失败](../acceptance/OPTIMIZATION.md#o10-bx-本轮全链路收尾复验)、[桌面交互与权限](../acceptance/OPTIMIZATION.md#o10-by-当前桌面包的交互与权限复验)和[三平台结果与未验范围](../acceptance/OPTIMIZATION.md#o10-bz-三平台与专用执行端复验)。长期目标暂停，保留回退快照，未合并、未发版。[按组件查看](#组件与组合用例) · [接续检查](#如何续接) · [长期子节点](#o10-长期推进子节点)
 
 起点为 `snapshot/pre-optimize-81acf23`，工作分支为 `optimize`。范围依据[架构依赖表](../architecture/DEPENDENCIES.md)、[第八阶段](PHASE8.md)和 [ADR-319](../decisions/README.md#adr-319-全链路优化分支与证据)。[逐项验证记录](../acceptance/OPTIMIZATION.md)区分当前实测、历史结果和待测项。各阶段原验收结论保持原样。
 
 ## 范围与进度
+
+[O10-BZ](../acceptance/OPTIMIZATION.md#o10-bz-三平台与专用执行端复验) 三平台与专用执行端复验。`a055fce7` 的 macOS 26 ARM64、Windows Server 2025 x64、Ubuntu 24.04 x64 均通过全仓检查。专用 Ubuntu 和 Windows 安装另有实测。保留本机隔离初始化偶发失败记录。
 
 [O10-BY](../acceptance/OPTIMIZATION.md#o10-by-当前桌面包的交互与权限复验) 当前桌面包的交互与权限复验。扫描、隐私审批、消息内容、键盘、焦点、ARCS 登记、草稿回执和启动撤权在源码及当前包上通过。复验包内组件的本地升级、回滚与卸载。
 
