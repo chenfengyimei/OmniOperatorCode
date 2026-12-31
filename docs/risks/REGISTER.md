@@ -1499,3 +1499,7 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 ### Main 委托 Worker 创建外部信息源
 
 [O10-BG](../acceptance/OPTIMIZATION.md#o10-bg-main-委托-worker-创建外部信息源) 回归仍使用本机回环模型和拦截的供应商传输，没有真实 GitHub、Gitee、QQ、飞书或付费模型写入。真实外部平台签名、账号权限、网络中断和整日运行仍需专项取证。旧安装包不包含本次变更。
+
+### 查询审批恢复与多词检索
+
+[O10-BH](../acceptance/OPTIMIZATION.md#o10-bh-查询审批恢复与多词检索) 旧版未记录输入与历史分界的查询待批项不能安全恢复，需重新提交。检索仍逐页扫描已授权的历史。未用真实第三方账号和付费供应商验收。

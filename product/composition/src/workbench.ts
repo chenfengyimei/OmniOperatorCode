@@ -39,6 +39,7 @@ import { readDirectory, organize, mergeSessions } from './session-directory.js';
 import { conversationMode, type Family } from './session-mode.js';
 import { modelCheck } from './settings.js';
 import { requestRetry, viewTeam } from './team-records.js';
+import { containsQuery, type QueryDisclosure, resumeQuery } from './query-disclosure.js';
 import { approvalDigest, decisionDeadline } from './turn-approval.js';
 import { buildEvidence, verification, verifyCandidate } from './verification.js';
 import type { WebIntent as Intent } from './web-intent.js';
@@ -347,13 +348,14 @@ export async function dispatch(
           const { id, revision, digest: expected } = b.approval;
           const run = visible(id);
           const a = db.need<ProductApproval>('approval', id);
-          const d = db.need<{
-            prompt: string;
-            model: string;
-            endpoint: string;
-            spec?: Plan['spec'];
-            inspection?: Inspection;
-          }>('disclosure', id);
+          const d = db.need<
+            QueryDisclosure & {
+              model: string;
+              endpoint: string;
+              spec?: Plan['spec'];
+              inspection?: Inspection;
+            }
+          >('disclosure', id);
           requireThat(
             setting &&
               setting.project === p.id &&
@@ -373,11 +375,13 @@ export async function dispatch(
               d.model === setting.model &&
               d.endpoint === setting.endpoint &&
               !(d.spec && d.inspection) &&
-              a.digest === approvalDigest(run, d.prompt, setting, trust, d.spec ?? d.inspection ?? null),
+              a.digest ===
+                approvalDigest(run, d.prompt, setting, trust, d.spec ?? d.inspection ?? d.query ?? null),
             'CONFLICT',
           );
           const input = db.need<ProductInput>('input', id);
           const latest = input.text;
+          if (containsQuery(d)) resumeQuery(d, latest);
           approval = {
             id,
             revision,

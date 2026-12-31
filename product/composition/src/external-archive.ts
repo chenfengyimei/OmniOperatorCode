@@ -1,7 +1,7 @@
 import type { ProductProject, ProductRun } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
-import { historicalRow, matchesEvent } from './external-history.js';
+import { historicalRow, matchesEvent, searchTerms } from './external-history.js';
 import type { ExternalRecords, EventSearch } from './external-records.js';
 
 // Only the immutable delivery chain up to the approved head is in scope.
@@ -35,7 +35,7 @@ export function archiveReader(
         scope.head >= 0,
       'DENIED',
     );
-    const needle = query?.trim().toLowerCase() ?? '';
+    const terms = searchTerms(query);
     const records = [];
     let next = sequence ?? (offset || scope.head);
     requireThat(Number.isSafeInteger(next) && next >= 0 && next <= scope.head, 'DENIED');
@@ -48,7 +48,7 @@ export function archiveReader(
         (!allowed.has(item.source) || !item.targets.some((t) => t.session === run.session && t.run))
       )
         continue;
-      if (!matchesEvent(item, { ...(source && { source }), ...(topic && { topic }) }, needle)) continue;
+      if (!matchesEvent(item, { ...(source && { source }), ...(topic && { topic }) }, terms)) continue;
       const text = Array.from(item.content);
       const from = start ?? 0;
       requireThat(from < text.length, 'INVALID');

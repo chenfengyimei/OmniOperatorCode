@@ -146,7 +146,13 @@ export function resumeHistory(
   const end = prompt.length - input.length;
   const units = root.spec.context?.historyUnits ?? 0;
   requireThat(prompt.endsWith(input) && Number.isSafeInteger(units) && units >= 0 && units <= end, 'REVIEW');
-  const past = prompt.slice(0, units);
+  return {
+    worker: sameOwner ? prompt.slice(units, end) : '',
+    projection: restoreProjection(prompt.slice(0, units)),
+  };
+}
+
+export function restoreProjection(past: string, omitted = 0) {
   const history = past
     .split('\n')
     .slice(0, -1)
@@ -158,14 +164,11 @@ export function resumeHistory(
   );
   const excerpts = history.filter((row) => row.startsWith(excerptLabel)).length;
   return {
-    worker: sameOwner ? prompt.slice(units, end) : '',
-    projection: {
-      history,
-      kept: history.length - excerpts,
-      excerpts,
-      omitted: 0,
-      bytes: history.reduce((n, row) => n + promptBytes(row), 0),
-    },
+    history,
+    kept: history.length - excerpts,
+    excerpts,
+    omitted,
+    bytes: history.reduce((n, row) => n + promptBytes(row), 0),
   };
 }
 

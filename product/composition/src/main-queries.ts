@@ -5,7 +5,7 @@ import { eventTopics } from '@omnioperator/wb-contracts';
 import { type MainQueryToolName, mainQueryToolNames } from './agent-capabilities.js';
 import { buildReviewRequiresInspection } from './build-recovery.js';
 import { pendingBudget } from './dispatch-budget.js';
-import { matchesEvent } from './external-history.js';
+import { matchesEvent, matchesTerms, searchTerms } from './external-history.js';
 import { type ExternalAccess, sourceAdapters } from './external-records.js';
 import { sessionFamily } from './session-mode.js';
 import { readSteps, reportedMembers } from './team-records.js';
@@ -533,16 +533,14 @@ export function queryRecords(
     if (events && external.readPage)
       return external.readPage({ offset, source, query, sequence, start, topic });
     requireThat(!sequence, 'DENIED');
-    const needle = query?.trim().toLowerCase();
+    const terms = searchTerms(query);
     const rows = events
-      ? external.events.filter((row) => matchesEvent(row, { source, topic }, needle ?? ''))
+      ? external.events.filter((row) => matchesEvent(row, { source, topic }, terms))
       : external.sources.filter(
           (row) =>
             (!source || row.id === source) &&
-            (!needle ||
-              [row.name, row.kind, row.description, row.provider, row.adapter].some((value) =>
-                value.toLowerCase().includes(needle),
-              )),
+            (!terms.length ||
+              matchesTerms(terms, [row.name, row.kind, row.description, row.provider, row.adapter, row.id])),
         );
     return {
       session: external.session,

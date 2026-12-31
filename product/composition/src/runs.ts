@@ -33,13 +33,12 @@ import type { prepareBuild } from './engineering.js';
 import { environmentLimit, environmentSnapshot } from './environment.js';
 import { observationReport } from './execution-receipts.js';
 import { sourceDelegation } from './external-delegation.js';
-import type { ExternalRecords } from './external-records.js';
 import { approvedExternal, externalCapabilities, producerFor } from './external-tools.js';
 import { nodeTestAnswer, nodeTestRequest } from './fixed-probes.js';
 import { conversationHistory, localHistory } from './history.js';
 import { type Inspection, inspectionReply, investigation, isInvestigation } from './investigation.js';
 import { checksum, restricted } from './link.js';
-import { type MainRecords, mainRecords, type SuperRecords, superRecords } from './main-queries.js';
+import { mainRecords, superRecords } from './main-queries.js';
 import { explanation, reportInput } from './main-report.js';
 import {
   historyLimit,
@@ -66,7 +65,8 @@ import { candidateFacts } from './review.js';
 import { changeRun, saveRun } from './run-lifecycle.js';
 import { bindFamily, type Family } from './session-mode.js';
 import { issueLease } from './terminal.js';
-import { approvalDigest, decisionDeadline, queryDisclosure } from './turn-approval.js';
+import { containsQuery, type QueryDisclosure, resumeQuery, queryDisclosure } from './query-disclosure.js';
+import { approvalDigest, decisionDeadline } from './turn-approval.js';
 import { availableInput, engineeringExpiry, turnBudget } from './turn-budget.js';
 import { interruptCharge, projectUsage, turnMeter } from './turn-meter.js';
 import { finishTurn } from './turn-outcome.js';
@@ -247,16 +247,16 @@ export function coordinator(
     s: ModelSettings,
     work?: ReturnType<typeof prepareBuild>,
     inspection?: Inspection,
-    records?: MainRecords,
-    supers?: SuperRecords,
-    external?: ExternalRecords,
+    snapshot?: QueryDisclosure,
   ) {
     const existing = db.get<ProductApproval>('approval', run.id);
-    if (records || supers?.length || external) {
-      const sealed = existing ? db.need<{ prompt: string }>('disclosure', run.id).prompt : undefined;
-      text = queryDisclosure(text, records, supers, external, sealed);
-    }
-    const hash = approvalDigest(run, text, s, project().revision, work?.spec ?? inspection ?? null);
+    const hash = approvalDigest(
+      run,
+      snapshot?.prompt ?? text,
+      s,
+      project().revision,
+      work?.spec ?? inspection ?? snapshot?.query ?? null,
+    );
     const source = db.get<{ run: string }>('recheck', run.id)?.run;
     const request = saveInstruction(db, source ?? run.id);
     const instruction = source && request?.job !== run.id ? undefined : request;
@@ -293,10 +293,7 @@ export function coordinator(
       });
       db.put('approval', run.id, a);
       db.put('disclosure', run.id, {
-        prompt: text,
-        ...(records && { records }),
-        ...(supers?.length && { supers }),
-        ...(external && { external }),
+        ...(snapshot ?? { prompt: text }),
         model: s.model,
         endpoint: s.endpoint,
         ...(work ? { spec: work.spec } : {}),
@@ -533,12 +530,7 @@ export function coordinator(
       (conversation.role || directoryRead)
     );
     const priorDisclosure =
-      directoryRead || eventAccess
-        ? db.get<{ records?: MainRecords; supers?: SuperRecords; external?: ExternalRecords }>(
-            'disclosure',
-            run.id,
-          )
-        : undefined;
+      directoryRead || eventAccess ? db.get<QueryDisclosure>('disclosure', run.id) : undefined;
     const scope = directoryRead && !priorDisclosure ? db.runHeaders(p.revision) : undefined;
     const supers = scope ? superRecords(db, p.revision, scope, run.id) : priorDisclosure?.supers;
     const snapshot = scope
@@ -550,9 +542,14 @@ export function coordinator(
         : approvedExternal(db, p.revision, run.session, !!conversation?.role)
       : undefined;
     const records = snapshot?.length || supers?.length || external ? (snapshot ?? []) : undefined;
-    // A named target is a new assignment. Do not invite an old project
-    // objective to supersede it, or include unrelated history in its approval.
-    if (!readOnly && !check) {
+    if (priorDisclosure && containsQuery(priorDisclosure)) {
+      requireThat(conversation && records, 'CONFLICT');
+      ({ text, historyUnits, projection } = resumeQuery(priorDisclosure, input.text));
+      const current = text.slice(historyUnits);
+      if (!main.fitsConsultation(conversation, current, tuning.window))
+        throw new TargetError('MODEL_CONTEXT');
+      consultation = promptBytes(current) + main.consultationReserve + projection.bytes;
+    } else if (!readOnly && !check) {
       const suffix = work ? scopeSuffix(work.spec) : '';
       const team =
         work && !work.spec.commandOnly
@@ -620,6 +617,7 @@ export function coordinator(
             text = progress + text;
         }
       }
+      // A named target is a new assignment. Exclude unrelated history.
       const prior =
         incoming || producer || link || work?.spec.target
           ? []
@@ -661,8 +659,12 @@ export function coordinator(
     if ((work || readOnly) && !disclosure(run, text, s, work, readOnly?.inspection)) return;
     let credential: string | undefined;
     if (!check && s.provider !== 'local') {
-      if (!work && !readOnly && !disclosure(run, text, s, undefined, undefined, records, supers, external))
-        return;
+      if (!work && !readOnly) {
+        const snapshot = records
+          ? queryDisclosure(text, input.text, historyUnits, projection.omitted, records, supers, external)
+          : undefined;
+        if (!disclosure(run, text, s, undefined, undefined, snapshot)) return;
+      }
       credential = models.key(run.id);
       requireThat(credential, 'UNAVAILABLE');
     }

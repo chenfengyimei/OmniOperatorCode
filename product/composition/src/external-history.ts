@@ -8,7 +8,25 @@ type Row = ExternalHistory['items'][number];
 type Filter = NonNullable<Extract<WebCommand, { action: 'externalEvents' }>['filter']>;
 export type Stored = { item: Row; previous: number };
 
-export function matchesEvent(row: Row, filter: Filter, query: string) {
+// Parse once per page. A term may match a different field, but all terms
+// must belong to the same source or event. Keep metadata-only scans cheap.
+export function searchTerms(query = '') {
+  return [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
+}
+
+export function matchesTerms(terms: string[], fields: string[]) {
+  const values = fields.map((value) => value.toLowerCase());
+  return terms.every((term) => values.some((value) => value.includes(term)));
+}
+
+export function matchesEvent(row: Row, filter: Filter, terms: string[]) {
+  if (
+    (filter.source && row.source !== filter.source) ||
+    (filter.category && row.category !== filter.category) ||
+    (filter.state && row.state !== filter.state) ||
+    (filter.since && row.receivedAt < filter.since)
+  )
+    return false;
   const details = row.community;
   if (
     filter.topic &&
@@ -18,22 +36,18 @@ export function matchesEvent(row: Row, filter: Filter, query: string) {
   )
     return false;
   return (
-    (!filter.source || row.source === filter.source) &&
-    (!filter.category || row.category === filter.category) &&
-    (!filter.state || row.state === filter.state) &&
-    (!filter.since || row.receivedAt >= filter.since) &&
-    (!query ||
-      [
-        row.name,
-        row.description,
-        row.provider,
-        row.kind,
-        row.content,
-        row.deliveryId,
-        row.source,
-        row.id,
-        ...(details ? Object.values(details).filter((v): v is string => typeof v === 'string') : []),
-      ].some((v) => v.toLowerCase().includes(query)))
+    !terms.length ||
+    matchesTerms(terms, [
+      row.name,
+      row.description,
+      row.provider,
+      row.kind,
+      row.content,
+      row.deliveryId,
+      row.source,
+      row.id,
+      ...(details ? Object.values(details).filter((v): v is string => typeof v === 'string') : []),
+    ])
   );
 }
 
@@ -82,14 +96,14 @@ export function historicalRow(db: Journal, trust: number, sequence: number) {
 
 export function readExternalEvents(db: Journal, trust: number, after = 0, filter: Filter = {}) {
   const items: Row[] = [];
-  const query = filter.query?.trim().toLowerCase() ?? '';
+  const terms = searchTerms(filter.query);
   let next = after || db.get<number>('external-head', String(trust)) || 0;
   let bytes = 0;
   // Bound synchronous journal work even for a search with no matches.
   // The next cursor always points at the first unexamined record.
   for (let n = 0; next && items.length < 16 && n < 128; n++) {
     const { item, previous } = historicalRow(db, trust, next);
-    if (matchesEvent(item, filter, query) && resolveTargets(db, trust, item, filter)) {
+    if (matchesEvent(item, filter, terms) && resolveTargets(db, trust, item, filter)) {
       bytes += Buffer.byteLength(JSON.stringify(item));
       if (items.length && bytes > 1024 * 1024) break;
       items.push(item);

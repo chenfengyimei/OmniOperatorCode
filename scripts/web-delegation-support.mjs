@@ -352,7 +352,6 @@ export async function assignmentCase(t) {
   assert.equal(scope.controllers.size, 0);
 }
 
-// biome-ignore lint/suspicious/noExportsInTest: shared approval fixture is imported by the external-event suite.
 export async function approvalCase({ web }) {
   const credential = 'fixture-' + randomUUID();
   const { revision } = await web({
@@ -412,7 +411,6 @@ export async function approvalCase({ web }) {
 
 // Use the non-local provider adapter with a completely intercepted transport.
 // This is the disclosure/approval path that the local provider never enters.
-// biome-ignore lint/suspicious/noExportsInTest: shared provider fixture is imported by the external-event suite.
 export async function approvedDelegation(t, fixture) {
   const issued = [],
     errors = [];
@@ -513,4 +511,121 @@ export async function approvedDelegation(t, fixture) {
     assert.equal((await web({ action: 'externalSources' })).sources[0].adapter, 'gitee');
     assert.equal((await web({ action: 'modelScope' })).usage.tokens, 192);
   });
+}
+
+export function approvalRestartCases(fixture, register) {
+  for (const scenario of ['history', 'suffix', 'snapshot', 'super', 'worker', 'old-ticket', 'boundary']) {
+    register('query approval through a real host restart · ' + scenario, async (t) => {
+      const sent = [];
+      t.mock.method(globalThis, 'fetch', async (_, init) => {
+        sent.push(JSON.parse(init.body));
+        const frames = [
+          { choices: [{ index: 0, delta: { content: '原始回复' }, finish_reason: 'stop' }] },
+          { choices: [], usage: { prompt_tokens: 40, completion_tokens: 10, total_tokens: 50 } },
+        ];
+        return new Response(
+          frames.map((row) => 'data: ' + JSON.stringify(row) + '\n\n').join('') + 'data: [DONE]\n\n',
+          {
+            headers: { 'content-type': 'text/event-stream' },
+          },
+        );
+      });
+      await fixture(async ({ web, request, restart, trust }) => {
+        const { revision } = await web({
+          action: 'modelConfigure',
+          provider: 'go',
+          storage: 'system',
+          credential: 'fixture-' + randomUUID(),
+          key: randomUUID(),
+          revision: 0,
+          name: 'Intercepted',
+          model: 'deepseek-v4.1-flash',
+        });
+        const { id: session } = await web({ action: 'create', key: randomUUID(), title: 'Super' });
+        const submit = async (text, externalAccess) => {
+          const { id } = await web({
+            action: 'submit',
+            key: randomUUID(),
+            session,
+            revision: 1,
+            family: 'super',
+            mode: 'ask',
+            binding: { revision },
+            text,
+            ...(externalAccess && { externalAccess }),
+          });
+          for (let i = 0; i < 100; i++) {
+            const [ticket] = (await web({ action: 'inbox', watermark: 0, after: 0 })).items;
+            if (ticket?.run === id) return ticket;
+            await delay(10);
+          }
+          assert.fail('approval missing');
+        };
+        const approve = async ({ id, revision, digest }) => {
+          await web({
+            action: 'decide',
+            key: randomUUID(),
+            approval: id,
+            revision,
+            digest,
+            decision: 'approve',
+          });
+          for (let i = 0; i < 100; i++) {
+            const run = await request('runs.get', { run: id });
+            if (!['queued', 'running'].includes(run.state)) return run;
+            await delay(10);
+          }
+          assert.fail('run still pending');
+        };
+        const first = await submit('之前的讨论', false);
+        assert.equal((await approve(first)).state, 'completed');
+        const text = '请检查📥\n当前事件';
+        const ticket = await submit(text, true);
+        const { id } = ticket;
+        assert(ticket.prompt.includes('原始回复'));
+        await restart((db) => {
+          const data = db.need('disclosure', id);
+          if (scenario === 'history') {
+            db.put('run', first.id, { ...db.need('run', first.id), answer: '审批以后新增的内容' });
+          } else if (scenario === 'suffix') {
+            db.put('input', id, { ...db.need('input', id), text: '当前事件' });
+          } else if (scenario === 'snapshot') {
+            data.external.archive.head++;
+          } else if (scenario === 'super') {
+            data.supers[0].state = 'running';
+          } else if (scenario === 'worker') {
+            data.records.push({ workerId: randomUUID() });
+          } else if (scenario === 'boundary') {
+            data.query.omitted++;
+          } else {
+            // A valid pre-upgrade PD12 digest covered only the prompt.
+            delete data.query;
+            const old = digest([id, session, data.prompt, db.need('turn-model', id), trust, null]);
+            db.put('approval', id, { ...db.need('approval', id), digest: old });
+            ticket.digest = old;
+          }
+          db.put('disclosure', id, data);
+        });
+        const details = () =>
+          web({ action: 'modelScope', approval: { id, revision: ticket.revision, digest: ticket.digest } });
+        if (scenario === 'history') {
+          assert.equal((await details()).approval.contextUnits, ticket.prompt.length - text.length);
+          assert.equal((await approve(ticket)).state, 'completed');
+          assert.equal(sent.length, 2);
+          assert.equal(JSON.parse(sent[1].messages.at(-1).content).objective, text);
+          assert.match(JSON.stringify(sent[1]), /原始回复/);
+          assert.doesNotMatch(JSON.stringify(sent[1]), /审批以后新增的内容|Approved delegation tools/);
+        } else {
+          await assert.rejects(details, /CONFLICT/);
+          const result = await approve(ticket);
+          assert.equal(result.state, 'failed');
+          assert.match(result.reason, /^(CONFLICT|DENIED)$/);
+          assert.equal(sent.length, 1);
+        }
+        const { usage } = await web({ action: 'modelScope' });
+        assert.equal(usage.requests, sent.length);
+        assert.equal(usage.reserved + usage.unknown, 0);
+      });
+    });
+  }
 }

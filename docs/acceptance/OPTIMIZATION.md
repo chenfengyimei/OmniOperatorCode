@@ -1797,3 +1797,12 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 改前基线为 web-main-queries、test:web-external 和 Chromium 外部事件工作台。改后通过 product-host 构建、Workbench UI typecheck、check:web、check:protocols、check:arch、web-contracts、web-main-queries、test:web-external、Chromium 外部事件工作台，以及 24 个本机 Node 外部事件和委托回归场景加 1 个浏览器场景，其中成功、恶意提案、主会话取消、Worker 取消、撤权、重启、并行委托和拦截的非本地供应商审批均通过。截图保存在 temp/opt-output/bg-screen，未写入 Git。
 
 - **剩余边界**　回归仍使用本机回环模型和拦截的供应商传输，没有真实 GitHub、Gitee、QQ、飞书或付费模型写入。真实外部平台签名、账号权限、网络中断和整日运行仍需专项取证。旧安装包不包含本次变更。
+
+## O10-BH 查询审批恢复与多词检索
+
+2026-12-31，基于 `2d7aa396` 的 `optimize` 工作树，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。见 [ADR-457](../decisions/README.md#adr-457-查询审批恢复与多词检索)。
+
+- **审批与重启**　断点基线实跑外部事件、计量和 Main 查询共 56 项及预算浏览器测试。改后在临时 SQLite 中关闭并重开产品宿主，拦截供应商传输。修改上一轮回复后，第二次请求仍只带原历史和完整多行问题。截短原输入、修改外部目录、Super 状态、Worker 列表、分界元数据、恢复旧格式待批记录时均未多发请求，也未新增预留或未知用量。
+- **检索**　`test:web-external` 31 项及浏览器通过。301 条投递中跨三页搜索已删除来源，Agent 与工作台可用多个关键词分别匹配名称、内容和路由。浏览器用 203 个来源，定位无人订阅时的历史记录。验证未给 Worker 增加读取其他会话的权限。
+- **回归**　首次架构检查检出审批和查询的类型循环，拆出 query-disclosure 后 `check:web` 通过。类型、格式、静态检查、产品 API 通过。产品集成、API、恢复、Webhook 和项目预算共 29 项通过。`test:web` 432 项通过，1 项 NTFS 专用跳过。`test:web-main` 54 项及浏览器、`web:smoke`、`test:web-arcs` 指定浏览器场景和 `test:web-modules` 通过。其余 4 项 ARCS 未选。同一 Super 三次保存、Worker 续改、失败恢复和 HTTP、DOM、SVG 数值 12 → 76 通过。
+- **未测**　模型为本机脚本或拦截传输，模块测试使用合成客机。未联测真实外部账号、付费模型、其他原生平台或物理断电。

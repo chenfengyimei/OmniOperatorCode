@@ -23,6 +23,7 @@ import { externalHttp } from '../services/daemon/dist/external-http.js';
 import { projectReply } from '../services/web/dist/projection.js';
 import {
   approvalCase,
+  approvalRestartCases,
   approvedDelegation,
   assignmentCase,
   delegationCases,
@@ -57,6 +58,7 @@ const subscribe = (s, session) => ({
   session,
   revision: 0,
 });
+
 async function fixture(
   fn,
   read = async () => {
@@ -76,8 +78,16 @@ async function fixture(
       parseLocal({ method, params: { project: initial.id, ...params }, id: randomUUID(), jsonrpc: '2.0' }),
     );
   const web = async (body) => request('workbench.v1', { body, trust, generation });
-  async function restart() {
+  async function restart(edit) {
     await host?.close();
+    if (edit) {
+      const db = openJournal(join(root, 'product.sqlite'), initial.id);
+      try {
+        db.atomic(() => edit(db));
+      } finally {
+        db.close();
+      }
+    }
     host = projectHost(
       root,
       root,
@@ -687,7 +697,12 @@ test('search walks past empty intervals and deleted sources without losing histo
     for (let i = 0; i < 301; i++) await send(i, i === 0 ? 'First message · 故障 A' : 'Notification ' + i);
     await web(change(site, 'delete'));
     await restart();
-    const filter = { state: 'received', category: 'chat', query: ' FIRST message ', source: site.id };
+    const filter = {
+      state: 'received',
+      category: 'chat',
+      query: ' FIRST  企业消息  故障  portal ',
+      source: site.id,
+    };
     let after = 0,
       scans = 0;
     const pages = [];
@@ -782,7 +797,7 @@ test('Agent archive queries are bound to the approved generation and actual Work
   const history = lookup(grant, { query: 'unsubscribed' });
   assert.equal(history.records.length, 0);
   assert(history.next);
-  const prior = lookup(grant, { offset: history.next, query: 'UNSUBSCRIBED', source: site.id });
+  const prior = lookup(grant, { offset: history.next, query: 'UNSUBSCRIBED  留言板 SITE', source: site.id });
   assert.equal(prior.records[0].category, 'website');
   assert.equal(prior.records[0].content, 'Unsubscribed history');
   assert.equal(prior.records[0].targets.length, 0);
@@ -797,7 +812,14 @@ test('Agent archive queries are bound to the approved generation and actual Work
   );
   assert.equal(lookup(limited, { sequence: hidden }).records.length, 0);
   assert(!JSON.stringify(lookup(limited, { query: 'private' })).includes('Private'));
-  assert.equal(lookup(grant, { query: '留言', source: site.id }, 'list_external_sources').records.length, 1);
+  assert.equal(
+    lookup(grant, { query: '留言  CUSTOM site', source: site.id }, 'list_external_sources').records.length,
+    1,
+  );
+  assert.equal(
+    lookup(grant, { query: '留言 missing', source: site.id }, 'list_external_sources').records.length,
+    0,
+  );
   add('after approval');
   assert.equal(lookup(grant, { query: 'after approval' }).records.length, 0);
   assert.equal(lookup(access(main), { query: 'after approval' }).records.length, 1);
@@ -860,7 +882,7 @@ test('Agent archive queries are bound to the approved generation and actual Work
   assert.equal(lookup(access(worker), { topic: 'pull_request', query: 'CCCCCCCC' }).records.length, 1);
   const fallback = approve(main);
   delete fallback.archive;
-  assert.equal(lookup(access(main, fallback), { ...filter, query: 'EEEEEEEE' }).records.length, 1);
+  assert.equal(lookup(access(main, fallback), { ...filter, query: 'EEEEEEEE  github' }).records.length, 1);
   changeExternal(db, project, change(site, 'delete'));
   assert.equal(lookup(grant, { sequence: hidden }).records[0].content, 'Unsubscribed history');
   valid = false;
@@ -931,9 +953,13 @@ test('Main sees only its own changes after approval, without duplicating a sourc
   assert.throws(() => manage(create), /DENIED/);
 });
 
-test('the assignment is bound to the approved developer, grant, spending limits and source operation', assignmentCase);
+test(
+  'the assignment is bound to the approved developer, grant, spending limits and source operation',
+  assignmentCase,
+);
 delegationCases(fixture, test);
 test('approval prompt preserves the message suffix for source and later Super queries', () =>
   fixture(approvalCase));
 test('approved Super dispatches a separately metered Worker through an intercepted provider', (t) =>
   approvedDelegation(t, fixture));
+approvalRestartCases(fixture, test);

@@ -42,7 +42,7 @@ const model = createServer(async (req, res) => {
     const assignment = delegatedResponse(payload, steps, tool);
     if (assignment) delta = assignment;
     else if (raw.includes('查找存档里最早的留言')) {
-      const query = '订阅之前';
+      const query = '订阅之前  产品留言板';
       assert(payload.tools.some((t) => t.function.name === 'list_external_events'));
       if (!steps.length) delta = tool('list_external_events', { query }, 0);
       else if (steps.length === 1) {
@@ -372,7 +372,7 @@ try {
   const search = events.getByLabel('搜索事件', { exact: true });
   await search.fill('no-such-record');
   await events.getByText('没有符合筛选条件的事件。').waitFor();
-  await search.fill('订阅之前的留言');
+  await search.fill('产品留言板  订阅之前');
   await events.getByText('订阅之前的留言', { exact: true }).waitFor();
   await events.locator('summary').first().click();
   await events.getByText(board.source, { exact: true }).waitFor();
