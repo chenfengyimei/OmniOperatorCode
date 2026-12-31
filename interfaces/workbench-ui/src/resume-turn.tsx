@@ -53,8 +53,8 @@ export function ResumeTurn({
   }, [read, request, project, session, id, revision, state, mode, record]);
   const point = record?.revision === revision && record.run === id ? record : undefined;
   const partial = build ? '' : (point?.partial ?? (restore.supported ? '' : streamed));
-  const split = referenceStart(run.input);
-  const original = split < 0 ? run.input : run.input.slice(0, split);
+  const split = run.externalEvent ? -1 : referenceStart(run.input);
+  const original = run.externalEvent ? '' : split < 0 ? run.input : run.input.slice(0, split);
   const next = useMemo(() => continuation(original, partial, en), [original, partial, en]);
   const cancelled = state === 'cancelled';
   const requiresSuper = mode === 'work' && run.reason === 'SUPER_REQUIRED';
@@ -141,7 +141,9 @@ export function ResumeTurn({
           </button>
         </div>
       )}
-      {restore.archived ? (
+      {run.externalEvent ? (
+        <p className="muted">{en ? 'The event remains in your inbox.' : '事件已保留在接收记录中。'}</p>
+      ) : restore.archived ? (
         <div className="wrap">
           <span className="muted">
             {en

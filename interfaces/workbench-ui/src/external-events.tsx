@@ -18,6 +18,8 @@ import { EventInbox } from './external-inbox.js';
 import { Confirm, describe, Icon } from './ui.js';
 
 type Props = {
+  event: string | undefined;
+  clearEvent: () => void;
   expanded: boolean;
   communityEvents: boolean;
   taskActions: boolean;
@@ -33,6 +35,8 @@ type Props = {
   openChat: (id: string, worker?: string, run?: string) => void;
 };
 export function ExternalEvents({
+  event,
+  clearEvent,
   expanded,
   communityEvents,
   taskActions,
@@ -55,7 +59,7 @@ export function ExternalEvents({
   const [error, setError] = useState('');
   const [readError, setReadError] = useState('');
   const [editing, edit] = useState<Source | null>();
-  const [tab, setTab] = useState<'sources' | 'inbox'>('sources');
+  const [tab, setTab] = useState<'sources' | 'inbox'>(event === undefined ? 'sources' : 'inbox');
   const [inboxKey, resetInbox] = useState(0);
   const [sort, order] = useState('default');
   const root = useRef<HTMLDivElement>(null);
@@ -405,6 +409,7 @@ export function ExternalEvents({
                     <button
                       type="button"
                       onClick={() => {
+                        if (event !== undefined) clearEvent();
                         setFocus(s.id);
                         resetInbox((key) => key + 1);
                         select('inbox', true);
@@ -634,6 +639,8 @@ export function ExternalEvents({
       <Activity mode={tab === 'inbox' ? 'visible' : 'hidden'}>
         <EventInbox
           key={inboxKey}
+          event={event}
+          clearEvent={clearEvent}
           request={request}
           project={project}
           epoch={epoch}

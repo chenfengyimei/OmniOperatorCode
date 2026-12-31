@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { projectReply } from '../services/web/dist/projection.js';
+
 const long =
   '反馈开头🚀\n' + '界"\\\t📥'.repeat(1800) + '仅归档的中段' + '第三页'.repeat(2900) + '反馈结束✅';
 const page = '网站开头' + '今天的新闻。'.repeat(3500) + '网站结束';
@@ -142,7 +144,49 @@ export function externalWindowCases(test, { fixture, source, subscribe, execute,
           await restart();
           assert.deepEqual(await send(), receipt);
           assert.equal((await ticket(id)).digest, preview.digest);
-          const thread = await web({ action: 'thread', session: small, after: 0, watermark: 0 });
+          const body = { action: 'thread', session: small, after: 0, watermark: 0 };
+          const thread = await web(body);
+          const read = { ...inbox, event: row.id };
+          const single = await web(read);
+          const { project, trust, generation } = single;
+          const requestScope = { project, trust, generation, version: '1.53.0', body };
+          assert.equal(single.next, null);
+          assert.equal(single.items.length, 1);
+          assert.equal(single.items[0].content, long);
+          assert.deepEqual(projectReply({ ...requestScope, body: read }, single), single);
+          for (const patch of [
+            { next: 1 },
+            { items: [] },
+            { items: [{ ...single.items[0], id: 'b'.repeat(64) }] },
+            { trust: trust + 1 },
+          ])
+            assert.throws(
+              () => projectReply({ ...requestScope, body: read }, { ...single, ...patch }),
+              /CONFLICT/,
+            );
+          await assert.rejects(web({ ...read, event: 'a'.repeat(64) }), /DENIED/);
+          const notice = thread.items.find((m) => m.id === run(small));
+          assert.equal(notice.externalEvent.id, row.id);
+          assert.equal(notice.externalEvent.name, row.name);
+          assert.equal(notice.externalEvent.kind, row.kind);
+          assert.match(notice.externalEvent.preview, /^反馈开头🚀.*…$/);
+          assert(notice.externalEvent.preview.isWellFormed());
+          assert(thread.items.every((m) => m === notice || !m.externalEvent));
+          assert.deepEqual(projectReply(requestScope, thread, true), thread);
+          for (const [version, direct] of [
+            ['1.52.0', true],
+            ['1.53.0', false],
+          ]) {
+            const view = projectReply({ ...requestScope, version }, thread, direct);
+            assert(view.items.every((m) => !m.externalEvent));
+            assert.equal(view.items.find((m) => m.id === notice.id).input, notice.input);
+          }
+          for (const patch of [{ session: 'other' }, { mode: 'build' }, { routed: 'guided' }])
+            assert.throws(
+              () => projectReply(requestScope, { ...thread, items: [{ ...notice, ...patch }] }, true),
+              /CONFLICT/,
+            );
+          assert.throws(() => projectReply({ ...requestScope, project: 'other' }, thread, true), /CONFLICT/);
           assert(thread.items.some((m) => m.input === preview.prompt));
           await decide(preview, 'approve');
           const result = await until(async () => {
@@ -164,6 +208,49 @@ export function externalWindowCases(test, { fixture, source, subscribe, execute,
           assert.equal(usage.requests, 1);
           assert.equal(usage.reserved + usage.unknown, 0);
           assert.equal(reads, Number(daily));
+          if (!daily) {
+            // A deleted source, pre-index database and decoy text do not
+            // redirect or erase the original link. Damage removes only the link.
+            await web({ ...command('externalSourceChange'), ...board, state: 'delete' });
+            let saved, stored, seq;
+            await restart((db) => {
+              seq = String(db.deliverySequence(trust, row.id));
+              saved = db.need('webhook-source', notice.id);
+              stored = db.need('external-page:' + trust, seq);
+              db.remove('external-index:' + trust, row.id);
+              db.put('input', first.id, { ...db.need('input', first.id), text: notice.input });
+            });
+            const check = async (linked) => {
+              const result = await web(body);
+              assert.equal(result.items.find((m) => m.id === first.id).externalEvent, undefined);
+              const original = result.items.find((m) => m.id === notice.id);
+              assert.equal(original.input, notice.input);
+              assert.deepEqual(original.externalEvent, linked ? notice.externalEvent : undefined);
+            };
+            await check(true);
+            assert.equal((await web(read)).items[0].name, row.name);
+            for (const patch of [
+              { session: large },
+              { trust: trust + 1 },
+              { receivedAt: saved.receivedAt + 1 },
+              { requestKey: 'legacy' },
+            ]) {
+              await restart((db) => db.put('webhook-source', notice.id, { ...saved, ...patch }));
+              await check(false);
+            }
+            await restart((db) => {
+              db.put('webhook-source', notice.id, saved);
+              db.put('external-page:' + trust, seq, {
+                ...stored,
+                item: { ...stored.item, targets: stored.item.targets.filter((r) => r.session !== small) },
+              });
+            });
+            await check(false);
+            await restart((db) => db.remove('external-page:' + trust, seq));
+            await check(false);
+            await assert.rejects(web(read), /DENIED/);
+            assert.equal(sent.length, 1);
+          }
         },
         async () => {
           reads++;

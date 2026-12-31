@@ -353,6 +353,7 @@ export function requestHeading(run: Run) {
 // A question is a reading shortcut for a visible reply, never an approval,
 // task state or authority to resume. Never infer one from code or a partial turn.
 export function questionFor(run: Run) {
+  if (run.externalEvent) return;
   if ((engineeringMode(run.mode) && run.delivery !== 'conflict') || run.state !== 'completed') return;
   const lines = run.answer.trim().split('\n');
   if (lines.some((line) => /^\s*(?:```|~~~)/.test(line))) return;
@@ -420,6 +421,7 @@ function withoutReference(input: string) {
 }
 
 export function isPlanReply(run: Run, previous?: Run) {
+  if (run.externalEvent) return false;
   if (run.state !== 'completed' || !run.answer.trim()) return false;
   if (run.mode === 'plan') return true;
   if (run.mode !== 'ask' || !previous || previous.session !== run.session) return false;

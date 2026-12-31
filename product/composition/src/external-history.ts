@@ -86,7 +86,7 @@ function resolveTargets(db: Journal, trust: number, item: Row, filter: Filter) {
 // adapter and kind. This read never reopens an inactive route or writes data.
 export function historicalRow(db: Journal, trust: number, sequence: number) {
   const { item, previous } = db.need<Stored>('external-page:' + trust, String(sequence));
-  requireThat(previous >= 0 && previous < sequence, 'REVIEW');
+  requireThat(item && previous >= 0 && previous < sequence, 'REVIEW');
   if (!item.category) {
     const source = db.need<Source>('external-source', item.source);
     requireThat(
@@ -100,6 +100,8 @@ export function historicalRow(db: Journal, trust: number, sequence: number) {
   }
   return { item, previous };
 }
+
+export const routeKey = (kind: string, source: string) => digest([kind, source]);
 
 export function deliveryKey(db: Journal, trust: number, source: string, deliveryId: string) {
   return digest(['external-event.v1', db.project, trust, source, deliveryId]);
@@ -118,7 +120,96 @@ export function eventById(
   return item;
 }
 
-export function readExternalEvents(db: Journal, trust: number, after = 0, filter: Filter = {}) {
+type Receipt = Pick<Row, 'kind' | 'deliveryId' | 'receivedAt'> & {
+  run: string;
+  session: string;
+  project: string;
+  trust: number;
+  requestKey: string;
+  source: string;
+};
+
+// Shared by the read-only link and task admission. A legacy webhook uses
+// a different key, even if a managed source now owns the same route.
+export function verifyDelivery(
+  db: Journal,
+  trust: number,
+  row: Row,
+  run: ProductRun,
+  receipt = db.need<Receipt>('webhook-source', run.id),
+) {
+  requireThat(
+    run.mode === 'ask' &&
+      run.project === db.project &&
+      run.key === digest([row.id, run.session]) &&
+      db.need<{ trust: number }>('binding', run.id).trust === trust &&
+      receipt.trust === trust &&
+      receipt.project === db.project &&
+      receipt.run === run.id &&
+      receipt.session === run.session &&
+      receipt.requestKey === run.key &&
+      receipt.kind === row.kind &&
+      receipt.source === row.provider &&
+      receipt.deliveryId === row.deliveryId &&
+      receipt.receivedAt === row.receivedAt &&
+      Array.isArray(row.targets) &&
+      row.targets.some((t) => t?.session === run.session && t.run === run.id),
+    'DENIED',
+  );
+}
+
+// Only resolve the bounded, visible turns. Renames, unsubscribes and source
+// deletion do not change the original name or the set of delivery targets.
+export function linkedEvent(db: Journal, trust: number, run: ProductRun) {
+  if (run.mode !== 'ask') return;
+  const receipt = db.get<Receipt>('webhook-source', run.id);
+  if (
+    !receipt ||
+    typeof receipt.kind !== 'string' ||
+    typeof receipt.source !== 'string' ||
+    typeof receipt.deliveryId !== 'string'
+  )
+    return;
+  const source = db.get<string>('external-route', routeKey(receipt.kind, receipt.source));
+  if (!source) return;
+  const id = deliveryKey(db, trust, source, receipt.deliveryId);
+  if (run.key !== digest([id, run.session])) return;
+  try {
+    const row = eventById(db, trust, id);
+    verifyDelivery(db, trust, row, run, receipt);
+    externalHistory({
+      project: db.project,
+      generation: db.generation,
+      trust,
+      cursor: db.cursor(),
+      items: [row],
+      next: null,
+    });
+    const text = Array.from(row.content.replace(/\s+/gu, ' ').trim());
+    const preview = text.slice(0, 140).join('') + (text.length > 140 || row.truncated ? '…' : '');
+    return { id, name: row.name, kind: row.kind, preview };
+  } catch (error) {
+    // A broken optional link must not hide an otherwise readable message.
+    if (error instanceof Error && ['DENIED', 'REVIEW', 'INVALID'].includes(error.message)) return;
+    throw error;
+  }
+}
+
+export function readExternalEvents(db: Journal, trust: number, after = 0, filter?: Filter, event?: string) {
+  if (event !== undefined) {
+    requireThat(!after && filter === undefined, 'INVALID');
+    const row = eventById(db, trust, event);
+    resolveTargets(db, trust, row, {});
+    return externalHistory({
+      project: db.project,
+      trust,
+      generation: db.generation,
+      cursor: db.cursor(),
+      items: [withEventTasks(db, trust, row)],
+      next: null,
+    });
+  }
+  filter ??= {};
   const items: Row[] = [];
   const terms = searchTerms(filter.query);
   let next = after || db.get<number>('external-head', String(trust)) || 0;

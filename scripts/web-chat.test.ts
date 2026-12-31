@@ -602,6 +602,19 @@ test('only completed plans with explicit alternatives offer choices, never a num
   }
   assert.deepEqual(planChoices({ ...plan, mode: 'ask' }), planChoices(plan));
   assert.deepEqual(planChoices({ ...plan, mode: 'work' }), []);
+  const external = {
+    ...plan,
+    mode: 'ask' as const,
+    externalEvent: {
+      name: '留言',
+      kind: 'site',
+      preview: '外部选项',
+      id: 'a'.repeat(64),
+    },
+  };
+  assert.equal(questionFor(external), undefined);
+  assert.deepEqual(planChoices(external), []);
+  assert(!planDraft({ ...accepted, mode: 'ask' }, true, false, external));
   assert.equal(planDraft({ ...accepted, mode: 'ask' }, true, false, { ...plan, mode: 'ask' }), next);
   assert(!planDraft({ ...accepted, mode: 'ask' }, true, false));
   assert.equal(questionFor({ ...plan, mode: 'build' }), undefined);

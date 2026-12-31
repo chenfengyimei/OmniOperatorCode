@@ -108,7 +108,7 @@ export function Turn({
   const relevant = events.filter((e) => e.run === run.id && e.session === run.session);
   const reading = relevant.some((e) => e.kind === 'inspection.started' || e.kind === 'inspection.completed');
   const diff = run.input.indexOf('\n\n[Diff reference ');
-  const split = referenceStart(run.input);
+  const split = run.externalEvent ? -1 : referenceStart(run.input);
   const streamed = relevant.map((e) => e.text ?? '').join('');
   const recoverable = recoverableTurn(run);
   const bridgeStopped = engineeringMode(run.mode) && run.reason === 'BRIDGE_LOST' && run.state === 'failed';
@@ -294,7 +294,10 @@ export function Turn({
       id={run.id}
       en={en}
       created={run.created}
-      question={split < 0 ? requestText(run.input, en) : run.input.slice(0, split)}
+      question={
+        run.externalEvent ? run.input : split < 0 ? requestText(run.input, en) : run.input.slice(0, split)
+      }
+      {...(run.externalEvent && { notice: run.externalEvent, openEvent: tools.openExternalEvent })}
       reference={
         split >= 0 && (
           <details>

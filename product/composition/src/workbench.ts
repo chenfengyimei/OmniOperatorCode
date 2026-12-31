@@ -273,7 +273,7 @@ export async function dispatch(
         verify();
         return external.registry(trust);
       case 'externalEvents':
-        return readExternalEvents(db, trust, b.after, b.filter);
+        return readExternalEvents(db, trust, b.after, b.filter, b.event);
       case 'externalSourceSave':
       case 'externalSourceChange':
       case 'externalSubscribe':

@@ -629,6 +629,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     return {
       scope,
       mode: p.mode,
+      eventLinks: !!p.direct?.sequence && p.mode === 'work' && minor >= 53,
       params: { project: scope.id, trust: scope.trust, generation: e.generation ?? 0, body: e.body },
       finish: (value: unknown) => {
         ensure(current(id) === p && !p.direct?.transfer, 'LOCKED');

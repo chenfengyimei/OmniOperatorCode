@@ -1,10 +1,10 @@
 import type { ProductInput, ProductProject, ProductRun } from '@omnioperator/pd-contracts';
 import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
 import { pending, requireThat } from '@omnioperator/product-core';
-import { digest, type Journal } from '@omnioperator/product-store';
+import type { Journal } from '@omnioperator/product-store';
 import type { ExternalHistory, ExternalReceipt } from '@omnioperator/wb-contracts';
 import { validateRecipient } from './external-events.js';
-import { eventById } from './external-history.js';
+import { eventById, verifyDelivery } from './external-history.js';
 import {
   type ExternalTaskCommand,
   type ExternalTaskRecord,
@@ -32,36 +32,8 @@ export function taskRecipient(
   const target = row.targets.find((t) => t.session === command.session && t.worker === command.worker);
   requireThat(target?.run, 'DENIED');
   const original = db.need<ProductRun>('run', target.run);
-  const delivered = db.need<{
-    run: string;
-    session: string;
-    project: string;
-    trust: number;
-    requestKey: string;
-    kind: string;
-    source: string;
-    deliveryId: string;
-  }>('webhook-source', target.run);
-  requireThat(
-    delivered.trust === trust &&
-      delivered.project === db.project &&
-      delivered.run === target.run &&
-      delivered.session === command.session &&
-      delivered.kind === row.kind &&
-      delivered.source === row.provider &&
-      delivered.deliveryId === row.deliveryId &&
-      delivered.requestKey === original.key &&
-      original.key === digest([row.id, command.session]),
-    'DENIED',
-  );
-  requireThat(
-    original.mode === 'ask' &&
-      original.id === target.run &&
-      original.project === db.project &&
-      original.session === command.session &&
-      db.need<{ trust: number }>('binding', original.id).trust === trust,
-    'DENIED',
-  );
+  requireThat(original.id === target.run && original.session === command.session, 'DENIED');
+  verifyDelivery(db, trust, row, original);
   validateRecipient(db, trust, command);
   if (command.worker) requireThat(workerRole(db, trust, command.session) === 'developer', 'DENIED');
   return row;

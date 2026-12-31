@@ -2305,9 +2305,49 @@ export const catalogue51 = [
 ];
 // WB 1.52 adds an optional, read-only link to the immediate next assignment.
 export const developmentTeamSchema52 = developmentTeamView(maxTeamSize, candidateFileLimit, true);
+// WB 1.53 links a managed notification to exactly one archived event.
+// An event ID is a read locator, never a query term or a task request.
+export const threadPageSchema53 = {
+  ...threadPageSchema49,
+  properties: {
+    ...threadPageSchema49.properties,
+    items: {
+      ...threadPageSchema49.properties.items,
+      items: {
+        ...longTurn,
+        properties: {
+          ...longTurn.properties,
+          externalEvent: record({
+            id: digest,
+            name: externalFields.name,
+            kind: externalSlug,
+            preview: text(141, 0),
+          }),
+        },
+      },
+    },
+  },
+};
+const readEvents = externalCommand(
+  'externalEvents',
+  { after, filter: eventFilterSchema, event: digest },
+  false,
+  ['filter', 'event'],
+);
+export const catalogue53 = catalogue51.map((command) =>
+  command.action === 'externalEvents'
+    ? {
+        ...readEvents,
+        schema: {
+          ...readEvents.schema,
+          dependentSchemas: { event: { properties: { after: { const: 0 }, filter: false } } },
+        },
+      }
+    : command,
+);
 // Each public wire version has a pinned command catalogue. Only these exact
 // keys can be negotiated, accepted or used for capability checks.
-export const latestWebVersion = '1.52.0';
+export const latestWebVersion = '1.53.0';
 export const protocolCatalogues = Object.freeze({
   '1.0.0': original,
   '1.1.0': second,
@@ -2361,10 +2401,11 @@ export const protocolCatalogues = Object.freeze({
   '1.49.0': catalogue49,
   '1.50.0': catalogue50,
   '1.51.0': catalogue51,
-  [latestWebVersion]: catalogue51,
+  '1.52.0': catalogue51,
+  [latestWebVersion]: catalogue53,
 });
-export const requestSchema = wire(latestWebVersion, catalogue51);
-export const ipcSchema = local(catalogue51);
+export const requestSchema = wire(latestWebVersion, catalogue53);
+export const ipcSchema = local(catalogue53);
 export const replySchema = {
   oneOf: [
     record({ ok: { const: true }, request: uuid, result: { type: 'object', maxProperties: 64 } }),

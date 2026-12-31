@@ -111,6 +111,7 @@ export type Tools = {
   routing?: boolean;
   budgets?: boolean;
   externalEvents?: boolean;
+  openExternalEvent?: (id: string) => void;
   externalTasks?: boolean;
   terminalSettings?: boolean;
   openBudget?: () => void;
@@ -126,7 +127,7 @@ export type Tools = {
 
 // Keep the browser free of the host schema compiler. Bumping the catalogue
 // requires explicitly reviewing the client ceiling, checked by TypeScript.
-const clientVersion: typeof latestWebVersion = '1.52.0';
+const clientVersion: typeof latestWebVersion = '1.53.0';
 const supported = Array.from(
   { length: Number(clientVersion.split('.')[1]) - 7 },
   (_, i) => ('1.' + (8 + i) + '.0') as Envelope['version'],
@@ -221,6 +222,7 @@ export function sessionBindings(
     unlimitedBudget: direct && minor >= 47,
     externalEvents: direct && minor >= 44,
     externalTasks: direct && minor >= 51,
+    eventLinks: direct && minor >= 53,
     eventSearch: direct && minor >= 48,
     communityEvents: direct && minor >= 50,
     terminalSettings: direct && minor >= 45,

@@ -3,6 +3,7 @@ import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { type Vault, VaultUnavailable } from './connections.js';
 import type { ExternalWrite, Job, Save, Source, Subscription } from './external-records.js';
+import { routeKey } from './external-history.js';
 import { createConversation } from './history.js';
 import { readDirectory } from './session-directory.js';
 import { sessionFamily } from './session-mode.js';
@@ -24,7 +25,6 @@ export function sourceRow(db: Journal, p: ProductProject, id: string) {
   );
   return s;
 }
-export const routeKey = (kind: string, source: string) => digest([kind, source]);
 export const scheduled = (s: Pick<Source, 'adapter'>) => s.adapter === 'agent' || s.adapter === 'url';
 export function nextTime(now: number, schedule: string) {
   if (schedule.startsWith('every:')) return now + 60000 * Number(schedule.slice(6));

@@ -6,12 +6,13 @@ import {
   mergedHistory,
   type MergedHistory,
   type ModelBinding as ModelSettings,
-  threadPage49 as threadPage,
+  threadPage53 as threadPage,
   turnPoint,
   type WebCommand,
 } from '@omnioperator/wb-contracts';
 import { interruptedBuild, interruptionReply } from './build-recovery.js';
 import { pendingBudget } from './dispatch-budget.js';
+import { linkedEvent } from './external-history.js';
 import { branchHistory } from './history.js';
 import { buildReply } from './main-report.js';
 import type { Measurement } from './model-context.js';
@@ -250,7 +251,11 @@ export function readHistory(db: Journal, view: ReturnType<typeof workbenchView>,
         );
       }
       const { ids, total } = db.sessionRuns(b.session, trust, b.after, 4);
-      const items = ids.map((id) => projectTurn(readTurn(id, b.session)));
+      const items = ids.map((id) => {
+        const turn = readTurn(id, b.session);
+        const externalEvent = linkedEvent(db, trust, turn.run);
+        return { ...projectTurn(turn), ...(externalEvent && { externalEvent }) };
+      });
       const branch = b.after ? [] : branchHistory(db, b.session, trust);
       const family = sessionFamily(db, b.session, trust);
       const active = b.after ? undefined : activeWork(db, trust, b.session);

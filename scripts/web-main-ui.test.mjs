@@ -2264,7 +2264,19 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
         .getByText('已在开发会话中收到留言。', { exact: true })
         .first()
         .waitFor();
-      console.log('External event routed once to an existing development Worker and opened its own thread.');
+      const workerNotice = page.locator('.pane-worker:visible .event-notice').filter({ hasText: '模块留言' });
+      await workerNotice.getByText('请查看论坛中的留言', { exact: true }).waitFor();
+      const count = (await call({ action: 'modelScope' })).usage.requests;
+      await button('查看接收记录', workerNotice).click();
+      await eventPage.getByText('请查看论坛中的留言', { exact: true }).waitFor();
+      assert.equal(await eventPage.locator('article').count(), 1);
+      await eventPage.locator('summary').click();
+      await eventPage.getByText(message.id, { exact: true }).waitFor();
+      await eventPage.getByText(target.run, { exact: true }).waitFor();
+      assert.equal((await call({ action: 'modelScope' })).usage.requests, count);
+      console.log(
+        'External event routed once to an existing development Worker. Its notification opened the exact delivery without another model request.',
+      );
     }
     console.log(
       'Full permission still asked for 5 to 6. Main answered while waiting, only one decision was submitted on loss, six module streams overlapped, and all files were saved.',

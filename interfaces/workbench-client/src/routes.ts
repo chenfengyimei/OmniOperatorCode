@@ -39,7 +39,8 @@ export function projectPath(project: Project) {
 }
 export function pathFor(project: Project, generation: number, view: Location) {
   const base = [projectPath(project), generation, paths[view.page], view.session || 'new'];
-  if ((view.page === 'files' || view.page === 'collaboration') && view.point) base.push('at', view.point);
+  if ((view.page === 'files' || view.page === 'collaboration' || view.page === 'events') && view.point)
+    base.push('at', view.point);
   if (view.panel) base.push(view.panel, view.run || 'none');
   else if (view.run) base.push('closed', view.run);
   return base.join('/');

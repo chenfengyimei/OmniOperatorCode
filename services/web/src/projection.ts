@@ -28,7 +28,7 @@ import {
   threadPage,
   sessionDirectory,
   mergedHistory,
-  threadPage49,
+  threadPage53,
   toolTrace,
   turnPoint,
   turnPreview,
@@ -50,7 +50,7 @@ function legacyText(value: string, limit: number) {
 function legacyInput(row: { input: string }) {
   row.input = legacyText(row.input, 8000);
 }
-function projection(body: WebCommand, value: unknown, minor: number) {
+function projection(body: WebCommand, value: unknown, minor: number, eventLinks: boolean) {
   const fileLimit = minor >= 39 ? candidateFileLimit : minor === 38 ? 1024 : 128;
   switch (body.action) {
     case 'externalSources': {
@@ -67,6 +67,16 @@ function projection(body: WebCommand, value: unknown, minor: number) {
     }
     case 'externalEvents': {
       const page = externalHistory(value);
+      if (body.event !== undefined)
+        ensure(
+          minor >= 53 &&
+            !body.after &&
+            !body.filter &&
+            page.next === null &&
+            page.items.length === 1 &&
+            page.items[0]?.id === body.event,
+          'CONFLICT',
+        );
       ensure(!body.after || page.next === null || page.next < body.after, 'CONFLICT');
       if (minor >= 51) return page;
       return {
@@ -290,7 +300,16 @@ function projection(body: WebCommand, value: unknown, minor: number) {
       return result;
     }
     case 'thread': {
-      const page28 = threadPage49(value);
+      const page28 = threadPage53(value);
+      ensure(page28.current.id === body.session, 'CONFLICT');
+      for (const turn of page28.items) {
+        ensure(
+          turn.session === body.session &&
+            (!turn.externalEvent || (turn.mode === 'ask' && !turn.dispatch && !turn.routed)),
+          'CONFLICT',
+        );
+        if (minor < 53 || !eventLinks) delete turn.externalEvent;
+      }
       if (minor < 49 && page28.queue) {
         // A partial queue cannot be used as the order for a safe move.
         if (minor < 25) delete page28.queue;
@@ -384,9 +403,11 @@ function previousModes(action: string, value: unknown) {
 
 // The host returns the current projection. Check the scope before exposing
 // an older wire shape and never use a requested version to expand authority.
-export function projectReply(e: Envelope, value: unknown) {
+export function projectReply(e: Envelope, value: unknown, eventLinks = false) {
   const minor = webMinor(e.version);
-  const checked = projection(e.body, value, minor);
+  const checked = projection(e.body, value, minor, eventLinks);
+  if (e.body.action === 'thread')
+    ensure((checked as { current: { project: string } }).current.project === e.project, 'CONFLICT');
   const action = e.body.action;
   if (minor < 9 && action === 'modelScope') {
     const model = modelScope(checked).model;

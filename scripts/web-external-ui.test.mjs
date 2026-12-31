@@ -323,6 +323,7 @@ try {
   const events = page.getByTestId('external-events');
   const scrollTop = () => events.evaluate((el) => el.closest('.body').scrollTop);
   let olderPageReads = 0;
+  const locatedEvents = [];
   const historySubmits = [];
   let reader;
   const prTasks = [];
@@ -343,6 +344,7 @@ try {
       return route.abort();
     }
     if (body.action === 'externalEvents' && body.after) olderPageReads++;
+    if (body.action === 'externalEvents' && body.event) locatedEvents.push(body);
     if (
       body.action === 'submit' &&
       (body.text.includes('查找存档里最早的留言') ||
@@ -648,6 +650,11 @@ try {
   assert.equal(receipt.submissions.length, 1);
   assert.equal(receipt.submissions[0].session, reader);
   await page.getByText(deliveredAnswer, { exact: true }).first().waitFor();
+  const notice = page.locator('main .event-notice-group').filter({ hasText: '反馈站点 1' });
+  await notice.getByText('外部事件', { exact: true }).waitFor();
+  assert.equal(await notice.locator('.event-notice-input').count(), 0);
+  const preview = await notice.textContent();
+  assert(preview.includes('登录问题跟进🚀') && preview.length < 260);
   await capture('events-window');
   assert.deepEqual(await dispatchWebhook(root, { project, delivery }), receipt);
   const [archived] = (await call({ action: 'externalEvents', after: 0, filter: { query: '只保存在收件箱' } }))
@@ -657,6 +664,12 @@ try {
   assert.equal(archived.targets[0].state, 'completed');
   const accepted = received.at(-1).messages.at(-1).content;
   assert(accepted.includes(archived.id.slice(0, 12)));
+  await button('查看模型输入', notice).press('Enter');
+  assert.equal(await notice.locator('.event-notice-input').textContent(), accepted);
+  await button('收起模型输入', notice).click();
+  await notice.hover();
+  assert(await button('复制消息', notice).isVisible());
+  assert(await notice.locator('time').getAttribute('datetime'));
   assert.equal((await call({ action: 'modelScope' })).usage.requests, sourceUsage.requests + 1);
   await call({
     action: 'externalSourceSave',
@@ -716,15 +729,54 @@ try {
     review: { state: 'approved', body: '单测已覆盖跨月日期。', commit_id: sha },
   });
   await sendHook({ action: 'closed', pull_request: { ...pull, merged: true } });
-  await button('外部委托事件', page.locator('.rail')).click();
-  await button('接收记录', events).click();
-  await search.fill(archived.id.slice(0, 12));
-  await events
-    .getByText(/只保存在收件箱/)
-    .first()
-    .waitFor();
+  const beforeLocate = received.length;
+  const priorPages = olderPageReads;
+  await button('查看接收记录', notice).press('Enter');
+  const bodyText = events.locator('.external-body .text');
+  await button('展开正文', events).waitFor();
   assert.equal(await events.locator('article').count(), 1);
+  assert.deepEqual(locatedEvents.at(-1), { action: 'externalEvents', after: 0, event: archived.id });
+  assert(!page.url().includes(archived.id.slice(0, 12)));
+  assert.equal(olderPageReads, priorPages);
+  assert((await bodyText.textContent()).length < 260);
   await capture('events-window-archive');
+  await button('展开正文', events).press('Enter');
+  assert.equal(await bodyText.textContent(), deliveredMessage);
+  await button('收起正文', events).press('Space');
+  await events.locator('summary').click();
+  await events.getByText(archived.id, { exact: true }).waitFor();
+  await events.getByText(delivery.deliveryId, { exact: true }).waitFor();
+  await page.reload();
+  await events.getByText('定位已过期，可从会话重新打开。').waitFor();
+  assert.equal(await events.locator('article').count(), 0);
+  await button('查看全部接收记录', events).click();
+  await search.waitFor();
+  assert(!page.url().includes('/at/'));
+  await search.fill('只保存在收件箱');
+  await events.locator('mark').filter({ hasText: '只保存在收件箱' }).waitFor();
+  assert.equal(await events.locator('article').count(), 1);
+  assert((await bodyText.textContent()).includes('只保存在收件箱'));
+  assert((await bodyText.textContent()).length < 260);
+  await capture('events-window-hit');
+  await button('Theme').click();
+  await page.locator('html[data-theme=dark]').waitFor({ state: 'attached' });
+  await page.setViewportSize({ width: 390, height: 800 });
+  assert(await events.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await capture('events-window-narrow');
+  await button('展开正文', events).click();
+  assert.equal(await bodyText.textContent(), deliveredMessage);
+  assert(await events.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await button('收起正文', events).click();
+  await page.setViewportSize({ width: 1280, height: 830 });
+  await button('Theme').click();
+  await page.locator('html[data-theme=light]').waitFor({ state: 'attached' });
+  await search.fill('图表没有刷新。');
+  await events.locator('mark').filter({ hasText: '图表没有刷新。' }).first().waitFor();
+  await button('展开正文', events).click();
+  assert.equal(await bodyText.textContent(), deliveredMessage);
+  assert.equal(await events.locator('mark').count(), 40);
+  assert.equal(received.length, beforeLocate);
+  assert.equal((await call({ action: 'modelScope' })).usage.requests, sourceUsage.requests + 1);
   await search.clear();
   await button('社区协作', events).click();
   const topic = events.getByLabel('社区事件类型');

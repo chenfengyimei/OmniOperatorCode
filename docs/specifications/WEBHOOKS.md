@@ -35,6 +35,10 @@ OWA 已具备 Super Agent 所需的核心链路。目标和约束进入 OWA，Ma
 
 在 `list_external_events` 中查的是当时的实际投递。筛选使用 WB 1.50 的 `externalEvents.filter`。时间 `since` 是含起点的 Unix 毫秒数。`state` 为整次投递结果，`progress` 为处理请求的运行状态。指定接收者后只匹配同一目标的进度。Worker 只能查看授权内实际投给自己的消息及结果。没有订阅的历史仍可由 Main 用 `state=received` 检索。先前批准的状态不会被后来的运行覆盖。指定进度时，`unknownProgress` 计入本次扫描中因缺少运行状态而未能判定的事件数，不代表执行失败。
 
+### 从工作台会话读取一次投递
+
+[WB 1.53](../roadmap/phase7/CONTRACTS.md#wb-153--通知与接收记录) 的本机直连客户端可用会话 `thread.items[].externalEvent.id` 查询 `externalEvents`，传 `after: 0` 与完整 `event`，省略 `filter`。返回当前项目和授信内唯一匹配记录，`next` 为空。缺失时查询失败，不以模糊搜索替代。`preview` 来自脱敏收件内容，`input` 仍是投给该会话的原消息。此读取不会追加任务、改变订阅或授权。模型工具继续按已批准的可见范围查询。
+
 ### 信息源详情分页
 
 需要名称、状态、标识与订阅人数时，优先单独调用 `list_external_sources` 并传 `summary=true`。摘要含来源 ID、名称、修订、类别、适配器、状态、可见订阅数 `subscriptionCount` 和当前会话是否订阅 `mine`。摘要不返回订阅者 ID、任务正文或网址。用完整来源 ID 作为 `source`，省略 `summary` 即可查询详情。两种列表均先筛选后分页，传入相同条件和 `offset=next` 读取下一页。只要 `next` 非空就还有匹配项。本轮管理操作改变目录后，重新从首条查询。

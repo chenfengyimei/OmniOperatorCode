@@ -51,7 +51,7 @@ import {
   buildDefaultsSchema,
   buildOptionsSchema45,
   type catalogue,
-  catalogue51,
+  catalogue53,
   latestWebVersion,
   sessionDirectorySchema,
   sessionDirectorySchema40,
@@ -82,6 +82,7 @@ import {
   threadPageSchema28,
   threadPageSchema36,
   threadPageSchema49,
+  threadPageSchema53,
   toolTraceSchema,
   toolTraceSchema37,
   tracePageSize,
@@ -370,6 +371,7 @@ export const threadPage = checker<ThreadPage>(threadPageSchema28);
 export const branchPage = checker<BranchPage>(branchPageSchema);
 export const threadPage36 = checker<ThreadPage>(threadPageSchema36);
 export const threadPage49 = checker<ThreadPage>(threadPageSchema49);
+export const threadPage53 = checker<ThreadPage>(threadPageSchema53);
 export const branchPage36 = checker<BranchPage>(branchPageSchema36);
 const scope = checker<ModelScope>(modelScopeSchema47);
 export function modelScope(value: unknown) {
@@ -382,7 +384,7 @@ export function modelScope(value: unknown) {
     throw Error('INVALID');
   return result;
 }
-export const workbenchRequest = byAction<WorkbenchRequest>(catalogue51.filter(routed));
+export const workbenchRequest = byAction<WorkbenchRequest>(catalogue53.filter(routed));
 export const reply = checker<unknown>(replySchema);
 export function descriptions() {
   return structuredClone(protocolCatalogues[latestWebVersion]);

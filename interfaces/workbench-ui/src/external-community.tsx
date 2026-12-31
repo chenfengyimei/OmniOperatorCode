@@ -1,4 +1,5 @@
 import type { ExternalHistory, WebCommand } from '@omnioperator/wb-contracts';
+import { EventBody } from './external-content.js';
 import { ReplyLink } from './reply-resources.js';
 
 type Community = NonNullable<ExternalHistory['items'][number]['community']>;
@@ -98,11 +99,13 @@ export function CommunitySummary({
   kind,
   en,
   content,
+  query,
 }: {
   info: Community;
   kind: string;
   en: boolean;
   content: string;
+  query: string;
 }) {
   const url = destination(kind, c);
   const subject = c.repository + (c.number ? ' #' + c.number : '');
@@ -137,7 +140,7 @@ export function CommunitySummary({
         {branches && <bdi dir="ltr">{branches}</bdi>}
         {revision && <code title={revision}>{revision.slice(0, 8)}</code>}
       </div>
-      {text && <p className="text">{text}</p>}
+      {text && <EventBody text={text} query={query} en={en} />}
     </>
   );
 }

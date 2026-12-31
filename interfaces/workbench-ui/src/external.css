@@ -75,7 +75,14 @@
 .external-toggle{background:var(--sub);color:var(--text)}
 .external-event-card .external-card-head{align-items:center;flex-wrap:wrap;gap:6px}
 .external-event-card .external-card-head h3{font-size:15px;margin-bottom:0}
-.external-event-card .text{white-space:pre-wrap;margin:9px 0;max-height:240px;overflow:auto;line-height:1.7}
+.external-event-card .text{white-space:pre-wrap;margin:9px 0;overflow-wrap:anywhere;line-height:1.7}
+.external-locator{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin:0 0 12px}
+.external-locator button,.external-body button{color:var(--brand);font-size:13px}
+.external-body{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.external-body .text{max-width:100%}
+.external-body mark{color:inherit;background:color-mix(in srgb,#ffbe2e 38%,transparent);border-radius:2px}
+.external-body button{margin:-4px 0 6px -7px;min-height:27px;padding:4px 7px}
+.external-body button[aria-expanded=true]{order:-1;position:sticky;top:43px;z-index:1;background:var(--sub);margin:6px 0 0}
 .external-event-card .external-card-actions{margin:6px 0;gap:6px}
 .external-event-card .external-card-actions button{padding:4px 9px;min-height:29px;font-size:12px}
 .external-target{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;max-width:100%}

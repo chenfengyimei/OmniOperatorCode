@@ -11,11 +11,14 @@ import {
   status,
 } from './external-filters.js';
 import { CommunitySummary, CommunityDetails, TopicFilter } from './external-community.js';
+import { EventBody } from './external-content.js';
 import { ExternalPicker } from './external-picker.js';
 import { describe, Icon } from './ui.js';
 
 type Filter = NonNullable<Extract<WebCommand, { action: 'externalEvents' }>['filter']>;
 type Props = {
+  event: string | undefined;
+  clearEvent: () => void;
   project: Project;
   generation: number;
   epoch: number;
@@ -37,7 +40,7 @@ type Props = {
 };
 
 export function EventInbox(props: Props) {
-  const { en, expanded, sources, targets, focus, onFocusChange } = props;
+  const { en, expanded, sources, targets, focus, onFocusChange, event, clearEvent } = props;
   const choices = useMemo(
     () => sources.map((s) => ({ id: s.id, label: s.name, detail: s.source })),
     [sources],
@@ -62,130 +65,148 @@ export function EventInbox(props: Props) {
   const active = Object.keys(search).length > 0;
   return (
     <div className="external-event-list">
-      {expanded && (
-        <>
-          <section className="external-filter-bar" aria-label={en ? 'Filter events' : '筛选事件'}>
-            <SearchInput
-              value={filter.query ?? ''}
-              change={(v) => set('query', v)}
-              label={en ? 'Search events' : '搜索事件'}
-              placeholder={
-                props.communityEvents && filter.category === 'community'
-                  ? en
-                    ? 'Search repositories, branches or commits'
-                    : '搜索仓库、分支或提交号'
-                  : en
-                    ? 'Search all events, sources or delivery IDs'
-                    : '搜索全部事件、来源或投递 ID'
-              }
-            />
-            <ExternalPicker
-              en={en}
-              label={en ? 'Event source' : '事件来源'}
-              options={choices}
-              all={en ? 'All sources' : '全部来源'}
-              missing={en ? 'Removed source' : '已移除的来源'}
-              value={focus}
-              change={onFocusChange}
-            />
-            <select
-              autoComplete="off"
-              value={filter.state ?? ''}
-              onChange={(e) => set('state', e.target.value)}
-              aria-label={en ? 'Delivery status' : '投递状态'}
-            >
-              <option value="">{en ? 'All deliveries' : '全部投递状态'}</option>
-              {['received', 'delivered', 'partial', 'failed'].map((v) => (
-                <option value={v} key={v}>
-                  {status(v, en)}
-                </option>
-              ))}
-            </select>
-            <button type="button" className="outline" aria-expanded={more} onClick={() => showMore(!more)}>
-              <Icon name="sliders" size={15} />
-              {en ? 'Filters' : '筛选'}
-              {advanced > 0 && ' · ' + advanced}
-            </button>
-          </section>
-          {more && (
-            <div className="external-filter-bar external-advanced">
+      {event !== undefined ? (
+        <div className="external-locator">
+          <span role="status">
+            {event
+              ? (en ? 'From conversation' : '来自会话') + ' · ' + event.slice(0, 12)
+              : en
+                ? 'This link has expired. Open the notification again.'
+                : '定位已过期，可从会话重新打开。'}
+          </span>
+          <button type="button" onClick={clearEvent}>
+            {en ? 'View all events' : '查看全部接收记录'}
+          </button>
+        </div>
+      ) : (
+        expanded && (
+          <>
+            <section className="external-filter-bar" aria-label={en ? 'Filter events' : '筛选事件'}>
+              <SearchInput
+                value={filter.query ?? ''}
+                change={(v) => set('query', v)}
+                label={en ? 'Search events' : '搜索事件'}
+                placeholder={
+                  props.communityEvents && filter.category === 'community'
+                    ? en
+                      ? 'Search repositories, branches or commits'
+                      : '搜索仓库、分支或提交号'
+                    : en
+                      ? 'Search all events, sources or delivery IDs'
+                      : '搜索全部事件、来源或投递 ID'
+                }
+              />
               <ExternalPicker
                 en={en}
-                label={en ? 'Recipient' : '接收会话'}
-                options={targets}
-                value={filter.recipient ?? ''}
-                all={en ? 'Any recipient' : '全部接收会话'}
-                change={(id) => set('recipient', id)}
+                label={en ? 'Event source' : '事件来源'}
+                options={choices}
+                all={en ? 'All sources' : '全部来源'}
+                missing={en ? 'Removed source' : '已移除的来源'}
+                value={focus}
+                change={onFocusChange}
               />
               <select
                 autoComplete="off"
-                aria-label={en ? 'Run status' : '处理进度'}
-                value={filter.progress ?? ''}
-                onChange={(e) => set('progress', e.target.value)}
+                value={filter.state ?? ''}
+                onChange={(e) => set('state', e.target.value)}
+                aria-label={en ? 'Delivery status' : '投递状态'}
               >
-                <option value="">{en ? 'All run states' : '全部处理进度'}</option>
-                {[
-                  'queued',
-                  'running',
-                  'approval',
-                  'paused',
-                  'review',
-                  'completed',
-                  'failed',
-                  'cancelled',
-                ].map((v) => (
+                <option value="">{en ? 'All deliveries' : '全部投递状态'}</option>
+                {['received', 'delivered', 'partial', 'failed'].map((v) => (
                   <option value={v} key={v}>
                     {status(v, en)}
                   </option>
                 ))}
               </select>
-              <select
-                autoComplete="off"
-                aria-label={en ? 'Received' : '触发时间'}
-                value={range}
-                onChange={(e) => {
-                  const days = e.target.value;
-                  setRange(days);
-                  set('since', days ? Date.now() - Number(days) * 86400000 : '');
-                }}
-              >
-                <option value="">{en ? 'Any time' : '全部时间'}</option>
-                <option value="1">{en ? 'Last 24 hours' : '最近 24 小时'}</option>
-                <option value="7">{en ? 'Last 7 days' : '最近 7 天'}</option>
-                <option value="30">{en ? 'Last 30 days' : '最近 30 天'}</option>
-              </select>
-            </div>
-          )}
-          <div className="external-selectors">
-            <CategoryTabs
-              events
-              en={en}
-              value={filter.category ?? 'all'}
-              onChange={(v) => set('category', v === 'all' ? '' : v)}
-            />
-            {props.communityEvents && filter.category === 'community' && (
-              <TopicFilter en={en} topic={filter.topic} change={(value) => set('topic', value)} />
-            )}
-            {active && (
-              <button
-                type="button"
-                onClick={() => {
-                  onFocusChange('');
-                  setFilter({});
-                  setRange('');
-                }}
-              >
-                {en ? 'Reset filters' : '清空筛选'}
+              <button type="button" className="outline" aria-expanded={more} onClick={() => showMore(!more)}>
+                <Icon name="sliders" size={15} />
+                {en ? 'Filters' : '筛选'}
+                {advanced > 0 && ' · ' + advanced}
               </button>
+            </section>
+            {more && (
+              <div className="external-filter-bar external-advanced">
+                <ExternalPicker
+                  en={en}
+                  label={en ? 'Recipient' : '接收会话'}
+                  options={targets}
+                  value={filter.recipient ?? ''}
+                  all={en ? 'Any recipient' : '全部接收会话'}
+                  change={(id) => set('recipient', id)}
+                />
+                <select
+                  autoComplete="off"
+                  aria-label={en ? 'Run status' : '处理进度'}
+                  value={filter.progress ?? ''}
+                  onChange={(e) => set('progress', e.target.value)}
+                >
+                  <option value="">{en ? 'All run states' : '全部处理进度'}</option>
+                  {[
+                    'queued',
+                    'running',
+                    'approval',
+                    'paused',
+                    'review',
+                    'completed',
+                    'failed',
+                    'cancelled',
+                  ].map((v) => (
+                    <option value={v} key={v}>
+                      {status(v, en)}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  autoComplete="off"
+                  aria-label={en ? 'Received' : '触发时间'}
+                  value={range}
+                  onChange={(e) => {
+                    const days = e.target.value;
+                    setRange(days);
+                    set('since', days ? Date.now() - Number(days) * 86400000 : '');
+                  }}
+                >
+                  <option value="">{en ? 'Any time' : '全部时间'}</option>
+                  <option value="1">{en ? 'Last 24 hours' : '最近 24 小时'}</option>
+                  <option value="7">{en ? 'Last 7 days' : '最近 7 天'}</option>
+                  <option value="30">{en ? 'Last 30 days' : '最近 30 天'}</option>
+                </select>
+              </div>
             )}
-          </div>
-        </>
+            <div className="external-selectors">
+              <CategoryTabs
+                events
+                en={en}
+                value={filter.category ?? 'all'}
+                onChange={(v) => set('category', v === 'all' ? '' : v)}
+              />
+              {props.communityEvents && filter.category === 'community' && (
+                <TopicFilter en={en} topic={filter.topic} change={(value) => set('topic', value)} />
+              )}
+              {active && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onFocusChange('');
+                    setFilter({});
+                    setRange('');
+                  }}
+                >
+                  {en ? 'Reset filters' : '清空筛选'}
+                </button>
+              )}
+            </div>
+          </>
+        )
       )}
-      <Results
-        key={JSON.stringify([search, props.revision, props.generation])}
-        {...props}
-        search={active ? JSON.stringify(search) : ''}
-      />
+      {event !== '' && (
+        <Results
+          key={JSON.stringify([search, event, props.revision, props.generation])}
+          {...props}
+          query={search.query ?? ''}
+          search={active ? JSON.stringify(search) : ''}
+        />
+      )}
     </div>
   );
 }
@@ -196,6 +217,8 @@ function Results({
   generation,
   epoch,
   cursor,
+  event,
+  query,
   search,
   en,
   sources,
@@ -204,7 +227,7 @@ function Results({
   taskActions,
   blocked,
   write,
-}: Props & { search: string }) {
+}: Props & { search: string; query: string }) {
   const byId = useMemo(() => new Map(sources.map((s) => [s.id, s])), [sources]);
   const [rows, setRows] = useState<ExternalHistory['items']>([]);
   const [after, seek] = useState(0);
@@ -219,7 +242,7 @@ function Results({
   useEffect(() => {
     // Activity reconnects effects when a tab becomes visible. Reuse a
     // completed page until a refresh, reconnect or new head invalidates it.
-    const key = JSON.stringify([id, trust, generation, epoch, version, after, search, retry]);
+    const key = JSON.stringify([id, trust, generation, epoch, version, after, search, event, retry]);
     if (loaded.current === key) return;
     const ctrl = new AbortController();
     wait(true);
@@ -229,7 +252,7 @@ function Results({
       const filter: Filter | undefined = search ? JSON.parse(search) : undefined;
       for (;;) {
         const page = await request<ExternalHistory>(
-          { action: 'externalEvents', after: start, ...(filter && { filter }) },
+          { action: 'externalEvents', after: start, ...(event ? { event } : filter && { filter }) },
           ctrl.signal,
         );
         if (ctrl.signal.aborted) return;
@@ -237,6 +260,7 @@ function Results({
           page.project !== id ||
           page.trust !== trust ||
           page.generation !== generation ||
+          (event && (page.next !== null || page.items.length !== 1 || page.items[0]?.id !== event)) ||
           (start && page.next !== null && page.next >= start)
         )
           throw Error('CONFLICT');
@@ -269,7 +293,7 @@ function Results({
       ctrl.abort();
       clearTimeout(timer);
     };
-  }, [request, id, trust, generation, epoch, version, after, search, retry, en]);
+  }, [request, id, trust, generation, epoch, version, after, search, event, retry, en]);
   return (
     <>
       {error && (
@@ -342,9 +366,15 @@ function Results({
                   </small>
                 )}
                 {row.community ? (
-                  <CommunitySummary info={row.community} kind={row.kind} content={row.content} en={en} />
+                  <CommunitySummary
+                    info={row.community}
+                    kind={row.kind}
+                    content={row.content}
+                    query={query}
+                    en={en}
+                  />
                 ) : (
-                  <p className="text">{row.content}</p>
+                  <EventBody text={row.content} query={query} en={en} />
                 )}
                 {row.truncated && <small>{en ? 'Excerpt' : '仅展示摘录'}</small>}
                 {!!row.actions?.length && (
@@ -462,6 +492,9 @@ function Results({
                 <details className="external-delivery-meta">
                   <summary>{en ? 'Delivery details' : '投递详情'}</summary>
                   {row.description && <p>{row.description}</p>}
+                  <div>
+                    {en ? 'Event ID' : '事件 ID'} · <code>{row.id}</code>
+                  </div>
                   {row.community && <CommunityDetails info={row.community} en={en} />}
                   <div>
                     {en ? 'Source' : '来源'} · <code>{row.provider}</code>

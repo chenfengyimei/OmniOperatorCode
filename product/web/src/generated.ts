@@ -1360,6 +1360,7 @@ export type WebCommand =
           | 'check'
           | 'merged';
       };
+      event?: string;
     }
   | {
       action: 'externalSourceSave';
@@ -3657,6 +3658,12 @@ export interface ThreadPage {
       target: string;
       state: 'scheduled' | 'updating' | 'included';
       workerId?: string;
+    };
+    externalEvent?: {
+      id: string;
+      name: string;
+      kind: string;
+      preview: string;
     };
   }[];
   /**

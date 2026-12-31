@@ -413,3 +413,17 @@ dialog>.reply-image{display:block;max-width:calc(94vw - 32px);max-height:70dvh;p
  .conversation-view .feed>.welcome .mode-description{display:none}
  .conversation-view .feed>.welcome h1{font-size:16px}
 }
+
+/* A delivery belongs to the source, not to the user who opened the conversation. */
+.turn .question-group.event-notice-group{width:100%;max-width:100%;margin:0}
+.event-notice{padding:12px 15px 9px;border-radius:14px;background:var(--sub);overflow-wrap:anywhere;font-size:13px;line-height:1.6}
+.event-notice-head,.event-notice-actions{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.event-notice-head{color:var(--muted);font-size:12px}
+.event-notice-head svg{color:var(--brand)}
+.event-notice-head strong{color:var(--text);font-size:13px}
+.event-notice-head small{font:12px ui-monospace,Menlo,monospace;direction:ltr}
+.event-notice p{margin:6px 0 2px;color:var(--text);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.event-notice-actions{margin:4px 0 0 -7px;column-gap:3px;row-gap:0}
+.event-notice-actions button{padding:4px 7px;min-height:28px;font-size:12.5px;color:var(--muted)}
+.event-notice-actions button:first-child{color:var(--brand)}
+.event-notice-input{white-space:pre-wrap;margin:7px 0;max-height:45dvh;overflow:auto;overscroll-behavior:contain;padding:10px;background:var(--bg);border-radius:8px}

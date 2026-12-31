@@ -7,8 +7,8 @@ import {
 import { fault, privateText, requireThat, safeText } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { communityEvent, type ExternalHistory } from '@omnioperator/wb-contracts';
-import { routeKey, sourceRow, subscriptions, validateRecipient } from './external-events.js';
-import { deliveryKey, type Stored } from './external-history.js';
+import { sourceRow, subscriptions, validateRecipient } from './external-events.js';
+import { deliveryKey, routeKey, type Stored } from './external-history.js';
 import type { ExternalInput } from './external-prompt.js';
 import { type Source, type Subscription, sensitiveJson, sourceCategory } from './external-records.js';
 

@@ -593,7 +593,7 @@ export async function startWeb(options: {
       }
       await checkDaemon();
       await checkProject();
-      const result = message.finish(projectReply(e, value));
+      const result = message.finish(projectReply(e, value, message.eventLinks));
       return json(reply({ ok: true, request: id, result }));
     } catch (error) {
       if (res.destroyed) return;

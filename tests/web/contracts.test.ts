@@ -18,6 +18,7 @@ import {
   sessionDirectory,
   threadPage,
   threadPage49,
+  threadPage53,
   threadPage36,
   toolTrace,
   type WebCommand,
@@ -156,6 +157,22 @@ test.each(descriptions())(
         expect(() => envelope({ ...gitee, version: '1.47.0' })).toThrow('INVALID');
       }
       if (body.action === 'externalEvents') {
+        const event = {
+          ...current,
+          version: '1.53.0',
+          body: { action: body.action, after: 0, event: build },
+        };
+        expect(envelope(event)).toEqual(event);
+        expect(() => envelope({ ...event, version: '1.52.0' })).toThrow('INVALID');
+        for (const patch of [
+          { event: build.slice(0, 12) },
+          { event: build.toUpperCase() },
+          { event: null },
+          { after: 1 },
+          { filter: {} },
+        ])
+          expect(() => envelope({ ...event, body: { ...event.body, ...patch } })).toThrow('INVALID');
+        delete body.event;
         const read = {
           ...current,
           version: '1.48.0',
@@ -949,6 +966,29 @@ test('WB08 history projections reject hidden metadata and allow identical exchan
     branch: [exchange],
   };
   expect(threadPage(head)).toEqual(head);
+  const origin = { id: build, kind: 'github', name: 'Project', preview: 'Issue opened' };
+  const linked = (externalEvent: unknown) => ({
+    ...head,
+    total: 1,
+    items: [
+      {
+        ...exchange,
+        id: 'msg',
+        session: 'a',
+        revision: 1,
+        created: 1,
+        mode: 'ask',
+        state: 'completed',
+        review: false,
+        terminal: false,
+        externalEvent,
+      },
+    ],
+  });
+  expect(threadPage53(linked(origin))).toEqual(linked(origin));
+  expect(() => threadPage49(linked(origin))).toThrow('INVALID');
+  for (const patch of [{ id: '1234' }, { kind: 'x/y' }, { secret: 'private' }, { preview: 'x'.repeat(142) }])
+    expect(() => threadPage53(linked({ ...origin, ...patch }))).toThrow('INVALID');
   const queue = Array.from({ length: 1024 }, (_, i) => ({
     id: 'queued-' + i,
     target: 'running',

@@ -55,6 +55,48 @@ export const messageClock = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 });
 
+function EventNotice({
+  event,
+  question,
+  open,
+  en,
+}: {
+  event: NonNullable<Run['externalEvent']>;
+  question: string;
+  open: ((id: string) => void) | undefined;
+  en: boolean;
+}) {
+  const [expanded, expand] = useState(false);
+  return (
+    <div className="event-notice">
+      <div className="event-notice-head">
+        <Icon name="bell" size={15} />
+        <span>{en ? 'External event' : '外部事件'}</span>
+        <strong>
+          <bdi>{event.name}</bdi>
+        </strong>
+        <small>{event.kind}</small>
+      </div>
+      {!expanded && <p dir="auto">{event.preview}</p>}
+      <div className="event-notice-actions">
+        {open && (
+          <button type="button" onClick={() => open(event.id)}>
+            {en ? 'View inbox record' : '查看接收记录'}
+          </button>
+        )}
+        <button type="button" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+          {expanded ? (en ? 'Hide model input' : '收起模型输入') : en ? 'View model input' : '查看模型输入'}
+        </button>
+      </div>
+      {expanded && (
+        <div className="event-notice-input" dir="auto">
+          {question}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function MessageTurn({
   id,
   en,
@@ -62,6 +104,8 @@ export function MessageTurn({
   sender,
   question,
   reference,
+  notice,
+  openEvent,
   children,
 }: {
   id: string;
@@ -70,17 +114,23 @@ export function MessageTurn({
   sender?: ReactNode;
   question: string;
   reference?: ReactNode;
+  notice?: Run['externalEvent'];
+  openEvent?: ((id: string) => void) | undefined;
   children?: ReactNode;
 }) {
   return (
     <article className="turn" data-turn={id}>
       {sender && <div className="message-sender">{sender}</div>}
       {question && (
-        <div className="question-group">
-          <div className="question">
-            {question}
-            {reference}
-          </div>
+        <div className={notice ? 'question-group event-notice-group' : 'question-group'}>
+          {notice ? (
+            <EventNotice event={notice} question={question} en={en} open={openEvent} />
+          ) : (
+            <div className="question">
+              {question}
+              {reference}
+            </div>
+          )}
           <div className="question-actions">
             {created !== undefined && (
               <time dateTime={new Date(created).toISOString()} title={when(created)}>

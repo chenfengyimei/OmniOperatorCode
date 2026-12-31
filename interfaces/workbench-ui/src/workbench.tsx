@@ -174,6 +174,7 @@ function ProjectView({
   const attach = (value: Reference) => setQuote({ session, value });
   // Opaque page-local references cannot become a source read or a mutation by editing a fragment.
   type Position =
+    | { page: 'events'; event: string }
     | { page: 'files'; index: number; item: Item }
     | { page: 'collaboration'; query: GraphRequest };
   const positions = useRef(new Map<string, { session: string; data: Position }>()).current;
@@ -190,7 +191,10 @@ function ProjectView({
       if (oldest) positions.delete(oldest);
     }
     positions.set(point, { session, data });
-    navigate({ ...view, page: data.page, point });
+    // Event links can originate inside a Worker panel. Do not copy a
+    // chat-only inspector into the URL of a project-wide page.
+    if (data.page === 'events') navigate({ ...home, session, page: data.page, point });
+    else navigate({ ...view, page: data.page, point });
   }
   const bookmarks = useRef(new Map<string, Bookmark>()).current;
   const drafts = useRef(new Map<string, ComposerDraft>()).current;
@@ -362,6 +366,9 @@ function ProjectView({
     budgets: channel.budgets,
     externalEvents: channel.externalEvents,
     externalTasks: channel.externalTasks,
+    ...(channel.eventLinks && {
+      openExternalEvent: (event: string) => remember({ page: 'events', event }),
+    }),
     openBudget: () => openSettings('budget'),
     routing: channel.routing,
     workerStep: channel.workerStep,
@@ -1718,6 +1725,8 @@ function ProjectView({
                   communityEvents={channel.communityEvents}
                   taskActions={channel.externalTasks === true}
                   key={project.id + ':' + project.trust}
+                  clearEvent={() => navigate({ ...view, point: undefined }, true)}
+                  event={view.point ? (location?.page === 'events' ? location.event : '') : undefined}
                   directory={directory.rows}
                   openChat={openEventChat}
                   cursor={snapshot.cursor}
