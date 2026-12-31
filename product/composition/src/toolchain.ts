@@ -1,4 +1,4 @@
-import { nodeTestReport, nodeTestRequest, versionProbe } from './fixed-probes.js';
+import { nodeTestReport, nodeTestRequest, versionCommand, versionProbe } from './fixed-probes.js';
 import { randomUUID } from 'node:crypto';
 import {
   toolchainCommand,
@@ -62,11 +62,8 @@ export function toolchainTurn(shell: DiagnosticShell, base: string | undefined, 
   const probe = input === undefined ? undefined : versionProbe(input);
   const nodeTests = input !== undefined && nodeTestRequest(input);
   requireThat(input === undefined || probe || nodeTests, 'DENIED');
-  const requested = nodeTests ? 'node --test' : (probe?.[0] ?? toolchainCommand);
-  // Windows PowerShell 5 maps "curl" to Invoke-WebRequest. A fixed version
-  // check must name the executable and never trigger a web request.
-  const command =
-    shell === 'powershell-v1' && requested === 'curl --version' ? 'curl.exe --version' : requested;
+  const fixed = probe && versionCommand(probe, shell === 'powershell-v1');
+  const command = nodeTests ? 'node --test' : (fixed?.command ?? toolchainCommand);
   const motion = { name: 'bash' as const, args: nodeTests ? { command } : { command, timeoutMs: 90000 } };
   const usage = { kind: 'usage' as const, usage: { input: 0, output: 0, cached: 0, reasoning: 0 } };
   const done = { kind: 'done' as const };
@@ -89,10 +86,10 @@ export function toolchainTurn(shell: DiagnosticShell, base: string | undefined, 
     let summary = '未能完成工具链检查。';
     if (nodeTests) summary = nodeTestReport(receipt.diagnostic.output, receipt.exit);
     else if (receipt.exit === 0) {
-      if (!probe) summary = toolchainReport(shell, output);
+      if (!fixed) summary = toolchainReport(shell, output);
       else {
-        const version = probe[1].exec(output.split('\n', 1)[0]?.trim() ?? '')?.[1];
-        const name = command.split(' ')[0];
+        const version = fixed.pattern.exec(output.trimStart().split('\n', 1)[0]?.trim() ?? '')?.[1];
+        const name = fixed.label;
         summary =
           version && /^\d{1,6}(?:\.\d{1,8}){1,3}$/.test(version)
             ? name + ' ' + version

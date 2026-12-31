@@ -1455,3 +1455,13 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - **本机**　角色、提示和设置 38 项通过、1 项跳过。终端与工程脚本 21 项通过，含多目录、绝对路径、越界、禁用、引用和编辑任务。Web、工程、架构、格式与静态检查通过。
 - **实测**　Chromium、真实守护进程、专用 VZ Linux ARM64 和回环脚本模型。修复后输入框发送 `在 "src\前端 App" 子目录执行 node 读取 value.js`，Worker 提示、详情和已批准文件均指向正确目录，返回 76、退出 0，可写路径和创建目录均为空。调整「在修复后」分类后，在新运行时复跑同组 27 个场景通过。未在这一轮虚拟机测试中运行 Windows。
 - **独立问题**　[Windows 专项 52866719354](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52866719354) 在起点提交确认 19 项探测与 PowerShell 管道、findstr.exe 读出已编辑源码。tar.exe 报告 3.8.9，但归档创建检查返回 9。此处的 9 为测试脚本分配的失败标记，具体原因和后续 curl.exe 读取仍需另验。
+
+## O10-V 解释器版本与跨平台复验
+
+2026-12-31，起点 `6f4b939d`。沿用 [ADR-420](../decisions/README.md#adr-420-终端清单与实测)。本机 macOS ARM64、Node 24.16.0、pnpm 11.25.0。
+
+- **版本查询**　固定命令补充 Bash、zsh、Windows PowerShell、pwsh、cmd.exe、npx、pip、Java、GCC 和 G++。Windows PowerShell 5 读取本进程版本。附加参数不拼接进固定命令。单独入口与 /tools 保持原授权和 CP 回执。终端及工程命令 21 项通过，角色、提示与设置 38 项通过、1 项跳过。架构、静态和格式检查通过。专用 VZ、Chromium 和脚本模型 28 个只读场景通过，含 Bash 5.2.21 的实际回执，原项目未写入。新增 Windows Super 多轮查询需在 Windows 补验。
+- **前版平台复验**　`dd8bdf31` [Ubuntu x64 专项 52865837412](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52865837412) 通过，覆盖新镜像的 zsh、npm、pnpm、Cargo、CMake、Java 双文件编译、JAR 和 javap、zip 和 unzip、Ninja、curl 读取本地文件，容器已释放。[三平台 52865842445](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52865842445) 的 Linux 与 Windows 通过，macOS 26 默认工作区首启出现 DENIED。不能以本机结果替代。
+- **Windows 诊断**　[52867484064](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52867484064) 在起点确认 19 项清单，PowerShell 管道、findstr、中文空格路径和 curl 本地读取通过。tar.exe 默认和简化参数均在创建时返回 1。继续保留两种实测，并拆开验证 ZIP 和归档转换。
+- **前版打包应用**　`3f487cef` 的 Electron 45.8.2 目录包，kit `9fad8c3bf63b1601e613a09485c1a6d52c57ba85fbacdd2a188adb2b936b2c5d`，Web `cde30c79c8e8f5657cb8c57a7dfb4e6ce67905fb26ee1f3a1c9fcf943a0cd301`。本机 Qwen3-4B-Instruct-2507 Q4_K_M 经 Super 输入框在 backend 核对 Python 后编辑、单测失败、再读取和修改、复测通过并保存。Web 和重启 App 恢复原记录，未重放。三模块续改另跑三个 Worker，复验并保存。未调用付费模型。
+- **脚本模型与真实专用客机**　同一目录包从空目录开发前后端与可视化，原三个 Worker 续改，主会话查询与纠正、临时子代理、单独恢复、单测 1 → 0、Bash 7 → 0、62 秒构建、10 条桥接和 HTTP、DOM、SVG 12 → 76 均通过。Web 和重启 App 无重放。另在 Chromium 用 4608 文件、7.52 MiB 填充和超过 3 MiB 的中文目标测单文件续改，逐文件核对其余内容不变。刷新 overview 时有三次旧游标冲突，最终交付成功。该结果不能外推到模型自主完成任意大型项目。

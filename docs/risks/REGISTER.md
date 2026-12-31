@@ -1381,3 +1381,5 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 [终端清单与实测](../acceptance/OPTIMIZATION.md#o10-t-终端清单与实测)覆盖固定的 48 项 Bash 和 19 项 PowerShell 探测。旧客机仍可能缺少软件。版本可查无法证明项目依赖齐全，归档、编译和测试需要独立运行。禁止把缺行、截断或其他平台回执解释为可用。
 
 [引号与工作目录](../acceptance/OPTIMIZATION.md#o10-u-引号与工作目录)已覆盖有成对引号的中文和空格路径。多目录、空目录、无法唯一定位到获准文件的目录仍不生成执行提示。工具执行结果仍以命令实际工作目录和退出码为准。
+
+[解释器与跨平台复验](../acceptance/OPTIMIZATION.md#o10-v-解释器版本与跨平台复验)确认 Windows AppContainer 下 tar.exe 能返回版本但不能直接打包。macOS 26 托管机默认工作区启动曾返回 DENIED。两项须分别定位和复验，保留原始失败。

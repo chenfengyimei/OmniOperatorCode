@@ -26,7 +26,11 @@ const nativeTail = '\ncmd.exe /d /c echo command-ok; node --version';
 const nativeCommand =
   '# long-check ' + '🌾'.repeat(12000 - '# long-check '.length - nativeTail.length) + nativeTail;
 const nativeResult = '已在 PowerShell 中确认 cmd.exe 和 Node 可用。';
-const versionRequest = '/run node --version';
+const versions = [
+  ['/run node --version', 'node --version', /^node 24[.]16[.]0$/],
+  ['/run powershell --version', '$PSVersionTable.PSVersion.ToString()', /^PowerShell 5[.]1[.][0-9.]+$/],
+  ['/run cmd.exe /d /c ver', 'cmd.exe /d /c ver', /^cmd[.]exe 10[.]0[.][0-9.]+$/],
+];
 
 function reply(body, actions) {
   const system = body.messages[0].content;
@@ -41,6 +45,7 @@ function reply(body, actions) {
     if (system.includes('Main in Super mode')) {
       const inventory = actions.includes('check-report');
       const version = actions.includes('inventory-plan');
+      const versionRequest = version && versions[actions.filter((a) => a === 'version-plan').length][0];
       actions.push(version ? 'version-plan' : inventory ? 'inventory-plan' : 'check-plan');
       return {
         content: JSON.stringify([
@@ -362,26 +367,37 @@ export async function exerciseSuper({ first, call, workspace, desktopPage, loseS
     assert.equal(scanTrace.operations.length, 1);
     assert(scanTrace.operations[0].result && scanTrace.operations[0].stop);
     assert.deepEqual(actions.slice(11), ['inventory-plan']);
-    await editor.fill(versionRequest);
-    const single = await send('submit', () => editor.press('Enter'));
-    assert.equal(single.body.session, body.session);
-    const version = page.locator('main .thread .chat [data-turn="' + single.data.id + '"]');
-    const approval = await send('decide', () =>
-      version.getByRole('button', { name: '允许执行', exact: true }).click(),
+    for (const [versionRequest, command, expected] of versions) {
+      await editor.fill(versionRequest);
+      const single = await send('submit', () => editor.press('Enter'));
+      assert.equal(single.body.session, body.session);
+      const version = page.locator('main .thread .chat [data-turn="' + single.data.id + '"]');
+      const approval = await send('decide', () =>
+        version.getByRole('button', { name: '允许执行', exact: true }).click(),
+      );
+      assert(!approval.body.saveToProject);
+      await version
+        .getByText(/PowerShell.*Exit 0/)
+        .first()
+        .waitFor({ timeout: 75000 });
+      await version.getByText(expected).first().waitFor();
+      const step = await call({
+        action: 'workerStep',
+        session: body.session,
+        run: single.data.id,
+        ordinal: 1,
+      });
+      assert.equal(step.exit, 0);
+      assert(step.command.includes(command));
+      const singleTrace = await call({ action: 'toolTrace', run: single.data.id });
+      assert.equal(singleTrace.operations.length, 1);
+      assert(singleTrace.operations[0].result && singleTrace.operations[0].stop);
+      console.log('Windows Super verified fixed version command', command);
+    }
+    assert.deepEqual(
+      actions.slice(12),
+      versions.map(() => 'version-plan'),
     );
-    assert(!approval.body.saveToProject);
-    await version
-      .getByText(/PowerShell.*Exit 0/)
-      .first()
-      .waitFor({ timeout: 75000 });
-    await version.getByText('node 24.16.0', { exact: true }).first().waitFor();
-    const step = await call({ action: 'workerStep', session: body.session, run: single.data.id, ordinal: 1 });
-    assert.equal(step.exit, 0);
-    assert(step.command.includes('node --version'));
-    const singleTrace = await call({ action: 'toolTrace', run: single.data.id });
-    assert.equal(singleTrace.operations.length, 1);
-    assert(singleTrace.operations[0].result && singleTrace.operations[0].stop);
-    assert.deepEqual(actions.slice(12), ['version-plan']);
     assert.equal(readFileSync(join(workspace, file), 'utf8'), source);
     if (failure) throw failure;
     console.log(

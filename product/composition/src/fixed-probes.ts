@@ -3,18 +3,29 @@ import { requestBody } from './build-target.js';
 // Closed, argument-free probes. Browser text can select a known invocation
 // but never supplies the program, flags, environment or script contents.
 const versions = [
+  ['bash --version', /^GNU bash, version ([.\d]+)(?:\(\d+\))?(?:-release)?(?: |$)/],
+  ['zsh --version', /^zsh ([.\d]+)(?: |$)/],
+  ['powershell --version', /^(?:PowerShell )?([.\d]+)$/],
+  ['powershell.exe --version', /^(?:PowerShell )?([.\d]+)$/],
+  ['pwsh --version', /^PowerShell ([.\d]+)$/],
+  ['cmd.exe /d /c ver', /^Microsoft Windows \[(?:Version|版本) ([.\d]+)\]$/i],
   ['node --version', /^v([.\d]+)$/],
   ['node -v', /^v([.\d]+)$/],
   ['tsc --version', /^Version ([.\d]+)$/],
   ['tsc -v', /^Version ([.\d]+)$/],
   ['npm --version', /^([.\d]+)$/],
   ['pnpm --version', /^([.\d]+)$/],
+  ['npx --version', /^([.\d]+)$/],
+  ['pip --version', /^pip ([.\d]+)(?: |$)/],
+  ['pip3 --version', /^pip ([.\d]+)(?: |$)/],
   ['python --version', /^Python ([.\d]+)$/],
   ['python3 --version', /^Python ([.\d]+)$/],
   ['git --version', /^git version ([.\d]+)$/],
   ['go version', /^go version go([.\d]+) \w+\/\w+$/],
   ['rustc --version', /^rustc ([.\d]+)(?: |$)/],
   ['cargo --version', /^cargo ([.\d]+)(?: |$)/],
+  ['gcc --version', /^gcc (?:\([^()\r\n]+\) )?([.\d]+)$/],
+  ['g++ --version', /^g\+\+ (?:\([^()\r\n]+\) )?([.\d]+)$/],
   ['cmake --version', /^cmake version ([.\d]+)$/],
   ['ctest --version', /^ctest version ([.\d]+)$/],
   ['make --version', /^GNU Make ([.\d]+)$/],
@@ -22,6 +33,7 @@ const versions = [
   ['curl --version', /^curl ([.\d]+)(?: |$)/],
   ['curl.exe --version', /^curl ([.\d]+)(?: |$)/],
   ['jar --version', /^jar ([.\d]+)(?: |$)/],
+  ['java --version', /^(?:openjdk|java) ([.\d]+)(?: |$)/],
   ['javap --version', /^([.\d]+)$/],
   ['javac --version', /^javac ([.\d]+)$/],
 ] as const;
@@ -35,6 +47,16 @@ function invocation(input: string) {
 export function versionProbe(input: string) {
   const text = invocation(input);
   return versions.find(([command]) => text === command);
+}
+
+// PowerShell 5 has no --version switch and "curl" names a web cmdlet.
+// Query the selected shell in place, without a nested console or a URL.
+export function versionCommand(probe: NonNullable<ReturnType<typeof versionProbe>>, windows: boolean) {
+  const [requested, pattern] = probe;
+  if (windows && (requested === 'powershell --version' || requested === 'powershell.exe --version'))
+    return { command: '$PSVersionTable.PSVersion.ToString()', label: 'PowerShell', pattern };
+  const command = windows && requested === 'curl --version' ? 'curl.exe --version' : requested;
+  return { command, label: command.split(' ')[0], pattern };
 }
 
 export function nodeTestRequest(input: string) {

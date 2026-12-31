@@ -4,6 +4,7 @@ import { digest, openJournal } from '@omnioperator/product-store';
 import { compactArguments } from '@omnioperator/rt-contracts/observation-v1';
 import { workerPageSize } from '@omnioperator/wb-contracts';
 import { observationReport } from '../product/composition/dist/execution-receipts.js';
+import { diagnosticOutput } from '../product/composition/dist/diagnostics.js';
 import { hunk } from '../product/composition/dist/review.js';
 import { changeSummary, singleNumberChange } from '../product/composition/dist/change-summary.js';
 import { observeMessages } from '../product/composition/dist/worker-thread.js';
@@ -440,8 +441,41 @@ test('version requests select one fixed invocation, reject extra arguments and e
     'curl.exe 8.5.0',
   );
   assert.equal(result('powershell-v1', 'curl.exe --version', 'curl 8.5.0 (Windows)'), 'curl.exe 8.5.0');
+  for (const name of ['powershell', 'powershell.exe']) {
+    assert.equal(
+      result(
+        'powershell-v1',
+        name + ' --version',
+        diagnosticOutput('5.1.26100.34029\r\n'),
+        false,
+        0,
+        '$PSVersionTable.PSVersion.ToString()',
+      ),
+      'PowerShell 5.1.26100.34029',
+    );
+    assert.throws(() => toolchainTurn('powershell-v1', base, '/run ' + name + ' --version; dir'), /DENIED/);
+  }
+  for (const version of ['Version', '版本']) {
+    assert.equal(
+      result(
+        'powershell-v1',
+        'cmd.exe /d /c ver',
+        diagnosticOutput('\r\nMicrosoft Windows [' + version + ' 10.0.26100.34034]\r\n'),
+      ),
+      'cmd.exe 10.0.26100.34034',
+    );
+  }
   assert.equal(result('bash-v1', 'cmake --version', 'cmake version 3.28.3\n\nOther line'), 'cmake 3.28.3');
   for (const [name, output, version] of [
+    ['bash', 'GNU bash, version 5.2.21(1)-release (aarch64-unknown-linux-gnu)', '5.2.21'],
+    ['zsh', 'zsh 5.9 (x86_64-ubuntu-linux-gnu)', '5.9'],
+    ['pwsh', 'PowerShell 7.5.2', '7.5.2'],
+    ['npx', '11.13.0', '11.13.0'],
+    ['pip', 'pip 24.0 from /usr/lib/python3/dist-packages/pip (python 3.12)', '24.0'],
+    ['pip3', 'pip 24.0 from /usr/lib/python3/dist-packages/pip (python 3.12)', '24.0'],
+    ['gcc', 'gcc (Ubuntu 13.3.0-6ubuntu2) 13.3.0', '13.3.0'],
+    ['g++', 'g++ (Ubuntu 13.3.0-6ubuntu2) 13.3.0', '13.3.0'],
+    ['java', 'openjdk 21.0.9 2025-10-21', '21.0.9'],
     ['make', 'GNU Make 4.3\nBuilt for x86_64', '4.3'],
     ['ninja', '1.11.1', '1.11.1'],
     ['curl', 'curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0', '8.5.0'],

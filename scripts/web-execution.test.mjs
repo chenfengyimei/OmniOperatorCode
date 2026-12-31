@@ -54,6 +54,12 @@ const version = {
   summary: 'node 24.16.0',
   exit: 0,
 };
+const shellVersion = {
+  ...version,
+  text: '/shell bash --version',
+  args: { command: 'bash --version' },
+  summary: 'bash 5.',
+};
 const tty = {
   text: '执行命令，用一次性终端验证标准输入、标准输出、错误流和参数边界',
   args: {
@@ -635,6 +641,7 @@ try {
   await exercise('project', [
     inventory,
     version,
+    shellVersion,
     inDirectory,
     quotedDirectory,
     input,

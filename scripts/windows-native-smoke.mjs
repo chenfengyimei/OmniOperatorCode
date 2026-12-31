@@ -479,7 +479,7 @@ if (process.argv[2] === 'cancel') {
     const result = await shell(script);
     const matched = result.output.trim() === 'module.exports = 42;';
     const diagnostics = result.output.match(
-      /(?:archive|create|extract|curl)[=:]-?\d+|access (?:is )?denied|failed to open|can't open|cannot open|permission denied|no such file|file not found|cannot stat|could not|error opening|read.disk|invalid argument|couldn't open|could not open|not permitted|not supported|not found|invalid (?:path|option)|unknown option|can't restore|warning|fatal|exception/gi,
+      /(?:archive|create|extract|curl)[=:]-?\d+|Get(?:VolumePathName|DiskFreeSpace) failed: \d+|[a-z]+Exception|[a-z]+ failed|couldn't visit|access (?:is )?denied|failed to open|can't open|cannot open|permission denied|no such file|file not found|cannot stat|could not|error opening|read.disk|invalid argument|couldn't open|could not open|not permitted|not supported|not found|invalid (?:path|option)|unknown option|can't restore|warning|fatal|exception/gi,
     );
     console.log('Windows utility', name, result.exit, matched, diagnostics?.slice(0, 10));
     utilityChecks.push({ name, exit: result.exit, matched });
@@ -490,7 +490,31 @@ if (process.argv[2] === 'cancel') {
       "$url = [Uri]::new([IO.Path]::Combine([Environment]::CurrentDirectory, 'app.js')).AbsoluteUri; curl.exe --disable --fail --silent --show-error --proto '=file' $url; if ($LASTEXITCODE -ne 0) { Write-Output ('curl=' + $LASTEXITCODE); exit 10 }",
     );
   }
+  // FileStream-based ZIP operations need no volume or parent folder access.
+  const zip = String.raw`
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$root = [Environment]::CurrentDirectory
+$path = [IO.Path]::Combine($root,'source.zip')
+$archive = [IO.Compression.ZipFile]::Open($path,'Create')
+try { $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, [IO.Path]::Combine($root,'app.js'), 'app.js') }
+finally { $archive.Dispose() }
+`;
+  await checkUtility(
+    'PowerShell ZIP',
+    zip +
+      String.raw`
+$target = [IO.Path]::Combine($root,'unpacked')
+[IO.Compression.ZipFile]::ExtractToDirectory($path,$target)
+[IO.File]::ReadAllText([IO.Path]::Combine($target,'app.js'))`,
+  );
+  assert(!existsSync(join(project, 'source.zip')));
+  assert(!existsSync(join(project, 'unpacked')));
   if (/tar[.]exe [0-9]/.test(report)) {
+    await checkUtility(
+      'tar.exe from ZIP',
+      zip +
+        "tar.exe -cf source.tar '@source.zip'; if ($LASTEXITCODE -ne 0) { Write-Output ('archive=' + $LASTEXITCODE); exit 12 }; tar.exe -xOf source.tar app.js",
+    );
     for (const [name, flags] of [
       ['tar.exe', ''],
       ['tar.exe portable', '--no-acls --no-fflags --no-xattrs --numeric-owner'],

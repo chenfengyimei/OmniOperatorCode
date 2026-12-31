@@ -56,6 +56,8 @@ O10 延续现有协议和安全边界，不新增平行状态机。代码重构�
 
 ### 本轮接续节点
 
+N177、N182、N189 增加 [O10-V 解释器版本与跨平台复验](../acceptance/OPTIMIZATION.md#o10-v-解释器版本与跨平台复验)。记录打包 App 的本机推理、并发开发、大目录和托管环境差异。Windows 归档与 macOS 26 首启须补验。
+
 N177、N182、N189 补验 [O10-U 引号与工作目录](../acceptance/OPTIMIZATION.md#o10-u-引号与工作目录)。核对中文、空格和 Windows 分隔符，以及编辑目标、手动范围和只读命令的边界。
 
 N177、N182、N189 补验 [O10-T 终端清单与实测](../acceptance/OPTIMIZATION.md#o10-t-终端清单与实测)。统一 Worker 提示和当前执行端的完整探测，核对旧配对、命令失败和 Windows 原生命令。

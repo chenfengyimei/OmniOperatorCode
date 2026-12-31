@@ -63,6 +63,8 @@
 
 单独发送 `/run node --version`、`/run tsc --version`、`/run git --version`、`/run go version` 等[固定版本查询](../../product/composition/src/fixed-probes.ts)时，Worker 在空副本中只运行一次指定查询。只显示能从已核对回执中读出的版本。带附加参数或管道的命令仍走普通流程。
 
+想核对解释器时，可以发 `/shell bash --version`、`/run zsh --version`、`/run powershell --version` 或 `/run cmd.exe /d /c ver`。Windows PowerShell 5 用当前进程的 `$PSVersionTable.PSVersion.ToString()` 读取版本。其他固定查询还支持 pwsh、npx、pip、pip3、Java、GCC 和 G++。只查询已选环境，不切换执行端。工具缺失、命令失败和版本格式无法确认分别以回执为准。
+
 单独发送 `/run node --test` 时也只执行一次。自动范围会加入已索引且允许读取的项目源码和测试，手动范围沿用勾选清单。测试数量来自 Node 报告，不能证明整个仓库的覆盖率。项目使用 Jest 或 Vitest 等框架时应运行相应项目脚本。Windows 内置环境使用进程内 Node 测试模式，测试文件共享 Node 进程。系统仍在 AppContainer 中隔离整次调用。
 
 只有包清单、脚本或测试文件时，自动模式也能准备终端。比如尚未写入业务源码，可以发送 `/run node --run check` 来执行已有的 check 脚本，或者发送 `/run node --test` 运行现有 Node 测试。没有固定检查入口时，`/test` 不会替你猜测要执行的脚本。命令不会将现有文件设为可写。需要创建源码时请明确目标，例如「新建 src/index.js」。重新扫描后，工作台会按新的源码入口准备检查。
