@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N177、N182、N189 补验 [O10-AE JVM 动态库随镜像交付](../acceptance/OPTIMIZATION.md#o10-ae-jvm-动态库随镜像交付)。专项复核 JAR 运行时加载的 glibc 依赖和离线构建。
+
 N177、N182、N189 补验 [O10-AD 嵌套 PowerShell 的模块初始化](../acceptance/OPTIMIZATION.md#o10-ad-嵌套-powershell-的模块初始化)。分开验证系统解释器启动、自动加载、显式加载、批处理、包脚本和原生退出码。
 
 N177、N182、N189 补验 [O10-AC Worker 读后委托和连续检索](../acceptance/OPTIMIZATION.md#o10-ac-worker-读后委托和连续检索)。复验初读之后的调查、查询中断、编辑交接、三模块修复和同会话续改。

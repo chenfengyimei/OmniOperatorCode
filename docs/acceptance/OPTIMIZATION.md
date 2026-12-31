@@ -1536,3 +1536,9 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 [三端检查](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52879154041) 的 macOS 和普通 Linux 验证通过，Windows 在嵌套命令失败。[拆分实测](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52879850092) 中系统解释器定位、cmd 子解释器输出和 node --run 的计算均通过，自动发现 Write-Output 返回 CommandNotFoundException。已将系统自动发现与受管初始化分开，前者仅接受明确的找不到命令或完全匹配的成功结果，后者必须完整输出、核对工作目录和退出 7。
 
 在 29941a52 上本机 build、Windows 传输检查、脚本语法、架构、Sandbox 契约、格式和 lint 通过。Sandbox 与两组工程提示和能力测试 78 项通过。Windows 原生效果需要用新提交另行联验。
+
+## O10-AE JVM 动态库随镜像交付
+
+2026-12-31，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-428](../decisions/README.md#adr-428-jvm-动态库随镜像交付)。
+
+[b70c56cc Linux 专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52879562541) 已通过 verify、Yarn、pytest 正反例。Maven validate 输出 maven-ok，同时 Jansi 报告 libutil.so.1 缺失，专项按预期拒绝，未到 Gradle。基于 b8de8db1 修正。bash 语法、产品包完整性和架构检查通过，专用 Linux ARM64 客机的临时目录已运行复制步骤，四个库逐个 cmp 一致。完整 x64 重建和 Maven、Gradle 验收另列。

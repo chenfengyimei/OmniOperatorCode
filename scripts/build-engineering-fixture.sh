@@ -140,6 +140,13 @@ buildroot(){
  # Debian-style split packages use a relative go/src symlink and absolute
  # paths in the libc/libm linker scripts. Preserve those aliases offline.
  cp -L --parents /usr/lib/"$arch"/lib{util,rt,pthread,dl}.a .
+ # Native libraries extracted from JARs at runtime are invisible to
+ # ldd on java itself. Jansi still requests the glibc compatibility
+ # sonames, including libutil, after glibc merged them into libc.
+ cp -L --parents /usr/lib/"$arch"/{libutil.so.1,librt.so.1,libpthread.so.0,libdl.so.2} .
+ for lib in libutil.so.1 librt.so.1 libpthread.so.0 libdl.so.2; do
+   test -s "usr/lib/$arch/$lib"
+ done
  cp -L --parents /lib/"$arch"/lib{m,mvec}.so.* .
  cp -L --parents /usr/lib/"$arch"/libmvec.so.1 .
  mkdir -p usr/share/typescript

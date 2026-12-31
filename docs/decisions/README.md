@@ -2384,3 +2384,11 @@ ADR-403 已修订 ADR-401 的独立 65 秒恢复窗口实现。旧记录保留�
 - **决定**　外层入口使用固定初始化，在子进程中可经私有目录的 omni-ps.cmd 或批处理中的 %OMNI_PS_INIT% 显式调用。只从系统 PSHOME 导入 Management 和 Utility，给受管子命令设置 UTF-8 与当前副本工作盘。项目数据不进入初始化串。保留原生 powershell.exe 的行为与失败记录，不接管系统文件、配置或账户的 PATH。
 - **兼容与回退**　只影响 SB06 执行文件及其命令提示，不改 CP 工具协议、Job Object、网络、原生 WSL2 配对和安装配置。旧包和含分号的私有目录可能没有快捷命令，按实际入口探测。回退时一起还原入口与提示。
 - **验证**　见 [O10-AD](../acceptance/OPTIMIZATION.md#o10-ad-嵌套-powershell-的模块初始化)。
+
+## ADR-428 JVM 动态库随镜像交付
+
+2026-12-31。Jansi 的共享库在运行时从 JAR 解包，仅扫描 JDK 的依赖会遗漏 libutil.so.1。
+
+- **决定**　按受管 Ubuntu 的 GCC 系统架构复制 glibc 的 libutil、librt、libpthread、libdl 四个兼容动态库，逐个核对已放入镜像。保留系统离线约束和对原生库加载错误的断言。
+- **兼容与回退**　只影响重新制备的镜像。既有配对、Windows 原生环境、CP、SB 和其他协议不变。回退使用原镜像及对应配对。
+- **验证**　见 [O10-AE](../acceptance/OPTIMIZATION.md#o10-ae-jvm-动态库随镜像交付)。
