@@ -1,3 +1,4 @@
+import { publicPath } from '@omnioperator/product-core';
 import { requestBody } from './build-target.js';
 
 export type ExecutionRequestKind = 'command' | 'test';
@@ -17,27 +18,32 @@ export function executionDeclined(text: string) {
 
 // A directory hint is data, never a command. Ignore quoted sources, paths
 // with shell syntax and ambiguous instructions involving multiple folders.
-export function commandDirectory(message: string, leading = false) {
-  const text = requestBody(message);
-  if (executionDeclined(text)) return;
+function directoryHint(text: string) {
   const matches = text.matchAll(
-    /(?:在|进入|\bin\b)[ \t]*[`"']?([\p{L}\p{N}_.\-\\/]{1,514}?)[`"']?(?:[ \t]*(?:子?目录(?:下|中)?|文件夹(?:下|中)?|(?:sub)?directory\b))?(?:[ \t]*[,，])?[ \t]*(?:运行|执行|调用|跑|run\b|execute\b)/giu,
+    /(?:在|进入|\bin\b)[ \t]*(?:(['"`])([\p{L}\p{M}\p{N} _.\-\\/]{1,514})\1|“([\p{L}\p{M}\p{N} _.\-\\/]{1,514})”|([\p{L}\p{M}\p{N}_.\-\\/]{1,514}?))(?:[ \t]*(?:子?目录(?:下|中)?|文件夹(?:下|中)?|(?:sub)?directory\b))?(?:[ \t]*[,，])?[ \t]*(?:运行|执行|调用|跑|run\b|execute\b)/giu,
   );
-  const groups = Array.from(matches);
-  if (leading && groups[0]?.index !== 0) return;
-  const names = new Set(
-    groups.map((m) => m[1]?.replaceAll('\\', '/').replace(/^\.\//, '').replace(/\/$/, '')),
-  );
-  const [name] = names;
-  if (
-    names.size !== 1 ||
-    !name ||
-    name.length > 512 ||
-    name.split('/').some((p) => !p || p.startsWith('.')) ||
-    excludedCommandPath.test(name + '/')
-  )
-    return;
-  return name;
+  let hint: { name: string; leading: boolean; quotedPrefix: number } | undefined;
+  for (const match of matches) {
+    const raw = match[2] ?? match[3] ?? match[4];
+    if (!raw) return;
+    const name = raw.replaceAll('\\', '/').replace(/^\.\//, '').replace(/\/$/, '');
+    if (
+      name.length > 512 ||
+      !publicPath(name) ||
+      name.split('/').some((p) => p.startsWith(' ')) ||
+      excludedCommandPath.test(name + '/') ||
+      (hint && hint.name !== name)
+    )
+      return;
+    const leading = match.index === 0;
+    hint ??= { name, leading, quotedPrefix: leading && !match[4] ? match[0].length : 0 };
+  }
+  return hint;
+}
+
+export function commandDirectory(message: string) {
+  const text = requestBody(message);
+  return executionDeclined(text) ? undefined : directoryHint(text)?.name;
 }
 
 // Classify the current instruction only. A pasted source reference or a
@@ -53,7 +59,12 @@ export function executionRequestKind(input: string): ExecutionRequestKind | unde
     /^(?:(?:请你?|帮我|麻烦你?|直接|仅|只|先|在终端中?|能否|please\b|can you\b)\s*)+/i,
     '',
   );
+  // A quoted path like "fix api" is not an instruction to change code.
+  // Still check the entire requested action for an edit or repair.
+  const directory = directoryHint(request);
   const goal = request
+    .slice(directory?.quotedPrefix ?? 0)
+    .trimStart()
     .replace(/\bWrite-(?:Output|Host|Error|Warning|Verbose|Debug|Information)\b/gi, '')
     .replace(/\bgit\s+(?:add|remove|restore|patch)\b/gi, 'git')
     .replace(
@@ -70,7 +81,7 @@ export function executionRequestKind(input: string): ExecutionRequestKind | unde
   // A directory before the verb used to fall through to an editable job.
   // Explicit directory commands run through the read-only terminal. A fixed
   // configured suite cannot promise to use an arbitrary working directory.
-  if (commandDirectory(request, true)) return 'command';
+  if (directory?.leading) return 'command';
   const command =
     /\b(?:bash|sh|zsh|shell|powershell|pwsh|cmd|npm|pnpm|yarn|npx|bun|pip3?|pytest|cargo|cmake|ctest|make|ninja|git|node|python3?|go|javac?|jar|javap|mvn|gradle|curl|zip|unzip|tar|gzip|rustc|gcc|tsc|ls|pwd|dir|rg|grep|find|cat|sed|awk|jq|echo|whoami|uname|which|where|printf)\b|g\+\+|(?:Get|Test|Measure|Select|Write|Resolve)-[a-z]+\b/i;
   const run = /^(?:运行|执行|调用|跑|run\b|execute\b)/i.test(request);

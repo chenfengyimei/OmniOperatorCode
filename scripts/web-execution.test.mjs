@@ -87,6 +87,12 @@ const inDirectory = {
   output: /^42\s*$/,
   exit: 0,
 };
+const quotedDirectory = {
+  text: '在 "src\\前端 App" 子目录执行 node 读取 value.js',
+  args: { command: 'node -p "require(\'./value.js\')"', cwd: 'src/前端 App' },
+  output: /^76\s*$/,
+  exit: 0,
+};
 // The last line must run once, with stdin independent of the long script.
 // The displayed excerpt has a smaller, UTF-16-safe bound than CP12.
 const tail = '\nread -r v && test "$v" = "中文输入" && test -f index.js && printf "%s\\n" "long-ok 🌾"';
@@ -260,7 +266,8 @@ const server = createServer(async (req, res) => {
         if (name === 'bash') {
           assert.match(system, /Linux Bash/);
           assert.match(system, /omni-tty/);
-          if (item === inDirectory) assert(system.includes('{"cwd":"src"}'));
+          if (item === inDirectory || item === quotedDirectory)
+            assert(system.includes(JSON.stringify({ cwd: item.args.cwd })));
         }
         item.steps.push(name);
         delta = {
@@ -357,7 +364,10 @@ async function exercise(label, items) {
             'check.sh': 'set -eu\nprintf "package-check 42\\n"\n',
             'first.test.cjs': "require('node:test').test('fixture-42-ran', () => {});",
           }
-        : {};
+        : label === 'project'
+          ? { 'src/前端 App/value.js': 'module.exports=76;\n' }
+          : {};
+  if (label === 'project') mkdirSync(join(path, 'src/前端 App'));
   if (direct)
     inputs['src/broken.test.cjs'] = "require('node:test').test('broken', () => require('./index.js'));";
   for (const [name, content] of Object.entries(inputs)) writeFileSync(join(path, name), content);
@@ -496,6 +506,7 @@ async function exercise(label, items) {
       }
       const detail = await call({ action: 'workerStep', session: body.session, run: data.id, ordinal: 1 });
       assert.equal(detail.exit, item.exit);
+      if (item === quotedDirectory) assert(detail.command.includes('cwd="src/前端 App"'));
       assert(!JSON.stringify(detail).includes('中文输入'));
       assert(!JSON.stringify(detail).includes('456'.repeat(100)));
       if (item === longCommand) {
@@ -539,6 +550,12 @@ async function exercise(label, items) {
         assert(spec.files.includes('src/index.test.cjs'));
         assert(spec.files.includes('src/index.js'));
         assert.deepEqual(spec.writable, []);
+      }
+      if (item === quotedDirectory) {
+        const { spec } = db.need('disclosure', run);
+        assert(spec.files.includes('src/前端 App/value.js'));
+        assert.deepEqual(spec.writable, []);
+        assert.deepEqual(spec.createRoots, []);
       }
       if (item.inventory || item.version) {
         const { spec } = db.need('disclosure', run);
@@ -619,6 +636,7 @@ try {
     inventory,
     version,
     inDirectory,
+    quotedDirectory,
     input,
     longCommand,
     tty,

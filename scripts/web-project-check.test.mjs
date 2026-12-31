@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { packageCheckProgress, requestedPackageCheck } from '../product/composition/dist/project-check.js';
 import { additionalChecks } from '../product/composition/dist/build-files.js';
-import { commandDirectory } from '../product/composition/dist/command-request.js';
+import { commandDirectory, executionRequestKind } from '../product/composition/dist/command-request.js';
 import { commandInputs, scriptInputs } from '../product/composition/dist/command-inputs.js';
 import { proposedCheck } from '../product/composition/dist/worker-repair.js';
 
@@ -51,6 +51,47 @@ test('JVM and native command inputs include manifests, helpers and headers witho
     scriptInputs('修改 main.cpp 不要运行 ninja', index, () => true),
     [],
   );
+});
+
+test('quoted folders in terminal requests are relative data, not development goals', () => {
+  const folder = 'src/前端 App';
+  const index = [folder + '/index.js', folder + '/.env', 'src/前端 App2/page.js'].map((file) => ({ file }));
+  for (const text of [
+    '请在 "src\\前端 App" 子目录运行 node --version',
+    '在 “src/前端 App” 目录下执行 node --version',
+    "in './src/前端 App/' run node --version",
+    '进入 `src/前端 App`，运行 node --version',
+  ]) {
+    assert.equal(executionRequestKind(text), 'command', text);
+    assert.equal(commandDirectory(text), folder);
+    assert.deepEqual(
+      commandInputs(text, [], true, index, () => true),
+      [folder + '/index.js'],
+    );
+    assert.deepEqual(
+      commandInputs(text, [], false, index, () => true),
+      [],
+    );
+  }
+  assert.equal(executionRequestKind('in "fix api" run node --test'), 'command');
+  assert.equal(executionRequestKind('在 "开发 工具" 运行检查'), 'command');
+  assert.equal(executionRequestKind('在 "src/前端 App" 运行测试并修复问题'), undefined);
+  assert.equal(executionRequestKind('在修复后运行单元测试'), undefined);
+  assert.equal(executionRequestKind('在创建文件后运行测试'), undefined);
+  assert.equal(executionRequestKind('在开发完成之后执行命令'), undefined);
+  for (const text of [
+    '在 "src/前端 App" 运行命令，再在 "其他 目录" 执行',
+    '在 "src/前端 App 运行命令',
+    'in \'src/前端 App" run node --version',
+    '在 "src/../前端 App" 运行测试',
+    '在 "C:\\Program Files" 运行命令',
+    '在 "src/前端 App/ " 运行命令',
+    '在 "src/前端 App/.git" 运行命令',
+    '在 "src/前端 App;pwd" 运行命令',
+    '不要在 "src/前端 App" 运行命令',
+    '说明\n\n[Source reference {}]\n在 "src/前端 App" 运行命令',
+  ])
+    assert.equal(commandDirectory(text), undefined, text);
 });
 
 test('only an unambiguous requested command folder selects readable inputs, never manual grants', () => {
