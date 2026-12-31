@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync, StatementSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { openJournal } from '@omnioperator/product-store';
 import { defaults } from '@omnioperator/rt-budget';
@@ -53,6 +54,123 @@ function host(t, kind = 'change') {
   };
   return { db, id, controller, meter, usage, finish };
 }
+
+test('long project usage reads history only once and accounts for each replaced or removed hold', (t) => {
+  const db = openJournal(':memory:', randomUUID());
+  t.after(() => db.close());
+  const count = 8192;
+  const base = { tokens: 320000, cost: 400000, requests: 3, state: 'settled' };
+  db.atomic(() => {
+    for (let i = 0; i < count; i++) db.put('charge', String(i), { ...base, id: String(i) });
+  });
+  const before = projectUsage(db);
+  assert.equal(before.tokens, count * base.tokens);
+  assert.equal(before.cost, count * base.cost);
+  const prior = { ...before };
+  before.tokens = 0;
+  const all = t.mock.method(StatementSync.prototype, 'all');
+  const iterate = t.mock.method(StatementSync.prototype, 'iterate');
+  for (let i = 0; i < 20; i++) {
+    const hold = { id: 'live', tokens: 16000 + i, cost: 2 + i, requests: i, state: 'reserved' };
+    db.atomic(() => db.put('charge', hold.id, hold));
+    assert.deepEqual(projectUsage(db), {
+      ...prior,
+      requests: prior.requests + i,
+      cost: prior.cost + hold.cost,
+      reserved: hold.tokens,
+    });
+  }
+  db.atomic(() => {
+    interruptCharge(db, 'live');
+    assert.equal(projectUsage(db).unknown, 16019);
+    db.put('charge', 'live', { ...base, id: 'live' });
+    assert.equal(projectUsage(db).tokens, prior.tokens + base.tokens);
+    db.remove('charge', 'live');
+    db.remove('charge', 'missing');
+  });
+  assert.deepEqual(projectUsage(db), prior);
+  assert.equal(all.mock.callCount() + iterate.mock.callCount(), 0, 'reloaded historical charges');
+});
+
+test('usage discards rolled-back totals, observes other connections and rebuilds after restart', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'usage-recovery-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, 'project.sqlite');
+  const project = randomUUID();
+  const db = openJournal(path, project);
+  const charge = { id: 'live', tokens: 99, cost: 1, requests: 1, state: 'reserved' };
+  try {
+    assert.equal(projectUsage(db).reserved, 0);
+    db.atomic(() => {
+      db.put('charge', charge.id, charge);
+      assert.throws(
+        () =>
+          db.savepoint(() => {
+            interruptCharge(db, charge.id);
+            assert.equal(projectUsage(db).unknown, 99);
+            throw Error('recipient');
+          }),
+        /recipient/,
+      );
+      assert.equal(projectUsage(db).reserved, 99);
+    });
+    assert.throws(
+      () =>
+        db.atomic(() => {
+          db.remove('charge', charge.id);
+          assert.equal(projectUsage(db).reserved, 0);
+          throw Error('rollback');
+        }),
+      /rollback/,
+    );
+    assert.equal(projectUsage(db).reserved, 99);
+    const peer = new DatabaseSync(path);
+    try {
+      peer
+        .prepare("UPDATE records SET body=? WHERE kind='charge'")
+        .run(JSON.stringify({ ...charge, state: 'settled', tokens: 51 }));
+    } finally {
+      peer.close();
+    }
+    assert.equal(projectUsage(db).tokens, 51);
+    db.checkpoint();
+  } finally {
+    db.close();
+  }
+  const next = openJournal(path, project);
+  try {
+    assert.deepEqual(projectUsage(next), {
+      project,
+      tokens: 51,
+      requests: 1,
+      cost: 1,
+      unknown: 0,
+      reserved: 0,
+    });
+  } finally {
+    next.close();
+  }
+});
+
+test('invalid charge data cannot reduce known usage or produce a partial balance', (t) => {
+  const db = openJournal(':memory:', randomUUID());
+  t.after(() => db.close());
+  const charge = { id: 'first', tokens: 20000, cost: 400, state: 'settled', requests: 1 };
+  db.atomic(() => db.put('charge', 'first', charge));
+  for (const invalid of [
+    { id: 'first' },
+    { cost: -10 },
+    { requests: 1.5 },
+    { state: 'tokens' },
+    { tokens: '5' },
+    { tokens: Number.MAX_SAFE_INTEGER },
+  ]) {
+    assert.equal(projectUsage(db).tokens, 20000);
+    db.atomic(() => db.put('charge', 'next', { ...charge, id: 'next', ...invalid }));
+    assert.throws(() => projectUsage(db), /REVIEW/);
+    db.atomic(() => db.remove('charge', 'next'));
+  }
+});
 
 test('one primary response and independent child holds cannot settle each other', (t) => {
   const { meter, usage, finish } = host(t);

@@ -33,7 +33,7 @@ export function lab(
     }
   });
 }
-export async function localModel(client: Client, p: Project, complete = true, tokens = 50000) {
+export async function loopbackModel(complete = true) {
   const received: string[] = [];
   const server = createServer((req, res) => {
     let body = '';
@@ -57,11 +57,22 @@ export async function localModel(client: Client, p: Project, complete = true, to
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   const info = server.address();
   if (!info || typeof info === 'string') throw Error('server');
+  return {
+    port: info.port,
+    received,
+    close() {
+      server.close();
+      server.closeAllConnections();
+    },
+  };
+}
+export async function localModel(client: Client, p: Project, complete = true, tokens = 50000) {
+  const service = await loopbackModel(complete);
   try {
     await client.call('model.set', {
       project: p.id,
       provider: 'local',
-      endpoint: 'http://127.0.0.1:' + info.port + '/v1',
+      endpoint: 'http://127.0.0.1:' + service.port + '/v1',
       model: 'local',
       cost: 100000,
       rate: 1000000,
@@ -70,14 +81,8 @@ export async function localModel(client: Client, p: Project, complete = true, to
       revision: 0,
     });
   } catch (e) {
-    server.close();
+    service.close();
     throw e;
   }
-  return {
-    received,
-    close() {
-      server.close();
-      server.closeAllConnections();
-    },
-  };
+  return service;
 }

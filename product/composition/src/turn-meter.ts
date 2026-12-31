@@ -1,27 +1,12 @@
 import type { ProductUsage } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
-import type { Journal } from '@omnioperator/product-store';
+import type { Charge, Journal } from '@omnioperator/product-store';
 import type { ModelBinding } from '@omnioperator/wb-contracts';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
 import { auxiliaryTokens, changeTokens, extendHold, turnCost, unlimitedBudget } from './turn-budget.js';
 
-type Charge = {
-  id: string;
-  requests: number;
-  tokens: number;
-  cost: number;
-  state: 'reserved' | 'unknown' | 'settled';
-};
-
 export function projectUsage(db: Journal): ProductUsage {
-  const total = { project: db.project, tokens: 0, requests: 0, reserved: 0, unknown: 0, cost: 0 };
-  for (const row of db.list<Charge>('charge')) {
-    total.requests += row.requests;
-    total.cost += row.cost;
-    if (row.state === 'settled') total.tokens += row.tokens;
-    else total[row.state] += row.tokens;
-  }
-  return total;
+  return db.chargeTotals();
 }
 
 // Called in the same transaction that recovers the corresponding run.

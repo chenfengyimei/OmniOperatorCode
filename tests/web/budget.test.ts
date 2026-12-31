@@ -5,9 +5,88 @@ import { startDaemon } from '@omnioperator/product-daemon';
 import { projectModel } from '@omnioperator/product-sdk/model-v1';
 import { openJournal } from '@omnioperator/product-store';
 import type { ModelScope } from '@omnioperator/wb-contracts';
-import { expect, test } from 'vitest';
-import { lab } from '../product/fixture.js';
+import { expect, onTestFinished, test } from 'vitest';
+import { lab, loopbackModel } from '../product/fixture.js';
 import { local, open } from './settings-fixture.js';
+
+test('large project totals survive restart, enforce either explicit cap and reopen without erasing usage', () =>
+  lab(async ({ root, path, p, stop }) => {
+    const service = await loopbackModel();
+    onTestFinished(service.close);
+    const call = await open(root, p.id, p.info.revision);
+    await call({ ...local(), port: service.port });
+    writeFileSync(join(path, 'a.js'), 'export const n = 42;');
+    await call({ action: 'scan', key: randomUUID() });
+    await stop();
+    const db = openJournal(join(root, 'projects', p.id, 'product.sqlite'), p.id);
+    const count = 8192;
+    try {
+      db.atomic(() => {
+        for (let i = 0; i < count; i++) {
+          const id = randomUUID();
+          db.put('charge', id, { id, tokens: 320000, cost: 400000, requests: 3, state: 'settled' });
+        }
+        db.put('charge', 'lost', { id: 'lost', tokens: 1234, cost: 1, requests: 1, state: 'unknown' });
+      });
+      db.checkpoint();
+    } finally {
+      db.close();
+    }
+    const daemon = await startDaemon(root);
+    try {
+      const reopened = await open(root, p.id, p.info.revision);
+      const usage = {
+        tokens: 320000 * count,
+        cost: 400000 * count + 1,
+        requests: 3 * count + 1,
+        reserved: 0,
+        unknown: 1234,
+      };
+      const free = { tokens: 0, cost: 0, rate: 1000000 };
+      const session = await reopened<{ id: string; revision: number }>({
+        action: 'create',
+        key: randomUUID(),
+        title: 'Super',
+      });
+      const verify = async (expected: typeof free) => {
+        expect(await reopened({ action: 'modelScope' })).toMatchObject({ model: expected, usage });
+        const { tokens, cost } = expected;
+        for (const request of [{ action: 'usage' }, { action: 'snapshot', after: 0, watermark: 0 }] as const)
+          expect(await reopened(request)).toMatchObject({ model: { tokens, cost }, usage });
+        const limited = !!(expected.tokens || expected.cost);
+        const preview = await reopened({ action: 'turnPreview', mode: 'build', text: '只读分析 a.js' });
+        expect(preview).toMatchObject({ issue: limited ? 'budget' : 'none' });
+        const { id } = await reopened<{ id: string }>({
+          action: 'submit',
+          key: randomUUID(),
+          family: 'super',
+          mode: 'ask',
+          session: session.id,
+          revision: session.revision,
+          text: '项目进度如何？',
+        });
+        const result = await p.run(id).result(AbortSignal.timeout(5000));
+        if (limited) expect(result).toMatchObject({ state: 'failed', reason: 'BUDGET' });
+        else {
+          expect(result).toMatchObject({ state: 'completed', answer: '回答内容' });
+          usage.requests++;
+          usage.tokens += 21;
+          usage.cost += 21;
+        }
+        expect(service.received).toHaveLength(usage.requests - (3 * count + 1));
+        expect(await reopened({ action: 'usage' })).toMatchObject({ usage });
+      };
+      await verify(free);
+      let previous = free;
+      for (const next of [{ ...free, tokens: 1000000 }, { ...free, cost: 1000000 }, free]) {
+        await reopened({ action: 'setBudget', key: randomUUID(), revision: 1, previous, ...next });
+        await verify(next);
+        previous = next;
+      }
+    } finally {
+      await daemon.close();
+    }
+  }));
 
 test('project allowances default to unlimited, remain independent and survive model changes and restart', () =>
   lab(async ({ root, p, client, stop }) => {

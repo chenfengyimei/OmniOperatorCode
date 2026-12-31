@@ -10,6 +10,7 @@ import {
   validate,
 } from '@omnioperator/pd-contracts';
 import { pageLimit, pendingStates, requireThat } from '@omnioperator/product-core';
+import { chargeTotals, type Charge } from './charge-totals.js';
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
@@ -184,6 +185,12 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       .all(kind)
       .map((r) => decodeRecord<T>(db, kind, String(r['id']), r['body']));
   }
+  const charges = chargeTotals(
+    project,
+    () => row('PRAGMA data_version')?.['data_version'],
+    () => prepare("SELECT id,body FROM records WHERE kind='charge'").iterate(),
+    (id) => get<Charge>('charge', id),
+  );
   // Project-wide scheduler reads must retain older grants, missing bindings,
   // paused messages and internal rechecks. Order is journal order, not state
   // index order or wall clock time. Permission checks remain with the host.
@@ -473,6 +480,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     } catch (e) {
       // SQLITE_FULL can roll back the entire transaction before it reaches us.
       // Preserve the original cause instead of masking it with a second rollback.
+      charges.invalidate();
       if (db.isTransaction) db.exec('ROLLBACK');
       throw e;
     }
@@ -489,6 +497,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       return result;
     } catch (error) {
       heads.clear();
+      charges.invalidate();
       if (db.isTransaction) db.exec('ROLLBACK TO recipient; RELEASE recipient');
       throw error;
     }
@@ -526,14 +535,19 @@ export function openJournal(path: string, project: string, clock = Date.now) {
         value = { ...metadata, filePages };
       }
     }
+    const body = JSON.stringify(value);
+    const update = kind === 'charge' ? charges.replacing(id) : undefined;
     prepare(
       'INSERT INTO records(kind,id,body) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET body=excluded.body',
-    ).run(kind, id, JSON.stringify(value));
+    ).run(kind, id, body);
+    update?.(body);
   }
   function remove(kind: string, id: string) {
     requireThat(db.isTransaction, 'CONFLICT');
     put('system', 'current', false);
+    const update = kind === 'charge' ? charges.replacing(id) : undefined;
     prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, id);
+    update?.();
     // Remove all overflow pages in the same clear transaction. Deletion must
     // not depend on trusting a potentially damaged transcript or its count.
     if (pageField(kind)) prepare('DELETE FROM records WHERE kind=?').run(kind + '-pages:' + id);
@@ -674,6 +688,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     hasSessionRuns,
     sessionHistory,
     reservedRuns,
+    chargeTotals: charges.read,
     modelBudgetHistory,
     latestBuild,
     runHeaders,
