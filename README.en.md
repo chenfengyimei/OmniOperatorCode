@@ -56,7 +56,7 @@ Models, tools, channels, plugins and desktop capabilities enter through versione
 | Tool chain and changes | Session-owned tool traces, expandable details, Markdown replies, live status and reviewable diffs |
 | Session organization | New, pin, rename, copy ID, fork, archive, restore, reorder, group and merge Super conversations |
 | Models and context | Provider reasoning levels are preferred. Context supports four presets and exact token values. `0` follows the slider |
-| Budget center | Five concurrent Workers by default and five Subagents per Worker. Main can request a one-turn increase |
+| [Budget center](docs/wiki/Settings.md#预算中心) | Project token and cost limits each default to `0` (unlimited). Main can run five Workers at a time by default, with five Subagents per Worker. Main can request a one-turn concurrency increase |
 | Shared workbench | Web, macOS, Windows and Linux reuse protocols, state selectors, design tokens and core UI |
 | [External events](docs/wiki/Webhooks.md) | Subscribe Super and Worker conversations to GitHub, Feishu, QQ, a website, or a public HTTPS feed. A scheduled Worker can send a digest back to the team. Available on `optimize`. |
 | Plugin ecosystem | Versioned `market/1.0.0` contracts, author SDK, local catalog, review, yank, revoke and controlled installation |

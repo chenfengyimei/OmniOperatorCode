@@ -453,8 +453,17 @@ try {
       }
       if (fault === 'report-unknown-child') assert(meter.reserve('unfinished'));
       if (fault === 'small-balance' || fault === 'short-report') {
-        meter.started();
-        meter.usage(262144 - 100 - (fault === 'small-balance' ? 16384 : 8192));
+        // Spend the same total through real-sized windows. A single 245k
+        // receipt would overrun this model's 32k context and its actual hold.
+        const window = meter.context.tuning.window;
+        assert.equal(window, 32768);
+        let left = 262144 - 100 - (fault === 'small-balance' ? 16384 : 8192);
+        while (left > 0) {
+          const used = Math.min(window, left);
+          meter.started();
+          meter.usage(used);
+          left -= used;
+        }
       }
       if (decisions === 1) return;
       // The previous per-turn field can no longer stop a healthy Worker.
@@ -713,7 +722,8 @@ try {
   db.atomic(() => db.put('settings', 'model', settings));
   assert.equal(limited.state, 'completed');
   assert.equal(modelCalls, 6);
-  assert.equal(db.need('charge', limited.id).requests, 2);
+  assert.equal(db.need('charge', limited.id).requests, 9);
+  assert.equal(db.need('charge', limited.id).tokens, 262144 - 16384);
   assert.equal(db.need('charge', limited.id).state, 'settled');
   assert.equal(db.need('input', limited.id).text, text);
   assert(buildAnswer(db, limited, db.need('input', limited.id), trust).includes('**Worker**  ' + note));
@@ -724,7 +734,8 @@ try {
   const short = await approve(submit());
   assert.equal(short.state, 'completed');
   assert.equal(db.need('main-report', short.id).text, summary);
-  assert.equal(db.need('charge', short.id).requests, 3);
+  assert.equal(db.need('charge', short.id).requests, 10);
+  assert.equal(db.need('charge', short.id).tokens, 262144 - 8192 + 40);
   assert.equal(db.need('charge', short.id).state, 'settled');
   assert.equal(modelCalls, 7);
   fault = '';

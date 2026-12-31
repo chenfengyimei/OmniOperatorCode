@@ -3,7 +3,7 @@ import { requireThat } from '@omnioperator/product-core';
 import type { Charge, Journal } from '@omnioperator/product-store';
 import type { ModelBinding } from '@omnioperator/wb-contracts';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
-import { auxiliaryTokens, changeTokens, extendHold, turnCost, unlimitedBudget } from './turn-budget.js';
+import { auxiliaryTokens, extendHold, turnCost, unlimitedBudget } from './turn-budget.js';
 
 export function projectUsage(db: Journal): ProductUsage {
   return db.chargeTotals();
@@ -39,9 +39,9 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
   let exhausted = false;
 
   const balance = () => charge.tokens - spent - outstanding;
-  function grow(increment: number) {
+  function grow(increment: number, allowPartial = true) {
     const extra = extendHold(model, projectUsage(db), charge, increment);
-    if (!extra) return;
+    if (!extra || (!allowPartial && extra.tokens - charge.tokens < increment)) return;
     db.atomic(() => {
       const current = db.need<Charge>('charge', id);
       requireThat(
@@ -61,9 +61,9 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
     // The first query can already include the complete tool catalogue.
     const renewable = kind === 'change' || (kind === 'query' && (uncapped || requests > 0));
     if (free >= room || !renewable || !valid()) return free;
-    // Re-read other conversations' reservations before every extension.
-    const increment = kind === 'change' ? Math.max(changeTokens, room) : room - free;
-    grow(increment);
+    // Retain settled and in-flight use, then top up only the missing
+    // portion of this window. Recovery keeps the whole outstanding hold.
+    grow(room - free);
     return balance();
   }
   // Model requests for a page can be smaller than the window when the
@@ -118,7 +118,7 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
     checkBalance();
   }
   function reserve(key: string, protect = 0, amount = auxiliaryTokens) {
-    if (kind !== 'change' || !valid() || auxiliary.has(key)) return;
+    if (kind !== 'change' || exhausted || !valid() || auxiliary.has(key)) return;
     const need = protectedTokens + protect * auxiliaryTokens + amount;
     requireThat(
       Number.isSafeInteger(amount) &&
@@ -128,7 +128,11 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
         Number.isSafeInteger(need),
       'INVALID',
     );
-    if (remaining(need) < need) return;
+    // A fixed-size child cannot use a partial grant. Never consume the
+    // project's remaining credit on a request we will not start.
+    const missing = need - balance();
+    if (missing > 0) grow(missing, false);
+    if (balance() < need) return;
     admit();
     // Retain settled keys too. A retry is a new, independently metered attempt.
     auxiliary.add(key);

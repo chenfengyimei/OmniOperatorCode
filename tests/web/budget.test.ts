@@ -9,6 +9,66 @@ import { expect, onTestFinished, test } from 'vitest';
 import { lab, loopbackModel } from '../product/fixture.js';
 import { local, open } from './settings-fixture.js';
 
+test('Super and Work can inspect with exactly one small window left under either cap', () =>
+  lab(async ({ root, path, p }) => {
+    const service = await loopbackModel();
+    onTestFinished(service.close);
+    const call = await open(root, p.id, p.info.revision);
+    await call({ ...local(), port: service.port });
+    writeFileSync(join(path, 'a.js'), 'export const ok = true;');
+    await call({ action: 'scan', key: randomUUID() });
+    const free = { tokens: 0, cost: 0, rate: 1000000 };
+    let previous = free;
+    const set = async (next: typeof free) => {
+      await call({ action: 'setBudget', key: randomUUID(), revision: 1, previous, ...next });
+      previous = next;
+    };
+    for (const mode of ['work', 'build'] as const) {
+      const session = await call<{ id: string; revision: number }>({
+        action: 'create',
+        key: randomUUID(),
+        title: mode,
+      });
+      const input = { mode, binding: { revision: 1, contextWindow: 8192 }, text: '只读分析 a.js' };
+      const preview = () => call({ ...input, action: 'turnPreview' });
+      const submit = async () => {
+        const { id } = await call<{ id: string }>({
+          ...input,
+          action: 'submit',
+          session: session.id,
+          revision: session.revision,
+          key: randomUUID(),
+        });
+        return p.run(id);
+      };
+      const cap = mode === 'work' ? 'tokens' : 'cost';
+      const spent = service.received.length * 21;
+      await set({ ...free, [cap]: spent + 8191 });
+      expect(await preview()).toMatchObject({ issue: 'budget', tokens: 8192, cost: 8192 });
+      expect(await (await submit()).result(AbortSignal.timeout(5000))).toMatchObject({
+        state: 'failed',
+        reason: 'BUDGET',
+      });
+      expect(service.received.length * 21).toBe(spent);
+      expect(await p.approvals()).toEqual([]);
+      await set({ ...free, [cap]: spent + 8192 });
+      expect(await preview()).toMatchObject({ issue: 'none', tokens: 8192, cost: 8192 });
+      const run = await submit();
+      expect((await run.result(AbortSignal.timeout(5000))).state).toBe('approval');
+      const [ticket] = await p.approvals();
+      if (!ticket) throw Error('missing inspection approval');
+      await p.decide(ticket.run, ticket.revision, 'approve');
+      expect(await run.result(AbortSignal.timeout(5000))).toMatchObject({
+        state: 'completed',
+        answer: expect.stringContaining('回答内容'),
+      });
+      expect(await call({ action: 'usage' })).toMatchObject({
+        usage: { tokens: spent + 21, cost: spent + 21, reserved: 0, unknown: 0 },
+      });
+    }
+    expect(service.received).toHaveLength(2);
+  }));
+
 test('large project totals survive restart, enforce either explicit cap and reopen without erasing usage', () =>
   lab(async ({ root, path, p, stop }) => {
     const service = await loopbackModel();

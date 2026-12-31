@@ -81,22 +81,17 @@ export function turnBudget(
   consultation = 16384,
   window = changeTokens,
 ) {
-  // A change turn reserves the selected model window. The old fixed
-  // 262,144-token reservation made a 600k/800k/1M context appear available in
-  // the UI while the first large response was rejected by the product meter.
-  // The reservation is still a project hold and can be extended later when a
-  // worker needs another model window.
-  const initial = availableInput(model, usage, kind === 'change' ? window : changeTokens);
-  // The quote already includes the minimum reply. Only uncapped turns
-  // expand the initial hold for extra reply space. Do not displace approved
-  // history, or reject a capped request that still fits with a shorter reply.
+  // The first request cannot use more than its selected window. This also
+  // bounds the minimum hold and conservative prompt padding for small models.
+  // Actual prompt fit and any later calls are checked separately.
+  const floor = Math.min(16384, window);
   const extra = unlimitedBudget(model) ? Math.max(0, replyLimit(window) - consultationFloor) : 0;
   const tokens =
     kind === 'verify'
       ? 0
       : kind === 'change'
-        ? Math.max(16384, initial)
-        : Math.max(16384, consultation, Math.min(window, consultation + extra));
+        ? Math.max(floor, availableInput(model, usage, window))
+        : Math.max(floor, Math.min(window, consultation + extra));
   const cost = turnCost(tokens, model.rate);
   const tokenUse = usage.tokens + usage.unknown + usage.reserved + tokens;
   const costUse = usage.cost + cost;

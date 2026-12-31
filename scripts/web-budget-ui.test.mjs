@@ -30,6 +30,7 @@ const historyQuestion = '请问本会话前 42 轮讨论都完成了吗？只查
 const historyAnswer = '已经核对，本会话前 42 轮讨论全部完成。';
 const observed = new Set();
 let session,
+  readUsage,
   historyCalls = 0;
 function historyReply(request) {
   historyCalls++;
@@ -83,7 +84,8 @@ const model = createServer(async (req, res) => {
   const message = JSON.parse(raw);
   assert(!req.headers.authorization);
   assert(req.url === '/v1/chat/completions');
-  const current = received.length + 1;
+  // The history question occupies one user turn, regardless of page count.
+  const current = received.length + (historyCalls ? 2 : 1);
   assert.match(message.messages[0].content, /Main in Super mode/);
   if (message.messages.findLast((m) => m.role === 'user')?.content.includes(historyQuestion)) {
     let delta;
@@ -105,12 +107,28 @@ const model = createServer(async (req, res) => {
   }
   assert(message.messages.at(-1).content.includes('第 ' + current + ' 轮'));
   received.push(current);
+  const narrow = current > 43;
+  if (narrow) {
+    try {
+      const usage = await readUsage();
+      assert.equal(usage.reserved, 8192);
+      assert.equal(usage.unknown, 0);
+      assert.equal(message.max_tokens, 2048);
+    } catch (error) {
+      errors.push(error);
+    }
+  }
   res.writeHead(200, { 'content-type': 'text/event-stream' });
   for (const row of [
     {
       choices: [{ index: 0, delta: { content: '已完成第 ' + current + ' 轮讨论。' }, finish_reason: 'stop' }],
     },
-    { choices: [], usage: { prompt_tokens: 24980, completion_tokens: 20, total_tokens: 25000 } },
+    {
+      choices: [],
+      usage: narrow
+        ? { prompt_tokens: 64, completion_tokens: 32, total_tokens: 96 }
+        : { prompt_tokens: 24980, completion_tokens: 20, total_tokens: 25000 },
+    },
   ])
     res.write('data: ' + JSON.stringify(row) + '\n\n');
   res.end('data: [DONE]\n\n');
@@ -142,6 +160,7 @@ try {
   const open = () => workbench({ project, trust, generation: 0, body: { action: 'open' } }, root);
   let { generation } = await open();
   const call = (body) => workbench({ project, trust, generation, body }, root);
+  readUsage = async () => (await call({ action: 'modelScope' })).usage;
   await call({
     action: 'modelConfigure',
     provider: 'local',
@@ -351,6 +370,33 @@ try {
   await page.reload();
   await page.getByText(historyAnswer, { exact: true }).first().waitFor();
   assert.deepEqual((await call({ action: 'modelScope' })).usage, final.usage);
+  // Leave room for exactly one request. The previous fixed minimum denied
+  // both of these messages before the first byte reached the local model.
+  for (const [i, cap] of ['tokens', 'cost', 'none'].entries()) {
+    const total = final.usage.tokens + 96 * i;
+    await page.locator('.profile-trigger').click();
+    await page.getByRole('menuitem', { name: '预算中心' }).click();
+    await dialog.locator('input[name=tokens]').fill(cap === 'tokens' ? String(total + 8192) : '0');
+    await dialog.locator('input[name=cost]').fill(cap === 'cost' ? ((total + 8192) / 1e6).toFixed(6) : '0');
+    await save();
+    await dialog.getByRole('button', { name: '关闭设置' }).click();
+    const turn = 44 + i;
+    await page.locator('main .composer textarea').fill('请问第 ' + turn + ' 轮可以继续讨论订单图表方案吗？');
+    await page.locator('main .composer .send').click();
+    await completed(turn);
+    assert.equal(submits.length, turn);
+    assert.deepEqual(submits.at(-1), { family: 'super', session, mode: 'ask' });
+    assert.deepEqual(await readUsage(), {
+      ...final.usage,
+      requests: final.usage.requests + i + 1,
+      tokens: total + 96,
+      cost: total + 96,
+    });
+  }
+  const restored = await call({ action: 'modelScope' });
+  assert.equal(restored.model.tokens, 0);
+  assert.equal(restored.model.cost, 0);
+  await capture('budget-restored');
   assert.equal((await call({ action: 'readiness' })).state, environment.state);
   assert.deepEqual(builds, []);
   assert.deepEqual(errors, []);
@@ -361,6 +407,8 @@ try {
     historyCalls,
     'loopback requests at 8192. Total:',
     final.usage.tokens,
+    'Turns 44–46 with exactly 8192 left in tokens, cost, then restored unlimited:',
+    restored.usage.tokens,
   );
 } catch (error) {
   if (page) {

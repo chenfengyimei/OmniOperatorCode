@@ -495,6 +495,88 @@ test('older clients receive only representable allowances', () => {
   }
 });
 
+test('the initial hold never exceeds the selected context, including a padded consultation estimate', () => {
+  const prior = { tokens: 300, reserved: 100, unknown: 200, cost: 600 };
+  for (const window of [8192, 12345, 16383, 16384]) {
+    for (const kind of ['change', 'inspect']) {
+      for (const cap of ['tokens', 'cost']) {
+        const settings = { ...model, rate: 1000000, tokens: 0, cost: 0 };
+        const quote = (estimate) => turnBudget(settings, prior, kind, estimate, window);
+        const expected = { tokens: window, cost: window, fits: true };
+        assert.deepEqual(quote(6100), expected);
+        settings[cap] = window + 600;
+        assert.deepEqual(quote(), expected);
+        assert.deepEqual(quote(window + 1024), expected);
+        settings[cap]--;
+        assert.deepEqual(quote(6100), { ...expected, fits: false });
+        assert.deepEqual(turnBudget(settings, prior, 'verify', undefined, window), {
+          tokens: 0,
+          cost: 0,
+          fits: true,
+        });
+      }
+    }
+  }
+});
+
+test('renewal covers settled use and one more window without taking a second conversation’s share', (t) => {
+  for (const window of [8192, 32768, 55500, 1000000]) {
+    for (const cap of ['none', 'tokens', 'cost', 'both']) {
+      const db = openJournal(':memory:', randomUUID());
+      t.after(() => db.close());
+      const limit = 2 * window + 21;
+      const settings = {
+        ...model,
+        tokens: cap === 'tokens' || cap === 'both' ? limit : 0,
+        cost: cap === 'cost' || cap === 'both' ? limit : 0,
+        rate: 1000000,
+      };
+      const quote = () => turnBudget(settings, projectUsage(db), 'change', undefined, window);
+      const begin = (id) => {
+        const hold = quote();
+        assert.deepEqual(hold, { tokens: window, cost: window, fits: true });
+        const meter = turnMeter(db, id, settings, { ...hold, kind: 'change', window, valid: () => true });
+        db.atomic(meter.begin);
+        meter.started();
+        return meter;
+      };
+      const first = begin('first');
+      first.usage(21);
+      first.started();
+      assert.equal(projectUsage(db).reserved, window + 21);
+      const peer = begin('peer');
+      assert.equal(projectUsage(db).reserved, limit);
+      db.atomic(() => interruptCharge(db, 'first'));
+      peer.usage(32);
+      db.atomic(peer.finish);
+      assert.deepEqual(projectUsage(db), {
+        project: db.project,
+        requests: 3,
+        reserved: 0,
+        tokens: 32,
+        unknown: window + 21,
+        cost: window + 53,
+      });
+    }
+  }
+});
+
+test('a rejected auxiliary request leaves the balance for other conversations untouched', (t) => {
+  const { meter, usage, finish } = host(t);
+  const before = usage();
+  assert.equal(meter.reserve('large', 0, 480000), undefined);
+  assert.deepEqual(usage(), before);
+  const child = meter.reserve('smaller', 0, 100000);
+  assert(child);
+  assert.equal(usage().reserved, 40960 + 100000);
+  meter.started();
+  meter.usage(12000);
+  assert.equal(meter.remaining(), 32768);
+  assert.equal(usage().reserved, 12000 + 100000 + 32768);
+  child.settle(15000);
+  assert.equal(finish().tokens, 27000);
+});
+
 test('uncapped projects reserve real windows across concurrent Workers and keep settled and unknown charges', (t) => {
   const db = openJournal(':memory:', randomUUID());
   t.after(() => db.close());
