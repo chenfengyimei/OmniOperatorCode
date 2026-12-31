@@ -1,38 +1,9 @@
 import type { ModelSource } from '@omnioperator/rt-gateway';
-import { executionDeclined } from './agent-capabilities.js';
-import { requestBody } from './build-target.js';
+import { matchesProjectCheck, requestedProjectCheck } from './project-command.js';
 import type { DiagnosticShell } from './diagnostics.js';
 import { checkReceipt, type proposedCheck } from './worker-repair.js';
 
 type Request = Parameters<ModelSource['stream']>[0];
-
-// A requested root package check and the built-in unit suite are different
-// observations. Never turn user text into executable arguments. The Worker
-// proposes an ordinary CP command, and only its bound result counts.
-export function requestedPackageCheck(input: string) {
-  const text = requestBody(input);
-  if (
-    executionDeclined(text) ||
-    /(?:如果|假如|仅当|视情况|不需要|不必|无需|不要|禁止|别|例如|示例|比如|\b(?:if|unless|optional|example|skip|avoid|instead)\b)/i.test(
-      text,
-    )
-  )
-    return;
-  const tasks = [...text.matchAll(/\bnode\s+--run(?:=|[ \t]+)([\w:./@-]+)/g)];
-  const task = tasks[0];
-  if (!task || tasks.length !== 1 || !task[1] || !/^(?:check|test|build|typecheck|lint)$/.test(task[1]))
-    return;
-  const lead = text.slice(0, task.index).trimEnd();
-  const tail = text.slice(task.index + task[0].length);
-  if (
-    !/(?:修改后|改完后?|完成后|[\w./-]\s+后|然后|随后|再|并|\bafter editing[ ,]*|\bthen\s+)\s*(?:先)?(?:运行|执行|跑|run)\s*[\x60"']?$/i.test(
-      lead,
-    ) ||
-    !/^[\x60"']?(?:$|[。，、！,.!]|\s+[\p{Script=Han}]|\s+(?:and|then)\b)/iu.test(tail)
-  )
-    return;
-  return 'node --run ' + task[1];
-}
 
 // Node and the Windows adapter run the nearest package script. A subdirectory
 // can reach the root task, but a nested package with the same name cannot.
@@ -64,8 +35,13 @@ function rootPackage(files: readonly string[], shell: DiagnosticShell) {
   };
 }
 
-export function packageCheckProgress(command: string, files: readonly string[], shell: DiagnosticShell) {
-  const atRoot = rootPackage(files, shell);
+export function projectCheckProgress(input: string, files: readonly string[], shell: DiagnosticShell) {
+  const request = requestedProjectCheck(input, files, shell);
+  if (!request) return;
+  const { command } = request;
+  const atRoot = request.nearest
+    ? rootPackage(files, shell)
+    : (cwd: unknown) => cwd === undefined || cwd === '.';
   let last: { candidate: string; exit: number } | undefined;
   let blocked = false;
   return (
@@ -80,7 +56,7 @@ export function packageCheckProgress(command: string, files: readonly string[], 
       candidate &&
       prior?.motion.name === 'bash' &&
       typeof args?.['command'] === 'string' &&
-      args['command'].trim().replace(/^node[ \t]+--run(?:=|[ \t]+)/, 'node --run ') === command &&
+      matchesProjectCheck(args['command'], command, shell) &&
       atRoot(args['cwd'], touched) &&
       args['stdin'] === undefined
     ) {
@@ -105,7 +81,7 @@ export function packageCheckProgress(command: string, files: readonly string[], 
       return {
         blocked,
         hint:
-          'The requested package check failed with exit ' +
+          'The requested project check failed with exit ' +
           last.exit +
           '. Inspect its diagnostic, read and fix the source, then recheck. Do not report success or repeat an unchanged failure.',
       };

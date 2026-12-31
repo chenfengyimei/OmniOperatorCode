@@ -41,7 +41,7 @@ function commandFile(name: string) {
 function invokesScript(text: string) {
   return (
     directScript(text) ||
-    /(?:\b(?:bash|sh|zsh|source|cmd|powershell|pwsh|node|python3?)(?:\.exe)?[ \t]+(?:[-/][\w-]+[ \t]+)*|^\/(?:run|shell|bash|powershell)[ \t]+(?:&[ \t]+)?|(?:运行|执行|调用)[ \t]+)(?:"[^"\r\n]*|'[^'\r\n]*|[^\s"';&|]+)\.(?:sh|bash|zsh|ps1|cmd|bat|[cm]?[jt]s|py)(?=$|[\s"'，。；、;&|])/i.test(
+    /(?:\b(?:bash|sh|zsh|source|cmd|powershell|pwsh|node|python3?)(?:\.exe)?[ \t]+(?:[-/][\w-]+[ \t]+)*|^\/(?:run|shell|bash|powershell)[ \t]+(?:&[ \t]+)?|(?:运行|执行|调用|跑|\b(?:run|execute))[ \t]+[\x60"']?(?:&[ \t]+)?)(?:"[^"\r\n]*|'[^'\r\n]*|[^\s"';&|]+)\.(?:sh|bash|zsh|ps1|cmd|bat|[cm]?[jt]s|py)(?=$|[\s\x60"'，。；、;&|,!]|\.(?=\s|$))/i.test(
       text,
     ) ||
     /\b(?:node(?:\.exe)?\s+--run\b|(?:npm|pnpm|yarn)\s+(?:run|test|build|start)\b|(?:cargo|go)\s+(?:check|test|build|run)\b|(?:make|cmake|ctest|ninja|mvn|gradle|javac|pytest)\b)/i.test(

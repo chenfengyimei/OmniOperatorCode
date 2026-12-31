@@ -378,8 +378,8 @@ async function browserTrial() {
   const idle = process.env.OMNI_MODULE_IDLE === '1';
   const premature = process.env.OMNI_MODULE_EARLY_REPORT;
   const noop = process.env.OMNI_MODULE_NOOP === '1';
-  const script = ['1', 'recover'].includes(process.env.OMNI_MODULE_SCRIPT);
-  if (process.env.OMNI_MODULE_SCRIPT === 'recover') assert(!localPort);
+  const script = ['1', 'recover', 'shell', 'shell-recover'].includes(process.env.OMNI_MODULE_SCRIPT);
+  if (process.env.OMNI_MODULE_SCRIPT?.endsWith('recover')) assert(!localPort);
   if (script) assert(dedicated && language === 'node' && !autonomous && !noop && !idle && !process.env.CI);
   if (noop) assert(dedicated && language && !localPort && !premature && !idle && !process.env.CI);
   if (premature)
@@ -1317,7 +1317,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
             const receipt = JSON.parse(record.content);
             if (script && action.name === 'bash')
               console.log('Package check', {
-                exact: command === 'node --run check',
+                exact: command === scriptScenario.command,
                 root: (cwd ?? '.') === '.',
                 input: stdin !== undefined,
                 exit: receipt.untrustedData ? JSON.parse(receipt.untrustedData).exit : null,

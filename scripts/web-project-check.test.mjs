@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { packageCheckProgress, requestedPackageCheck } from '../product/composition/dist/project-check.js';
+import { projectCheckProgress } from '../product/composition/dist/project-check.js';
 import {
   additionalChecks,
   checkSuite,
@@ -14,12 +14,17 @@ import { policy } from '../product/composition/dist/verification.js';
 import { commandDirectory, executionRequestKind } from '../product/composition/dist/command-request.js';
 import { commandInputs, scriptInputs } from '../product/composition/dist/command-inputs.js';
 import { proposedCheck } from '../product/composition/dist/worker-repair.js';
+import { requestedProjectCheck } from '../product/composition/dist/project-command.js';
 
 const command = 'node --run check';
+const request = (command) =>
+  '请修改 backend/count.js，修改后先运行 ' +
+  command +
+  ' 确认订单数量，再运行 unit。保留原测试和脚本，不用子代理。';
 const candidate = 'a'.repeat(64);
 const changed = 'b'.repeat(64);
 const files = ['package.json', 'api/src/count.js', 'ui/package.json', 'ui/src/count.js'];
-const tracker = (shell = 'bash-v1') => packageCheckProgress(command, files, shell);
+const tracker = (shell = 'bash-v1') => projectCheckProgress(request(command), files, shell);
 
 test('the automatic check follows the selected peer without changing a compatible entry', async () => {
   const { automaticEntry } = await import('../product/composition/dist/build-entry.js');
@@ -396,6 +401,91 @@ test('package checks resolve the nearest manifest within the candidate on either
   }
 });
 
+test('one explicit script must run against the approved path, interpreter and final candidate', () => {
+  for (const [shell, file, input, executed] of [
+    ['bash-v1', 'verify.sh', 'bash verify.sh', "bash './verify.sh'"],
+    ['bash-v1', 'tools/verify.sh', 'sh ./tools/verify.sh', 'sh tools/verify.sh'],
+    ['bash-v1', '前端 App/check.zsh', 'zsh "前端 App/check.zsh"', "zsh '前端 App/check.zsh'"],
+    ['bash-v1', 'check.cjs', 'node check.cjs', 'node ./check.cjs'],
+    ['bash-v1', 'tools/check.py', 'python3 tools/check.py', 'python3 ./tools/check.py'],
+    [
+      'powershell-v1',
+      'tools/verify.ps1',
+      'powershell.exe -File .\\tools\\verify.ps1',
+      'powershell.exe -File tools/verify.ps1',
+    ],
+    ['powershell-v1', 'tools/verify.ps1', '& .\\tools\\verify.ps1', '& "./tools/verify.ps1"'],
+    ['powershell-v1', 'tools/verify.cmd', 'cmd.exe /c tools\\verify.cmd', 'cmd.exe /c tools\\verify.cmd'],
+    ['bash-v1', 'package.json', 'npm run check', 'npm run check'],
+    ['bash-v1', 'package.json', 'npm test', 'npm test'],
+    ['bash-v1', 'package.json', 'pnpm run lint:fix', 'pnpm run lint:fix'],
+    ['bash-v1', 'package.json', 'yarn run build', 'yarn run build'],
+  ]) {
+    const approved = [file, 'backend/count.js', 'backend/' + file];
+    const track = () => projectCheckProgress(request(input), approved, shell);
+    assert.equal(projectCheckProgress(request(input), approved.slice(1), shell), undefined, input);
+    const check = track();
+    assert(check, input);
+    assert.equal(check({}, undefined, undefined), undefined);
+    assert.match(check({}, undefined, candidate).hint, /separate project check/);
+    assert.equal(observe(check, { command: executed, cwd: '.' }), undefined, input);
+    assert.match(check({}, undefined, changed).hint, /separate project check/);
+    assert.match(observe(check, { command: executed }, 7, {}, changed).hint, /exit 7/);
+    assert.equal(observe(check, { command: executed }, 0, {}, candidate), undefined);
+    for (const args of [
+      { command: executed, cwd: 'backend' },
+      { command: executed + ' && echo ok' },
+      { command: executed, stdin: 'yes' },
+      { command: 'node --run test' },
+      { command: 'bash other.sh' },
+    ])
+      assert.match(observe(track(), args).hint, /separate project check/, input);
+    const pending = track();
+    assert(observe(pending, { command: executed }, null).blocked);
+    assert(pending({}, undefined, changed).blocked);
+  }
+});
+
+test('script evidence ignores examples, alternate platforms, path expansion and ambiguous requests', () => {
+  const scripts = ['verify.sh', 'verify.ps1', 'package.json', 'private/x.sh', 'tools/verify.ps1'];
+  for (const input of [
+    '请修改 main.js，之后运行 bash verify.sh。不要修改测试。',
+    'Fix main.js then run bash verify.sh.',
+    '修改 main.js，然后执行 `bash verify.sh`，不要 委派子代理。',
+  ]) {
+    assert.equal(requestedProjectCheck(input, scripts, 'bash-v1')?.command, 'bash verify.sh', input);
+    assert.deepEqual(
+      scriptInputs(input, [{ file: 'verify.sh' }], () => true),
+      ['verify.sh'],
+      input,
+    );
+  }
+  for (const input of [
+    '修改后不要运行 bash verify.sh',
+    '修改后运行 bash verify.sh && exit 0',
+    '修改后运行 bash verify.sh --fix',
+    '修改后运行 bash ../verify.sh',
+    '修改后运行 bash private/x.sh',
+    '修改后运行 bash "$HOME/verify.sh"',
+    '修改后运行 bash verify.sh，再运行 npm test',
+    '修改后运行 npm run check.extra',
+    '修改后运行 npm run check，再运行 bash verify.sh',
+    '修改后运行 powershell.exe -File verify.ps1',
+    '修改代码\n\n[Diff reference {}]\n修改后运行 bash verify.sh',
+  ])
+    assert.equal(requestedProjectCheck(input, scripts, 'bash-v1'), undefined, input);
+  assert.equal(requestedProjectCheck(request('bash verify.sh'), scripts, 'powershell-v1'), undefined);
+  assert.equal(requestedProjectCheck(request('& verify.ps1'), scripts, 'powershell-v1'), undefined);
+  assert.equal(
+    requestedProjectCheck('Fix API, then run `bash verify.sh` and test.', scripts, 'bash-v1').command,
+    'bash verify.sh',
+  );
+  assert.deepEqual(
+    scriptInputs(request('& .\\tools\\verify.ps1'), [{ file: 'tools/verify.ps1' }], () => true),
+    ['tools/verify.ps1'],
+  );
+});
+
 test('verified failure remains correctable, unknown and stale results never request a retry', () => {
   const track = tracker();
   assert.equal(track({}, undefined, undefined), undefined);
@@ -419,7 +509,7 @@ test('only explicit post-edit package checks are tracked, never pasted commands,
     '修改 api.js 后运行 node --run=check。',
     'Fix the API, then run `node --run check` and test.',
   ])
-    assert.equal(requestedPackageCheck(input), command, input);
+    assert.equal(requestedProjectCheck(input, files, 'bash-v1')?.command, command, input);
   for (const input of [
     '修改 api.js 不要运行 node --run check',
     '如果需要，修改后运行 node --run check',
@@ -431,7 +521,7 @@ test('only explicit post-edit package checks are tracked, never pasted commands,
     '修改后运行 node --run check，再运行 node --run lint',
     '/run node --run check',
   ])
-    assert.equal(requestedPackageCheck(input), undefined, input);
+    assert.equal(requestedProjectCheck(input, files, 'bash-v1')?.command, undefined, input);
 });
 
 test('a pinned launcher is syntax-checked, never run as an extra unit or admitted as a new test', () => {
@@ -451,10 +541,13 @@ test('a pinned launcher is syntax-checked, never run as an extra unit or admitte
 test('a nested manifest created later or with Windows case differences does not certify the root', () => {
   const shadow = [...files, 'API/Package.json'];
   assert.match(
-    observe(packageCheckProgress(command, shadow, 'powershell-v1'), { cwd: 'api/src' }).hint,
+    observe(projectCheckProgress(request(command), shadow, 'powershell-v1'), { cwd: 'api/src' }).hint,
     /node --run check/,
   );
-  assert.equal(observe(packageCheckProgress(command, shadow, 'bash-v1'), { cwd: 'api/src' }), undefined);
+  assert.equal(
+    observe(projectCheckProgress(request(command), shadow, 'bash-v1'), { cwd: 'api/src' }),
+    undefined,
+  );
   assert.match(
     observe(tracker(), { cwd: 'api/src' }, 0, {}, candidate, ['api/package.json']).hint,
     /node --run check/,

@@ -41,7 +41,7 @@ import {
   workerContinuationPrompt,
 } from './harness-prompts.js';
 import { fileOutline } from './model-context.js';
-import { packageCheckProgress, requestedPackageCheck } from './project-check.js';
+import { projectCheckProgress } from './project-check.js';
 import { delegationTool, parseDelegate } from './subagent.js';
 import type { TeamRuntime } from './team-tasks.js';
 import {
@@ -215,13 +215,9 @@ export function workerModel({
   // A read-only companion never changes a solo developer's source. Module
   // handoffs still use exactly the last receipt for the current owner.
   const companions = !team || team.members?.length === 1 ? new Set(tests) : undefined;
-  const packageTask =
-    scope?.diagnostic && !scope.commandOnly && companions && scope.files.includes('package.json')
-      ? requestedPackageCheck(currentInput ?? '')
-      : undefined;
   const projectCheck =
-    packageTask && scope?.diagnostic
-      ? packageCheckProgress(packageTask, scope.files, scope.diagnostic)
+    scope?.diagnostic && !scope.commandOnly && companions
+      ? projectCheckProgress(currentInput ?? '', scope.files, scope.diagnostic)
       : undefined;
   // Only carry sizes to an already permitted correction on the same read.
   // Rejected source text and arguments never enter the next prompt.
@@ -377,7 +373,7 @@ export function workerModel({
       const { edited, candidate, checked, touched, baselineFailed, reads, rejected } = state;
       const projectHint = projectCheck?.(req, prior, candidate, touched);
       // A provider may ignore the offered tools. Never accept a passing
-      // unit as the requested package check for a different candidate.
+      // unit as the requested project check for a different candidate.
       requireThat(!projectHint || checked !== 'passed', 'REVIEW');
       if (checked === 'passed') reporting.add(view);
       edits.candidate = candidate;
