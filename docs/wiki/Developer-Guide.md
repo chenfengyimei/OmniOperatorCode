@@ -51,7 +51,7 @@ pnpm run lint
 | `pnpm run check:protocols` | 协议生成物和兼容检查 |
 | `pnpm run check:web` | Web 契约、目录、工具链和工作区回归 |
 | `pnpm run test:web` | Web 构建和测试 |
-| `pnpm run test:web-main` | Super、Worker、队列和主会话回归 |
+| `pnpm run test:web-main` | Super、Worker、队列和主会话回归。包括同一 Super 浏览器会话跨过 100 万累计 Token 后刷新续聊的离线用例 |
 | `pnpm run test:product` | 产品会话、运行、权限和交付 |
 | `pnpm run test:product-sdk` | 产品 SDK 集成 |
 | `pnpm run test:engineering` | 模型、扩展、编程工具和工程宿主 |

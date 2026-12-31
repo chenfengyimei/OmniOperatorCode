@@ -28,9 +28,33 @@ export function discussion(text: string) {
     )
   )
     return true;
+  // A status subject can name the action being monitored. Keep the
+  // whole clause anchored so an added instruction still goes to build.
+  const question = ask.replace(/[ \t]/g, '');
+  if (
+    /^(?:请问[，,]?)?(?:现在|目前|当前|这次|本次|上次|前端|后端|可视化|系统|代码|工程|项目|模块|任务|测试|开发|页面|应用|网站|worker|main|super|agent|的|修复|重构|优化|运行|执行|部署|更新)+(?:(?:进度|进展)(?:如何|怎么样|到哪了)|到哪一步了|还(?:需|需要|要)多久)[?？。!！]*$/i.test(
+      question,
+    ) ||
+    /^(?:请问[，,]?)?(?:为什么|为何)(?:这(?:个|次的?)|当前)?(?:任务|开发|项目|运行|工作|worker|会话)?(?:不能|无法|没有|没法)继续(?:了|下去)?[?？。!！]*$/i.test(
+      question,
+    )
+  )
+    return true;
+  // A single discussion topic can itself contain an implementation verb.
+  // Do not make the same inference across a second clause or a file command.
+  const topic =
+    /^(?:请问[，,]?)?(?:我们|你)?(?:可以|能否|能|要不要)?(?:请|先|再)?继续(?:讨论|聊)(?:一下)?([^，,、。？！；;!?\n\r]+)[?？。!！]*$/.exec(
+      question,
+    )?.[1];
+  if (
+    topic &&
+    !/(?:之后|然后|接着|顺便|并且|再帮|请把|完再|执行命令|继续)/.test(topic) &&
+    (/^(?:如何|怎么|怎样)/.test(topic) || /(?:方案|策略|原理|思路|架构|计划)(?:吗|吧|呢)?$/.test(topic))
+  )
+    return true;
   if (
     !ask ||
-    /[\n\r]|(?:继续|顺便|请把|帮我|需要你|改成|改为|更换|新增|增加|添加|修复|重做|调整|重试|重构|合并|优化|实现|创建|删除|运行|执行命令|部署|更新|写入|取消|停止)|\b(?:change|fix|edit|run|add|remove|update|implement|deploy|retry|stop|cancel)\b/i.test(
+    /[\n\r]|(?:继续(?![ \t]*(?:讨论|聊))|顺便|请把|帮我|需要你|改成|改为|更换|新增|增加|添加|修复|重做|调整|重试|重构|合并|优化|实现|创建|删除|运行|执行命令|部署|更新|写入|取消|停止)|\b(?:change|fix|edit|run|add|remove|update|implement|deploy|retry|stop|cancel)\b/i.test(
       ask,
     )
   )
@@ -47,6 +71,16 @@ export function discussion(text: string) {
     /修改|改一下|改下|执行一下|开发一下|做一个|做一下|写一个|写一下|补充|加上|替换|保存|提交|推送/.test(ask)
   )
     return false;
+  // Resume a conversation without treating a bare “继续” or a mixed
+  // instruction such as “继续讨论，然后修改” as a discussion.
+  if (/继续[ \t]*(?:讨论|聊)|\bcontinue (?:discussing|chatting|the discussion)\b/i.test(ask)) {
+    return (
+      !/开发|执行|重启|安装|测试一下|再跑|\b(?:build|install|write|commit|push|merge|restart)\b/i.test(ask) &&
+      /^(?:请问|(?:我们|你)?(?:可以|能否|能|要不要)?(?:请|先|再)?继续[ \t]*(?:讨论|聊)|(?:can we |let['’]s |please )?continue (?:discussing|chatting|the discussion)\b)/i.test(
+        ask,
+      )
+    );
+  }
   return (
     /^(?:请问|为什么|为何|情况怎么样|进展|目前情况|现在怎么样|完成了没|你是谁|解释一下|能否解释|现在进度|进度|目前进度|做到哪|现在做到哪|还要多久|还需多久|当前进度|怎么样了|你觉得|你认为|what(?:'s|\s)|how\s|why\s|explain\s|status\b)/i.test(
       ask,

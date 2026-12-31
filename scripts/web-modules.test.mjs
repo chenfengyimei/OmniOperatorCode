@@ -1294,6 +1294,9 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     return { summary: '已完成订单模块。', risks: [], requests: [], remaining: [], artifacts: [] };
   };
   let requests = 0;
+  // Cross the old project caps during the parallel follow-up. Only the
+  // loopback fixture reports synthetic usage, never the inference proxy.
+  const reportedTokens = parallel ? 16000 : 40;
   const server = createServer(async (req, res) => {
     requests++;
     try {
@@ -1378,7 +1381,10 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       for (const frame of [
         { choices: [{ index: 0, delta, finish_reason: null }] },
         { choices: [{ index: 0, delta: {}, finish_reason: output.tool_calls ? 'tool_calls' : 'stop' }] },
-        { choices: [], usage: { prompt_tokens: 32, completion_tokens: 8, total_tokens: 40 } },
+        {
+          choices: [],
+          usage: { prompt_tokens: reportedTokens - 8, completion_tokens: 8, total_tokens: reportedTokens },
+        },
       ])
         res.write('data: ' + JSON.stringify(frame) + '\n\n');
       res.end('data: [DONE]\n\n');
@@ -1966,6 +1972,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert(!existsSync(join(path, 'stray')));
       const assigned = await owners(rows.at(-1));
       assert.equal(assigned.length, 3);
+      if (parallel) assert((await call({ action: 'modelScope' })).usage.tokens < 1000000);
       await launch(first, 12);
       await page
         .locator('main .chat [data-turn="' + rows[0].id + '"]')
@@ -2144,6 +2151,18 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       const info = await opened.inspect();
       assert.equal(info.bridges.length, parallel ? 10 : 8);
       assert(info.bridges.every((b) => b.verified));
+      if (parallel) {
+        const { model, usage } = await call({ action: 'modelScope' });
+        assert.equal(model.tokens, 0);
+        assert.equal(model.cost, 0);
+        assert.equal(usage.requests, requests);
+        assert.equal(usage.tokens, reportedTokens * requests);
+        assert.equal(usage.cost, usage.tokens);
+        assert(usage.tokens > 1000000);
+        assert.equal(usage.reserved, 0);
+        assert.equal(usage.unknown, 0);
+        console.log('Settled loopback usage', requests, 'requests,', usage.tokens, 'tokens');
+      }
       if (installed) {
         const settled = requests;
         page = await installed.reopen(browser, next, summary, capture, {

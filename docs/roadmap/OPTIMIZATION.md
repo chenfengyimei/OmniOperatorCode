@@ -6,6 +6,8 @@
 
 ## 范围与进度
 
+[O10-BD](../acceptance/OPTIMIZATION.md#o10-bd-主会话续聊与累计用量复验) 主会话续聊与累计用量复验。同一 Super 刷新续聊和三 Worker 跨模块续改都跨过旧的累计上限。进度询问和继续讨论方案可以直接发送。
+
 [O10-BC](../acceptance/OPTIMIZATION.md#o10-bc-只读分析按上下文分页) 只读分析按上下文分页。只读源码可分成多条消息随同一请求送达，保留完整问题、各文件的行号和原有批准范围。
 
 [O10-BB](../acceptance/OPTIMIZATION.md#o10-bb-社区事件与提交查询) 社区事件与提交查询。共用工作台与获准会话可以按仓库、提交和主题查找 GitHub 与 Gitee 回调，分开显示远端结果和本机投递。

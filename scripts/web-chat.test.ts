@@ -965,13 +965,38 @@ test('Super keeps short questions and mixed edit requests in separate lanes', ()
     '现在做到哪一步了？',
     '为什么这么设计？',
     '只讨论架构',
+    '请问第 1 轮可以继续讨论订单图表方案吗？',
+    '继续讨论这个接口',
+    '继续讨论重构方案',
+    '继续讨论一下如何修复登录问题',
+    '请问后端项目重构目前进度如何？',
+    '请继续聊刚才的方案',
+    '我们能继续讨论一下吗？',
+    'Can we continue discussing the plan?',
+    'Continue discussing the timeline',
+    '现在前端的重构进度如何？',
+    '请问 Worker 的测试运行到哪一步了？',
+    '当前修复进展如何？',
+    '测试还需要多久？',
+    '为什么任务不能继续？',
     'How is it going?',
   ])
-    assert(discussion(ask));
+    assert(discussion(ask), ask);
   for (const build of [
     '继续',
     '为什么失败了，帮我修复',
     '进度如何？继续开发',
+    '继续讨论，然后修改 index.js',
+    '请继续运行测试',
+    '继续聊一下再开发登录页面',
+    '继续讨论后执行命令',
+    '继续讨论如何开发，然后执行命令',
+    '继续讨论并且提交代码',
+    '继续讨论完再修改方案',
+    '继续执行',
+    'Continue discussing it, then update index.js',
+    '继续修复，看看进度如何？',
+    '请帮我修改文件，当前进度如何？',
     'Worker 刚才运行了哪些测试？再跑一次。',
     '运行测试',
     '测试结果如何？修复失败的用例。',
@@ -979,7 +1004,7 @@ test('Super keeps short questions and mixed edit requests in separate lanes', ()
     '只读分析 a.js',
     'how to fix this?',
   ])
-    assert(!discussion(build));
+    assert(!discussion(build), build);
 });
 
 test('a single large split hunk and expanded context do not overflow the argument stack', () => {
