@@ -99,3 +99,25 @@
 .external-options button[aria-pressed=true]{color:var(--brand)}
 .external-options>p{padding:24px;text-align:center}
 @media(max-width:600px){.external-events-head>div:first-child{flex:1}.external-events-head h1{font-size:18px}.external-events-head p{display:none}.external-events-head{gap:6px;margin-bottom:12px}.external-events-head button.primary{padding:6px 10px}.external-events-head .wrap{gap:4px}.external-tabs{margin-bottom:14px}.external-heading h3{overflow-wrap:anywhere}.external-events .external-compact{padding:12px}.external-events .external-source-card>.external-card-head{gap:6px}.external-events .external-source-card .external-mark{width:29px;height:29px}.external-recipients .external-picker{flex:1}}
+.external-selectors .external-topic{background:var(--bg);color:var(--text);font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 9px;min-height:32px;max-width:100%}
+.external-selectors .external-categories:has(+.external-topic){margin-right:auto}
+.external-repository,.external-revision{display:flex;align-items:center;gap:5px 10px;flex-wrap:wrap;line-height:1.6;min-width:0}
+.external-repository{margin:9px 0 3px;font-size:13px}
+.external-repository strong{font-weight:600}
+.external-repository b{padding:1px 7px;color:var(--muted);background:var(--sub);border-radius:6px;font-size:12px;font-weight:500}
+.external-repository b.good{color:var(--green);background:var(--success)}
+.external-repository b.bad{color:var(--warn);background:var(--warnbg)}
+.external-repository .reply-link{color:var(--brand);min-width:0;font-weight:500;text-decoration:none}
+.external-repository .reply-link:is(:hover,:focus-visible) bdi{text-decoration:underline}
+.external-repository .reply-link small{font-size:12px;margin-inline:6px}
+.external-repository .reply-link svg{vertical-align:-.14em}
+.external-revision{font-size:12px;color:var(--muted)}
+.external-revision code{background:var(--sub);border-radius:4px;padding:0 5px}
+.external-delivery-meta code{white-space:normal;overflow-wrap:anywhere}
+.external-repo-card{padding-block:15px}
+.external-repo-card .external-card-head{justify-content:flex-start;gap:3px 12px}
+.external-repo-card .external-card-head small{font-size:12px}
+.external-repo-card .external-state{margin-inline-start:auto}
+.external-repo-card .text{margin:6px 0 0}
+.external-repo-card .external-delivery-meta{margin-top:3px}
+@media(max-width:600px){.external-repo-card .external-card-head small{flex-basis:100%;order:1}.external-repo-card .external-card-head h3{font-size:14px}}

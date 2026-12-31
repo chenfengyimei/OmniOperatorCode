@@ -151,6 +151,7 @@ export type ExternalRecords = ReturnType<typeof externalSnapshot> & {
   archive?: { project: string; trust: number; workerOnly: boolean; head: number };
 };
 export type EventSearch = {
+  topic?: NonNullable<Extract<WebCommand, { action: 'externalEvents' }>['filter']>['topic'];
   offset: number;
   query?: string;
   source?: string;

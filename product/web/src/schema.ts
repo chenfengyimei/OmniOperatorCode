@@ -2014,7 +2014,44 @@ const registryView = (expanded: boolean) =>
   });
 export const externalRegistrySchema = registryView(false);
 export const externalRegistrySchema48 = registryView(true);
-const eventHistoryView = (expanded: boolean) =>
+const communityType = choice(
+  'issue',
+  'pull_request',
+  'issue_comment',
+  'pull_request_comment',
+  'review',
+  'check',
+);
+const repositoryName = {
+  ...text(192),
+  pattern: '^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$',
+};
+const commitHash = { type: 'string', pattern: '^(?:[a-f0-9]{40}|[a-f0-9]{64})$' };
+const communityDetails = {
+  number: { ...text(64), pattern: '^[a-zA-Z0-9_-]+$' },
+  action: text(64),
+  sender: text(128),
+  status: text(48),
+  head: text(256),
+  base: text(256),
+  headRepository: repositoryName,
+  sha: commitHash,
+  baseSha: commitHash,
+  mergeSha: commitHash,
+  merged: yes,
+  draft: yes,
+  review: text(48),
+  reviewSha: commitHash,
+  check: text(160),
+  conclusion: text(48),
+};
+// This describes the repository provider's claims. It never carries a URL,
+// an executable action or a local test or merge receipt.
+export const communitySchema = record(
+  { type: communityType, repository: repositoryName, ...communityDetails },
+  Object.keys(communityDetails),
+);
+const eventHistoryView = (expanded: boolean, community = false) =>
   record({
     ...externalScope,
     cursor: nat,
@@ -2032,6 +2069,7 @@ const eventHistoryView = (expanded: boolean) =>
           content: longText(1),
           state: externalDelivery,
           ...(expanded && { category: externalCategory }),
+          ...(community && { community: communitySchema }),
           truncated: yes,
           producer: run,
           targets: list(
@@ -2044,7 +2082,7 @@ const eventHistoryView = (expanded: boolean) =>
             16384,
           ),
         },
-        ['producer'],
+        community ? ['producer', 'community'] : ['producer'],
       ),
       16,
     ),
@@ -2052,6 +2090,7 @@ const eventHistoryView = (expanded: boolean) =>
   });
 export const externalHistorySchema = eventHistoryView(false);
 export const externalHistorySchema48 = eventHistoryView(true);
+export const externalHistorySchema50 = eventHistoryView(true, true);
 export const externalReceiptSchema = record({ id, revision, duplicate: yes }, ['duplicate']);
 const externalCommand = (action: string, fields: Shape = {}, write = false, optional: string[] = []) => ({
   protocol: 'WB20',
@@ -2207,9 +2246,18 @@ export const catalogue49 = catalogue48.map((command) =>
       }
     : command,
 );
+export const eventTopics = Object.freeze([...communityType.enum, 'merged']);
+const filter50 = { ...eventFilter, topic: choice(...eventTopics) };
+export const catalogue50 = catalogue49.map((command) =>
+  command.action === 'externalEvents'
+    ? externalCommand('externalEvents', { after, filter: record(filter50, Object.keys(filter50)) }, false, [
+        'filter',
+      ])
+    : command,
+);
 // Each public wire version has a pinned command catalogue. Only these exact
 // keys can be negotiated, accepted or used for capability checks.
-export const latestWebVersion = '1.49.0';
+export const latestWebVersion = '1.50.0';
 export const protocolCatalogues = Object.freeze({
   '1.0.0': original,
   '1.1.0': second,
@@ -2260,10 +2308,11 @@ export const protocolCatalogues = Object.freeze({
   '1.46.0': currentCatalogue,
   '1.47.0': catalogue47,
   '1.48.0': catalogue48,
-  [latestWebVersion]: catalogue49,
+  '1.49.0': catalogue49,
+  [latestWebVersion]: catalogue50,
 });
-export const requestSchema = wire(latestWebVersion, catalogue49);
-export const ipcSchema = local(catalogue49);
+export const requestSchema = wire(latestWebVersion, catalogue50);
+export const ipcSchema = local(catalogue50);
 export const replySchema = {
   oneOf: [
     record({ ok: { const: true }, request: uuid, result: { type: 'object', maxProperties: 64 } }),

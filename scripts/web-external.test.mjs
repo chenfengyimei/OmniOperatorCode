@@ -440,6 +440,160 @@ test('the inbox pages by immutable sequence and redacts structured credentials a
   });
 });
 
+test('authenticated repository webhooks separate review, merge and remote test results across restarts', async () => {
+  await fixture(async ({ web, request, restart }) => {
+    const saved = await web(source('github', { kind: 'github', secret }));
+    const { endpoint } = (await web(directory)).sources[0];
+    const repo = { repository: { full_name: 'org/repo' }, sender: { login: 'alice' } };
+    const sha = '7b'.repeat(20),
+      baseSha = '8a'.repeat(20),
+      mergeSha = '2f'.repeat(20);
+    const pull = {
+      number: 23,
+      state: 'closed',
+      title: 'Dashboard',
+      body: 'Review the graph',
+      merged: false,
+      head: { ref: 'charts', sha, repo: { full_name: 'fork/repo' } },
+      base: { ref: 'main', sha: baseSha },
+      merge_commit_sha: mergeSha,
+      html_url: 'https://bad.example/ignored',
+    };
+    const hook = async (data, event = 'pull_request') => {
+      const body = JSON.stringify({ ...repo, ...data });
+      const result = await post(
+        endpoint,
+        {
+          'x-github-event': event,
+          'x-hub-signature-256': 'sha256=' + createHmac('sha256', secret).update(body).digest('hex'),
+        },
+        body,
+      );
+      assert.equal(result.status, 200);
+    };
+    const search = async (filter) => (await web({ ...inbox, filter })).items;
+    const closed = { action: 'closed', pull_request: pull };
+    await hook(closed);
+    assert.equal((await search({ topic: 'merged' })).length, 0);
+    assert.equal((await search({ query: mergeSha })).length, 0);
+    await hook({
+      action: 'submitted',
+      pull_request: pull,
+      review: { state: 'changes_requested', commit_id: baseSha, body: 'Add tests' },
+    });
+    await hook({
+      action: 'completed',
+      check_run: {
+        name: 'web-ci',
+        head_sha: sha,
+        status: 'completed',
+        conclusion: 'failure',
+        pull_requests: [{ number: 23 }],
+      },
+    });
+    await hook({ state: 'success', sha });
+    await hook({
+      issue: { number: 5, title: 'Question', body: JSON.stringify({ configuration: { api_key: secret } }) },
+    });
+    const old = await web(inbox);
+    assert.equal(old.items.length, 5);
+    assert(!JSON.stringify(old).includes(secret));
+    assert(!JSON.stringify(old).includes('bad.example'));
+    assert.equal(old.items[0].content, '[内容已脱敏]');
+    assert.equal(old.items[1].content, 'org/repo alice');
+    assert.equal(
+      (await search({ topic: 'review', query: 'changes_requested' }))[0].community.reviewSha,
+      baseSha,
+    );
+    assert.equal((await search({ topic: 'check', query: sha.slice(0, 11).toUpperCase() })).length, 2);
+    assert.equal((await search({ topic: 'check', query: 'web-ci' }))[0].community.conclusion, 'failure');
+    const projection = (version, value = old) =>
+      projectReply(
+        { version, body: inbox, project: old.project, trust: old.trust, generation: old.generation },
+        value,
+      );
+    assert.equal(projection('1.49.0').items[0].category, 'community');
+    assert(!('community' in projection('1.49.0').items[0]));
+    assert.equal(projection('1.50.0').items[0].community.type, 'issue');
+    const invalid = structuredClone(old);
+    invalid.items[0].community.repository = '../bad';
+    assert.throws(() => projection('1.50.0', invalid), /INVALID/);
+    const create = async (title) => (await request('conversations.create', { key: randomUUID(), title })).id;
+    const first = await create('Product'),
+      second = await create('Review');
+    for (const session of [first, second]) await web(subscribe(saved, session));
+    await restart();
+    await hook(closed, 'issues');
+    assert.equal((await request('runs.list', {})).length, 0);
+    const merged = { action: 'closed', pull_request: { ...pull, merged: true } };
+    await hook(merged);
+    await restart();
+    await hook(merged, 'push');
+    const [entry] = await search({ topic: 'merged', query: mergeSha, recipient: first });
+    assert.equal(entry.community.baseSha, baseSha);
+    assert.equal(entry.community.sha, sha);
+    assert.deepEqual(new Set(entry.targets.map((t) => t.session)), new Set([first, second]));
+    assert.equal((await search({ topic: 'pull_request', query: 'charts' })).length, 2);
+    assert.equal((await search({ topic: 'merged' })).length, 1);
+    assert.equal((await request('runs.list', {})).length, 2);
+    for (const session of [first, second]) {
+      const thread = await web({ action: 'thread', session, after: 0, watermark: 0 });
+      assert(thread.items.some((t) => t.input.includes(mergeSha) && t.input.includes('Dashboard')));
+    }
+  });
+});
+test('the HTTP listener recognizes the exact legacy issue receipt but SDK callers cannot change its content', async () => {
+  await fixture(async ({ web, request, restart }) => {
+    const saved = await web(source('github', { kind: 'github', secret }));
+    const { endpoint } = (await web(directory)).sources[0];
+    const body = JSON.stringify({
+      action: 'opened',
+      repository: { full_name: 'org/repo' },
+      issue: { number: 2, title: 'Legacy' },
+    });
+    const delivery = {
+      kind: 'github',
+      source: 'site',
+      thread: 'org/repo#2',
+      deliveryId: 'body-' + createHash('sha256').update(body).digest('hex'),
+      receivedAt: Date.now(),
+      event: { name: 'issues', action: 'opened', repository: 'org/repo', number: 2, title: 'Legacy' },
+    };
+    const dispatch = (event) =>
+      request('webhook.v1', {
+        rule: 'external-' + saved.id + '-' + saved.revision,
+        key: randomUUID(),
+        delivery: { ...delivery, event },
+      });
+    await dispatch(delivery.event);
+    await restart();
+    const session = await request('conversations.create', { key: randomUUID(), title: 'Later' });
+    await web(subscribe(saved, session.id));
+    assert.equal(
+      (
+        await post(
+          endpoint,
+          {
+            'x-github-event': 'issues',
+            'x-hub-signature-256': 'sha256=' + createHmac('sha256', secret).update(body).digest('hex'),
+          },
+          body,
+        )
+      ).status,
+      200,
+    );
+    await assert.rejects(
+      dispatch({ ...delivery.event, community: { type: 'issue', repository: 'org/repo' } }),
+      /CONFLICT/,
+    );
+    await assert.rejects(dispatch({ ...delivery.event, title: 'Changed' }), /CONFLICT/);
+    const rows = (await web(inbox)).items;
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].community, undefined);
+    assert.equal(rows[0].targets.length, 0);
+    assert.equal((await request('runs.list', {})).length, 0);
+  });
+});
 test('Gitee password callbacks accept Issue and PR bodies once, discard raw fields and project old clients', async () => {
   await fixture(async ({ web, request, restart }) => {
     await assert.rejects(web(source('gitee', { kind: 'website', secret })), /INVALID/);
@@ -493,6 +647,19 @@ test('Gitee password callbacks accept Issue and PR bodies once, discard raw fiel
     assert(!('category' in legacy.sources[0]));
     assert.equal(legacy.sources[0].adapter, 'custom');
     assert(!('category' in project(inbox, page).items[0]));
+    assert(!('community' in project(inbox, page).items[0]));
+    assert.equal(page.items[0].community.type, 'issue_comment');
+    assert.equal(page.items[0].community.number, 'I19AB');
+    const merge = JSON.stringify({
+      ...repo,
+      action: 'merge',
+      pull_request: { number: 72, state: 'merged', merge_commit_sha: 'a'.repeat(40) },
+    });
+    assert.equal((await post(endpoint, headers, merge)).status, 200);
+    const { items } = await web({ ...inbox, filter: { topic: 'merged' } });
+    assert.equal(items.length, 1);
+    assert.equal(items[0].community.mergeSha, 'a'.repeat(40));
+    assert(!JSON.stringify(items).includes(secret));
     await assert.rejects(web(source('custom', { ...saved, kind: 'gitee', source: 'portal' })), /CONFLICT/);
   });
 });
@@ -635,6 +802,7 @@ test('Agent archive queries are bound to the approved generation and actual Work
     { offset: 1, sequence: 1 },
     { query: 'x'.repeat(257) },
     { source: null },
+    { topic: 'unknown' },
     { session: main },
   ])
     assert.throws(() => lookup(grant, args));
@@ -644,6 +812,49 @@ test('Agent archive queries are bound to the approved generation and actual Work
   assert.throws(() => lookup(access(worker, head)), /DENIED/);
   assert.throws(() => lookup(access(worker, head), {}, 'list_external_sources'), /DENIED/);
   assert.throws(() => lookup(access(main, head, false)));
+  const repo = changeExternal(
+    db,
+    project,
+    source('github', { source: 'repo', kind: 'github', path: '/hooks/repo' }),
+  );
+  const code = db.need('external-source', repo.id);
+  const send = (sha, merged) =>
+    deliverEvent(
+      db,
+      project,
+      code,
+      {
+        kind: 'github',
+        source: 'repo',
+        deliveryId: randomUUID(),
+        receivedAt: Date.now(),
+        event: {
+          title: 'Update',
+          repository: 'org/studio',
+          community: { type: 'pull_request', repository: 'org/studio', merged, sha },
+        },
+      },
+      ({ session }) => {
+        const id = randomUUID();
+        db.put('run', id, { id, project: project.id, session, state: 'completed' });
+        db.put('binding', id, { trust: 3 });
+        return id;
+      },
+    );
+  send('b'.repeat(40), true);
+  changeExternal(db, project, subscribe(repo, worker));
+  send('c'.repeat(40), false);
+  send('e'.repeat(40), true);
+  const filter = { topic: 'merged', source: repo.id };
+  assert.equal(lookup(access(main), filter).records.length, 2);
+  assert.equal(lookup(grant, filter).records.length, 0);
+  const assigned = lookup(access(worker), filter).records;
+  assert.equal(assigned.length, 1);
+  assert.equal(assigned[0].community.sha, 'e'.repeat(40));
+  assert.equal(lookup(access(worker), { topic: 'pull_request', query: 'CCCCCCCC' }).records.length, 1);
+  const fallback = approve(main);
+  delete fallback.archive;
+  assert.equal(lookup(access(main, fallback), { ...filter, query: 'EEEEEEEE' }).records.length, 1);
   changeExternal(db, project, change(site, 'delete'));
   assert.equal(lookup(grant, { sequence: hidden }).records[0].content, 'Unsubscribed history');
   valid = false;

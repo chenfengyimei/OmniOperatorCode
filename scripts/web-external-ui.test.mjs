@@ -1,7 +1,7 @@
 // Disposable profile, real browser, WB gateway, daemon, SQLite and loopback SSE.
 // No live credentials or external requests. Inspect the actual tool receipts.
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { startDaemon } from '@omnioperator/product-daemon';
+import { createGitHubWebhookAdapter } from '@omnioperator/product-daemon/webhook-v1';
 import { dispatchWebhook } from '@omnioperator/product-sdk/webhook-v1';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { startWeb } from '@omnioperator/web-gateway';
@@ -148,7 +149,11 @@ try {
   const grant = web.prepareLaunch(project, () => rmSync(start, { force: true }));
   writeFileSync(start, launchDocument(web.origin, grant.token), { flag: 'wx', mode: 0o600 });
   browser = await chromium.launch();
-  page = await browser.newPage({ viewport: { width: 1280, height: 830 }, locale: 'zh-CN' });
+  page = await browser.newPage({
+    viewport: { width: 1280, height: 830 },
+    locale: 'zh-CN',
+    colorScheme: 'light',
+  });
   page.on('pageerror', (e) => errors.push(e));
   page.setDefaultTimeout(12000);
   const button = (name, parent = page) => parent.getByRole('button', { name, exact: true });
@@ -379,9 +384,105 @@ try {
   await page.getByText('已找到订阅前的历史记录，触发时没有接收会话。', { exact: true }).first().waitFor();
   await capture('events-archive-agent');
   assert.equal(received.length, 11);
+  await call({
+    action: 'externalSourceSave',
+    key: randomUUID(),
+    source: 'code',
+    name: '社区仓库',
+    description: '项目讨论与合并请求',
+    kind: 'github',
+    adapter: 'github',
+    path: '/hooks/code',
+  });
+  const secret = randomUUID();
+  const github = createGitHubWebhookAdapter({ source: 'code', secret });
+  const sha = '8f3b12c5'.repeat(5);
+  const target = '9ac535cf'.repeat(5);
+  const merge = '13ce682f'.repeat(5);
+  const pull = {
+    title: '订单图表支持按周查看',
+    number: 46,
+    state: 'closed',
+    html_url: 'https://invalid.example/fake',
+    head: { ref: 'weekly-totals', repo: { full_name: 'dev/studio' }, sha },
+    base: { ref: 'main', sha: target },
+    merge_commit_sha: merge,
+  };
+  const sendHook = async (event) => {
+    const body = Buffer.from(
+      JSON.stringify({ repository: { full_name: 'team/studio' }, sender: { login: 'chen' }, ...event }),
+    );
+    const delivery = await github.verify({
+      body,
+      headers: {
+        'x-github-event': 'pull_request',
+        'x-hub-signature-256': 'sha256=' + createHmac('sha256', secret).update(body).digest('hex'),
+      },
+    });
+    const result = await dispatchWebhook(root, { project, delivery });
+    assert.equal(result.matched, 0);
+  };
+  await sendHook({
+    action: 'closed',
+    pull_request: { ...pull, number: 45, title: '调整图例', merged: false },
+  });
+  await sendHook({
+    action: 'completed',
+    check_run: {
+      head_sha: sha,
+      name: 'build · Windows x64',
+      status: 'completed',
+      conclusion: 'failure',
+      pull_requests: [{ number: 46 }],
+    },
+  });
+  await sendHook({
+    action: 'submitted',
+    pull_request: { ...pull, state: 'open', merged: false },
+    review: { state: 'approved', body: '单测已覆盖跨月日期。', commit_id: sha },
+  });
+  await sendHook({ action: 'closed', pull_request: { ...pull, merged: true } });
+  await button('外部委托事件', page.locator('.rail')).click();
+  await button('接收记录', events).click();
+  await button('社区协作', events).click();
+  const topic = events.getByLabel('社区事件类型');
+  const merged = events.locator('article').filter({ has: page.getByText('已合并', { exact: true }) });
+  await merged.waitFor();
+  await events.getByText('已关闭，未合并').waitFor();
+  assert.equal(await events.locator('article').count(), 4);
+  assert.equal(await merged.getByRole('link').getAttribute('href'), 'https://github.com/team/studio/pull/46');
+  assert.equal(await events.locator('a[href*="invalid.example"]').count(), 0);
+  await capture('events-community');
+  await button('Theme').click();
+  await page.locator('html[data-theme=dark]').waitFor({ state: 'attached' });
+  await capture('events-community-dark');
+  await button('Theme').click();
+  await page.locator('html[data-theme=light]').waitFor({ state: 'attached' });
+  await topic.selectOption('check');
+  await events.locator('article').getByText('失败', { exact: true }).waitFor();
+  assert.equal(await events.locator('article').count(), 1);
+  await topic.selectOption('merged');
+  await search.fill(merge.slice(0, 10));
+  await merged.waitFor();
+  await merged.locator('summary').click();
+  await merged.getByText(sha, { exact: true }).waitFor();
+  await merged.getByText(target, { exact: true }).waitFor();
+  await merged.getByText(merge, { exact: true }).waitFor();
+  await capture('events-pr');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await merged.locator('summary').scrollIntoViewIfNeeded();
+  assert(await events.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await capture('events-pr-narrow');
+  await search.clear();
+  await button('聊天渠道', events).click();
+  await events.getByText('反馈条目 149', { exact: true }).waitFor();
+  assert.equal(await topic.count(), 0);
+  await button('社区协作', events).click();
+  assert.equal(await topic.inputValue(), '');
+  assert.equal(received.length, 11);
   assert.deepEqual(errors, []);
   console.log(
-    'External events browser: Super tools, subscription, dedicated Worker, inbox, chat, manual CRUD, reload, narrow layout. Local SSE only.',
+    'External events browser: Super tools, subscription, dedicated Worker, inbox, chat, manual CRUD, reload, repository events, narrow layout. Local SSE only.',
   );
 } catch (error) {
   if (page) {

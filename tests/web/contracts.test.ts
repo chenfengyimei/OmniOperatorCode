@@ -162,6 +162,12 @@ test.each(descriptions())(
         };
         expect(envelope(read)).toEqual(read);
         expect(() => envelope({ ...read, version: '1.47.0' })).toThrow('INVALID');
+        const topic = { ...read, version: '1.50.0', body: { ...body, filter: { topic: 'merged' } } };
+        expect(envelope(topic)).toEqual(topic);
+        expect(() => envelope({ ...topic, version: '1.49.0' })).toThrow('INVALID');
+        expect(() => envelope({ ...topic, body: { ...body, filter: { topic: 'publish' } } })).toThrow(
+          'INVALID',
+        );
         for (const filter of [
           { query: 'x'.repeat(257) },
           { category: 'other' },

@@ -68,7 +68,13 @@ function projection(body: WebCommand, value: unknown, minor: number) {
     case 'externalEvents': {
       const page = externalHistory(value);
       ensure(!body.after || page.next === null || page.next < body.after, 'CONFLICT');
-      return minor >= 48 ? page : { ...page, items: page.items.map(({ category: _, ...row }) => row) };
+      if (minor >= 50) return page;
+      return {
+        ...page,
+        items: page.items.map(({ community: _, category, ...row }) =>
+          minor >= 48 ? { ...row, category } : row,
+        ),
+      };
     }
     case 'externalSourceSave':
     case 'externalSourceChange':

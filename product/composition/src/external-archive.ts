@@ -21,7 +21,7 @@ export function archiveReader(
     snapshot.sources.filter((s) => s.subscriptions.some((t) => t.session === run.session)).map((s) => s.id),
   );
   const recent = new Map(snapshot.events.map((item) => [item.id, item.targets]));
-  return ({ offset, query, source, sequence, start }: EventSearch) => {
+  return ({ offset, query, source, sequence, start, topic }: EventSearch) => {
     check();
     requireThat(
       project.trusted &&
@@ -48,7 +48,7 @@ export function archiveReader(
         (!allowed.has(item.source) || !item.targets.some((t) => t.session === run.session && t.run))
       )
         continue;
-      if (!matchesEvent(item, source ? { source } : {}, needle)) continue;
+      if (!matchesEvent(item, { ...(source && { source }), ...(topic && { topic }) }, needle)) continue;
       const text = Array.from(item.content);
       const from = start ?? 0;
       requireThat(from < text.length, 'INVALID');

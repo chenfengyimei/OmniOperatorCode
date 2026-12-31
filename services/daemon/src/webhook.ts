@@ -8,6 +8,7 @@ import {
   webhookRequest,
 } from '@omnioperator/pd-contracts/webhook-v1';
 import { fault, requireThat } from '@omnioperator/product-core';
+import { repositoryEvent } from './repository-event.js';
 import { exchange } from '@omnioperator/product-transport';
 
 export interface WebhookAdapterInput {
@@ -164,56 +165,6 @@ export function createGiteeWebhookAdapter(options: { source: string; secret: str
 function repositoryDelivery(kind: 'github' | 'gitee', source: string, body: Buffer) {
   const payload = parseJson(body);
   requireThat(payload !== null && typeof payload === 'object' && !Array.isArray(payload), 'INVALID');
-  const record = payload as Record<string, WebhookJson>;
-  const repository = record['repository'];
-  const repoName =
-    repository && typeof repository === 'object' && !Array.isArray(repository)
-      ? (repository as Record<string, WebhookJson>)['full_name']
-      : undefined;
-  const issue = record['issue'] ?? record['pull_request'];
-  const issueRecord =
-    issue && typeof issue === 'object' && !Array.isArray(issue)
-      ? (issue as Record<string, WebhookJson>)
-      : undefined;
-  const comment = record['comment'];
-  const commentRecord =
-    comment && typeof comment === 'object' && !Array.isArray(comment)
-      ? (comment as Record<string, WebhookJson>)
-      : undefined;
-  const rawNumber = issueRecord?.['number'] ?? (kind === 'gitee' ? record['number'] : undefined);
-  const number =
-    kind === 'gitee' && typeof rawNumber === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(rawNumber)
-      ? rawNumber
-      : typeof rawNumber === 'number'
-        ? rawNumber
-        : undefined;
-  const title = issueRecord?.['title'];
-  // Comment hooks carry both the original issue and the new comment. The
-  // actionable text is the comment, so it must take precedence.
-  const bodyText = commentRecord?.['body'] ?? issueRecord?.['body'];
-  const sender = record['sender'];
-  const senderRecord =
-    sender && typeof sender === 'object' && !Array.isArray(sender)
-      ? (sender as Record<string, WebhookJson>)
-      : undefined;
-  const normalized = {
-    // GitHub signs the JSON body but not its event headers. Infer the
-    // common event names from signed fields to keep replay identity stable
-    // if an unsigned header is changed in transit.
-    name: commentRecord
-      ? 'issue_comment'
-      : record['pull_request']
-        ? 'pull_request'
-        : issueRecord
-          ? 'issues'
-          : kind,
-    ...(typeof record['action'] === 'string' ? { action: record['action'] } : {}),
-    ...(typeof repoName === 'string' ? { repository: repoName } : {}),
-    ...(number !== undefined ? { number } : {}),
-    ...(typeof title === 'string' ? { title } : {}),
-    ...(typeof bodyText === 'string' ? { body: bodyText } : {}),
-    ...(typeof senderRecord?.['login'] === 'string' ? { sender: senderRecord['login'] } : {}),
-  } satisfies WebhookJson;
   return snapshotWebhookDelivery({
     kind,
     source,
@@ -221,8 +172,7 @@ function repositoryDelivery(kind: 'github' | 'gitee', source: string, body: Buff
     // digest as the durable identity so changing that header cannot
     // create a second run for the same signed event.
     deliveryId: 'body-' + createHash('sha256').update(body).digest('hex'),
-    ...(typeof repoName === 'string' && number !== undefined ? { thread: `${repoName}#${number}` } : {}),
-    event: normalized,
+    ...repositoryEvent(kind, payload),
     receivedAt: Date.now(),
   });
 }

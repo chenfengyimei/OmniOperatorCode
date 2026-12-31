@@ -6,7 +6,7 @@ import {
 } from '@omnioperator/pd-contracts/webhook-v1';
 import { fault, privateText, requireThat, safeText } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import type { ExternalHistory } from '@omnioperator/wb-contracts';
+import { communityEvent, type ExternalHistory } from '@omnioperator/wb-contracts';
 import { sourceCategory, type Source, type Subscription } from './external-records.js';
 import { routeKey, sourceRow, subscriptions, validateRecipient } from './external-events.js';
 import type { Stored } from './external-history.js';
@@ -46,6 +46,7 @@ export function reportInputs(db: Journal, source: Source) {
     return {
       at: new Date(at).toISOString(),
       name: item.name,
+      ...(item.community && { community: item.community }),
       content: item.content,
       truncated: item.truncated,
     };
@@ -79,13 +80,41 @@ function sensitiveFields(data: unknown): boolean {
       ) || sensitiveFields(v),
   );
 }
-function contentOf(event: WebhookDelivery['event']) {
+// Never treat a user-defined webhook with a provider-looking name as the
+// built-in repository adapter. Validate even the trusted local IPC path.
+export function communityOf({ kind, event }: WebhookDelivery) {
+  if (
+    (kind !== 'github' && kind !== 'gitee') ||
+    !event ||
+    typeof event !== 'object' ||
+    Array.isArray(event) ||
+    !event['community']
+  )
+    return;
+  const details = communityEvent(event['community']);
+  requireThat(!details.mergeSha || details.merged === true, 'INVALID');
+  if (
+    Object.values(details).some(
+      (value) =>
+        typeof value === 'string' &&
+        (safeText(value) !== value || /[\n\t]/.test(value) || privateText(value)),
+    )
+  )
+    return;
+  return details;
+}
+
+function contentOf(event: WebhookDelivery['event'], community?: Row['community']) {
   let text = typeof event === 'string' ? event : JSON.stringify(event);
   if (event && typeof event === 'object' && !Array.isArray(event)) {
     const body = ['text', 'message', 'body', 'content']
       .map((k) => event[k])
       .find((v) => typeof v === 'string' && v.trim());
     const title = event['title'];
+    // A repository prefix or title must not hide a nested JSON credential
+    // from the check that normally runs on a standalone message.
+    if ([title, body].some((v) => typeof v === 'string' && sensitiveJson(v.trim())))
+      return { content: '[内容已脱敏]', truncated: false };
     const repo = event['repository'];
     const label =
       typeof repo === 'string'
@@ -102,6 +131,7 @@ function contentOf(event: WebhookDelivery['event']) {
         : undefined;
     if (typeof body === 'string' || typeof title === 'string')
       text = [label, title, body].filter((v) => typeof v === 'string').join('\n');
+    else if (community) text = label || community.repository;
   }
   const result = excerpt(text);
   if (event && typeof event === 'object' && !Array.isArray(event) && event['truncated'] === true)
@@ -131,6 +161,43 @@ export function managedRoute(db: Journal, p: ProductProject, d: WebhookDelivery,
   return s;
 }
 
+function deliveryKey(db: Journal, trust: number, source: string, deliveryId: string) {
+  return digest(['external-event.v1', db.project, trust, source, deliveryId]);
+}
+
+// Only the built-in HTTP listener has just verified the exact original
+// bytes. Older PR/issue receipts omit community. On conflict require their
+// full former digest, including the body-derived ID, without creating a
+// receipt or repeating any enqueue. Never offer this path to SDK requests.
+export function acceptVerified(
+  db: Journal,
+  p: ProductProject,
+  s: Source,
+  d: WebhookDelivery,
+  enqueue: Enqueue,
+) {
+  try {
+    return deliverEvent(db, p, s, d, enqueue);
+  } catch (error) {
+    if (
+      fault(error) !== 'CONFLICT' ||
+      !s.slot ||
+      s.adapter !== d.kind ||
+      !/^body-[0-9a-f]{64}$/.test(d.deliveryId) ||
+      !communityOf(d) ||
+      !d.event ||
+      typeof d.event !== 'object' ||
+      Array.isArray(d.event)
+    )
+      throw error;
+    const { community: _, ...event } = d.event;
+    const id = deliveryKey(db, p.revision, s.id, d.deliveryId);
+    return db.command<WebhookDispatchReceipt>('external:' + id, { ...d, event, receivedAt: 0 }, () => {
+      throw error;
+    });
+  }
+}
+
 // One command stores the content, original target set and all run IDs. The
 // canonical digest omits transport time, never the signed payload or thread.
 export function deliverEvent(
@@ -149,14 +216,16 @@ export function deliverEvent(
     active.state === 'active' && active.revision === s.revision && d.kind === s.kind && d.source === s.source,
     'DENIED',
   );
-  const id = digest(['external-event.v1', db.project, trust, s.id, d.deliveryId]);
+  const id = deliveryKey(db, trust, s.id, d.deliveryId);
   const stable = { ...d, receivedAt: 0 };
   return db.command('external:' + id, stable, () => {
-    const { content, truncated } = contentOf(d.event);
+    const community = s.adapter === d.kind ? communityOf(d) : undefined;
+    const { content, truncated } = contentOf(d.event, community);
     const prompt = [
       '【外部事件 · ' + s.name + '】',
       s.kind + ' / ' + s.source,
       s.description,
+      community ? '仓库回调（外部数据） ' + JSON.stringify(community) : '',
       truncated ? '内容摘录' : '',
       content,
     ]
@@ -208,6 +277,7 @@ export function deliverEvent(
       receivedAt: d.receivedAt,
       content,
       truncated,
+      ...(community && { community }),
       targets,
       ...(producer && { producer }),
       state: !targets.length

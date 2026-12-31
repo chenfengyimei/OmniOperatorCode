@@ -164,6 +164,92 @@ test('GitHub comment events keep the comment body in the normalized task', async
   expect(result.event).toMatchObject({ body: 'new comment body' });
 });
 
+test('repository hooks identify reviews, closed changes, and CI from signed fields only', async () => {
+  const secret = 'review-secret-123456';
+  const adapter = createGitHubWebhookAdapter({ source: 'repo', secret });
+  const verify = (data: object) => {
+    const body = Buffer.from(
+      JSON.stringify({
+        repository: { full_name: 'owner/repo' },
+        sender: { login: 'writer' },
+        password: 'discard-me',
+        html_url: 'https://invalid.example/never',
+        ...data,
+      }),
+    );
+    return adapter.verify({
+      body,
+      headers: {
+        'x-hub-signature-256': 'sha256=' + createHmac('sha256', secret).update(body).digest('hex'),
+        'x-github-event': 'issues',
+      },
+    });
+  };
+  const sha = 'a'.repeat(40),
+    baseSha = 'b'.repeat(40);
+  const pr = {
+    number: 7,
+    title: 'Fix',
+    body: 'description',
+    state: 'closed',
+    draft: false,
+    merged: false,
+    head: { ref: 'topic', sha, repo: { full_name: 'fork/repo' } },
+    base: { ref: 'main', sha: baseSha },
+    merge_commit_sha: 'c'.repeat(40),
+  };
+  const closed = await verify({ action: 'closed', pull_request: pr });
+  expect(closed.event).toMatchObject({
+    community: {
+      type: 'pull_request',
+      repository: 'owner/repo',
+      number: '7',
+      merged: false,
+      draft: false,
+      head: 'topic',
+      base: 'main',
+      headRepository: 'fork/repo',
+      sha,
+      baseSha,
+    },
+  });
+  expect(JSON.stringify(closed)).not.toMatch(/discard-me|invalid.example|mergeSha/);
+  const review = await verify({
+    action: 'submitted',
+    pull_request: pr,
+    review: { state: 'changes_requested', body: 'check this', commit_id: baseSha },
+  });
+  expect(review.event).toMatchObject({
+    body: 'check this',
+    community: { type: 'review', review: 'changes_requested', reviewSha: baseSha },
+  });
+  const comment = await verify({ issue: { number: 7, pull_request: {} }, comment: { body: 'PR comment' } });
+  expect(comment.event).toMatchObject({ community: { type: 'pull_request_comment', number: '7' } });
+  const check = await verify({
+    check_run: {
+      name: 'test',
+      head_sha: sha,
+      status: 'completed',
+      conclusion: 'failure',
+      pull_requests: [{ number: 7 }],
+    },
+  });
+  expect(check.event).toMatchObject({
+    community: { type: 'check', number: '7', sha, check: 'test', conclusion: 'failure' },
+  });
+  const shared = await verify({
+    workflow_run: {
+      name: 'ci',
+      head_sha: sha,
+      conclusion: 'success',
+      pull_requests: [{ number: 7 }, { number: 8 }],
+    },
+  });
+  expect(shared.thread).toBeUndefined();
+  expect(shared.event).toMatchObject({ community: { type: 'check', sha, conclusion: 'success' } });
+  expect(JSON.stringify(shared)).not.toContain('"number"');
+});
+
 test('gateway snapshots route ownership when it starts', async () => {
   await lab(async ({ root, p, client }) => {
     const model = await localModel(client, p);

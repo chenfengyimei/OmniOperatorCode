@@ -1475,3 +1475,7 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 ### 终端工具目录与只读命令路由
 
 [O10-BA](../acceptance/OPTIMIZATION.md#o10-ba-终端工具目录与只读命令路由) 旧专用镜像实测缺少 npm、pnpm、rg、tree 等程序，工具目录展示检测结果，不承诺已安装。未实测本次 Windows 原生 PowerShell、WSL2、原生 Linux 桌面和真实外部模型。macOS 运行的是专用 Linux 客机，终端为一次调用。
+
+### 社区事件与提交查询
+
+[O10-BB](../acceptance/OPTIMIZATION.md#o10-bb-社区事件与提交查询) 未用真实第三方账号、付费模型或其他原生桌面联测。检查结果只反映本次平台报告。未自动拉取、执行、合并或发布外部代码。无法还原旧归一内容的跨版重投保持冲突，旧记录仍可读取。

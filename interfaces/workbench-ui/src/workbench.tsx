@@ -1697,6 +1697,7 @@ function ProjectView({
               {page === 'events' && channel.externalEvents && !covered && (
                 <ExternalEvents
                   expanded={channel.eventSearch}
+                  communityEvents={channel.communityEvents}
                   key={project.id + ':' + project.trust}
                   directory={directory.rows}
                   openChat={openEventChat}

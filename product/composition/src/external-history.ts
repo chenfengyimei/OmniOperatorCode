@@ -9,6 +9,14 @@ type Filter = NonNullable<Extract<WebCommand, { action: 'externalEvents' }>['fil
 export type Stored = { item: Row; previous: number };
 
 export function matchesEvent(row: Row, filter: Filter, query: string) {
+  const details = row.community;
+  if (
+    filter.topic &&
+    (filter.topic === 'merged'
+      ? details?.type !== 'pull_request' || !details.merged
+      : filter.topic !== details?.type)
+  )
+    return false;
   return (
     (!filter.source || row.source === filter.source) &&
     (!filter.category || row.category === filter.category) &&
@@ -24,6 +32,7 @@ export function matchesEvent(row: Row, filter: Filter, query: string) {
         row.deliveryId,
         row.source,
         row.id,
+        ...(details ? Object.values(details).filter((v): v is string => typeof v === 'string') : []),
       ].some((v) => v.toLowerCase().includes(query)))
   );
 }

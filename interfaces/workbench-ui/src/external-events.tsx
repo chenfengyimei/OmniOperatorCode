@@ -19,6 +19,7 @@ import { Confirm, describe, Icon } from './ui.js';
 
 type Props = {
   expanded: boolean;
+  communityEvents: boolean;
   request: Request;
   project: Project;
   generation: number;
@@ -32,6 +33,7 @@ type Props = {
 };
 export function ExternalEvents({
   expanded,
+  communityEvents,
   request,
   project,
   generation,
@@ -603,6 +605,7 @@ export function ExternalEvents({
           generation={generation}
           cursor={cursor}
           expanded={expanded}
+          communityEvents={communityEvents}
           en={en}
           sources={sources}
           targets={targets}

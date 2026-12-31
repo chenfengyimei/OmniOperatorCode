@@ -594,3 +594,9 @@ WB19 的只读 `turnPreview` 新增阻断原因 `superRequired`。仅当 `mode=w
 [ADR-442](../../decisions/README.md#adr-442-长消息队列容量) 将 WB08 的 `thread.queue` 和 WB09 的 `moveMessage.order` 一起扩至 1,024 条。宿主按项目累计运行、排队、暂停和待批记录。原键查询与重放不占新名额。超过容量的新请求明确拒绝，既有记录不被挤出。
 
 `queue[].text` 为最多 512 个 Unicode 码点的预览。长队列可能缩短预览，此时 `truncated: true` 提示客户端按原会话与运行编号获取完整消息。原有恰好 512 个码点的预览仍按需查询。移动消息必须携带整队编号和修订，过期顺序返回 `CONFLICT`。1.25 至 1.48 读取无法表示的队列时返回 `VERSION`，更早版本继续省略队列。
+
+## WB 1.50 · 社区事件与提交查询
+
+WB20 的 `externalEvents.filter.topic` 可选 `issue`、`pull_request`、`issue_comment`、`pull_request_comment`、`review`、`check` 或 `merged`。最后一项只匹配明确报告合并的 PR 事件。与来源、时间、投递和单个接收者的进度条件取交集。旧客户端不发送这个条件。
+
+`ExternalHistory.items[].community` 是仓库回调的可选只读投影。字段依据 [WB Schema](../../../product/web/src/schema.ts) 生成，允许按仓库、分支、提交、审查和检查结论搜索。1.49 及更早版本读取时省略该对象，1.47 及更早版本继续省略分类。旧记录不回填推断值。保持现有 IPC 命令、授权、存储主键与所有旧协议锁。升级同一工作台和网关即可使用，回退后原有回执仍保留。

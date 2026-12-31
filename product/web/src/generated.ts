@@ -1351,6 +1351,14 @@ export type WebCommand =
           | 'failed'
           | 'review';
         since?: number;
+        topic?:
+          | 'issue'
+          | 'pull_request'
+          | 'issue_comment'
+          | 'pull_request_comment'
+          | 'review'
+          | 'check'
+          | 'merged';
       };
     }
   | {
@@ -1636,6 +1644,26 @@ export interface ExternalHistory {
     content: string;
     state: 'received' | 'delivered' | 'failed' | 'partial';
     category: 'community' | 'chat' | 'website' | 'agent';
+    community?: {
+      type: 'issue' | 'pull_request' | 'issue_comment' | 'pull_request_comment' | 'review' | 'check';
+      repository: string;
+      number?: string;
+      action?: string;
+      sender?: string;
+      status?: string;
+      head?: string;
+      base?: string;
+      headRepository?: string;
+      sha?: string;
+      baseSha?: string;
+      mergeSha?: string;
+      merged?: boolean;
+      draft?: boolean;
+      review?: string;
+      reviewSha?: string;
+      check?: string;
+      conclusion?: string;
+    };
     truncated: boolean;
     producer?: string;
     /**

@@ -10,6 +10,7 @@ import {
   SearchInput,
   status,
 } from './external-filters.js';
+import { CommunitySummary, CommunityDetails, TopicFilter } from './external-community.js';
 import { ExternalPicker } from './external-picker.js';
 import { describe, Icon } from './ui.js';
 
@@ -21,6 +22,7 @@ type Props = {
   revision: number;
   cursor: number;
   expanded: boolean;
+  communityEvents: boolean;
   request: Request;
   en: boolean;
   sources: Source[];
@@ -44,6 +46,7 @@ export function EventInbox(props: Props) {
     const next = { ...filter };
     if (value) Object.assign(next, { [key]: value });
     else delete next[key];
+    if (key === 'category' && value !== 'community') delete next.topic;
     setFilter(next);
   };
   const search = { ...filter, ...(focus && { source: focus }) };
@@ -63,7 +66,15 @@ export function EventInbox(props: Props) {
               value={filter.query ?? ''}
               change={(v) => set('query', v)}
               label={en ? 'Search events' : '搜索事件'}
-              placeholder={en ? 'Search all events, sources or delivery IDs' : '搜索全部事件、来源或投递 ID'}
+              placeholder={
+                props.communityEvents && filter.category === 'community'
+                  ? en
+                    ? 'Search repositories, branches or commits'
+                    : '搜索仓库、分支或提交号'
+                  : en
+                    ? 'Search all events, sources or delivery IDs'
+                    : '搜索全部事件、来源或投递 ID'
+              }
             />
             <ExternalPicker
               en={en}
@@ -149,6 +160,9 @@ export function EventInbox(props: Props) {
               value={filter.category ?? 'all'}
               onChange={(v) => set('category', v === 'all' ? '' : v)}
             />
+            {props.communityEvents && filter.category === 'community' && (
+              <TopicFilter en={en} topic={filter.topic} change={(value) => set('topic', value)} />
+            )}
             {active && (
               <button
                 type="button"
@@ -287,48 +301,72 @@ function Results({
           const category = row.category ?? (row.producer ? 'agent' : source ? categoryOf(source) : undefined);
           const accepted = row.targets.filter((t) => t.run).length;
           return (
-            <article className="external-event-card" key={row.id}>
+            <article
+              className={row.community ? 'external-event-card external-repo-card' : 'external-event-card'}
+              key={row.id}
+            >
               {category && <CategoryMark category={category} />}
               <div className="external-heading">
                 <div className="external-card-head">
                   <h3>{row.name}</h3>
+                  {row.community && (
+                    <small>
+                      {row.kind === 'github' ? 'GitHub' : row.kind === 'gitee' ? 'Gitee' : row.kind} ·{' '}
+                      <time dateTime={new Date(row.receivedAt).toJSON() ?? undefined}>
+                        {new Date(row.receivedAt).toLocaleString()}
+                      </time>
+                    </small>
+                  )}
                   <span className={'external-state ' + row.state}>
-                    {status(row.state, en)}
+                    {row.community && !row.targets.length
+                      ? en
+                        ? 'No subscribers at receipt'
+                        : '触发时未订阅'
+                      : status(row.state, en)}
                     {row.targets.length > 1 && ' · ' + accepted + '/' + row.targets.length}
                   </span>
                 </div>
-                <small>
-                  {category && categoryLabels[category][en ? 1 : 0] + ' · '}
-                  {row.kind} ·{' '}
-                  <time dateTime={new Date(row.receivedAt).toJSON() ?? undefined}>
-                    {new Date(row.receivedAt).toLocaleString()}
-                  </time>
-                </small>
-                <p className="text">{row.content}</p>
+                {!row.community && (
+                  <small>
+                    {category && categoryLabels[category][en ? 1 : 0] + ' · '}
+                    {row.kind} ·{' '}
+                    <time dateTime={new Date(row.receivedAt).toJSON() ?? undefined}>
+                      {new Date(row.receivedAt).toLocaleString()}
+                    </time>
+                  </small>
+                )}
+                {row.community ? (
+                  <CommunitySummary info={row.community} kind={row.kind} content={row.content} en={en} />
+                ) : (
+                  <p className="text">{row.content}</p>
+                )}
                 {row.truncated && <small>{en ? 'Excerpt' : '仅展示摘录'}</small>}
-                <div className="external-card-actions">
-                  {!row.targets.length && (
-                    <small>{en ? 'No subscribers at receipt time' : '触发时没有订阅会话'}</small>
-                  )}
-                  {row.targets.map((t) => (
-                    <button
-                      type="button"
-                      className="outline"
-                      key={t.session}
-                      title={label(t.worker ?? t.session) + ' · ' + t.session}
-                      onClick={() => openChat(t.session, t.worker)}
-                    >
-                      <span>{label(t.worker ?? t.session)}</span>
-                      <b className={'external-result ' + (t.state ?? (t.run ? 'delivered' : 'failed'))}>
-                        {status(t.state ?? t.reason ?? (t.run ? 'delivered' : 'failed'), en)}
-                      </b>
-                      {t.state && t.reason ? ' · ' + t.reason : ''}
-                    </button>
-                  ))}
-                </div>
+                {(!row.community || row.targets.length > 0) && (
+                  <div className="external-card-actions">
+                    {!row.targets.length && (
+                      <small>{en ? 'No subscribers at receipt time' : '触发时没有订阅会话'}</small>
+                    )}
+                    {row.targets.map((t) => (
+                      <button
+                        type="button"
+                        className="outline"
+                        key={t.session}
+                        title={label(t.worker ?? t.session) + ' · ' + t.session}
+                        onClick={() => openChat(t.session, t.worker)}
+                      >
+                        <span>{label(t.worker ?? t.session)}</span>
+                        <b className={'external-result ' + (t.state ?? (t.run ? 'delivered' : 'failed'))}>
+                          {status(t.state ?? t.reason ?? (t.run ? 'delivered' : 'failed'), en)}
+                        </b>
+                        {t.state && t.reason ? ' · ' + t.reason : ''}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <details className="external-delivery-meta">
                   <summary>{en ? 'Delivery details' : '投递详情'}</summary>
                   {row.description && <p>{row.description}</p>}
+                  {row.community && <CommunityDetails info={row.community} en={en} />}
                   <div>
                     {en ? 'Source' : '来源'} · <code>{row.provider}</code>
                   </div>

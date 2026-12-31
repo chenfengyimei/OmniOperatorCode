@@ -5,7 +5,7 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import { externalRegistry, type ExternalRegistry } from '@omnioperator/wb-contracts';
 import { sourceCategory, type Job, type Source } from './external-records.js';
 import type { Vault } from './connections.js';
-import { deliverEvent, excerpt, reportInputs, type Enqueue } from './external-delivery.js';
+import { acceptVerified, deliverEvent, excerpt, reportInputs, type Enqueue } from './external-delivery.js';
 import {
   nextTime,
   updateActivity,
@@ -71,7 +71,7 @@ export function externalRuntime(
       accept(d: WebhookDelivery) {
         requireThat(current(s), 'DENIED');
         sync(s.trust);
-        deliverEvent(db, p, s, d, enqueue);
+        acceptVerified(db, p, s, d, enqueue);
         wake();
       },
     };
@@ -217,9 +217,22 @@ export function externalRuntime(
     const document = read && Array.from(read.content).slice(0, readLimit).join('');
     // Leave room in the PD message for the assignment and 32 source labels.
     const limit = Math.floor((document ? 11000 : 22000) / (input.length || 1));
-    const messages = input.map(({ at, name, content, truncated }) => {
-      const text = Array.from(content).slice(0, limit).join('');
-      return [at, name, truncated || text !== content ? '（摘录）' : '', text].filter(Boolean).join(' ');
+    const messages = input.map(({ at, name, community, content, truncated }) => {
+      // Include the reported result and revision inside the existing per-row allowance.
+      const entry = community
+        ? [
+            community.type,
+            community.merged ? 'merged' : community.status,
+            community.review,
+            community.conclusion,
+            community.reviewSha ?? community.mergeSha ?? community.sha,
+            content,
+          ]
+            .filter(Boolean)
+            .join(' ')
+        : content;
+      const text = Array.from(entry).slice(0, limit).join('');
+      return [at, name, truncated || text !== entry ? '（摘录）' : '', text].filter(Boolean).join(' ');
     });
     const text = [
       '【Worker · ' + s.name + '】',

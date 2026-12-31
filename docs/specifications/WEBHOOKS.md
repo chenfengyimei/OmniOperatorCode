@@ -25,6 +25,14 @@ OWA 已具备 Super Agent 所需的核心链路。目标和约束进入 OWA，Ma
 
 [ADR-439](../decisions/README.md#adr-439-agent-的外部事件历史读取) 的 `list_external_events` 允许传入 query 和来源 ID source。使用返回的 next 作为 offset，即使该页为空也要继续至 next 为 null。单条消息可传 sequence 与 nextContent 对应的 start，按 Unicode 码点读取余下的已保存内容。宿主在批准的收件序列范围内查找，不读取授权之后的消息。旧审批只读原有摘录。
 
+### 仓库回调
+
+[WB 1.50](../roadmap/phase7/CONTRACTS.md#wb-150--社区事件与提交查询) 支持用 `topic` 和提交号查找单次投递。Main 和有读取权限的 Worker 在 `list_external_events` 中使用相同主题和搜索规则，授权快照、订阅与实际收件范围不变。日报把远端报告的结论和提交号放进对应消息的摘录。
+
+GitHub 和 Gitee 内置接收器只从通过渠道校验的正文提取字段。单个 PR、Issue 或评论可按仓库和编号关联。检查同时指向多个 PR 时只记录提交，未合并状态下不采信测试用的合并提交号。平台报告、投递状态和本机测试回执分开存放。工作台只按已检查的仓库、编号和提交构造官方站点链接。回调没有授予拉取、执行、发布或合并权限。
+
+已配置凭据的内置 HTTP 接收器重收旧版 PR 或 Issue 时，只有原始正文字节生成的编号和旧版整条归一记录摘要都匹配，才可读取旧回执。不能还原旧投影时返回冲突并保留旧记录。受信本机 SDK 同编号不同内容仍拒绝。不会回填旧事件、补投或替换凭据。
+
 ## 入口分层
 
 1. **Provider Adapter** 在 `@omnioperator/product-daemon/webhook-v1` 中验证来源签名、读取有限 JSON，并生成 `WebhookDelivery`。GitHub 使用专用归一化适配器。用户网站、飞书、QQ 或自建系统可以实现 `WebhookAdapter`，或者使用通用 HMAC JSON 适配器。
