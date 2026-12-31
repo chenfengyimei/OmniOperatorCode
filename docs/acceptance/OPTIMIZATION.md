@@ -1726,3 +1726,13 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - **回归**　宿主构建、19 项计量、`test:web-main` 51 项和浏览器、`test:web-modules`、`web:smoke` 与 `test:web-arcs` 浏览器场景通过。Super 三次保存、同一批 Worker 续改及 HTTP、DOM、SVG 12 → 76 通过，重启、回执丢失和模拟跨日边界通过。预算、模型、设置、工具定向 44 项通过，1 项 NTFS 专用跳过。产品 API、格式和静态检查通过。临时复现脚本被架构检查识别为未分类，移为文本并把测试放进正式测试文件后 `check:web` 通过。
 
 - **剩余边界**　超出实际模型窗口或用户显式上限的引导仍按原顺序等待。浏览器组合使用本机脚本模型及合成客机，未联测实网模型、整日运行和其他原生平台。
+
+## O10-BA 终端工具目录与只读命令路由
+
+2026-12-31，基于 `41d04cb5` 的 `optimize` 工作树，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。见 [ADR-450](../decisions/README.md#adr-450-终端工具目录与只读命令路由)。
+
+- **复现**　调用目录逐项检查发现 9 个程序未进终端，另有裸 omni-tools 在预览中误获 index.js 写范围。修复后工具名、PowerShell 版本变量、模拟 Windows 和 Linux 的程序目录、项目依赖、命令加修复要求、同名路径与否定指令均按预期。工具、设置和预算 41 项通过，1 项 NTFS 跳过。命令解码和回执测试 19 项通过。宿主构建、检查、格式、静态检查、产品 API、Web 冒烟、ARCS 浏览器场景及 `test:web-main` 51 项和浏览器通过。
+- **真实隔离**　保留原配对，以独立目录同步本次运行时。Chromium、真实守护进程、专用 VZ Linux ARM64 和回环脚本模型运行 `scripts/web-execution.test.mjs --dedicated-guest`，空目录 Node 24.16.0、直接输入 omni-tools、中文标准输入 42、子目录、长命令、一次性终端 tty-ok 和直接命令退出 7、127 → 0 仍报错、超时不重发、脚本、Rust 编译、单测、重启读回及工程无写入均通过。
+- **同一 Super 复验**　`OMNI_MODULE_PARALLEL=1` 运行 `scripts/web-modules.test.mjs --dedicated-guest`。原三个 Worker 复用，Node 测试 1 → 0、Bash 7 → 0、62 秒命令、CSS 实时引导、自动子代理、Main 纠偏和恢复查询通过。三次命令和三次编辑纠正，核对 10 次桥接，写回后实际 HTTP、DOM 和 SVG 的订单数 12 → 76。
+
+- **剩余边界**　旧专用镜像实测缺少 npm、pnpm、rg、tree 等程序，工具目录展示检测结果，不承诺已安装。未实测本次 Windows 原生 PowerShell、WSL2、原生 Linux 桌面和真实外部模型。macOS 运行的是专用 Linux 客机，终端为一次调用。

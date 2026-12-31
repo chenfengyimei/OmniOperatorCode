@@ -248,6 +248,37 @@ test('the role inventory exposes the complete surface without granting subagents
     }).tools,
   ).toEqual(['read', 'edit', 'test', 'skill']);
 });
+test('every discovered command has a direct read-only terminal route', () => {
+  const programs = new Set([...toolchainPrograms.bash, ...toolchainPrograms.powershell]);
+  const missing = [...programs].filter((name) => executionRequestKind(name + ' --version') !== 'command');
+  expect(missing).toEqual([]);
+  for (const input of [
+    'omni-tools',
+    'findstr.exe /s hello src\\*.ts',
+    'corepack --version',
+    'omni-tty node --version',
+    'patch --dry-run -p1',
+    '运行 patch --version',
+    'tree -L 2',
+    '$PSVersionTable.PSVersion',
+  ])
+    expect(executionRequestKind(input), input).toBe('command');
+  for (const input of [
+    'patch the login page',
+    'patch src/index.ts',
+    'patch --version and fix the issue',
+    '不要执行 corepack --version',
+    '检查 tree 后修改 index.js',
+    'Explain findstr.exe',
+    'treehouse',
+    'tree/index.js',
+    'ar\\build.md',
+    'clangd-180 --version',
+    'omni-tty-example',
+  ])
+    expect(executionRequestKind(input), input).toBeUndefined();
+});
+
 test('explicit shell requests, negation and quoted source are independent from development goals', () => {
   for (const input of [
     '用 Python 写脚本',

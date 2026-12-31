@@ -72,7 +72,8 @@ const tty = {
   exit: 0,
 };
 const ttyFailure = {
-  text: '执行命令，验证一次性终端退出码',
+  text: "omni-tty bash -c 'exit 7'",
+  english: true,
   args: { command: "omni-tty bash -c 'exit 7'", timeoutMs: 10000 },
   exit: 7,
 };
@@ -750,7 +751,7 @@ try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   await exercise('empty', [empty, { ...nodeTests, summary: 'Node reported 0 tests. No tests ran.' }]);
-  await exercise('bootstrap', [{ ...inventory }, { ...nodeTests }, { ...packageScript }]);
+  await exercise('bootstrap', [{ ...inventory, text: 'omni-tools' }, { ...nodeTests }, { ...packageScript }]);
   await exercise('project', [
     inventory,
     version,

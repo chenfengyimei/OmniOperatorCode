@@ -1117,6 +1117,26 @@ test('script commands include project dependencies but never widen writable file
       ...scripts.map((file) => 'scripts/' + file),
     ].sort();
     for (const text of [
+      'omni-tools',
+      'corepack --version',
+      'clangd-18 --version',
+      'patch --version',
+      'tree --version',
+      'findstr.exe --version',
+      'cmd.exe /d /c ver',
+      '$PSVersionTable.PSVersion',
+    ]) {
+      expect(await preview(text), text).toMatchObject({
+        issue: 'none',
+        files: [],
+        writable: [],
+        required: [],
+        check: 'terminal',
+      });
+    }
+    for (const text of [
+      'tree -L 2',
+      'findstr.exe /s echo scripts\\*.sh',
       '/run bash scripts/check.sh',
       '/shell sh ./scripts/check.sh',
       '/bash source scripts/lib.bash',

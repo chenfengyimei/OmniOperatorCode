@@ -1,12 +1,62 @@
+import { toolchainCommand, toolchainPrograms } from '@omnioperator/cp-core';
 import { publicPath } from '@omnioperator/product-core';
 import { requestBody } from './build-target.js';
 
 export type ExecutionRequestKind = 'command' | 'test';
 export const excludedCommandPath = /(?:^|\/)(?:node_modules|vendor|dist|build|out|generated|\.[^/]+)\//i;
 
+// Match a program token, never a prefix of a path, package or prose. This
+// selects a read-only lane, not an assertion that the selected guest has it.
+const programs = new Set(
+  [
+    ...toolchainPrograms.bash,
+    ...toolchainPrograms.powershell,
+    'shell',
+    'cmd',
+    'bun',
+    'cc',
+    'c++',
+    'clang',
+    'clang++',
+    'ls',
+    'pwd',
+    'dir',
+    'cat',
+    'echo',
+    'whoami',
+    'uname',
+    'which',
+    'where',
+    'printf',
+  ].map((name) => name.toLowerCase()),
+);
+function program(name: string) {
+  const token = name.toLowerCase();
+  return programs.has(token) || (token.endsWith('.exe') && programs.has(token.slice(0, -4)));
+}
+const shellVersion =
+  /^(?:\$PSVersionTable(?:\.PSVersion(?:\.ToString\(\))?)?|cmd(?:\.exe)? (?:\/d )?\/c ver)$/i;
+
+// Version queries do not need source files. Only a single invocation with
+// no other operands can omit the usual project inputs.
+export function versionOnly(text: string) {
+  const invocation =
+    /^(?:(?:请|帮我|只|运行|执行|查询|查看|显示|\/run|\/shell|\/bash|\/powershell|run|please|check)\s*)*([\w.+-]+)\s+(?:--?version|-v|版本|version)[。？！?!]?$/i.exec(
+      text,
+    );
+  return (
+    shellVersion.test(text.replace(/^\/(?:run|shell|powershell)[ \t]+/i, '')) ||
+    (!!invocation?.[1] && program(invocation[1]))
+  );
+}
+
 export function toolchainRequest(input: string) {
-  return /^(?:\/(?:tools|toolchain)|(?:请|帮我)?(?:检查|查询|检测)(?:当前)?(?:环境的)?工具链[。？！?!]?)$/i.test(
-    requestBody(input),
+  const text = requestBody(input);
+  return (
+    text === toolchainCommand ||
+    /^(?:\/(?:tools|toolchain)|(?:请|帮我)?(?:检查|查询|检测)(?:当前)?(?:环境的)?工具链[。？！?!]?)$/i.test(
+      text,
+    )
   );
 }
 
@@ -70,6 +120,7 @@ export function directScript(text: string) {
 // This string is never sent to a shell or used to grant access to a file.
 function withoutOperands(text: string) {
   return text
+    .replace(/^((?:运行|执行|调用|跑|run\b|execute\b)?\s*)patch(?=\s+-)/i, '$1')
     .replace(
       /\b(?:bash|sh|zsh|cmd|pwsh|powershell|node|python3?)(?:\.exe)?[ \t]+(?:-[a-z]*c|-command|\/c|-e)[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*')/gi,
       ' ',
@@ -116,19 +167,26 @@ export function executionRequestKind(input: string): ExecutionRequestKind | unde
   // A directory before the verb used to fall through to an editable job.
   // Explicit directory commands run through the read-only terminal. A fixed
   // configured suite cannot promise to use an arbitrary working directory.
-  if (directory?.leading || directScript(request)) return 'command';
-  const command =
-    /\b(?:bash|sh|zsh|shell|powershell|pwsh|cmd|npm|pnpm|yarn|npx|bun|pip3?|pytest|cargo|cmake|ctest|make|ninja|git|node|python3?|go|javac?|jar|javap|mvn|gradle|curl|omni-pack|omni-unzip|omni-ps|zip|unzip|tar|gzip|rustc|gcc|clang|cc|tsc|ls|pwd|dir|rg|grep|find|cat|sed|awk|jq|echo|whoami|uname|which|where|printf)\b|(?:g|c|clang)\+\+(?=\s|$)|(?:Get|Test|Measure|Select|Write|Resolve)-[a-z]+\b/i;
+  if (directory?.leading || directScript(request) || shellVersion.test(request)) return 'command';
+  const command = (name: string) =>
+    program(name) || /^(?:Get|Test|Measure|Select|Write|Resolve)-[a-z]+$/i.test(name);
+  const names = request.match(/[\w.+-]+/g) ?? [];
   const run = /^(?:运行|执行|调用|跑|run\b|execute\b)/i.test(request);
   if (
     run ||
     /^(?:使用|用|检查|测试|验证|查看|查询|显示|列出|check\b|test\b|verify\b|show\b|use\b)/i.test(request)
   ) {
-    if (command.test(request) || /终端|命令|脚本|版本|\b(?:commands?|scripts?|version)\b/i.test(request))
+    if (names.some(command) || /终端|命令|脚本|版本|\b(?:commands?|scripts?|version)\b/i.test(request))
       return 'command';
     if (/测试|校验|验证|\b(?:tests?|check|verify)\b/i.test(request)) return 'test';
     if (run) return 'command';
   }
-  if (request.search(command) === 0) return 'command';
+  if (
+    names[0] &&
+    request.startsWith(names[0]) &&
+    command(names[0]) &&
+    !/^[\\/]/.test(request.slice(names[0].length))
+  )
+    return 'command';
   return;
 }

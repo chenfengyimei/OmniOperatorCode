@@ -6,6 +6,7 @@ import {
   excludedCommandPath,
   executionDeclined,
   toolchainRequest,
+  versionOnly,
 } from './command-request.js';
 import { maxBuildFileBytes, nodeLauncher, testEntry } from './build-files.js';
 import { checkable, requestBody } from './build-target.js';
@@ -153,10 +154,7 @@ export function commandInputs(
   const text = requestBody(message);
   // A binary version probe doesn't need to disclose the project's
   // default entry point or any inferred sources to an execution peer.
-  const probe =
-    /^(?:(?:请|帮我|只|运行|执行|查询|查看|显示|\/run|\/shell|\/bash|\/powershell|run|please|check)\s*)*(?:node|tsc|python3?|pip3?|go|rustc|cargo|cmake|ctest|make|ninja|gcc|g\+\+|cc|c\+\+|clang(?:\+\+)?|javac?|javap|jar|mvn|gradle|curl|zip|unzip|npx|npm|pnpm|yarn|git|bash|zsh|pwsh|powershell|rg|jq|tree)\s+(?:--?version|-v|版本|version)[。？！?!]?$/i.test(
-      text,
-    );
+  const probe = versionOnly(text);
   const normalized = text.replaceAll('\\', '/');
   const archive = archiveSource(text);
   const compiler = compilerInputs(text);
@@ -167,6 +165,7 @@ export function commandInputs(
   const project =
     !probe &&
     (invokesScript(text) ||
+      /\bfindstr(?:\.exe)?\s+\/[a-z]*s[a-z]*\b/i.test(text) ||
       /(?:全项目|整个项目|所有文件|项目目录|全仓|项目结构|项目文件|project files|workspace files|project tree|\bnode(?:\.exe)?\s+--test\b|\bpython3?\s+-m\s+(?:pytest|unittest)\b|\btsc\b|\bgo\s+(?:build|test|list|run)\b|\b(?:npm|pnpm|yarn|npx|pytest|cargo|cmake|ctest|make|rg|find|tree|grep|ls|dir|Get-ChildItem)\b)/i.test(
         text,
       ));
