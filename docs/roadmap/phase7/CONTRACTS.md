@@ -582,3 +582,9 @@ WB19 的只读 `turnPreview` 新增阻断原因 `superRequired`。仅当 `mode=w
 [ADR-436](../../decisions/README.md#adr-436-项目累计预算) 扩展 WB11 的 `setBudget`、`previous`、`modelScope` 和宿主与客机之间的模型绑定。Token 与微美元费用分别可取 0，表示项目对应维度不限。正值范围、费率、项目授信、原值比对和 WB05 回执继续生效。首次绑定按项目初始化，不从其他项目复制额度。
 
 1.46 及以前的写入定义和协议锁保持原样。无法表示不限额的旧 `modelScope` 和 PD13 `model.get` 返回 `VERSION`，新版终端通过 SDK 的 `projectModel` 使用 WB。旧网关连接的工作台只允许填写正数。上下文窗口与调度并发继续使用各自的契约。
+
+## WB 1.48 · 外部事件检索
+
+[ADR-438](../../decisions/README.md#adr-438-外部事件检索与社区回调) 扩展 WB20。信息源与收件记录返回 `category`，可取 community、chat、website、agent。保存信息源的 `adapter` 增加 gitee。1.44 至 1.47 的读取省略分类，Gitee 显示为自定义回调，旧客户端不能通过编辑替换其验证器。新版工作台连接旧网关时只提供原有接收记录读取。
+
+`externalEvents` 仍以 `after: 0` 从最新开始。可选 `filter` 按 query、source、category、state、recipient、progress、since 取交集。since 是包含起点的毫秒时间，recipient 匹配会话或 Worker ID，progress 和 recipient 必须命中同一接收者。state 表示最初的投递结果。每次最多检查 128 条、返回 16 条，稀疏结果可为空。next 不为空时继续使用相同筛选条件和该游标，不按已返回条数推算偏移。

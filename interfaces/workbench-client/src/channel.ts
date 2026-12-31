@@ -125,7 +125,7 @@ export type Tools = {
 
 // Keep the browser free of the host schema compiler. Bumping the catalogue
 // requires explicitly reviewing the client ceiling, checked by TypeScript.
-const clientVersion: typeof latestWebVersion = '1.47.0';
+const clientVersion: typeof latestWebVersion = '1.48.0';
 const supported = Array.from(
   { length: Number(clientVersion.split('.')[1]) - 7 },
   (_, i) => ('1.' + (8 + i) + '.0') as Envelope['version'],
@@ -219,6 +219,7 @@ export function sessionBindings(
     budgets: direct && minor >= 27,
     unlimitedBudget: direct && minor >= 47,
     externalEvents: direct && minor >= 44,
+    eventSearch: direct && minor >= 48,
     terminalSettings: direct && minor >= 45,
     workerStep: minor >= 22,
     replyFile: minor >= 23,

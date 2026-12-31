@@ -1335,6 +1335,23 @@ export type WebCommand =
   | {
       action: 'externalEvents';
       after: number;
+      filter?: {
+        query?: string;
+        category?: 'community' | 'chat' | 'website' | 'agent';
+        source?: string;
+        recipient?: string;
+        state?: 'received' | 'delivered' | 'failed' | 'partial';
+        progress?:
+          | 'queued'
+          | 'approval'
+          | 'paused'
+          | 'running'
+          | 'completed'
+          | 'cancelled'
+          | 'failed'
+          | 'review';
+        since?: number;
+      };
     }
   | {
       action: 'externalSourceSave';
@@ -1344,7 +1361,7 @@ export type WebCommand =
       name: string;
       kind: string;
       source: string;
-      adapter: 'github' | 'hmac' | 'qq' | 'feishu' | 'agent' | 'custom' | 'url';
+      adapter: 'github' | 'hmac' | 'qq' | 'feishu' | 'agent' | 'custom' | 'url' | 'gitee';
       path: string;
       description: string;
       state?: 'active' | 'paused';
@@ -1558,7 +1575,7 @@ export interface ExternalRegistry {
     name: string;
     kind: string;
     source: string;
-    adapter: 'github' | 'hmac' | 'qq' | 'feishu' | 'agent' | 'custom' | 'url';
+    adapter: 'github' | 'hmac' | 'qq' | 'feishu' | 'agent' | 'custom' | 'url' | 'gitee';
     path: string;
     description: string;
     state: 'active' | 'paused';
@@ -1566,6 +1583,7 @@ export interface ExternalRegistry {
     worker?: string;
     task?: string;
     url?: string;
+    category: 'community' | 'chat' | 'website' | 'agent';
     id: string;
     revision: number;
     secretConfigured: boolean;
@@ -1617,6 +1635,7 @@ export interface ExternalHistory {
     receivedAt: number;
     content: string;
     state: 'received' | 'delivered' | 'failed' | 'partial';
+    category: 'community' | 'chat' | 'website' | 'agent';
     truncated: boolean;
     producer?: string;
     /**

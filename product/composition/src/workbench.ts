@@ -23,7 +23,7 @@ import { budgetCenter, decideBudget, setBudgetPolicy } from './dispatch-budget.j
 import type { Plan } from './engineering.js';
 import { environmentView } from './environment.js';
 import { changeExternal } from './external-events.js';
-import { readExternalEvents } from './external-delivery.js';
+import { readExternalEvents } from './external-history.js';
 import type { externalRuntime } from './external-runtime.js';
 import { diffReference } from './feedback.js';
 import { createConversation, recordTitle } from './history.js';
@@ -268,7 +268,7 @@ export async function dispatch(
         verify();
         return external.registry(trust);
       case 'externalEvents':
-        return readExternalEvents(db, trust, b.after);
+        return readExternalEvents(db, trust, b.after, b.filter);
       case 'externalSourceSave':
       case 'externalSourceChange':
       case 'externalSubscribe':

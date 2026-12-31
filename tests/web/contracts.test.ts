@@ -148,6 +148,26 @@ test.each(descriptions())(
         body.path = '/hooks/site';
         body.schedule = '09:15';
         body.secret = 'test-only-signing-secret';
+        const gitee = { ...current, version: '1.48.0', body: { ...body, adapter: 'gitee', kind: 'gitee' } };
+        expect(envelope(gitee)).toEqual(gitee);
+        expect(() => envelope({ ...gitee, version: '1.47.0' })).toThrow('INVALID');
+      }
+      if (body.action === 'externalEvents') {
+        const read = {
+          ...current,
+          version: '1.48.0',
+          body: { ...body, filter: { query: 'issue', category: 'community', progress: 'completed' } },
+        };
+        expect(envelope(read)).toEqual(read);
+        expect(() => envelope({ ...read, version: '1.47.0' })).toThrow('INVALID');
+        for (const filter of [
+          { query: 'x'.repeat(257) },
+          { category: 'other' },
+          { since: -1 },
+          { secret: true },
+        ])
+          expect(() => envelope({ ...read, body: { ...body, filter } })).toThrow('INVALID');
+        delete body.filter;
       }
       const latest = { ...current, version: '1.44.0' };
       expect(write).toBe('key' in body);

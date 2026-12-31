@@ -23,6 +23,29 @@ export type Source = Omit<Save, 'key' | 'action' | 'secret' | 'state'> & {
 export type Subscription = ExternalRegistry['subscriptions'][number];
 export type Job = { id: string; revision: number; slot: string; run?: string; issue?: string; done?: true };
 
+// Provider is a user-defined routing key. Classify the actual adapter, including
+// custom signed relays with an explicit channel kind, never a name or a slug.
+export function sourceCategory(
+  s: Pick<Source, 'adapter' | 'kind'>,
+): ExternalHistory['items'][number]['category'] {
+  const type = s.adapter === 'custom' ? s.kind.split('.')[0] : s.adapter;
+  switch (type) {
+    case 'github':
+    case 'gitee':
+    case 'community':
+    case 'bilibili':
+      return 'community';
+    case 'feishu':
+    case 'qq':
+    case 'wechat':
+    case 'wecom':
+    case 'chat':
+      return 'chat';
+    default:
+      return s.adapter === 'agent' ? 'agent' : 'website';
+  }
+}
+
 // Only the argument decoder may issue this error, before any journal write.
 export class InvalidExternalArguments extends Error {}
 
@@ -67,6 +90,7 @@ export function externalSnapshot(
         name,
         kind,
         provider: source,
+        category: sourceCategory({ adapter, kind }),
         description,
         adapter,
         path,

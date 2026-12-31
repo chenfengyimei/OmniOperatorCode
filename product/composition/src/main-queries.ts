@@ -339,7 +339,7 @@ const queryTools = mainQueryToolNames.map((name) => {
           kind: id,
           adapter: {
             type: 'string',
-            enum: ['github', 'hmac', 'qq', 'feishu', 'agent', 'custom', 'url'],
+            enum: ['github', 'gitee', 'hmac', 'qq', 'feishu', 'agent', 'custom', 'url'],
             description:
               'hmac for a website or guestbook, agent for a Worker report, url for a public HTTPS feed.',
           },

@@ -196,9 +196,26 @@ try {
     .filter({ hasText: '已完成' });
   await reply.waitFor();
   await capture('events-inbox');
+  await button('Agent 报告', events).click();
+  await reply.waitFor();
+  assert.equal(await events.locator('article').count(), 1);
+  await button('清空筛选', events).click();
+  await button('筛选', events).click();
+  await events.getByLabel('接收会话', { exact: true }).selectOption(producer);
+  await events.getByLabel('处理进度').selectOption('completed');
+  await events.getByLabel('触发时间').selectOption('1');
+  await events.getByText(feedback, { exact: true }).waitFor();
+  assert.equal(await events.locator('article').count(), 1);
+  await capture('events-recipient');
+  await button('清空筛选', events).click();
   await reply.click();
   await page.getByText(summary, { exact: true }).first().waitFor();
   await button('外部委托事件', page.locator('.rail')).click();
+  await button('查看记录', card).click();
+  await events.getByText(feedback, { exact: true }).waitFor();
+  assert.equal(await events.getByLabel('事件来源').inputValue(), board.id);
+  assert.equal(await events.locator('article').count(), 2);
+  await button('信息源', events).click();
   await button('编辑', card).click();
   await form.locator('[name=description]').fill('已更新的留言渠道');
   await button('保存', form).click();
@@ -220,6 +237,64 @@ try {
   const registry = await call({ action: 'externalSources' });
   assert.equal(registry.sources.length, 1);
   assert.equal(registry.subscriptions.length, 1);
+  await button('接收记录', events).click();
+  await events.getByText('触发时没有订阅会话').waitFor();
+  assert(await events.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await capture('events-inbox-narrow');
+  // A large, unobserved input stream must not send any model requests.
+  await reply.click();
+  await page.getByText(summary, { exact: true }).first().waitFor();
+  await page.setViewportSize({ width: 1280, height: 830 });
+  for (let i = 0; i < 201; i++) {
+    await call({
+      action: 'externalSourceSave',
+      key: randomUUID(),
+      source: 'site-' + i,
+      name: '反馈站点 ' + i,
+      description: '客户支持',
+      kind: i % 2 ? 'wecom' : 'website',
+      adapter: 'custom',
+      path: '/hooks/site-' + i,
+    });
+  }
+  for (let i = 0; i < 150; i++)
+    await dispatchWebhook(root, {
+      project,
+      delivery: {
+        source: 'site-1',
+        kind: 'wecom',
+        deliveryId: 'received-' + i,
+        receivedAt: Date.now(),
+        event: { text: '反馈条目 ' + i },
+      },
+    });
+  await button('外部委托事件', page.locator('.rail')).click();
+  await events.getByText('202', { exact: true }).first().waitFor();
+  assert.equal(await events.locator('article').count(), 16);
+  await events.getByLabel('搜索信息源').fill('站点 200');
+  await events.getByRole('heading', { name: '反馈站点 200' }).waitFor();
+  assert.equal(await events.locator('article').count(), 1);
+  await events.getByLabel('搜索信息源').clear();
+  await button('聊天渠道', events).click();
+  await capture('events-many-sources');
+  await button('接收记录', events).click();
+  await events.getByText('反馈条目 149', { exact: true }).waitFor();
+  await events.getByRole('button', { name: /加载更早事件/ }).click();
+  await events.getByText('反馈条目 118', { exact: true }).waitFor();
+  assert.equal(await events.locator('article').count(), 32);
+  const search = events.getByLabel('搜索事件', { exact: true });
+  await search.fill('no-such-record');
+  await events.getByText('没有符合筛选条件的事件。').waitFor();
+  await search.fill('订阅之前的留言');
+  await events.getByText('订阅之前的留言', { exact: true }).waitFor();
+  await events.locator('summary').first().click();
+  await events.getByText(board.source, { exact: true }).waitFor();
+  assert.equal(await events.locator('article').count(), 1);
+  await capture('events-search-history');
+  await search.clear();
+  await button('聊天渠道', events).click();
+  await events.getByText('反馈条目 149', { exact: true }).waitFor();
+  assert.equal(await events.locator('article').count(), 16);
   assert.equal(creations, 1);
   assert.equal(lookups, 1);
   assert.equal(received.length, 7);

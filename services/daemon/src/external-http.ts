@@ -6,7 +6,12 @@ import { isIP } from 'node:net';
 import { snapshotWebhookDelivery, type WebhookDelivery } from '@omnioperator/pd-contracts/webhook-v1';
 import { fault, requireThat } from '@omnioperator/product-core';
 import type { ExternalPort } from '@omnioperator/product-host';
-import { createGitHubWebhookAdapter, createHmacJsonAdapter, readBody } from './webhook.js';
+import {
+  createGiteeWebhookAdapter,
+  createGitHubWebhookAdapter,
+  createHmacJsonAdapter,
+  readBody,
+} from './webhook.js';
 
 type Route = ReturnType<Parameters<ExternalPort['listen']>[1]>;
 function field(headers: IncomingHttpHeaders, key: string) {
@@ -108,7 +113,11 @@ async function receive(route: Route, headers: IncomingHttpHeaders, body: Buffer)
   if (route.adapter === 'feishu') return lark(route, headers, body);
   if (route.adapter === 'qq') return qq(route, headers, body);
   const adapter =
-    route.adapter === 'github' ? createGitHubWebhookAdapter(route) : createHmacJsonAdapter(route);
+    route.adapter === 'github'
+      ? createGitHubWebhookAdapter(route)
+      : route.adapter === 'gitee'
+        ? createGiteeWebhookAdapter(route)
+        : createHmacJsonAdapter(route);
   const delivery: WebhookDelivery = await adapter.verify({ headers, body });
   route.accept(delivery);
   return { accepted: true };

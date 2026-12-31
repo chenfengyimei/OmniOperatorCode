@@ -1423,3 +1423,7 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 ### Windows 初次扫描延迟
 
 [O10-AN](../acceptance/OPTIMIZATION.md#o10-an-windows-首次扫描) 扩大了冷启动时间。PowerShell 被系统策略阻止、运行环境不可用和大目录遍历过慢仍可能导致失败。超时后拒绝迟到结果，查询原意图。真实设备上的耗时分布有待测量。
+
+### 外部事件检索与社区回调
+
+[O10-AO](../acceptance/OPTIMIZATION.md#o10-ao-外部事件分类和历史检索) 中 Gitee 使用 WebHook 密码模式，须保护 TLS 转接链路与请求头。转接服务应先验证原平台的授权再签名，只发送允许共享的内容。大量历史的稀疏查询可能需要多次本地读取。投递成功不证明接收会话完成、测试通过或远端已经合并。

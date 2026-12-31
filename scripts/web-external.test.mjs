@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseLocal } from '@omnioperator/product-core';
 import { projectHost, identify } from '@omnioperator/product-host';
+import { projectReply } from '../services/web/dist/projection.js';
 import { externalHttp } from '../services/daemon/dist/external-http.js';
 import { agentCommand } from '../product/composition/dist/external-tools.js';
 import { changeExternal, nextTime } from '../product/composition/dist/external-events.js';
@@ -176,6 +177,12 @@ test('a closed target is recorded separately and cannot block another session or
     assert.equal(history.items[0].state, 'partial');
     assert.equal(history.items[0].targets.find((t) => t.session === first.id).reason, 'CONFLICT');
     assert(history.items[0].targets.find((t) => t.session === second.id).run);
+    const progress = history.items[0].targets.find((t) => t.session === second.id).state;
+    assert(progress);
+    const search = async (filter) => (await web({ ...inbox, filter })).items;
+    assert.equal((await search({ recipient: first.id, progress })).length, 0);
+    assert.equal((await search({ recipient: second.id, progress, state: 'partial' })).length, 1);
+    assert.equal((await search({ recipient: first.id, state: 'partial' })).length, 1);
     assert.equal((await request('runs.list', {})).length, 1);
     await web({ ...subscribe(item, first.id), action: 'externalUnsubscribe', revision: sub.revision });
     assert.equal((await web(directory)).subscriptions.length, 1);
@@ -423,5 +430,103 @@ test('the inbox pages by immutable sequence and redacts structured credentials a
     assert(tail.items[0].truncated);
     assert.equal(tail.items[0].content.length, 24000);
     assert.equal(tail.items[1].content, '[内容已脱敏]');
+  });
+});
+
+test('Gitee password callbacks accept Issue and PR bodies once, discard raw fields and project old clients', async () => {
+  await fixture(async ({ web, request, restart }) => {
+    await assert.rejects(web(source('gitee', { kind: 'website', secret })), /INVALID/);
+    const saved = await web(source('gitee', { kind: 'gitee', secret, source: 'portal' }));
+    const registry = await web(directory);
+    const { endpoint, category } = registry.sources[0];
+    assert.equal(category, 'community');
+    const headers = { 'x-gitee-event': 'Pull Request Hook', 'x-gitee-token': secret };
+    const repo = {
+      repository: { full_name: 'example/portal' },
+      sender: { login: 'alice' },
+      password: secret,
+    };
+    const pr = JSON.stringify({
+      ...repo,
+      action: 'open',
+      pull_request: { number: 72, title: 'New page', body: 'review request' },
+    });
+    for (const token of ['', 'wrong', secret.slice(1) + 'a'])
+      assert.equal((await post(endpoint, { ...headers, 'x-gitee-token': token }, pr)).status, 401);
+    assert.equal((await post(endpoint, headers, pr)).status, 200);
+    const sub = await request('conversations.create', { key: randomUUID(), title: 'Review' });
+    await web(subscribe(saved, sub.id));
+    await restart();
+    assert.equal((await post(endpoint, { ...headers, 'x-gitee-event': 'Issue Hook' }, pr)).status, 200);
+    const issue = JSON.stringify({
+      ...repo,
+      action: 'update',
+      issue: { number: 'I19AB', title: 'Crash', body: 'Initial' },
+      comment: { body: 'New comment' },
+    });
+    assert.equal((await post(endpoint, { ...headers, 'x-gitee-event': 'Note Hook' }, issue)).status, 200);
+    const page = await web(inbox);
+    assert.deepEqual(
+      page.items.map((r) => r.content),
+      [
+        'example/portal #I19AB update alice\nCrash\nNew comment',
+        'example/portal #72 open alice\nNew page\nreview request',
+      ],
+    );
+    assert(!JSON.stringify(page).includes(secret));
+    assert.equal(page.items[0].targets[0].session, sub.id);
+    assert.equal(page.items[1].targets.length, 0);
+    assert.equal((await request('runs.list', {})).length, 1);
+    const project = (body, value) =>
+      projectReply(
+        { version: '1.47.0', body, project: value.project, trust: value.trust, generation: value.generation },
+        value,
+      );
+    const legacy = project(directory, registry);
+    assert(!('category' in legacy.sources[0]));
+    assert.equal(legacy.sources[0].adapter, 'custom');
+    assert(!('category' in project(inbox, page).items[0]));
+    await assert.rejects(web(source('custom', { ...saved, kind: 'gitee', source: 'portal' })), /CONFLICT/);
+  });
+});
+
+test('search walks past empty intervals and deleted sources without losing historical labels or replaying deliveries', async () => {
+  await fixture(async ({ web, request, restart }) => {
+    const site = await web(source('custom', { kind: 'wecom', source: 'portal', name: '企业消息' }));
+    const send = (id, text) =>
+      request('webhook.v1', {
+        key: randomUUID(),
+        delivery: {
+          kind: 'wecom',
+          source: 'portal',
+          deliveryId: 'evt-' + id,
+          event: { text },
+          receivedAt: 1000 + id,
+        },
+      });
+    for (let i = 0; i < 301; i++) await send(i, i === 0 ? 'First message · 故障 A' : 'Notification ' + i);
+    await web(change(site, 'delete'));
+    await restart();
+    const filter = { state: 'received', category: 'chat', query: ' FIRST message ', source: site.id };
+    let after = 0,
+      scans = 0;
+    const pages = [];
+    do {
+      const page = await web({ ...inbox, after, filter });
+      assert(!after || !page.next || page.next < after);
+      pages.push(...page.items);
+      after = page.next;
+      scans++;
+    } while (after);
+    assert.equal(scans, 3);
+    assert.deepEqual(
+      pages.map((r) => r.deliveryId),
+      ['evt-0'],
+    );
+    assert.equal(pages[0].name, '企业消息');
+    assert.equal((await web({ ...inbox, filter: { query: 'EVT-300', since: 1300 } })).items.length, 1);
+    assert.equal((await web({ ...inbox, filter: { since: 1301 } })).items.length, 0);
+    assert.equal((await web({ ...inbox, filter: { category: 'website' } })).items.length, 0);
+    assert.equal((await request('runs.list', {})).length, 0);
   });
 });

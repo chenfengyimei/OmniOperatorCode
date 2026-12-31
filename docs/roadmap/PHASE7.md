@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N177、N182、N189 补验 [O10-AO 外部事件分类和历史检索](../acceptance/OPTIMIZATION.md#o10-ao-外部事件分类和历史检索)。按来源和接收会话查询历史，核对 Gitee 密码回调、转接类型、稀疏分页和无人订阅时的留存。
+
 N177、N189 补验 [O10-AN Windows 首次扫描](../acceptance/OPTIMIZATION.md#o10-an-windows-首次扫描)。区分冷启动、已运行的辅助进程与原键查询。
 
 N177、N182、N189 补验 [O10-AM 项目累计预算](../acceptance/OPTIMIZATION.md#o10-am-项目累计预算)。新项目 Token 和费用默认不限，核对显式上限、跨窗口接续、并发预留、重启和版本协商。

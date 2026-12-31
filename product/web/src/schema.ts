@@ -1959,6 +1959,9 @@ export const catalogue41 = catalogue40.map((command) =>
 // ownership, subscriptions and delivery are still checked by the product
 // host against the project grant and Journal.
 const externalAdapter = choice('github', 'hmac', 'qq', 'feishu', 'agent', 'custom', 'url');
+const externalAdapter48 = choice(...externalAdapter.enum, 'gitee');
+const externalCategory = choice('community', 'chat', 'website', 'agent');
+const externalDelivery = choice('received', 'delivered', 'failed', 'partial');
 const externalState = choice('active', 'paused');
 const externalSlug = { type: 'string', pattern: '^[a-z][a-z0-9_.-]{0,63}$' };
 const externalFields = {
@@ -1990,62 +1993,70 @@ const executionState = choice(
   'failed',
   'review',
 );
-export const externalRegistrySchema = record({
-  ...externalScope,
-  sources: list(
-    record(
-      {
-        ...externalFields,
-        id,
-        revision,
-        secretConfigured: yes,
-        endpoint: text(320),
-        producer: session,
-        lastRun: run,
-        lastState: executionState,
-        issue: text(64),
-        nextAt: until,
-      },
-      [...optionalExternal, 'endpoint', 'producer', 'lastRun', 'lastState', 'issue', 'nextAt'],
+const registryView = (expanded: boolean) =>
+  record({
+    ...externalScope,
+    sources: list(
+      record(
+        {
+          ...externalFields,
+          ...(expanded && { adapter: externalAdapter48, category: externalCategory }),
+          id,
+          revision,
+          secretConfigured: yes,
+          endpoint: text(320),
+          producer: session,
+          lastRun: run,
+          lastState: executionState,
+          issue: text(64),
+          nextAt: until,
+        },
+        [...optionalExternal, 'endpoint', 'producer', 'lastRun', 'lastState', 'issue', 'nextAt'],
+      ),
+      4096,
     ),
-    4096,
-  ),
-  subscriptions: list(record({ id, source: id, session, revision, worker: id }, ['worker']), 16384),
-});
-export const externalHistorySchema = record({
-  ...externalScope,
-  cursor: nat,
-  items: list(
-    record(
-      {
-        id,
-        source: id,
-        name: text(120),
-        description: text(512, 0),
-        kind: externalSlug,
-        provider: externalSlug,
-        deliveryId: text(256),
-        receivedAt: num(0, Number.MAX_SAFE_INTEGER),
-        content: longText(1),
-        state: choice('received', 'delivered', 'failed', 'partial'),
-        truncated: yes,
-        producer: run,
-        targets: list(
-          record({ session, worker: id, run, state: executionState, reason: text(128) }, [
-            'worker',
-            'run',
-            'state',
-            'reason',
-          ]),
-          16384,
-        ),
-      },
-      ['producer'],
+    subscriptions: list(record({ id, source: id, session, revision, worker: id }, ['worker']), 16384),
+  });
+export const externalRegistrySchema = registryView(false);
+export const externalRegistrySchema48 = registryView(true);
+const eventHistoryView = (expanded: boolean) =>
+  record({
+    ...externalScope,
+    cursor: nat,
+    items: list(
+      record(
+        {
+          id,
+          source: id,
+          name: text(120),
+          description: text(512, 0),
+          kind: externalSlug,
+          provider: externalSlug,
+          deliveryId: text(256),
+          receivedAt: num(0, Number.MAX_SAFE_INTEGER),
+          content: longText(1),
+          state: externalDelivery,
+          ...(expanded && { category: externalCategory }),
+          truncated: yes,
+          producer: run,
+          targets: list(
+            record({ session, worker: id, run, state: executionState, reason: text(128) }, [
+              'worker',
+              'run',
+              'state',
+              'reason',
+            ]),
+            16384,
+          ),
+        },
+        ['producer'],
+      ),
+      16,
     ),
-    16,
-  ),
-  next: { anyOf: [pos, { type: 'null' }] },
-});
+    next: { anyOf: [pos, { type: 'null' }] },
+  });
+export const externalHistorySchema = eventHistoryView(false);
+export const externalHistorySchema48 = eventHistoryView(true);
 export const externalReceiptSchema = record({ id, revision, duplicate: yes }, ['duplicate']);
 const externalCommand = (action: string, fields: Shape = {}, write = false, optional: string[] = []) => ({
   protocol: 'WB20',
@@ -2139,6 +2150,32 @@ export const catalogue47 = currentCatalogue.map((command) =>
       }
     : command,
 );
+// Filter before pagination. A non-null cursor can follow an empty scan
+// interval, even when no matching events have reached the first page yet.
+const eventFilter = {
+  query: text(256),
+  category: externalCategory,
+  source: id,
+  recipient: id,
+  state: externalDelivery,
+  progress: executionState,
+  since: amount,
+};
+export const catalogue48 = catalogue47.map((command) => {
+  if (command.action === 'externalEvents')
+    return externalCommand(
+      'externalEvents',
+      { after, filter: record(eventFilter, Object.keys(eventFilter)) },
+      false,
+      ['filter'],
+    );
+  if (command.action === 'externalSourceSave')
+    return {
+      ...command,
+      schema: { ...command.schema, properties: { ...command.schema.properties, adapter: externalAdapter48 } },
+    };
+  return command;
+});
 // WB 1.46 distinguishes terminal requests from the file used for routing.
 // Keep the step identity and all request schemas unchanged.
 export const workerThreadSchema46 = {
@@ -2150,7 +2187,7 @@ export const workerThreadSchema46 = {
 };
 // Each public wire version has a pinned command catalogue. Only these exact
 // keys can be negotiated, accepted or used for capability checks.
-export const latestWebVersion = '1.47.0';
+export const latestWebVersion = '1.48.0';
 export const protocolCatalogues = Object.freeze({
   '1.0.0': original,
   '1.1.0': second,
@@ -2199,10 +2236,11 @@ export const protocolCatalogues = Object.freeze({
   '1.44.0': catalogue44,
   '1.45.0': currentCatalogue,
   '1.46.0': currentCatalogue,
-  [latestWebVersion]: catalogue47,
+  '1.47.0': catalogue47,
+  [latestWebVersion]: catalogue48,
 });
-export const requestSchema = wire(latestWebVersion, catalogue47);
-export const ipcSchema = local(catalogue47);
+export const requestSchema = wire(latestWebVersion, catalogue48);
+export const ipcSchema = local(catalogue48);
 export const replySchema = {
   oneOf: [
     record({ ok: { const: true }, request: uuid, result: { type: 'object', maxProperties: 64 } }),

@@ -3,7 +3,7 @@ import type { WebhookDelivery } from '@omnioperator/pd-contracts/webhook-v1';
 import { fault, pending, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { externalRegistry, type ExternalRegistry } from '@omnioperator/wb-contracts';
-import type { Job, Source } from './external-records.js';
+import { sourceCategory, type Job, type Source } from './external-records.js';
 import type { Vault } from './connections.js';
 import { deliverEvent, excerpt, reportInputs, type Enqueue } from './external-delivery.js';
 import {
@@ -137,6 +137,7 @@ export function externalRuntime(
       visible.push({
         ...s,
         state,
+        category: sourceCategory(row),
         secretConfigured: !!slot,
         ...(endpoint && { endpoint }),
         ...(issue && { issue }),

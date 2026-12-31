@@ -16,13 +16,26 @@ export type Write = Extract<
 export const adapters: Record<Source['adapter'], [string, string]> = {
   hmac: ['网站 / 留言板', 'Website / guestbook'],
   github: ['GitHub Issue 和 PR', 'GitHub issues and PRs'],
+  gitee: ['Gitee Issue 和 PR', 'Gitee issues and PRs'],
   feishu: ['飞书消息', 'Feishu messages'],
   qq: ['QQ 机器人', 'QQ bot'],
   custom: ['自定义 Webhook', 'Custom webhook'],
   url: ['订阅网址', 'HTTPS feed'],
   agent: ['Worker 日报', 'Worker report'],
 };
+const relays = {
+  wechat: ['微信消息', 'WeChat'],
+  wecom: ['企业微信消息', 'WeCom'],
+  'bilibili.reply': ['B 站回复', 'Bilibili replies'],
+  'bilibili.message': ['B 站私信', 'Bilibili messages'],
+};
+export function channelName(s: Source) {
+  return s.adapter === 'custom' && Object.hasOwn(relays, s.kind)
+    ? relays[s.kind as keyof typeof relays]
+    : adapters[s.adapter];
+}
 export function SourceEditor({
+  expanded,
   source,
   en,
   directory,
@@ -31,6 +44,7 @@ export function SourceEditor({
   busy,
   error,
 }: {
+  expanded: boolean;
   source: Source | null;
   en: boolean;
   directory: SessionDirectory | undefined;
@@ -40,6 +54,10 @@ export function SourceEditor({
   error: string;
 }) {
   const [adapter, select] = useState<Source['adapter']>(source?.adapter ?? 'hmac');
+  const [relay, setRelay] = useState(
+    source?.adapter === 'custom' && Object.hasOwn(relays, source.kind) ? source.kind : '',
+  );
+  const community = adapter === 'github' || adapter === 'gitee';
   const [slug] = useState(() => source?.source ?? 'inbox-' + crypto.randomUUID().slice(0, 8));
   const active = adapter === 'agent' || adapter === 'url';
   const [period, setPeriod] = useState(
@@ -52,7 +70,7 @@ export function SourceEditor({
     const get = (k: string) => String(data.get(k) ?? '').trim();
     setIssue('');
     const provider = get('provider');
-    const kind = adapter === 'github' ? 'github' : get('kind');
+    const kind = community ? adapter : relay || get('kind');
     const secret = get('secret');
     if (!/^[a-z][a-z0-9_.-]{0,63}$/.test(kind) || !/^[a-z][a-z0-9_.-]{0,63}$/.test(provider)) {
       setIssue(en ? 'Use a lowercase identifier in advanced settings.' : '请在高级选项中使用小写英文标识。');
@@ -93,16 +111,44 @@ export function SourceEditor({
             onChange={(e) => {
               const value = e.target.value as Source['adapter'];
               select(value);
+              setRelay('');
               setPeriod(value === 'agent' ? 'daily' : value === 'url' ? 'interval' : 'manual');
             }}
           >
-            {Object.entries(adapters).map(([value, name]) => (
-              <option key={value} value={value}>
-                {name[en ? 1 : 0]}
-              </option>
-            ))}
+            {Object.entries(adapters)
+              .filter(([key]) => expanded || key !== 'gitee')
+              .map(([value, name]) => (
+                <option key={value} value={value}>
+                  {name[en ? 1 : 0]}
+                </option>
+              ))}
           </select>
         </label>
+        {expanded && adapter === 'custom' && (
+          <>
+            <label>
+              {en ? 'Relay format' : '转接类型'}
+              <select
+                autoComplete="off"
+                disabled={!!source}
+                value={relay}
+                onChange={(e) => setRelay(e.target.value)}
+              >
+                <option value="">{en ? 'Custom JSON' : '自定义 JSON'}</option>
+                {Object.entries(relays).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label[en ? 1 : 0]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <small>
+              {en
+                ? 'Your authorized relay sends signed JSON with a text field. This does not connect a platform account.'
+                : '由你授权的转接服务接收平台消息，再推送含 text 字段的签名 JSON。这里不会登录平台账号。'}
+            </small>
+          </>
+        )}
         <label>
           {en ? 'Name' : '名称'}
           <input
@@ -227,13 +273,17 @@ export function SourceEditor({
         ) : (
           <>
             <label>
-              {adapter === 'feishu'
-                ? 'Encrypt Key'
-                : adapter === 'qq'
-                  ? 'App Secret'
-                  : en
-                    ? 'Signing secret'
-                    : '签名密钥'}
+              {adapter === 'gitee'
+                ? en
+                  ? 'Gitee webhook password'
+                  : 'Gitee WebHook 密码'
+                : adapter === 'feishu'
+                  ? 'Encrypt Key'
+                  : adapter === 'qq'
+                    ? 'App Secret'
+                    : en
+                      ? 'Signing secret'
+                      : '签名密钥'}
               <input
                 autoComplete="off"
                 name="secret"
@@ -258,7 +308,7 @@ export function SourceEditor({
             </small>
           </>
         )}
-        <details key={adapter}>
+        <details key={adapter + relay}>
           <summary>{en ? 'Advanced' : '高级选项'}</summary>
           <label>
             {en ? 'Source ID' : '来源标识'}
@@ -269,8 +319,8 @@ export function SourceEditor({
             <input
               autoComplete="off"
               name="kind"
-              readOnly={!!source || adapter === 'github'}
-              defaultValue={source?.kind ?? (adapter === 'hmac' ? 'website' : adapter)}
+              readOnly={!!source || community || !!relay}
+              defaultValue={source?.kind ?? (relay || (adapter === 'hmac' ? 'website' : adapter))}
             />
           </label>
           <label hidden={active}>

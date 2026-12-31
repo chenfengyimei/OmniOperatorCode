@@ -2,7 +2,7 @@ import type { Conversation, ProductApproval, ProductRun, ProductProject } from '
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { workbenchRequest } from '@omnioperator/wb-contracts';
-import { readExternalEvents } from './external-delivery.js';
+import { readExternalEvents } from './external-history.js';
 import { sources, subscriptions, changeExternal } from './external-events.js';
 import {
   externalSnapshot,

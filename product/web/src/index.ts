@@ -38,8 +38,8 @@ import type {
 } from './generated.js';
 import origins from './provider-ids.json' with { type: 'json' };
 import {
-  externalRegistrySchema,
-  externalHistorySchema,
+  externalRegistrySchema48,
+  externalHistorySchema48,
   externalReceiptSchema,
   activitySchema,
   branchPageSchema,
@@ -49,7 +49,7 @@ import {
   buildDefaultsSchema,
   buildOptionsSchema45,
   type catalogue,
-  catalogue47,
+  catalogue48,
   latestWebVersion,
   sessionDirectorySchema,
   sessionDirectorySchema40,
@@ -222,8 +222,8 @@ export function envelope(raw: unknown) {
   if (!parse) throw Error('INVALID');
   return parse(raw);
 }
-export const externalRegistry = checker<ExternalRegistry>(externalRegistrySchema);
-export const externalHistory = checker<ExternalHistory>(externalHistorySchema);
+export const externalRegistry = checker<ExternalRegistry>(externalRegistrySchema48);
+export const externalHistory = checker<ExternalHistory>(externalHistorySchema48);
 export const externalReceipt = checker<ExternalReceipt>(externalReceiptSchema);
 const legacyDirectory = checker<SessionDirectory>(sessionDirectorySchema40);
 const activeDirectory = checker<SessionDirectory>(sessionDirectorySchema);
@@ -366,7 +366,7 @@ export function modelScope(value: unknown) {
     throw Error('INVALID');
   return result;
 }
-export const workbenchRequest = byAction<WorkbenchRequest>(catalogue47.filter(routed));
+export const workbenchRequest = byAction<WorkbenchRequest>(catalogue48.filter(routed));
 export const reply = checker<unknown>(replySchema);
 export function descriptions() {
   return structuredClone(protocolCatalogues[latestWebVersion]);

@@ -1,4 +1,4 @@
-import type { ProductInput, ProductProject, ProductRun } from '@omnioperator/pd-contracts';
+import type { ProductInput, ProductProject } from '@omnioperator/pd-contracts';
 import {
   snapshotWebhookDelivery,
   type WebhookDelivery,
@@ -6,11 +6,12 @@ import {
 } from '@omnioperator/pd-contracts/webhook-v1';
 import { fault, privateText, requireThat, safeText } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { externalHistory, type ExternalHistory } from '@omnioperator/wb-contracts';
-import type { Source, Subscription } from './external-records.js';
+import type { ExternalHistory } from '@omnioperator/wb-contracts';
+import { sourceCategory, type Source, type Subscription } from './external-records.js';
 import { routeKey, sourceRow, subscriptions, validateRecipient } from './external-events.js';
+import type { Stored } from './external-history.js';
+
 type Row = ExternalHistory['items'][number];
-type Stored = { item: Row; previous: number };
 export type Enqueue = (input: ProductInput, worker: boolean) => string;
 
 // Index references, not copies of message bodies. A new subscription starts
@@ -48,40 +49,6 @@ export function reportInputs(db: Journal, source: Source) {
       content: item.content,
       truncated: item.truncated,
     };
-  });
-}
-
-export function readExternalEvents(db: Journal, trust: number, after = 0, limit = 16) {
-  const items: Row[] = [];
-  let next = after || db.get<number>('external-head', String(trust)) || 0;
-  let bytes = 0;
-  while (next && items.length < limit) {
-    const { item, previous } = db.need<Stored>('external-page:' + trust, String(next));
-    requireThat(previous >= 0 && previous < next, 'REVIEW');
-    for (const target of item.targets) {
-      if (!target.run) continue;
-      const run = db.need<ProductRun>('run', target.run);
-      requireThat(
-        run.project === db.project &&
-          run.session === target.session &&
-          db.need<{ trust: number }>('binding', run.id).trust === trust,
-        'DENIED',
-      );
-      target.state = run.state;
-      if (run.reason && /^[A-Z_]{1,128}$/.test(run.reason)) target.reason = run.reason;
-    }
-    bytes += Buffer.byteLength(JSON.stringify(item));
-    if (items.length && bytes > 1024 * 1024) break;
-    items.push(item);
-    next = previous;
-  }
-  return externalHistory({
-    project: db.project,
-    trust,
-    generation: db.generation,
-    cursor: db.cursor(),
-    items,
-    next: next || null,
   });
 }
 
@@ -124,7 +91,9 @@ function contentOf(event: WebhookDelivery['event']) {
       typeof repo === 'string'
         ? [
             repo,
-            typeof event['number'] === 'number' ? '#' + event['number'] : undefined,
+            typeof event['number'] === 'number' || typeof event['number'] === 'string'
+              ? '#' + event['number']
+              : undefined,
             event['action'],
             event['sender'],
           ]
@@ -230,6 +199,7 @@ export function deliverEvent(
     const item: Row = {
       id,
       source: s.id,
+      category: sourceCategory(s),
       name: s.name,
       description: s.description,
       kind: d.kind,

@@ -139,67 +139,92 @@ export function createGitHubWebhookAdapter(options: { source: string; secret: st
       // Validate the provider header for protocol completeness, but never use
       // an unsigned value as durable event identity.
       header(headers, 'x-github-event');
-      const payload = parseJson(body);
-      requireThat(payload !== null && typeof payload === 'object' && !Array.isArray(payload), 'INVALID');
-      const record = payload as Record<string, WebhookJson>;
-      const repository = record['repository'];
-      const repoName =
-        repository && typeof repository === 'object' && !Array.isArray(repository)
-          ? (repository as Record<string, WebhookJson>)['full_name']
-          : undefined;
-      const issue = record['issue'] ?? record['pull_request'];
-      const issueRecord =
-        issue && typeof issue === 'object' && !Array.isArray(issue)
-          ? (issue as Record<string, WebhookJson>)
-          : undefined;
-      const comment = record['comment'];
-      const commentRecord =
-        comment && typeof comment === 'object' && !Array.isArray(comment)
-          ? (comment as Record<string, WebhookJson>)
-          : undefined;
-      const number = issueRecord?.['number'];
-      const title = issueRecord?.['title'];
-      // Comment hooks carry both the original issue and the new comment. The
-      // actionable text is the comment, so it must take precedence.
-      const bodyText = commentRecord?.['body'] ?? issueRecord?.['body'];
-      const sender = record['sender'];
-      const senderRecord =
-        sender && typeof sender === 'object' && !Array.isArray(sender)
-          ? (sender as Record<string, WebhookJson>)
-          : undefined;
-      const normalized = {
-        // GitHub signs the JSON body but not its event headers. Infer the
-        // common event names from signed fields to keep replay identity stable
-        // if an unsigned header is changed in transit.
-        name: commentRecord
-          ? 'issue_comment'
-          : record['pull_request']
-            ? 'pull_request'
-            : issueRecord
-              ? 'issues'
-              : 'github',
-        ...(typeof record['action'] === 'string' ? { action: record['action'] } : {}),
-        ...(typeof repoName === 'string' ? { repository: repoName } : {}),
-        ...(typeof number === 'number' ? { number } : {}),
-        ...(typeof title === 'string' ? { title } : {}),
-        ...(typeof bodyText === 'string' ? { body: bodyText } : {}),
-        ...(typeof senderRecord?.['login'] === 'string' ? { sender: senderRecord['login'] } : {}),
-      } satisfies WebhookJson;
-      return snapshotWebhookDelivery({
-        kind: 'github',
-        source: options.source,
-        // GitHub signs the body but not X-GitHub-Delivery. Use the body
-        // digest as the durable identity so changing that header cannot
-        // create a second run for the same signed event.
-        deliveryId: 'body-' + createHash('sha256').update(body).digest('hex'),
-        ...(typeof repoName === 'string' && typeof number === 'number'
-          ? { thread: `${repoName}#${number}` }
-          : {}),
-        event: normalized,
-        receivedAt: Date.now(),
-      });
+      return repositoryDelivery('github', options.source, body);
     },
   };
+}
+
+// Gitee's Webhook password mode sends a bearer token in X-Gitee-Token.
+// Terminate TLS at the trusted relay. Never persist the token or raw payload.
+export function createGiteeWebhookAdapter(options: { source: string; secret: string }): WebhookAdapter {
+  requireThat(typeof options.secret === 'string' && options.secret.trim().length >= 16, 'DENIED');
+  return {
+    verify({ headers, body }) {
+      const password = headers['x-gitee-token'];
+      requireThat(typeof password === 'string' && !password.includes(','), 'DENIED');
+      const token = Buffer.from(password);
+      const expected = Buffer.from(options.secret);
+      requireThat(token.length === expected.length && timingSafeEqual(token, expected), 'DENIED');
+      header(headers, 'x-gitee-event');
+      return repositoryDelivery('gitee', options.source, body);
+    },
+  };
+}
+
+function repositoryDelivery(kind: 'github' | 'gitee', source: string, body: Buffer) {
+  const payload = parseJson(body);
+  requireThat(payload !== null && typeof payload === 'object' && !Array.isArray(payload), 'INVALID');
+  const record = payload as Record<string, WebhookJson>;
+  const repository = record['repository'];
+  const repoName =
+    repository && typeof repository === 'object' && !Array.isArray(repository)
+      ? (repository as Record<string, WebhookJson>)['full_name']
+      : undefined;
+  const issue = record['issue'] ?? record['pull_request'];
+  const issueRecord =
+    issue && typeof issue === 'object' && !Array.isArray(issue)
+      ? (issue as Record<string, WebhookJson>)
+      : undefined;
+  const comment = record['comment'];
+  const commentRecord =
+    comment && typeof comment === 'object' && !Array.isArray(comment)
+      ? (comment as Record<string, WebhookJson>)
+      : undefined;
+  const rawNumber = issueRecord?.['number'] ?? (kind === 'gitee' ? record['number'] : undefined);
+  const number =
+    kind === 'gitee' && typeof rawNumber === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(rawNumber)
+      ? rawNumber
+      : typeof rawNumber === 'number'
+        ? rawNumber
+        : undefined;
+  const title = issueRecord?.['title'];
+  // Comment hooks carry both the original issue and the new comment. The
+  // actionable text is the comment, so it must take precedence.
+  const bodyText = commentRecord?.['body'] ?? issueRecord?.['body'];
+  const sender = record['sender'];
+  const senderRecord =
+    sender && typeof sender === 'object' && !Array.isArray(sender)
+      ? (sender as Record<string, WebhookJson>)
+      : undefined;
+  const normalized = {
+    // GitHub signs the JSON body but not its event headers. Infer the
+    // common event names from signed fields to keep replay identity stable
+    // if an unsigned header is changed in transit.
+    name: commentRecord
+      ? 'issue_comment'
+      : record['pull_request']
+        ? 'pull_request'
+        : issueRecord
+          ? 'issues'
+          : kind,
+    ...(typeof record['action'] === 'string' ? { action: record['action'] } : {}),
+    ...(typeof repoName === 'string' ? { repository: repoName } : {}),
+    ...(number !== undefined ? { number } : {}),
+    ...(typeof title === 'string' ? { title } : {}),
+    ...(typeof bodyText === 'string' ? { body: bodyText } : {}),
+    ...(typeof senderRecord?.['login'] === 'string' ? { sender: senderRecord['login'] } : {}),
+  } satisfies WebhookJson;
+  return snapshotWebhookDelivery({
+    kind,
+    source,
+    // GitHub signs the body but not X-GitHub-Delivery. Use the body
+    // digest as the durable identity so changing that header cannot
+    // create a second run for the same signed event.
+    deliveryId: 'body-' + createHash('sha256').update(body).digest('hex'),
+    ...(typeof repoName === 'string' && number !== undefined ? { thread: `${repoName}#${number}` } : {}),
+    event: normalized,
+    receivedAt: Date.now(),
+  });
 }
 
 export async function readBody(request: IncomingMessage, max: number) {

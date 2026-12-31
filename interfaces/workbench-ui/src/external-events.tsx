@@ -1,17 +1,22 @@
-import type {
-  ExternalRegistry,
-  ExternalHistory,
-  ExternalReceipt,
-  SessionDirectory,
-} from '@omnioperator/wb-contracts';
-import { useEffect, useRef, useState } from 'react';
+import type { ExternalRegistry, ExternalReceipt, SessionDirectory } from '@omnioperator/wb-contracts';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { NotSent, type Project, type Request } from './channel.js';
 import { useHost } from './host.js';
 import { bindWrite, recoverIntent } from './intent.js';
-import { type Source, type Write, adapters, SourceEditor } from './external-source-editor.js';
+import { type Source, type Write, channelName, SourceEditor } from './external-source-editor.js';
+import {
+  CategoryTabs,
+  CategoryMark,
+  categoryOf,
+  type Category,
+  SearchInput,
+  status,
+} from './external-filters.js';
+import { EventInbox } from './external-inbox.js';
 import { Confirm, describe, Icon } from './ui.js';
 
 type Props = {
+  expanded: boolean;
   request: Request;
   project: Project;
   generation: number;
@@ -23,33 +28,8 @@ type Props = {
   cursor: number;
   openChat: (id: string, worker?: string) => void;
 };
-const states: Record<string, [string, string]> = {
-  active: ['已启用', 'Active'],
-  paused: ['已暂停', 'Paused'],
-  received: ['未订阅', 'No subscribers'],
-  delivered: ['已投递', 'Delivered'],
-  partial: ['部分投递', 'Partial'],
-  failed: ['失败', 'Failed'],
-  queued: ['排队中', 'Queued'],
-  approval: ['等待授权', 'Approval required'],
-  running: ['运行中', 'Running'],
-  completed: ['已完成', 'Completed'],
-  cancelled: ['已取消', 'Cancelled'],
-  review: ['待核查', 'Under review'],
-  SECRET_REQUIRED: ['待配置密钥', 'Secret required'],
-  LISTENER_UNAVAILABLE: ['本机监听不可用', 'Local listener offline'],
-  READING: ['正在读取', 'Reading'],
-  ACTIVATION_REQUIRED: ['待启用', 'Ready to enable'],
-  INTERRUPTED: ['读取中断', 'Interrupted'],
-  DENIED: ['无访问权限', 'Access denied'],
-  UNAVAILABLE: ['服务不可用', 'Unavailable'],
-  CONFLICT: ['状态已变更', 'State changed'],
-  BUDGET: ['超出预算', 'Budget exceeded'],
-};
-function status(value: string, en: boolean) {
-  return states[value]?.[en ? 1 : 0] ?? value;
-}
 export function ExternalEvents({
+  expanded,
   request,
   project,
   generation,
@@ -63,20 +43,22 @@ export function ExternalEvents({
 }: Props) {
   const { writeText } = useHost();
   const [registry, setRegistry] = useState<ExternalRegistry>();
-  const [history, setHistory] = useState<ExternalHistory>();
-  const [page, setPage] = useState([0]);
+  const [sourceLimit, showSources] = useState(16);
+  const [opened, expand] = useState('');
+  const [focus, setFocus] = useState('');
   const [error, setError] = useState('');
   const [readError, setReadError] = useState('');
   const [editing, edit] = useState<Source | null>();
   const [tab, select] = useState<'sources' | 'inbox'>('sources');
+  const [sourceQuery, searchSources] = useState('');
+  const [sourceCategory, filterSourceCategory] = useState<'all' | Category>('all');
+  const [sourceState, filterSourceState] = useState('all');
   const [pending, setPending] = useState(false);
   const [copied, copy] = useState('');
   const [revision, reload] = useState(0);
   const [selected, choose] = useState<Record<string, string>>({});
   const busy = useRef(false);
   const [unknown, hold] = useState<{ action: string; key: string; binding: ReturnType<typeof bindWrite> }>();
-  const after = page.at(-1) ?? 0;
-  const next = history?.next;
   const { id, trust } = project;
   const update = () => {
     reload((n) => n + 1);
@@ -86,24 +68,18 @@ export function ExternalEvents({
   // biome-ignore lint/correctness/useExhaustiveDependencies: refresh on host notifications and explicit reload
   useEffect(() => {
     const ctrl = new AbortController();
-    void Promise.all([
-      request<ExternalRegistry>({ action: 'externalSources' }, ctrl.signal),
-      request<ExternalHistory>({ action: 'externalEvents', after }, ctrl.signal),
-    ])
-      .then(([r, h]) => {
+    void request<ExternalRegistry>({ action: 'externalSources' }, ctrl.signal)
+      .then((r) => {
         if (ctrl.signal.aborted) return;
-        for (const value of [r, h])
-          if (value.project !== id || value.trust !== trust || value.generation !== generation)
-            throw Error('CONFLICT');
+        if (r.project !== id || r.trust !== trust || r.generation !== generation) throw Error('CONFLICT');
         setRegistry(r);
-        setHistory(h);
         setReadError('');
       })
       .catch((e) => {
         if (!ctrl.signal.aborted) setReadError(describe(e, en));
       });
     return () => ctrl.abort();
-  }, [request, id, trust, generation, epoch, revision, cursor, after, en]);
+  }, [request, id, trust, generation, epoch, revision, cursor, en]);
   async function recover(item: NonNullable<typeof unknown>) {
     const receipt = await recoverIntent(request, item, item.binding).catch(() => undefined);
     if (receipt?.state === 'accepted') {
@@ -130,6 +106,14 @@ export function ExternalEvents({
     try {
       const result = await request<ExternalReceipt>(command);
       if (!result.id || !result.revision) throw Error('REVIEW');
+      if (command.action === 'externalSourceSave' && !command.id) {
+        expand(result.id);
+        filterSourceCategory('all');
+        filterSourceState('all');
+        searchSources((registry?.sources.length ?? 0) >= 16 ? command.source : '');
+        showSources(16);
+        select('sources');
+      }
       update();
       return true;
     } catch (e) {
@@ -144,7 +128,35 @@ export function ExternalEvents({
     }
   }
   const blocked = pending || !!unknown;
-  const sources = registry?.sources ?? [];
+  const sources = useMemo(() => registry?.sources ?? [], [registry]);
+  const { visibleSources, counts } = useMemo(() => {
+    const query = sourceQuery.trim().toLowerCase();
+    const subscribed = new Set(registry?.subscriptions.map((s) => s.source));
+    const counts = new Map<string, number>();
+    const visibleSources = sources.filter((s) => {
+      if (
+        query &&
+        ![s.name, s.source, s.description, s.task, s.kind, s.adapter, s.id, ...channelName(s)].some((v) =>
+          v?.toLowerCase().includes(query),
+        )
+      )
+        return false;
+      if (
+        sourceState === 'subscribed'
+          ? !subscribed.has(s.id)
+          : sourceState === 'none'
+            ? subscribed.has(s.id)
+            : sourceState === 'attention'
+              ? !s.issue
+              : sourceState !== 'all' && s.state !== sourceState
+      )
+        return false;
+      const category = categoryOf(s);
+      for (const key of [category, 'all']) counts.set(key, (counts.get(key) ?? 0) + 1);
+      return sourceCategory === 'all' || category === sourceCategory;
+    });
+    return { visibleSources, counts };
+  }, [sourceQuery, sourceCategory, sourceState, registry, sources]);
   const targets = [
     ...(directory?.sessions ?? [])
       .filter((c) => c.state === 'open' && c.family !== 'direct')
@@ -204,9 +216,15 @@ export function ExternalEvents({
       </header>
       <div className="external-tabs">
         {(['sources', 'inbox'] as const).map((k) => (
-          <button type="button" key={k} aria-pressed={tab === k} onClick={() => select(k)}>
+          <button
+            type="button"
+            key={k}
+            aria-pressed={tab === k}
+            aria-label={k === 'sources' ? (en ? 'Sources' : '信息源') : en ? 'Event inbox' : '接收记录'}
+            onClick={() => select(k)}
+          >
             {k === 'sources' ? (en ? 'Sources' : '信息源') : en ? 'Event inbox' : '接收记录'}
-            {k === 'sources' && <small>{sources.length}</small>}
+            {k === 'sources' && <small aria-hidden="true">{sources.length}</small>}
           </button>
         ))}
       </div>
@@ -229,6 +247,7 @@ export function ExternalEvents({
       )}
       {editing !== undefined && (
         <SourceEditor
+          expanded={expanded}
           en={en}
           directory={directory}
           source={editing}
@@ -241,6 +260,46 @@ export function ExternalEvents({
       {!registry && !readError && <p role="status">{en ? 'Loading…' : '正在读取…'}</p>}
       {tab === 'sources' && registry && (
         <div className="external-source-list">
+          {!!sources.length && (
+            <>
+              <section className="external-filter-bar" aria-label={en ? 'Filter sources' : '筛选信息源'}>
+                <SearchInput
+                  label={en ? 'Search sources' : '搜索信息源'}
+                  placeholder={en ? 'Search names, channels or tasks' : '搜索名称、渠道、标识或任务'}
+                  value={sourceQuery}
+                  change={(v) => {
+                    searchSources(v);
+                    showSources(16);
+                  }}
+                />
+                <select
+                  autoComplete="off"
+                  value={sourceState}
+                  aria-label={en ? 'Source status' : '信息源状态'}
+                  onChange={(e) => {
+                    filterSourceState(e.target.value);
+                    showSources(16);
+                  }}
+                >
+                  <option value="all">{en ? 'All statuses' : '全部状态'}</option>
+                  <option value="active">{status('active', en)}</option>
+                  <option value="paused">{status('paused', en)}</option>
+                  <option value="attention">{en ? 'Needs attention' : '需处理'}</option>
+                  <option value="subscribed">{en ? 'With subscribers' : '有订阅'}</option>
+                  <option value="none">{en ? 'No subscribers' : '无人订阅'}</option>
+                </select>
+              </section>
+              <CategoryTabs
+                value={sourceCategory}
+                onChange={(v) => {
+                  filterSourceCategory(v);
+                  showSources(16);
+                }}
+                en={en}
+                counts={counts}
+              />
+            </>
+          )}
           {!sources.length && (
             <section className="external-empty">
               <Icon name="bell" size={26} />
@@ -255,11 +314,18 @@ export function ExternalEvents({
               </button>
             </section>
           )}
-          {sources.map((s) => {
+          {!!sources.length && !visibleSources.length && (
+            <p className="external-empty external-empty-inline">
+              {en ? 'No sources match these filters.' : '没有符合筛选条件的信息源。'}
+            </p>
+          )}
+          {visibleSources.slice(0, sourceLimit).map((s) => {
             const { endpoint, producer } = s;
             const subs = subscribers.get(s.id) ?? [];
+            const compact = visibleSources.length > 5;
+            const open = !compact || opened === s.id;
             const excluded = new Set([s.worker, s.producer, ...subs.flatMap((r) => [r.worker, r.session])]);
-            const options = targets.filter((t) => !excluded.has(t.id));
+            const options = open ? targets.filter((t) => !excluded.has(t.id)) : [];
             const target =
               options.find((t) => t.id === selected[s.id]) ??
               options.find((t) => t.id === session) ??
@@ -267,12 +333,17 @@ export function ExternalEvents({
             const automatic = s.adapter === 'agent' || s.adapter === 'url';
             const inputs = producer ? reportFeeds.get(producer) : undefined;
             return (
-              <article className="settings-card external-source-card" key={s.id}>
+              <article
+                className={'settings-card external-source-card' + (compact ? ' external-compact' : '')}
+                key={s.id}
+              >
                 <div className="external-card-head">
-                  <div>
+                  <CategoryMark category={categoryOf(s)} />
+                  <div className="external-heading">
                     <h3>{s.name}</h3>
                     <small>
-                      {adapters[s.adapter][en ? 1 : 0]} · {s.source}
+                      {channelName(s)[en ? 1 : 0]} · {s.source}
+                      {compact && ' · ' + subs.length + (en ? ' subscribed' : ' 个订阅')}
                       {s.schedule &&
                         ' · ' +
                           s.schedule.replace('every:', en ? 'Every ' : '间隔 ') +
@@ -282,239 +353,246 @@ export function ExternalEvents({
                   <span className={'external-state ' + (s.issue ? 'failed' : s.state)}>
                     {status(s.issue ?? s.state, en)}
                   </span>
-                </div>
-                {s.description && <p>{s.description}</p>}
-                {s.task && <p className="external-task">{s.task}</p>}
-                {s.producer && !s.worker && (
-                  <p className="muted">
-                    {inputs?.length
-                      ? (en ? 'Report inputs · ' : '日报来源 · ') + inputs.join(en ? ', ' : '、')
-                      : en
-                        ? 'Subscribe this report Worker on another source to include its messages.'
-                        : '在其他信息源中订阅此日报 Worker，即可汇总收到的消息。'}
-                  </p>
-                )}
-                {endpoint && (
-                  <div className="external-address">
-                    <code>{s.endpoint}</code>
+                  {expanded && (
                     <button
                       type="button"
-                      onClick={() =>
-                        void writeText(endpoint)
-                          .then(() => copy(s.id))
-                          .catch(() => setError(en ? 'Copy failed' : '复制失败'))
-                      }
+                      onClick={() => {
+                        setFocus(s.id);
+                        select('inbox');
+                      }}
                     >
-                      {copied === s.id ? (en ? 'Copied' : '已复制') : en ? 'Copy URL' : '复制地址'}
-                    </button>
-                  </div>
-                )}
-                {s.url && <p>{s.url}</p>}
-                {producer && (
-                  <button type="button" onClick={() => openChat(producer, s.worker)}>
-                    {en ? 'Open Worker' : '查看 Worker'} {s.lastState && ' · ' + status(s.lastState, en)}
-                  </button>
-                )}
-                {s.nextAt && (
-                  <p>
-                    {en ? 'Next run · ' : '下次运行 · '}
-                    {new Date(s.nextAt).toLocaleString()}
-                  </p>
-                )}
-                <div className="external-card-actions">
-                  {automatic && (
-                    <button
-                      type="button"
-                      className="outline"
-                      disabled={
-                        blocked ||
-                        s.state !== 'active' ||
-                        s.issue === 'READING' ||
-                        ['queued', 'running', 'approval'].includes(s.lastState ?? '')
-                      }
-                      onClick={() =>
-                        void write({
-                          action: 'externalRun',
-                          id: s.id,
-                          revision: s.revision,
-                          key: crypto.randomUUID(),
-                        })
-                      }
-                    >
-                      {en ? 'Run now' : '立即运行'}
+                      <Icon name="history" size={14} />
+                      {en ? 'View events' : '查看记录'}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    disabled={blocked}
-                    onClick={() => {
-                      setError('');
-                      edit(s);
-                    }}
-                  >
-                    {en ? 'Edit' : '编辑'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={blocked}
-                    onClick={() =>
-                      void write({
-                        action: 'externalSourceChange',
-                        id: s.id,
-                        revision: s.revision,
-                        state: s.state === 'active' ? 'pause' : 'resume',
-                        key: crypto.randomUUID(),
-                      })
-                    }
-                  >
-                    {s.state === 'active'
-                      ? en
-                        ? 'Pause'
-                        : '暂停'
-                      : s.issue === 'ACTIVATION_REQUIRED'
-                        ? en
-                          ? 'Enable'
-                          : '启用'
-                        : en
-                          ? 'Resume'
-                          : '恢复'}
-                  </button>
-                  <Confirm
-                    disabled={blocked}
-                    label={en ? 'Delete' : '删除'}
-                    title={en ? 'Delete source?' : '删除信息源？'}
-                    run={async () => {
-                      await write({
-                        action: 'externalSourceChange',
-                        id: s.id,
-                        revision: s.revision,
-                        state: 'delete',
-                        key: crypto.randomUUID(),
-                      });
-                    }}
-                  >
-                    <p>
-                      {s.name} ·{' '}
-                      {en
-                        ? 'Subscriptions will stop. Past deliveries will remain.'
-                        : '将停止接收并取消所有订阅，历史记录会保留。'}
-                    </p>
-                  </Confirm>
-                </div>
-                <div className="external-recipients">
-                  <b>
-                    {en ? 'Subscribers' : '订阅会话'} · {subs.length}
-                  </b>
-                  {subs.map((row) => (
+                  {compact && (
                     <button
                       type="button"
-                      disabled={blocked}
-                      key={row.id}
-                      title={en ? 'Unsubscribe' : '取消订阅'}
-                      onClick={() =>
-                        void write({
-                          action: 'externalUnsubscribe',
-                          key: crypto.randomUUID(),
-                          source: s.id,
-                          session: row.session,
-                          revision: row.revision,
-                        })
-                      }
+                      className="external-toggle"
+                      aria-expanded={open}
+                      onClick={() => expand(open ? '' : s.id)}
                     >
-                      <span>{title(row.worker ?? row.session)}</span>
-                      <span aria-hidden>×</span>
+                      {open ? (en ? 'Collapse' : '收起') : en ? 'Manage' : '管理'}{' '}
+                      <Icon name={open ? 'up' : 'down'} size={14} />
                     </button>
-                  ))}
-                  {target ? (
-                    <div className="external-pair">
-                      <select
-                        autoComplete="off"
-                        aria-label={en ? 'Recipient' : '选择会话'}
-                        value={target.id}
-                        onChange={(e) => choose({ ...selected, [s.id]: e.target.value })}
-                      >
-                        {options.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.label} · {t.id.slice(0, 6)}
-                          </option>
-                        ))}
-                      </select>
+                  )}
+                </div>
+                {open && (
+                  <>
+                    {s.description && <p>{s.description}</p>}
+                    {s.task && <p className="external-task">{s.task}</p>}
+                    {s.producer && !s.worker && (
+                      <p className="muted">
+                        {inputs?.length
+                          ? (en ? 'Report inputs · ' : '日报来源 · ') + inputs.join(en ? ', ' : '、')
+                          : en
+                            ? 'Subscribe this report Worker on another source to include its messages.'
+                            : '在其他信息源中订阅此日报 Worker，即可汇总收到的消息。'}
+                      </p>
+                    )}
+                    {endpoint && (
+                      <div className="external-address">
+                        <code>{s.endpoint}</code>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void writeText(endpoint)
+                              .then(() => copy(s.id))
+                              .catch(() => setError(en ? 'Copy failed' : '复制失败'))
+                          }
+                        >
+                          {copied === s.id ? (en ? 'Copied' : '已复制') : en ? 'Copy URL' : '复制地址'}
+                        </button>
+                      </div>
+                    )}
+                    {s.url && <p>{s.url}</p>}
+                    {producer && (
+                      <button type="button" onClick={() => openChat(producer, s.worker)}>
+                        {en ? 'Open Worker' : '查看 Worker'} {s.lastState && ' · ' + status(s.lastState, en)}
+                      </button>
+                    )}
+                    {s.nextAt && (
+                      <p>
+                        {en ? 'Next run · ' : '下次运行 · '}
+                        {new Date(s.nextAt).toLocaleString()}
+                      </p>
+                    )}
+                    <div className="external-card-actions">
+                      {automatic && (
+                        <button
+                          type="button"
+                          className="outline"
+                          disabled={
+                            blocked ||
+                            s.state !== 'active' ||
+                            s.issue === 'READING' ||
+                            ['queued', 'running', 'approval'].includes(s.lastState ?? '')
+                          }
+                          onClick={() =>
+                            void write({
+                              action: 'externalRun',
+                              id: s.id,
+                              revision: s.revision,
+                              key: crypto.randomUUID(),
+                            })
+                          }
+                        >
+                          {en ? 'Run now' : '立即运行'}
+                        </button>
+                      )}
                       <button
-                        className="outline"
-                        disabled={blocked}
                         type="button"
+                        disabled={blocked}
+                        onClick={() => {
+                          setError('');
+                          edit(s);
+                        }}
+                      >
+                        {en ? 'Edit' : '编辑'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={blocked}
                         onClick={() =>
                           void write({
-                            action: 'externalSubscribe',
-                            source: s.id,
-                            session: target.id,
-                            revision: 0,
+                            action: 'externalSourceChange',
+                            id: s.id,
+                            revision: s.revision,
+                            state: s.state === 'active' ? 'pause' : 'resume',
                             key: crypto.randomUUID(),
                           })
                         }
                       >
-                        {en ? 'Subscribe' : '订阅'}
+                        {s.state === 'active'
+                          ? en
+                            ? 'Pause'
+                            : '暂停'
+                          : s.issue === 'ACTIVATION_REQUIRED'
+                            ? en
+                              ? 'Enable'
+                              : '启用'
+                            : en
+                              ? 'Resume'
+                              : '恢复'}
                       </button>
+                      <Confirm
+                        disabled={blocked}
+                        label={en ? 'Delete' : '删除'}
+                        title={en ? 'Delete source?' : '删除信息源？'}
+                        run={async () => {
+                          await write({
+                            action: 'externalSourceChange',
+                            id: s.id,
+                            revision: s.revision,
+                            state: 'delete',
+                            key: crypto.randomUUID(),
+                          });
+                        }}
+                      >
+                        <p>
+                          {s.name} ·{' '}
+                          {en
+                            ? 'Subscriptions will stop. Past deliveries will remain.'
+                            : '将停止接收并取消所有订阅，历史记录会保留。'}
+                        </p>
+                      </Confirm>
                     </div>
-                  ) : (
-                    !subs.length && (
-                      <small>{en ? 'Start a Super conversation first.' : '请先创建一个 Super 会话。'}</small>
-                    )
-                  )}
-                </div>
+                    <div className="external-recipients">
+                      <b>
+                        {en ? 'Subscribers' : '订阅会话'} · {subs.length}
+                      </b>
+                      {subs.map((row) => (
+                        <button
+                          type="button"
+                          disabled={blocked}
+                          key={row.id}
+                          title={en ? 'Unsubscribe' : '取消订阅'}
+                          onClick={() =>
+                            void write({
+                              action: 'externalUnsubscribe',
+                              key: crypto.randomUUID(),
+                              source: s.id,
+                              session: row.session,
+                              revision: row.revision,
+                            })
+                          }
+                        >
+                          <span>{title(row.worker ?? row.session)}</span>
+                          <span aria-hidden>×</span>
+                        </button>
+                      ))}
+                      {target ? (
+                        <div className="external-pair">
+                          <select
+                            autoComplete="off"
+                            aria-label={en ? 'Recipient' : '选择会话'}
+                            value={target.id}
+                            onChange={(e) => choose({ ...selected, [s.id]: e.target.value })}
+                          >
+                            {options.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.label} · {t.id.slice(0, 6)}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            className="outline"
+                            disabled={blocked}
+                            type="button"
+                            onClick={() =>
+                              void write({
+                                action: 'externalSubscribe',
+                                source: s.id,
+                                session: target.id,
+                                revision: 0,
+                                key: crypto.randomUUID(),
+                              })
+                            }
+                          >
+                            {en ? 'Subscribe' : '订阅'}
+                          </button>
+                        </div>
+                      ) : (
+                        !subs.length && (
+                          <small>
+                            {en ? 'Start a Super conversation first.' : '请先创建一个 Super 会话。'}
+                          </small>
+                        )
+                      )}
+                    </div>
+                  </>
+                )}
               </article>
             );
           })}
+          {visibleSources.length > sourceLimit && (
+            <button
+              type="button"
+              className="outline external-more"
+              onClick={() => showSources((n) => n + 16)}
+            >
+              {en ? 'More sources' : '更多信息源'} · {sourceLimit} / {visibleSources.length}
+            </button>
+          )}
         </div>
       )}
-      {tab === 'inbox' && history && (
-        <div className="external-event-list">
-          {!history.items.length && (
-            <p className="external-empty">{en ? 'No incoming events yet.' : '还没有收到事件。'}</p>
-          )}
-          {history.items.map((row) => (
-            <article className="settings-card external-event-card" key={row.id}>
-              <div className="external-card-head">
-                <div>
-                  <h3>{row.name}</h3>
-                  <small>
-                    {row.provider} · {new Date(row.receivedAt).toLocaleString()}
-                  </small>
-                </div>
-                <span className={'external-state ' + row.state}>{status(row.state, en)}</span>
-              </div>
-              {row.description && <p>{row.description}</p>}
-              <p className="text">{row.content}</p>
-              {row.truncated && <small>{en ? 'Excerpt' : '仅展示摘录'}</small>}
-              <div className="external-card-actions">
-                {row.targets.map((t) => (
-                  <button
-                    key={t.session}
-                    type="button"
-                    className="outline"
-                    onClick={() => openChat(t.session, t.worker)}
-                  >
-                    <span>{title(t.worker ?? t.session)}</span> ·{' '}
-                    {status(t.state ?? t.reason ?? 'failed', en)}
-                    {t.state && t.reason ? ' · ' + t.reason : ''}
-                  </button>
-                ))}
-              </div>
-            </article>
-          ))}
-          <div className="wrap">
-            {page.length > 1 && (
-              <button type="button" onClick={() => setPage(page.slice(0, -1))}>
-                {en ? 'Newer' : '上一页'}
-              </button>
-            )}
-            {next && (
-              <button type="button" onClick={() => setPage([...page, next])}>
-                {en ? 'Older' : '下一页'}
-              </button>
-            )}
-          </div>
-        </div>
+      {tab === 'inbox' && (
+        <EventInbox
+          request={request}
+          project={project}
+          epoch={epoch}
+          revision={revision}
+          generation={generation}
+          cursor={cursor}
+          expanded={expanded}
+          en={en}
+          sources={sources}
+          targets={targets}
+          label={title}
+          openChat={openChat}
+          focus={focus}
+          onFocusChange={setFocus}
+        />
       )}
     </div>
   );

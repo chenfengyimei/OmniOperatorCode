@@ -53,12 +53,22 @@ function legacyInput(row: { input: string }) {
 function projection(body: WebCommand, value: unknown, minor: number) {
   const fileLimit = minor >= 39 ? candidateFileLimit : minor === 38 ? 1024 : 128;
   switch (body.action) {
-    case 'externalSources':
-      return externalRegistry(value);
+    case 'externalSources': {
+      const registry = externalRegistry(value);
+      if (minor >= 48) return registry;
+      // Pre-1.48 clients can inspect a Gitee route as a custom callback.
+      // Adapter identity is immutable, so they cannot change its verifier.
+      return {
+        ...registry,
+        sources: registry.sources.map(({ category: _, ...s }) =>
+          s.adapter === 'gitee' ? { ...s, adapter: 'custom' } : s,
+        ),
+      };
+    }
     case 'externalEvents': {
       const page = externalHistory(value);
       ensure(!body.after || page.next === null || page.next < body.after, 'CONFLICT');
-      return page;
+      return minor >= 48 ? page : { ...page, items: page.items.map(({ category: _, ...row }) => row) };
     }
     case 'externalSourceSave':
     case 'externalSourceChange':

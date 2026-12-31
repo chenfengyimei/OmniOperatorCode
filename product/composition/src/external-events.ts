@@ -137,7 +137,7 @@ function save(db: Journal, p: ProductProject, b: Save, agent: boolean, slot?: st
   const trust = p.revision;
   for (const v of [b.name, b.kind, b.source, b.path, b.description, b.task, b.url])
     if (v !== undefined && v !== '') cleanText(v);
-  requireThat(b.adapter !== 'github' || b.kind === 'github', 'INVALID');
+  requireThat(!['github', 'gitee'].includes(b.adapter) || b.kind === b.adapter, 'INVALID');
   requireThat(
     !old || (old.adapter === b.adapter && old.kind === b.kind && old.source === b.source),
     'CONFLICT',

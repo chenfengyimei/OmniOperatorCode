@@ -1617,3 +1617,12 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 
 - afd40e49 的 [三平台检查](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52889284736) 中 macOS、Linux 通过，Windows 旧授信准备测试在 14.6 秒后报 UNAVAILABLE。该测试只在首次请求中扫描临时目录。[同版 Windows 原生专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52889390082) 通过，未覆盖这一故障。
 - macOS ARM64、Node 24.16.0、pnpm 11.25.0、Chromium 149。web:build 后复跑 Web setup、window 与 product api、paths、integration、recovery 共 57 通过、1 个 Windows 专属案例跳过。windows-transport.test.mjs、web:setup、架构、格式和 lint 通过。Windows 的新增断言区分根目录冷启动与现有辅助进程的文件读取。迟到回执、专用安装包和真机启动单列。
+
+## O10-AO 外部事件分类和历史检索
+
+2026-12-31，macOS ARM64、Node 24.16.0、pnpm 11.25.0、Chromium 149。基于 79dd5cdd，暂存源码和测试差异 SHA-256 为 `5eb7eb0c94260f1e25a32bf6d6b0053bec6978501c10dac47b3346991f639f6c`。见 [ADR-438](../decisions/README.md#adr-438-外部事件检索与社区回调)。
+
+- 改动前回环 HTTP 和浏览器用例通过，截图中 Worker 日报被错分为网站。改后用 202 个信息源、150 条后续事件复验新增、订阅、处理进度、历史搜索和窄屏，跨连续空页找到删除来源前无人订阅的留言。日报 Worker 输入和 Super 总结由本机脚本模型生成，核对 7 次调用，新增无订阅消息不产生模型调用。
+- 10 项宿主回归通过。301 条历史检索分三次完成，核对订阅前事件、部分投递、同一接收者状态、重启去重、Gitee 密码拒绝与 Issue、PR、评论正文。旧版投影不返回新字段。复跑项目计量 12 项和离线 Worker 48 步，两种费率分别累计 1,152,960 Token。
+- 首轮架构检查发现分类函数和收件类型相互导入，已移至记录定义。并行构建期间入口测试判定构建过旧，单独重建后再跑 Web 和产品 Webhook 22 个测试文件，434 通过、1 个 Windows 专项跳过。generate、check:protocols、契约 253 项、check:web、web:smoke、test:web-arcs（1 通过、4 未选）、架构、格式、lint、范围清单、文档和 Wiki 检查通过。
+- 未连接真实平台、外部模型或公开回调，没有执行远端 PR 操作。自定义 HMAC 转接仍需平台授权及对应服务。尚未核验三端安装包。
