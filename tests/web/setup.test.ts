@@ -14,6 +14,7 @@ import { Worker } from 'node:worker_threads';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { projectHost } from '@omnioperator/product-host';
 import { connect } from '@omnioperator/product-sdk';
+import { projectModel } from '@omnioperator/product-sdk/model-v1';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { openJournal } from '@omnioperator/product-store';
 import type {
@@ -49,6 +50,47 @@ const local = () =>
     revision: 0,
   }) as const;
 const sha = (data: string) => createHash('sha256').update(data).digest('hex');
+
+test('project allowances default to unlimited, remain independent and survive model changes and restart', () =>
+  lab(async ({ root, p, client, stop }) => {
+    const call = await open(root, p.id, p.info.revision);
+    await call(local());
+    const free = { tokens: 0, cost: 0, rate: 1000000 };
+    const scope = { action: 'modelScope' } as const;
+    const check = async (limits: typeof free) => {
+      expect((await call<ModelScope>(scope)).model).toMatchObject(limits);
+      for (const command of [{ action: 'usage' }, { action: 'snapshot', after: 0, watermark: 0 }] as const)
+        expect(await call(command)).toMatchObject({ model: { tokens: limits.tokens, cost: limits.cost } });
+      expect(await projectModel(client, p, root)).toMatchObject(limits);
+      if (!limits.tokens || !limits.cost)
+        await expect(client.call('model.get', { project: p.id })).rejects.toThrow('VERSION');
+    };
+    await check(free);
+    let previous = free;
+    for (const next of [
+      free,
+      { ...free, tokens: 1000000 },
+      { ...free, cost: 1000000 },
+      { ...free, tokens: 1000000, cost: 1000000 },
+      free,
+    ]) {
+      const change = { action: 'setBudget', key: randomUUID(), revision: 1, previous, ...next } as const;
+      await call(change);
+      if (previous !== next) await expect(call({ ...change, key: randomUUID() })).rejects.toThrow('CONFLICT');
+      await check(next);
+      previous = next;
+    }
+    await call({ ...local(), revision: 1, model: 'second', name: 'Second' });
+    await check(free);
+    await stop();
+    const daemon = await startDaemon(root);
+    try {
+      const reopened = await open(root, p.id, p.info.revision);
+      expect(await reopened(scope)).toMatchObject({ model: { ...free, model: 'second' } });
+    } finally {
+      await daemon.close();
+    }
+  }));
 
 test('first accepted web message binds a family across pages and competing clients', () =>
   lab(async ({ root, p }) => {
@@ -282,7 +324,7 @@ test('profile preferences and connections survive a restart, stale writes fail a
       tokens: 550000,
       cost: 2350000,
       rate: 1120000,
-      previous: { tokens: 1000000, cost: 1000000, rate: 1000000 },
+      previous: { tokens: 0, cost: 0, rate: 1000000 },
     } as const;
     await first(budget);
     await expect(first({ ...budget, key: randomUUID() })).rejects.toThrow('CONFLICT');
@@ -550,7 +592,7 @@ test('a new project can see legacy accounts before their old hosts open, without
         expect(result.items.map((item) => item.id)).toEqual([ids[1], ids[0]]);
         expect(JSON.stringify(result)).not.toContain('legacyProject');
         expect(await call({ action: 'modelScope' })).toMatchObject({
-          model: { model: 'local-1', tokens: 1000000 },
+          model: { model: 'local-1', tokens: 0 },
         });
         const other = await open(root, p.id, p.info.revision);
         expect(await other({ action: 'modelScope' })).toMatchObject({

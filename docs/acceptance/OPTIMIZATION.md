@@ -1602,3 +1602,11 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - 新增 `project-command.ts`，覆盖 `bash/sh/zsh/node/python` 脚本、Windows PowerShell 和 cmd 脚本、`npm/pnpm/yarn` 任务及 `node --run`。严格拒绝路径扩展、额外参数、多命令、跨执行端、引用示例和缺少批准输入。把项目检查从 `worker-model.ts` 拆出，保存现有最近清单和回执门禁。
 - web:build、项目命令 16 项、Web 与 Agent 能力 431 通过、1 跳过，check:web、web:setup、test:web-modules、web:smoke、test:web-arcs 选中 1 项通过，格式、lint 和架构通过。真实本地 Qwen3-4B 在专用 VZ 和 Chromium 中修改代码后执行 Bash 脚本和 Node 包任务，分别验证失败恢复与 0 退出、单测和写回。脚本模型还复验 Bash 7 → 0、Node 1 → 0、超时未确认和篡改回执。
 - Windows AppContainer 专项 [52886340010](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52886340010) 已通过 PowerShell、cmd、Node、默认工作区、隔离写回和 Main 总结。Ubuntu x64 专项 [52886335659](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52886335659) 当时基于 85cc3460，已通过其 Linux 产品检查，包含本节点代码之前的版本。未测真实 Windows WSL2 Bash、复合/动态项目命令、联网依赖和物理断电。
+
+## O10-AM 项目累计预算
+
+2026-12-31。基于 afd40e49，暂存源码与测试差异 SHA-256 为 `4f63b9fea8e90745ccaa7e3ba1c46aa11a8fabb13e7fccf2f1bbd65ed3cc8694`。macOS ARM64、Node 24.16.0、pnpm 11.25.0、Chromium 149。见 [ADR-436](../decisions/README.md#adr-436-项目累计预算)。
+
+- 新项目首次连接、共享连接投影、单项限制、旧值冲突、切换模型和重启通过。设置可解除旧上限并保留费率。浏览器首条发送时遇到会话目录重读，点击上下文只显示浮层，已改为可查看当前长度，目录就绪后才允许编辑。
+- 计量 12 项通过，覆盖预留、并发、未知、取消、超支、重启、旧版拒绝和接管安全整数。脚本模型两种费率各 48 步，累计 1,152,960 Token，最后一次工具检查后完成。五个并发 Worker 各预留 100 万后按实际用量结算，查询可用容量没有扩大账本。
+- Web 21 个文件 423 项通过，1 个 Windows 专项跳过。随后补的旧网关输入限制与双项清零用 web:build、web:setup、web:model、web:smoke、test:web-main、test:web-modules 验证。回环模型和模拟执行端复验同一 Super 的空目录开发、原 Worker 续改、三次保存及 HTTP、DOM、SVG 12 → 76。另验 12 模块、两次重启与反向撤销。test:web-arcs 选中 1 项通过，另 4 项未选。check:web、check:protocols、check:wiki、架构、格式和 lint 通过。未调用外部模型，未测试整日运行或三平台实机。

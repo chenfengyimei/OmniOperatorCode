@@ -576,3 +576,9 @@ WB19 的只读 `turnPreview` 新增阻断原因 `superRequired`。仅当 `mode=w
 [ADR-408](../../decisions/README.md#adr-408-worker-终端类型与文件归属分离) 只扩展 WB12 `workerThread` 响应。当 `calls[].name` 是 `other` 时，新增的可选字段 `shell` 可以是 `bash` 或 `powershell`。它表示本轮终端请求的解释器，不说明进程已启动或成功。解释器由派工时的登记决定。历史记录无法确认时省略该字段。
 
 `file` 是独立的成员归属线索，可以为空。多成员只展示归属唯一的个人调用。请求参数不变，`workerStep` 仍沿用原始序号查询命令和退出码。旧客户端不会收到新增字段。切换平台不会改写历史。
+
+## WB 1.47 · 项目累计预算
+
+[ADR-436](../../decisions/README.md#adr-436-项目累计预算) 扩展 WB11 的 `setBudget`、`previous`、`modelScope` 和宿主与客机之间的模型绑定。Token 与微美元费用分别可取 0，表示项目对应维度不限。正值范围、费率、项目授信、原值比对和 WB05 回执继续生效。首次绑定按项目初始化，不从其他项目复制额度。
+
+1.46 及以前的写入定义和协议锁保持原样。无法表示不限额的旧 `modelScope` 和 PD13 `model.get` 返回 `VERSION`，新版终端通过 SDK 的 `projectModel` 使用 WB。旧网关连接的工作台只允许填写正数。上下文窗口与调度并发继续使用各自的契约。

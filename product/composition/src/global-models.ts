@@ -24,8 +24,9 @@ const limit = 256 * 1024;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const destination = ({ provider, model, endpoint }: Destination) => ({ provider, model, endpoint });
 export const limits = (local?: ModelBinding) => ({
-  tokens: local?.tokens ?? 1000000,
-  cost: local?.cost ?? 1000000,
+  // A zero project cap still records all charges, including unconfirmed usage.
+  tokens: local?.tokens ?? 0,
+  cost: local?.cost ?? 0,
   rate: local?.rate ?? 1000000,
 });
 export function publicConnection(row: Connection, ready: boolean) {

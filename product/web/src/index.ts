@@ -49,10 +49,11 @@ import {
   buildDefaultsSchema,
   buildOptionsSchema45,
   type catalogue,
+  catalogue47,
+  latestWebVersion,
   sessionDirectorySchema,
   sessionDirectorySchema40,
   mergedHistorySchema,
-  currentCatalogue,
   protocolCatalogues,
   clearPreviewSchema,
   developmentTeamSchema39,
@@ -62,11 +63,11 @@ import {
   layoutViewSchema31,
   layoutViewSchema32,
   local,
-  modelBindingSchema,
+  modelBindingSchema47,
   modelCatalogueSchema,
   modelConnectionsSchema30,
   modelDiscoverySchema,
-  modelScopeSchema,
+  modelScopeSchema47,
   overviewSchema,
   personalProfileSchema,
   preferencesSchema,
@@ -204,7 +205,7 @@ function byAction<T>(commands: typeof catalogue, version?: Envelope['version']) 
     return selected(raw);
   };
 }
-export { latestWebVersion } from './schema.js';
+export { latestWebVersion };
 export const webVersions = Object.freeze(Object.keys(protocolCatalogues) as Envelope['version'][]);
 const readers = new Map<string, (raw: unknown) => Envelope>(
   webVersions.map((version) => [version, byAction<Envelope>(protocolCatalogues[version], version)]),
@@ -305,7 +306,7 @@ export function turnPoint(raw: unknown) {
     throw Error('INVALID');
   return view;
 }
-export const modelBinding = checker<ModelBinding>(modelBindingSchema);
+export const modelBinding = checker<ModelBinding>(modelBindingSchema47);
 export const modelCatalogue = checker<ModelCatalogue>(modelCatalogueSchema);
 export const modelDiscovery = checker<ModelDiscovery>(modelDiscoverySchema);
 export const modelConnections = checker<ModelConnections>(modelConnectionsSchema30);
@@ -354,7 +355,7 @@ export const threadPage = checker<ThreadPage>(threadPageSchema28);
 export const branchPage = checker<BranchPage>(branchPageSchema);
 export const threadPage36 = checker<ThreadPage>(threadPageSchema36);
 export const branchPage36 = checker<BranchPage>(branchPageSchema36);
-const scope = checker<ModelScope>(modelScopeSchema);
+const scope = checker<ModelScope>(modelScopeSchema47);
 export function modelScope(value: unknown) {
   const result = scope(value);
   const m = result.model;
@@ -365,8 +366,8 @@ export function modelScope(value: unknown) {
     throw Error('INVALID');
   return result;
 }
-export const workbenchRequest = byAction<WorkbenchRequest>(currentCatalogue.filter(routed));
+export const workbenchRequest = byAction<WorkbenchRequest>(catalogue47.filter(routed));
 export const reply = checker<unknown>(replySchema);
 export function descriptions() {
-  return structuredClone(currentCatalogue);
+  return structuredClone(protocolCatalogues[latestWebVersion]);
 }

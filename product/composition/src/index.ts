@@ -353,7 +353,11 @@ export function projectHost(
       models.sync(p.revision);
       const model = runs.settings();
       // A PD 1.0 client cannot represent an extended WB binding.
-      requireThat(!model || model.provider === 'go' || model.provider === 'local', 'VERSION');
+      requireThat(
+        !model ||
+          ((model.provider === 'go' || model.provider === 'local') && model.tokens > 0 && model.cost > 0),
+        'VERSION',
+      );
       return model ?? null;
     }
     if (m === 'model.set') {

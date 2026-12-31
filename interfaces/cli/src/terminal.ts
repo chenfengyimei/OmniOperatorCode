@@ -236,7 +236,15 @@ async function converse(rl: Reader, c: Client, p: Project, en: boolean, id?: str
     if (s)
       show(
         fit(
-          '  ' + s.provider + '  ·  ' + s.model + '  ·  ' + s.tokens + ' tokens  ·  ' + s.cost + ' μUSD',
+          '  ' +
+            s.provider +
+            '  ·  ' +
+            s.model +
+            '  ·  ' +
+            (s.tokens || (en ? 'Unlimited' : '不限')) +
+            ' tokens  ·  ' +
+            (s.cost || (en ? 'Unlimited' : '不限')) +
+            ' μUSD',
           width(),
         ),
       );

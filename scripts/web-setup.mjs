@@ -337,6 +337,29 @@ try {
   assert.equal(await dialog.locator('input[name=cost]').inputValue(), '2.75');
   assert.equal(writes.filter((name) => name === 'setBudget').length, 1);
   await capture('project');
+  assert.equal(await limit('tokens').inputValue(), '1000000');
+  const priorRate = await limit('rate').inputValue();
+  await button('两项设为不限').click();
+  assert.equal(await limit('tokens').inputValue(), '0');
+  assert.equal(await limit('cost').inputValue(), '0');
+  assert.equal(await limit('rate').inputValue(), priorRate);
+  assert.equal(writes.filter((name) => name === 'setBudget').length, 1);
+  await limit('tokens').fill('-1');
+  assert.equal(await limit('tokens').evaluate((el) => el.checkValidity()), false);
+  await limit('tokens').fill('0');
+  await button('保存预算').click();
+  await dialog.getByText('已保存项目预算').waitFor();
+  assert.equal(await dialog.locator('.budget-balances progress').count(), 0);
+  assert.deepEqual(await dialog.locator('.budget-balances b').allTextContents(), ['不限', '不限']);
+  await section('用量与费用');
+  await dialog
+    .getByText(/· 不限/)
+    .first()
+    .waitFor();
+  await section('预算中心');
+  assert.equal(await limit('tokens').inputValue(), '0');
+  assert.equal(await limit('cost').inputValue(), '0');
+  await capture('unlimited');
   stage = 'appearance';
   await section('外观与无障碍');
   await dialog.locator('select').first().selectOption('dark');
@@ -784,6 +807,7 @@ try {
       'setPreferences',
       'setBudgetPolicy',
       'setBudgetPolicy',
+      'setBudget',
       'setBudget',
       'setPreferences',
       'setPreferences',

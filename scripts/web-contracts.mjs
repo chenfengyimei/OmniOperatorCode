@@ -171,6 +171,9 @@ const {
   externalReceiptSchema,
   mergedHistorySchema,
   currentCatalogue,
+  catalogue47,
+  modelBindingSchema47,
+  modelScopeSchema47,
   protocolCatalogues,
   latestWebVersion: latest,
   clearPreviewSchema,
@@ -280,7 +283,8 @@ await check('1.42.0', catalogue41, wire('1.42.0', catalogue41), local(catalogue4
 await check('1.43.0', catalogue41, wire('1.43.0', catalogue41), local(catalogue41));
 await check('1.44.0', catalogue44, wire('1.44.0', catalogue44), local(catalogue44));
 await check('1.45.0', currentCatalogue, wire('1.45.0', currentCatalogue), local(currentCatalogue));
-await check(latest, currentCatalogue, requestSchema, ipcSchema);
+await check('1.46.0', currentCatalogue, wire('1.46.0', currentCatalogue), local(currentCatalogue));
+await check(latest, catalogue47, requestSchema, ipcSchema);
 assert.deepEqual(checked, Object.keys(protocolCatalogues));
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(version, '1.' + checked.length + '.0');
@@ -316,7 +320,9 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
   const minor = Number(version.split('.')[1]);
   const expandedModels = minor >= 9;
   const projection = (schema) => (minor >= 14 ? schema : priorProjection(schema));
-  const scope = expandedModels ? projection(modelScopeSchema) : legacyModelScopeSchema;
+  const scope = expandedModels
+    ? projection(minor >= 47 ? modelScopeSchema47 : modelScopeSchema)
+    : legacyModelScopeSchema;
   const extra =
     version !== '1.0.0' && version !== '1.1.0'
       ? await compile(structuredClone(scope), 'ModelScope', {
@@ -382,7 +388,7 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
                     : workerThreadSchema,
     }),
     ...(expandedModels && {
-      ModelBinding: modelBindingSchema,
+      ModelBinding: minor >= 47 ? modelBindingSchema47 : modelBindingSchema,
       ModelConnections:
         minor >= 30
           ? modelConnectionsSchema30

@@ -107,6 +107,15 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
+    if (body.action === 'setBudget') {
+      const zero = { ...command(body), version: '1.47.0' };
+      expect(envelope(zero)).toEqual(zero);
+      expect(() => envelope({ ...zero, version: '1.46.0' })).toThrow('INVALID');
+      for (const patch of [{ tokens: -1 }, { cost: 0.2 }, { rate: 0 }, { tokens: Number.MAX_SAFE_INTEGER }])
+        expect(() => envelope({ ...zero, body: { ...body, ...patch } })).toThrow('INVALID');
+      // Use a representable policy for the historical version matrix below.
+      Object.assign(body, { tokens: 1, cost: 1, previous: { tokens: 1, cost: 1, rate: 1 } });
+    }
     const current = { ...command(body), version: '1.34.0' };
     const longVersion = { ...current, version: '1.36.0' };
     const paged = { ...current, version: '1.37.0' };

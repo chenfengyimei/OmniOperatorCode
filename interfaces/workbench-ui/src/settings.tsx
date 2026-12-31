@@ -1316,24 +1316,25 @@ function BudgetBalances({
           total: model.cost / 1000000,
           prefix: '$',
         },
-      ].map(({ title, total, used, prefix }) => (
-        <div key={title}>
-          <div>
-            <span>{title}</span>
-            <b>
+      ].map(({ title, total, used, prefix }) => {
+        const unlimited = total === 0;
+        const remaining = unlimited ? 0 : Math.max(0, total - used);
+        return (
+          <div key={title}>
+            <div>
+              <span>{title}</span>
+              <b>{unlimited ? (en ? 'Unlimited' : '不限') : prefix + format(remaining)}</b>
+            </div>
+            {!unlimited && <progress aria-label={title} value={remaining} max={total} />}
+            <small>
+              {en ? 'Used and held ' : '已用及预留 '}
               {prefix}
-              {format(Math.max(0, total - used))}
-            </b>
+              {format(used)}
+              {!unlimited && ' / ' + prefix + format(total)}
+            </small>
           </div>
-          <progress aria-label={title} value={Math.max(0, total - used)} max={total} />
-          <small>
-            {en ? 'Used and held ' : '已用及预留 '}
-            {prefix}
-            {format(used)} / {prefix}
-            {format(total)}
-          </small>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -1349,6 +1350,8 @@ function BudgetSettings({
 }: Pick<SettingsProps, 'en' | 'project' | 'preferences' | 'request' | 'refresh' | 'usage'> & {
   open: (section: Section) => void;
 }) {
+  const uncapped = preferences.unlimitedBudget;
+  const hint = uncapped ? (en ? '0 = unlimited' : '0 = 不限') : '';
   const [model, setModel] = useState<ModelScope['model']>();
   const [busy, work] = useState(false);
   const [problem, warn] = useState('');
@@ -1437,28 +1440,28 @@ function BudgetSettings({
           {usage && <BudgetBalances model={model} usage={usage} en={en} />}
           <p className="muted">
             {en
-              ? 'A model change keeps past usage. Pending and unconfirmed usage counts toward limits. Actual charges depend on the provider.'
-              : '切换模型不会清空用量。预留和未核实的用量仍占预算，实际费用以供应商账单为准。'}
+              ? 'Changing models keeps past usage, including pending and unconfirmed charges. Your provider still bills for usage.'
+              : '切换模型不会清空用量。不限额时仍记录已用、预留和未核实的用量，实际费用以供应商账单为准。'}
           </p>
           <div className="budget-fields">
-            <Field label={en ? 'Token limit' : 'Token 上限'}>
+            <Field label={en ? 'Token limit' : 'Token 上限'} hint={hint}>
               <input
                 autoComplete="off"
                 type="number"
                 required
                 name="tokens"
-                min={1}
+                min={uncapped ? 0 : 1}
                 max={1000000000}
                 defaultValue={model.tokens}
               />
             </Field>
-            <Field label={en ? 'Cost limit (USD)' : '费用上限（美元）'}>
+            <Field label={en ? 'Cost limit (USD)' : '费用上限（美元）'} hint={hint}>
               <input
                 autoComplete="off"
                 type="number"
                 required
                 name="cost"
-                min="0.000001"
+                min={uncapped ? 0 : 0.000001}
                 step="0.000001"
                 max={1000}
                 defaultValue={model.cost / 1000000}
@@ -1481,6 +1484,22 @@ function BudgetSettings({
             <button type="submit" className="primary" disabled={busy || preferences.busy || !!problem}>
               {en ? 'Save budget' : '保存预算'}
             </button>
+            {uncapped && (model.tokens > 0 || model.cost > 0) && (
+              <button
+                type="button"
+                disabled={busy || preferences.busy || !!problem}
+                onClick={(e) => {
+                  const fields = e.currentTarget.form?.elements;
+                  for (const name of ['tokens', 'cost']) {
+                    const field = fields?.namedItem(name);
+                    if (field instanceof HTMLInputElement) field.value = '0';
+                  }
+                  success(false);
+                }}
+              >
+                {en ? 'Set both limits to 0' : '两项设为不限'}
+              </button>
+            )}
             {saved && <span role="status">{en ? 'Budget saved' : '已保存项目预算'}</span>}
           </div>
         </form>
@@ -1732,17 +1751,22 @@ function UsageSettings({
                 <span>{row.label}</span>
                 <span className="spacer" />
                 <b>
-                  {row.used.toLocaleString(undefined, { maximumFractionDigits: 6 })} /{' '}
-                  {row.limit.toLocaleString(undefined, { maximumFractionDigits: 6 })}
+                  {row.limit === 0
+                    ? en
+                      ? `${row.used.toLocaleString(undefined, { maximumFractionDigits: 6 })} · unlimited`
+                      : `${row.used.toLocaleString(undefined, { maximumFractionDigits: 6 })} · 不限`
+                    : `${row.used.toLocaleString(undefined, { maximumFractionDigits: 6 })} / ${row.limit.toLocaleString(undefined, { maximumFractionDigits: 6 })}`}
                 </b>
               </div>
-              <progress aria-label={row.label} value={Math.min(row.used, row.limit)} max={row.limit} />
+              {row.limit > 0 && (
+                <progress aria-label={row.label} value={Math.min(row.used, row.limit)} max={row.limit} />
+              )}
             </div>
           ))}
           <p className="muted">
             {en
-              ? 'Unknown usage still counts against this budget. The provider controls actual billing.'
-              : '未核实的用量仍占用预算。实际费用以供应商账单为准。'}
+              ? 'Unknown usage is still recorded. A zero project allowance means unlimited, while the provider controls actual billing.'
+              : '未核实的用量仍会记录。项目额度为 0 表示不限，实际费用以供应商账单为准。'}
           </p>
         </div>
       )}

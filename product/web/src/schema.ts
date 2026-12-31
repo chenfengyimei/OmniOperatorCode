@@ -2100,6 +2100,45 @@ export const currentCatalogue = catalogue44.map((command) => {
     return { ...command, schema: record({ ...fields, terminal: { const: true } }, ['terminal']) };
   return command;
 });
+// WB 1.47 makes cumulative project allowances explicitly unbounded when the
+// user enters zero. Older wire versions retain their positive-only schema so
+// an older client never receives a value it cannot validate.
+const unlimitedModelTerms = {
+  revision,
+  provider: providerId,
+  model: modelName,
+  tokens: num(0, 1000000000),
+  rate: pos,
+  cost: num(0, 1000000000),
+};
+export const modelBindingSchema47 = record({ ...unlimitedModelTerms, project: id, endpoint: text(4096) });
+export const modelScopeSchema47 = {
+  ...currentScope,
+  properties: {
+    ...currentScope.properties,
+    model: nullable(
+      record({
+        ...unlimitedModelTerms,
+        origin: { type: 'string', pattern: '^(https://[a-z0-9.-]+|http://127[.]0[.]0[.]1:[0-9]{1,5})$' },
+      }),
+    ),
+  },
+};
+const unlimitedBudgetFields = {
+  revision,
+  tokens: num(0, 1000000000),
+  cost: num(0, 1000000000),
+  rate: num(1, 1000000000),
+  previous: record({ tokens: num(0, 1000000000), cost: num(0, 1000000000), rate: pos }),
+};
+export const catalogue47 = currentCatalogue.map((command) =>
+  command.action === 'setBudget'
+    ? {
+        ...command,
+        schema: record({ action: { const: 'setBudget' }, key: uuid, ...unlimitedBudgetFields }),
+      }
+    : command,
+);
 // WB 1.46 distinguishes terminal requests from the file used for routing.
 // Keep the step identity and all request schemas unchanged.
 export const workerThreadSchema46 = {
@@ -2111,7 +2150,7 @@ export const workerThreadSchema46 = {
 };
 // Each public wire version has a pinned command catalogue. Only these exact
 // keys can be negotiated, accepted or used for capability checks.
-export const latestWebVersion = '1.46.0';
+export const latestWebVersion = '1.47.0';
 export const protocolCatalogues = Object.freeze({
   '1.0.0': original,
   '1.1.0': second,
@@ -2159,10 +2198,11 @@ export const protocolCatalogues = Object.freeze({
   '1.43.0': catalogue41,
   '1.44.0': catalogue44,
   '1.45.0': currentCatalogue,
-  [latestWebVersion]: currentCatalogue,
+  '1.46.0': currentCatalogue,
+  [latestWebVersion]: catalogue47,
 });
-export const requestSchema = wire(latestWebVersion, currentCatalogue);
-export const ipcSchema = local(currentCatalogue);
+export const requestSchema = wire(latestWebVersion, catalogue47);
+export const ipcSchema = local(catalogue47);
 export const replySchema = {
   oneOf: [
     record({ ok: { const: true }, request: uuid, result: { type: 'object', maxProperties: 64 } }),

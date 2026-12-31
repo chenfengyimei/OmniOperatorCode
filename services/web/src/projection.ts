@@ -248,8 +248,13 @@ function projection(body: WebCommand, value: unknown, minor: number) {
       }
       return result;
     }
-    case 'modelScope':
-      return modelScope(value);
+    case 'modelScope': {
+      const scope = modelScope(value);
+      const m = scope.model;
+      // An older client cannot distinguish unlimited from exhausted.
+      ensure(minor >= 47 || !m || (m.tokens > 0 && m.cost > 0), 'VERSION');
+      return scope;
+    }
     case 'turnPoint': {
       const result = turnPoint(value);
       ensure(result.run === body.run && result.session === body.session, 'CONFLICT');

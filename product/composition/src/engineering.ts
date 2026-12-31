@@ -19,7 +19,7 @@ import { bindingOf, type ExecutionRef, openContent } from '@omnioperator/protoco
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
-import { developerCriteria, engineeringLimits } from './build-budget.js';
+import { developerCriteria, engineeringLimits, maxEngineeringSlots } from './build-budget.js';
 import { additionalChecks, extendedRegression, insideDirectories } from './build-files.js';
 import { manifestBinding } from './build-inputs.js';
 import { summarizeCases } from './cases.js';
@@ -333,7 +333,7 @@ export async function build(
     // The scheduler conservatively holds a cancelled attempt's entire
     // reservation. Provision for that attempt before starting, never reclaim
     // unknown usage. Tool access and project spend remain independently gated.
-    const slots = replacing ? 4 : spec.independentReview ? 3 : 2;
+    const slots = replacing ? maxEngineeringSlots : spec.independentReview ? 3 : 2;
     const budget = {
       // OWA reserves each profile separately before release. Model spending
       // still uses the one product hold and the user's per-turn limits.

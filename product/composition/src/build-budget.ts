@@ -13,21 +13,30 @@ type Model = Pick<ModelBinding, 'provider' | 'rate'> & Partial<Pick<ModelBinding
 // individual window within its frozen limits. Only the bound developer can
 // advance that window, after validating settled receipts.
 const executionSlots = 512;
+// A replacement, an independent reviewer, Main and the developer can each
+// hold one complete OW24 allocation. The product meter alone reserves spend.
+export const maxEngineeringSlots = 4;
 export function engineeringLimits(
   model: Model,
   window = defaults.window,
   need?: { steps: number; tools: number; requests: number },
 ) {
-  const tokens = model.tokens ?? changeTokens;
-  // Each advancing model decision costs at least one token in normal
-  // provider usage and the developer issues one tool per decision. Cover
-  // the entire funded run, including exploration beyond the forecast.
-  const steps = Math.max(executionSlots, tokens, need?.steps ?? 0);
+  // RT10 renews step windows, but the RT ledger and OW24 allocation keep
+  // cumulative usage for the entire assignment. Size the uncapped envelope
+  // for a full context every millisecond of the existing lease. This is an
+  // integer accounting range only, never a reservation in the project ledger.
+  const unit = Math.ceil(model.rate / 1_000_000);
+  const safeTokens = Math.floor(Number.MAX_SAFE_INTEGER / maxEngineeringSlots / Math.max(1, unit));
+  const tokens =
+    model.tokens === 0
+      ? Math.min(safeTokens, engineeringLeaseMs * window)
+      : (model.tokens ?? Math.max(changeTokens, window));
+  const steps = Math.max(executionSlots, model.tokens === 0 ? engineeringLeaseMs : tokens, need?.steps ?? 0);
   const perRun: Options['perRun'] = {
     tokens,
     // A sum of per-request ceilings is bounded by the sum of per-token
     // ceilings. PD enforces actual aggregate spend, including other Workers.
-    costMicros: Math.max(1, tokens * Math.ceil(model.rate / 1000000)),
+    costMicros: Math.max(1, tokens * unit),
     steps,
     tools: Math.max(steps, need?.tools ?? 0),
   };

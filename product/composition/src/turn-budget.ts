@@ -46,6 +46,9 @@ export function turnCost(tokens: number, rate: number) {
   return Number((BigInt(tokens) * BigInt(rate) + 999999n) / 1000000n);
 }
 
+const remaining = (limit: number, used: number) => (limit === 0 ? Infinity : limit - used);
+const fits = (limit: number, used: number) => Number.isSafeInteger(used) && (limit === 0 || used <= limit);
+
 // Product reservations include outstanding and unknown charges. The OWA
 // lower bound for completing a plan is a separate constraint.
 export function turnBudget(
@@ -64,9 +67,9 @@ export function turnBudget(
   const tokens =
     kind === 'verify' ? 0 : kind === 'change' ? Math.max(16384, initial) : Math.max(16384, consultation);
   const cost = turnCost(tokens, model.rate);
-  const fits =
-    usage.tokens + usage.unknown + usage.reserved + tokens <= model.tokens && usage.cost + cost <= model.cost;
-  return { tokens, cost, fits };
+  const tokenUse = usage.tokens + usage.unknown + usage.reserved + tokens;
+  const costUse = usage.cost + cost;
+  return { tokens, cost, fits: fits(model.tokens, tokenUse) && fits(model.cost, costUse) };
 }
 
 export function availableInput(model: ModelBinding, usage: ProductUsage, window: number) {
@@ -74,8 +77,8 @@ export function availableInput(model: ModelBinding, usage: ProductUsage, window:
     0,
     Math.min(
       window,
-      model.tokens - usage.tokens - usage.reserved - usage.unknown,
-      model.rate > 0 ? Math.floor(((model.cost - usage.cost) * 1000000) / model.rate) : model.tokens,
+      remaining(model.tokens, usage.tokens + usage.reserved + usage.unknown),
+      model.cost && model.rate ? Math.floor(((model.cost - usage.cost) * 1000000) / model.rate) : Infinity,
     ),
   );
 }
@@ -95,6 +98,10 @@ export function extendHold(
   const tokens = availableInput(model, others, held.tokens + increment);
   if (tokens <= held.tokens) return;
   const cost = turnCost(tokens, model.rate);
-  if (others.cost + cost > model.cost) return;
+  if (
+    !fits(model.cost, others.cost + cost) ||
+    !fits(model.tokens, others.tokens + others.reserved + others.unknown + tokens)
+  )
+    return;
   return { tokens, cost };
 }

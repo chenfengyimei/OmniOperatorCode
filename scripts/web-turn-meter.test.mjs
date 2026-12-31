@@ -9,6 +9,12 @@ import { openJournal } from '@omnioperator/product-store';
 import { gateway } from '@omnioperator/rt-gateway';
 import { engineeringSource } from '../product/composition/dist/main.js';
 import { interruptCharge, projectUsage, turnMeter } from '../product/composition/dist/turn-meter.js';
+import { projectReply } from '../services/web/dist/projection.js';
+import { turnBudget, availableInput } from '../product/composition/dist/turn-budget.js';
+import { developerContext } from '../product/composition/dist/team-tasks.js';
+import { engineeringLimits } from '../product/composition/dist/build-budget.js';
+import { validate as validateOW } from '@omnioperator/ow-contracts';
+import { validate as validateRT } from '@omnioperator/rt-contracts';
 import { finishTurn } from '../product/composition/dist/turn-outcome.js';
 
 const model = {
@@ -295,4 +301,97 @@ test('a hold may use its own rounding remainder without borrowing another conver
   assert.throws(() => meter.started(), /BUDGET/);
   db.atomic(meter.finish);
   assert.equal(projectUsage(db).cost, 2);
+});
+
+test('older clients receive only representable allowances', () => {
+  const reply = (version, tokens, cost) =>
+    projectReply(
+      { version, body: { action: 'modelScope' } },
+      {
+        model: {
+          provider: 'local',
+          model: 'offline',
+          revision: 1,
+          origin: 'http://127.0.0.1:1',
+          rate: 1,
+          cost,
+          tokens,
+        },
+        usage: { tokens: 0, cost: 0, requests: 0, unknown: 0, reserved: 0 },
+        approval: null,
+      },
+    );
+  assert.equal(reply('1.46.0', 1, 10).model.cost, 10);
+  for (const [tokens, cost] of [
+    [0, 0],
+    [0, 10],
+    [10, 0],
+  ]) {
+    assert.throws(() => reply('1.46.0', tokens, cost), /VERSION/);
+    const value = reply('1.47.0', tokens, cost).model;
+    assert.deepEqual([value.tokens, value.cost], [tokens, cost]);
+  }
+});
+
+test('uncapped projects reserve real windows across concurrent Workers and keep settled and unknown charges', (t) => {
+  const db = openJournal(':memory:', randomUUID());
+  t.after(() => db.close());
+  const settings = { ...model, tokens: 0, cost: 0, rate: 1000000 };
+  db.atomic(() => {
+    for (const [state, tokens] of [
+      ['settled', 2000000],
+      ['unknown', 125000],
+      ['reserved', 30000],
+    ])
+      db.put('charge', state, { id: state, state, requests: 1, tokens, cost: tokens });
+  });
+  const prior = projectUsage(db);
+  const window = 1000000;
+  for (const cap of ['tokens', 'cost']) {
+    const limited = { ...settings, [cap]: 2155000 + 16383 };
+    assert.equal(availableInput(limited, prior, window), 16383);
+    assert.equal(turnBudget(limited, prior, 'change', undefined, window).fits, false);
+    limited[cap]++;
+    assert.equal(turnBudget(limited, prior, 'change', undefined, window).fits, true);
+  }
+  const hold = turnBudget(settings, prior, 'change', undefined, window);
+  assert.deepEqual(hold, { tokens: window, cost: window, fits: true });
+  const meter = turnMeter(db, 'current', settings, { ...hold, window, kind: 'change', valid: () => true });
+  db.atomic(meter.begin);
+  const before = projectUsage(db);
+  assert.equal(developerContext({ window, concurrency: 5, available: meter.available }, 5).allowance, window);
+  assert.deepEqual(projectUsage(db), before);
+  assert.equal(meter.available(), 64 + Math.floor((8 * window) / 20480));
+  const children = Array.from({ length: 5 }, (_, i) => meter.reserve(String(i), 0, window));
+  assert.equal(meter.available(), 64 + Math.floor((3 * window) / 20480));
+  const reserved = projectUsage(db);
+  meter.available();
+  assert.deepEqual(projectUsage(db), reserved);
+  assert(children.every(Boolean));
+  for (let i = 0; i < 3; i++) {
+    meter.started();
+    meter.usage(910000);
+  }
+  for (const child of children) child.settle(300000);
+  db.atomic(meter.finish);
+  assert.deepEqual(projectUsage(db), { ...prior, requests: 11, tokens: 6230000, cost: 6385000 });
+  assert.equal(turnBudget(settings, projectUsage(db), 'change', undefined, window).fits, true);
+});
+
+test('rolling engineering allocations can fund multiple full windows without overflowing takeover budgets', () => {
+  for (const rate of [1, 1000000, 1000001, 1000000000])
+    for (const window of [32768, 55501, 300000, 600000, 800000, 1000000, 1048576]) {
+      const { limits, perRun } = engineeringLimits({ ...model, tokens: 0, cost: 0, rate }, window);
+      assert.equal(limits.window, window);
+      assert(limits.tokens >= window * 512);
+      assert.equal(limits.steps, 512);
+      assert.equal(limits.tools, 512);
+      assert(perRun.steps > limits.steps && perRun.steps <= 86400000);
+      assert.deepEqual(validateRT('rt10', limits), limits);
+      for (const slots of [2, 3, 4]) {
+        const total = Object.fromEntries(Object.entries(perRun).map(([key, value]) => [key, value * slots]));
+        assert(Object.values(total).every(Number.isSafeInteger));
+        assert.deepEqual(validateOW('ow24', total), total);
+      }
+    }
 });

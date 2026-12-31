@@ -136,7 +136,7 @@ export function ContextMeter({
         type="button"
         className="window-trigger"
         aria-label={name + ' · ' + label}
-        aria-haspopup={tuning.enabled ? 'dialog' : undefined}
+        aria-haspopup={tuning.activeModel ? 'dialog' : undefined}
         aria-expanded={open}
         aria-describedby={peek && !open ? id : undefined}
         aria-controls={open ? id : undefined}
@@ -146,7 +146,7 @@ export function ContextMeter({
         onBlur={() => setPeek(false)}
         onClick={() => {
           if (open) close();
-          else if (tuning.enabled) {
+          else if (tuning.activeModel) {
             setOpen(true);
             setPeek(false);
           }
@@ -269,6 +269,7 @@ export function ContextMeter({
               <input
                 type="range"
                 id={id + '-range'}
+                disabled={!tuning.enabled}
                 min={0}
                 max={presets.length - 1}
                 step={1}

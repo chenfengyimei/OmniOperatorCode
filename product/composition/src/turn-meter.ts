@@ -2,6 +2,7 @@ import type { ProductUsage } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelBinding } from '@omnioperator/wb-contracts';
+import { maxTeamSize } from '@omnioperator/wb-contracts';
 import { auxiliaryTokens, changeTokens, extendHold, turnCost } from './turn-budget.js';
 
 type Charge = {
@@ -131,7 +132,13 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
     available() {
       // A quote must never extend the persistent reservation.
       if (kind !== 'change' || !valid() || exhausted) return 0;
-      const quote = extendHold(model, projectUsage(db), charge, model.tokens);
+      // Quote enough for a full context per Worker and one leaf batch each.
+      // The real holds are acquired independently when each call starts.
+      const team = maxTeamSize * (window + maxTeamSize * auxiliaryTokens) + protectedTokens;
+      // Anchor the quote to settled usage. Extending an actual hold must
+      // not make concurrent commitments disappear from the next quote.
+      const increment = Math.max(0, spent + team - charge.tokens);
+      const quote = extendHold(model, projectUsage(db), charge, increment);
       const free = (quote?.tokens ?? charge.tokens) - spent - outstanding;
       return Math.max(0, Math.floor((free - protectedTokens) / auxiliaryTokens));
     },

@@ -10,7 +10,9 @@ export function checkLegacyModel(input: Pick<ModelSettings, 'provider' | 'model'
 }
 export function checkedSettings(input: unknown) {
   const model = modelBinding(input);
-  if (model.provider === 'go' || model.provider === 'local') validate('pd13', model);
+  // Only positive, legacy bindings also have a PD13 representation.
+  if ((model.provider === 'go' || model.provider === 'local') && model.tokens > 0 && model.cost > 0)
+    validate('pd13', model);
   modelCheck(model);
   return model;
 }

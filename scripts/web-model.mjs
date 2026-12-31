@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { connect } from '@omnioperator/product-sdk';
+import { projectModel } from '@omnioperator/product-sdk/model-v1';
 import { startWeb } from '@omnioperator/web-gateway';
 import { chromium } from 'playwright-core';
 import { limits, messageFocusContrast } from '../tests/web/contrast.ts';
@@ -725,7 +726,7 @@ try {
   assert.equal(submitted.at(-1).binding.contextWindow, 25991);
   assert.equal(submitted.at(-1).binding.contextPreset, 2);
   assert(!('contextPreset' in received[2]));
-  assert.equal((await client.call('model.get', { project: p.id })).model, 'model-b');
+  assert.equal((await projectModel(client, p, root)).model, 'model-b');
   stage = 'reload';
   await page.reload();
   await picker.filter({ hasText: 'model-alt' }).waitFor();

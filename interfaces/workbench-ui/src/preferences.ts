@@ -164,4 +164,5 @@ export type ProfileControls = ReturnType<typeof usePreferences> & {
   workMode: boolean;
   routing: boolean;
   budgets: boolean;
+  unlimitedBudget: boolean;
 };

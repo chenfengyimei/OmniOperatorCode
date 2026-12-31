@@ -232,6 +232,7 @@ function ProjectView({
     build,
     workMode: channel.workMode,
     budgets: channel.budgets,
+    unlimitedBudget: channel.unlimitedBudget,
     externalEvents: channel.externalEvents,
     routing: channel.routing,
   };

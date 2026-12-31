@@ -6,6 +6,7 @@ import { format } from './ui.js';
 
 export function BudgetView({ scope, en }: { scope: ModelScope; en: boolean }) {
   const { usage: u, model: m, approval: a } = scope;
+  const unlimited = en ? 'Unlimited' : '不限';
   const left = m ? Math.max(0, m.tokens - u.tokens - u.reserved - u.unknown) : 0;
   return (
     <section className="model-scope">
@@ -36,10 +37,10 @@ export function BudgetView({ scope, en }: { scope: ModelScope; en: boolean }) {
           {en ? 'UTF-16 units' : '个 UTF-16 码元'}
         </p>
       )}
-      {m && (
+      {m && m.tokens > 0 && (
         <progress
           aria-label={en ? 'Committed tokens' : '已用及占用额度'}
-          max={Math.max(m.tokens, 1)}
+          max={m.tokens}
           value={m.tokens - left}
         />
       )}
@@ -55,14 +56,14 @@ export function BudgetView({ scope, en }: { scope: ModelScope; en: boolean }) {
         </span>
         {m && (
           <span>
-            {en ? 'Available' : '可用'} <b>{format(left)}</b>
+            {en ? 'Available' : '可用'} <b>{m.tokens ? format(left) : unlimited}</b>
           </span>
         )}
       </div>
       <small>
         {en ? 'Model requests' : '模型请求'} {format(u.requests)} ·{' '}
         {en ? 'Cost including holds' : '费用含占用'} {format(u.cost)}
-        {m ? ' / ' + format(m.cost) : ''}
+        {m ? ' / ' + (m.cost ? format(m.cost) : unlimited) : ''}
         {m && (
           <>
             {' '}
