@@ -53,6 +53,47 @@ test('CLI keeps stdout machine readable and idempotent across independent client
     expect(JSON.parse(bad.err).error).toBe('INVALID');
   }));
 
+test(
+  'CLI keeps omitted limits on switch and lets each project cap be removed independently',
+  () =>
+    lab(async ({ path, root, p }) => {
+      const local = ['local', 'http://127.0.0.1:11434/v1', 'offline'];
+      const configure = async (...args: string[]) => {
+        const r = await invoke(root, path, ['model', ...args, '--json']);
+        expect(r.status, r.err).toBe(0);
+        return JSON.parse(r.out);
+      };
+      const defaults = { tokens: 0, cost: 0, rate: 1000000 };
+      expect(await configure(...local)).toMatchObject({ ...defaults, project: p.id, revision: 1 });
+      expect(await configure('show')).toMatchObject(defaults);
+      const explicit = { tokens: 1000000, cost: 1000000, rate: 1000000 };
+      expect(
+        await configure('go', '--tokens', '1000000', '--cost', '1000000', '--rate', '1000000'),
+      ).toMatchObject({ ...explicit, revision: 2 });
+      expect(await configure(...local)).toMatchObject({ ...explicit, revision: 3 });
+      expect(await configure('go', '--tokens', '0')).toMatchObject({ ...explicit, tokens: 0, revision: 4 });
+      expect(await configure(...local, '--cost', '0', '--rate', '25')).toMatchObject({
+        ...defaults,
+        rate: 25,
+        revision: 5,
+      });
+      for (const args of [['--rate', '0'], ['--tokens=-1'], ['--cost', '0.5']]) {
+        const invalid = await invoke(root, path, ['model', 'go', ...args, '--json']);
+        expect(invalid.status).toBe(2);
+      }
+      expect(await configure('show')).toMatchObject({ ...defaults, rate: 25, revision: 5 });
+    }),
+  process.platform === 'win32' ? 60000 : 30000,
+);
+
+test('CLI can select Go on a fresh project without a budget or a provider request', () =>
+  lab(async ({ path, root, client, p }) => {
+    const result = await invoke(root, path, ['model', 'go', '--json']);
+    expect(result.status, result.err).toBe(0);
+    expect(JSON.parse(result.out)).toMatchObject({ provider: 'go', tokens: 0, cost: 0, rate: 1000000 });
+    expect((await client.call('usage.get', { project: p.id })).requests).toBe(0);
+  }));
+
 test.each([
   { action: 'trust', answer: 'trust\r', status: 0, error: '' },
   { action: 'cli', answer: 'trust\r', status: 0, error: '' },

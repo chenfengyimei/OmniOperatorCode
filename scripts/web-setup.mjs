@@ -15,7 +15,6 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { startDaemon } from '@omnioperator/product-daemon';
-import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { startWeb } from '@omnioperator/web-gateway';
 import { chromium } from 'playwright-core';
@@ -43,7 +42,7 @@ const empty = process.argv.includes('--empty');
 const errors = [],
   requestLimits = [],
   writes = [];
-let daemon, web, client, browser, page;
+let daemon, web, browser, page;
 let stage = 'start';
 try {
   for (const dir of [first, second, guest]) mkdirSync(dir, { mode: 0o700 });
@@ -128,22 +127,22 @@ try {
   web = await startWeb(opts);
   const a = await web.register(first, true);
   const b = await web.register(second, true);
-  client = await connect({ root, start: false });
-  await client.call('model.set', {
-    project: a.id,
-    provider: 'local',
-    model: 'offline',
-    endpoint: 'http://127.0.0.1:11434/v1',
-    revision: 0,
-    key: 'initial',
-    tokens: 1000000,
-    cost: 1000000,
-    rate: 1000000,
-  });
   // A policy saved by another client must survive both form saves and resets.
   const scope = { project: a.id, trust: a.trust };
   const { generation } = await workbench({ ...scope, generation: 0, body: { action: 'open' } }, root);
   const call = (body) => workbench({ ...scope, generation, body }, root);
+  // Configure through the current Workbench protocol so this journey uses
+  // the same zero/unlimited defaults as a newly installed product. The
+  // legacy PD model.set endpoint intentionally remains positive-only.
+  await call({
+    action: 'modelConfigure',
+    key: randomUUID(),
+    revision: 0,
+    name: 'Local',
+    provider: 'local',
+    model: 'offline',
+    port: 11434,
+  });
   const { policy, maxTeamSize } = await call({ action: 'budgetCenter' });
   await call({ action: 'setBudgetPolicy', key: randomUUID(), ...policy, requests: 20 });
   const executablePath = process.env.OMNI_WEB_EXECUTABLE;
@@ -277,7 +276,16 @@ try {
   stage = 'budget';
   await section('预算中心');
   const limit = (name) => dialog.locator('input[name=' + name + ']');
+  const checkDefaultBudget = async () => {
+    await dialog.getByLabel('Token 上限', { exact: true }).waitFor();
+    assert.equal(await limit('tokens').inputValue(), '0');
+    assert.equal(await limit('cost').inputValue(), '0');
+    assert.equal(await limit('rate').inputValue(), '1');
+    assert.deepEqual(await dialog.locator('.budget-balances b').allTextContents(), ['不限', '不限']);
+    assert.equal(await dialog.locator('.budget-balances progress').count(), 0);
+  };
   await limit('workers').waitFor();
+  await checkDefaultBudget();
   assert.equal(await limit('workers').inputValue(), '5');
   assert.equal(await limit('subagents').inputValue(), '5');
   assert.equal(await limit('requests').count(), 0);
@@ -305,6 +313,7 @@ try {
   await button('保存调度预算').click();
   await dialog.getByText('已保存调度预算').waitFor();
   assert.deepEqual(requestLimits, [20, 20]);
+  await limit('tokens').fill('1000000');
   await dialog.locator('input[name=cost]').fill('2.75');
   // Lose both the write reply and all automatic lookups. Changing sections must
   // preserve the receipt without dispatching the budget command a second time.
@@ -676,8 +685,6 @@ try {
   await restorable();
   stage = 'restart';
   await page.goto('about:blank');
-  client.close();
-  client = undefined;
   await web.close();
   await daemon.close();
   daemon = await startDaemon(root);
@@ -767,12 +774,7 @@ try {
     stage = 'new project default allowances';
     await page.locator('.profile-trigger').click();
     await page.getByRole('menuitem', { name: '预算中心' }).click();
-    await dialog.getByLabel('Token 上限', { exact: true }).waitFor();
-    assert.equal(await limit('tokens').inputValue(), '0');
-    assert.equal(await limit('cost').inputValue(), '0');
-    assert.equal(await limit('rate').inputValue(), '1');
-    assert.deepEqual(await dialog.locator('.budget-balances b').allTextContents(), ['不限', '不限']);
-    assert.equal(await dialog.locator('.budget-balances progress').count(), 0);
+    await checkDefaultBudget();
     await capture('default-budget');
     await button('关闭设置').click();
   }
@@ -840,7 +842,6 @@ try {
   process.exitCode = 1;
 } finally {
   await browser?.close();
-  client?.close();
   await web?.close();
   await daemon?.close();
   rmSync(base, { recursive: true, force: true, maxRetries: 5 });

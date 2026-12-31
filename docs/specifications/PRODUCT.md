@@ -43,12 +43,13 @@ omnicode project files
 
 ## 模型与对话
 
-配套 WB 1.11 的宿主在同一本机用户档案中共享供应商连接、模型列表和默认目标。命令行 `omnicode model` 经 `model.set` 切换的目的地也会影响其他跟随默认的项目。预算参数、用量、审批和明确指定模型的会话保持独立。系统凭证留在系统安全存储，临时凭证只在本次项目进程内有效。不同用户或不同 `OMNICODE_HOME` 各有独立设置。
+配套 WB 1.11 的宿主在同一本机用户档案中共享供应商连接、模型列表和默认目标。命令行 `omnicode model` 切换的目的地也会影响其他跟随默认的项目。预算参数、用量、审批和明确指定模型的会话保持独立。系统凭证留在系统安全存储，临时凭证只在本次项目进程内有效。不同用户或不同 `OMNICODE_HOME` 各有独立设置。
 
 先在**自己的回环服务**上确认模型标识，提供流式 Chat Completions 和用量。以下端口、模型标识和费率仅作演示，须按实际服务调整。不要将本机代理指向未核准的外发服务。
 
 ```sh
-omnicode model local http://127.0.0.1:8080/v1 local --tokens 50000 --cost 100000 --rate 1000000
+omnicode model local http://127.0.0.1:8080/v1 local
+omnicode model show
 omnicode ask "请解释这个合成示例" --key example-one --json
 omnicode plan "为一个加法函数设计测试" --background
 omnicode task list
@@ -56,7 +57,9 @@ omnicode session list
 omnicode budget
 ```
 
-配置中的 cost 为项目微美元上限，rate 是每百万 Token 的微美元估算费率，需选择能覆盖输入与输出的保守值。以实际供应商账单核对。咨询或规划先预留 16,384 Token，工程先预留 262,144 Token。未知消耗持续占用预算。模型设置变化不会重置已发生用量。Main 不可使用开发工具。
+首次配置时，`--tokens` 和 `--cost` 各自默认 0，表示项目累计 Token 和费用不限。`--rate` 是每百万 Token 的估算费率，默认为 1,000,000 微美元，必须是正整数。费用上限也使用微美元。切换模型时省略的参数保留原值。例如 `omnicode model go --cost 2000000` 设定 2 美元费用上限，`omnicode model go --cost 0` 只解除费用上限。用 `model show` 核对配置，`budget` 查看用量。切换模型和取消上限都不会清零历史用量。实际费用以供应商账单为准。
+
+保存结果不确定时，先查当前模型。若指定了 `--key` 和 `--revision`，使用原键、原修订及相同参数读取原回执。旧版服务无法识别省略预算或零值的请求时，先升级并重启本机服务。
 
 外部联测由可信宿主在启动时提供 OPENCODE_GO_API_KEY。不要把凭证填进命令、配置或会话。使用 `omnicode model go --tokens 32768 --cost 32768 --rate 1000000` 选择预绑定模型。执行前查看 `omnicode approval list` 核对确切的提示、历史、目标、模型、时限及修订。用 `omnicode approval approve <id> --revision <N>` 或 `reject` 决定。提示数据只应来自获准外发的内容，敏感串筛查不能替代人工确认。工程执行审批还要核对允许的文件、可写范围和测试配置。
 

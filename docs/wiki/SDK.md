@@ -9,7 +9,7 @@
 | 包或入口 | 用途 |
 | --- | --- |
 | `@omnioperator/product-sdk` | 连接本机产品守护进程、打开项目、创建会话、提交运行、读取事件、审批和模型设置 |
-| `@omnioperator/product-sdk/model-v1` | 读取工作台范围内的模型绑定 |
+| `@omnioperator/product-sdk/model-v1` | 读取模型绑定，配置本机或 Go 模型及可选的项目预算 |
 | `@omnioperator/product-sdk/workbench-v1` | 调用版本化 `workbench.v1` 本机入口 |
 | `@omnioperator/product-sdk/webhook-v1` | 创建并派发已归一化的外部事件 |
 | `@omnioperator/product-sdk/operator-v1` | 受信宿主的交付、核查、撤回和修复命令 |
@@ -21,6 +21,10 @@
 | `@omnioperator/protocols` | 公共协议类型、Schema 辅助函数和 `app-host.v1` |
 
 包的真实导出以各自 `package.json` 的 `exports` 和 `src/index.ts` 为准。
+
+## 模型与预算
+
+通过 `projectModel(client, project, root)` 读取当前模型，通过 `configureProjectModel(project, configuration, root)` 保存。两者使用与客户端相同的本机档案目录。项目须已授信，授权变化后重新打开项目。配置传入 `key`、`revision`、`provider`、`endpoint`、`model`。可选的 `tokens` 和 `cost` 分别控制项目累计 Token 和微美元上限，首次默认为 0，切换时保留省略项。费率 `rate` 为每百万 Token 的微美元数，首次默认 1,000,000。相同请求用相同的键和原始修订查询回执。旧 `model.set` 依旧要求三项均为正数。
 
 ## 产品 SDK 最小流程
 

@@ -21,6 +21,7 @@ const config = {
       '@omnioperator/engineering-host/observations-v1': ['./coding/host/src/observations-v1.ts'],
       '@omnioperator/cp-core/refs-v1': ['./coding/core/src/refs-v1.ts'],
       '@omnioperator/product-sdk/model-v1': ['./interfaces/sdk/src/model-v1.ts'],
+      '@omnioperator/pd-contracts/model-v1': ['./product/contracts/src/model-v1.ts'],
       '@omnioperator/rt-gateway/turn-v1': ['./runtime/gateway/src/turn-v1.ts'],
       '@omnioperator/rt-gateway/observation-v1': ['./runtime/gateway/src/observation-v1.ts'],
       '@omnioperator/rt-providers/http-v1': ['./runtime/providers/src/http-v1.ts'],
@@ -828,13 +829,28 @@ test('only the product host can bind providers from the fixed directory', async 
   expect(blocked.stderr + blocked.stdout).toContain('catalogue-v1');
 });
 
-test('terminal can read the current model via a dedicated SDK entry, HTTP cannot', async () => {
+test('terminal reads and configures models via the dedicated SDK, HTTP has no model access', async () => {
   const entry = "import '@omnioperator/product-sdk/model-v1';";
-  const files = { 'interfaces/sdk/src/model-v1.ts': 'export {};', 'interfaces/cli/src/index.ts': entry };
+  const contract = "import '@omnioperator/pd-contracts/model-v1';";
+  const files = {
+    'product/contracts/src/model-v1.ts': 'export {};',
+    'product/core/src/index.ts': contract,
+    'interfaces/sdk/src/model-v1.ts': contract,
+    'interfaces/cli/src/index.ts': entry,
+  };
   expect((await check(files)).status).toBe(0);
   const denied = await check({ ...files, 'interfaces/api/src/index.ts': entry });
   expect(denied.status).not.toBe(0);
   expect(denied.stderr + denied.stdout).toContain('model-v1');
+  for (const path of [
+    'interfaces/cli/src/index.ts',
+    'interfaces/api/src/index.ts',
+    'interfaces/sdk/src/index.ts',
+  ]) {
+    const bypass = await check({ ...files, [path]: contract });
+    expect(bypass.status).not.toBe(0);
+    expect(bypass.stderr + bypass.stdout).toContain('product/contracts/src/model-v1.ts');
+  }
 });
 
 test('workload hosts use the named isolated entry points without exposing them to existing production consumers', async () => {

@@ -20,7 +20,7 @@ import { connections, type Vault } from './connections.js';
 import { ensureSettled, operate } from './control.js';
 import { deliverEvent, type Enqueue, managedRoute } from './external-delivery.js';
 import { type ExternalPort, externalRuntime } from './external-runtime.js';
-import { globalModels } from './global-models.js';
+import { globalModels, limits } from './global-models.js';
 import { createConversation, saveBranch } from './history.js';
 import { interventions } from './interventions.js';
 import { closeNtfs } from './ntfs.js';
@@ -198,6 +198,23 @@ export function projectHost(
       runs.wake();
       return value;
     }
+    if (m === 'model.configure.v1' || m === 'model.set') {
+      const { key, trust, ...a } =
+        m === 'model.configure.v1' ? r.params : { ...params(r, m), trust: p.revision };
+      requireThat(p.trusted && trust === p.revision, 'DENIED');
+      return import('./settings.js').then(({ checkedSettings, checkLegacyModel }) => {
+        checkLegacyModel(a);
+        const fresh = project();
+        requireThat(fresh.trusted && fresh.revision === trust, 'DENIED');
+        models.sync(trust);
+        return command(key, () => {
+          const current = runs.settings();
+          requireThat(!runs.queue().length && (current?.revision ?? 0) === a.revision, 'CONFLICT');
+          const next = checkedSettings({ ...limits(current), ...a, revision: a.revision + 1 });
+          return models.setInTransaction(next);
+        });
+      });
+    }
     if (m === 'projects.status') return p;
     if (m === 'projects.trust') {
       const a = params(r, m);
@@ -359,21 +376,6 @@ export function projectHost(
         'VERSION',
       );
       return model ?? null;
-    }
-    if (m === 'model.set') {
-      const { key, ...a } = params(r, m);
-      requireThat(p.trusted, 'DENIED');
-      return import('./settings.js').then(({ checkedSettings, checkLegacyModel }) => {
-        checkLegacyModel(a);
-        const fresh = project();
-        requireThat(fresh.trusted && fresh.revision === p.revision, 'DENIED');
-        models.sync(p.revision);
-        return command(key, () => {
-          requireThat(!runs.queue().length && (runs.settings()?.revision ?? 0) === a.revision, 'CONFLICT');
-          const next = checkedSettings({ ...a, revision: a.revision + 1 });
-          return models.setInTransaction(next);
-        });
-      });
     }
     if (m === 'usage.get') return runs.usage();
     if (m === 'workspace.scan') {

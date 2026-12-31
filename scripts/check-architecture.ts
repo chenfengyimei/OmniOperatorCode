@@ -508,6 +508,10 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/rt-adapters/coding-v2' &&
         local(target) === 'runtime/adapters/src/coding-v2.ts' &&
         ['engineering-host', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/pd-contracts/model-v1' &&
+        local(target) === 'product/contracts/src/model-v1.ts' &&
+        (['product-core', 'tests'].includes(layer.name) ||
+          local(file) === 'interfaces/sdk/src/model-v1.ts')) ||
       (spec === '@omnioperator/pd-contracts/turn-v1' &&
         local(target) === 'product/contracts/src/turn-v1.ts' &&
         ['product-core', 'product-host', 'product-store', 'tests'].includes(layer.name)) ||

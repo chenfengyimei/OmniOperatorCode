@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./model-v1": {
+      "types": "./src/model-v1.ts",
+      "import": "./dist/model-v1.js"
+    },
     "./turn-v1": {
       "types": "./src/turn-v1.ts",
       "import": "./dist/turn-v1.js"

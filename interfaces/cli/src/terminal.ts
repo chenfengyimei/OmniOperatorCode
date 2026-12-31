@@ -122,7 +122,7 @@ async function configure(rl: Reader, c: Client, p: Project) {
   }
   const model = await projectModel(c, p);
   if (model) show(model.provider + ' · ' + model.model);
-  else show('暂未配置模型。请先用 omnicode model local 或 omnicode model go 设置模型及额度。');
+  else show('暂未配置模型。请先用 omnicode model local 或 omnicode model go 设置模型，项目预算默认不限。');
 }
 export async function setup(c: Client, p: Project) {
   await withReader((rl) => configure(rl, c, p));

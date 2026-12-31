@@ -65,6 +65,12 @@ PD12 的工程批准绑定任务、项目、模型配置和待执行描述。描
 
 18 个编辑与 12 个查询的名称以 edits、queries 为准。具体语义见[手册](../../specifications/PRODUCT.md)与[产品适配器](../../../product/composition/src/collaboration.ts)。底层关系、契约版本、表决、交付仍按 AR01–15 校验。写入重用原键须保持原请求一致。旧信任修订拒绝，命令结果丢失时先查询历史。intervene 限制在所属会话，申请只改变下次双 Worker 构建的审批内容，不能改变已有派发。接管先核销旧审查员，介入依据缺失时不得将该项标记为完成。
 
+## 本机 model.configure.v1
+
+[模型配置请求](../../../product/contracts/src/model-v1.ts)沿用 PD05 的本机与 Go 目的地、请求键和修订，增加项目授信代次 `trust`。仅在认证 IPC 的 `parseLocal` 解码。可省略 `tokens`、`cost` 和 `rate`，由宿主在命令事务中继承项目现值。新项目两项上限为 0，估算费率为每百万 Token 1,000,000 微美元。前两项允许显式 0，费率必须为正。三个值均不得超过 1,000,000,000。
+
+项目宿主在授信变化、修订冲突或有待处理运行时拒绝新写入。原请求键绑定方法和完整入参，原键原参读取旧回执。响应使用 WB 1.47 的 `ModelBinding`，由 SDK 核对项目、修订、目的地和指定预算。[独立兼容锁](../../../product/contracts/baselines/model-1.0.0.json)覆盖请求和 SDK 声明。PD05、PD13、只读 HTTP 与通用 SDK 保持原契约。该入口不接受凭证，不触发模型调用。
+
 ## 本机 webhook.v1
 
 外部渠道使用独立的 [webhook-v1 子入口](../../../product/contracts/src/webhook.ts) 和 [外部渠道规范](../../specifications/WEBHOOKS.md)。请求仍是本机认证 IPC 的 JSON-RPC 2.0 信封，参数包含固定项目、请求键和已验证的 `WebhookDelivery`。`event` 只允许闭合 JSON，限制深度、条目、字符串和总字节数。未知字段、访问器、循环对象、原型对象、无效数字和不受信的额外载荷均拒绝。

@@ -294,6 +294,7 @@ export async function startDaemon(root = home()) {
     requireThat(!closing, 'UNAVAILABLE');
     if (
       r.method === 'workbench.v1' ||
+      r.method === 'model.configure.v1' ||
       r.method === 'operator.v1' ||
       r.method === 'collaboration.v1' ||
       r.method === 'webhook.v1'

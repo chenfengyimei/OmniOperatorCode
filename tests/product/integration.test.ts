@@ -1,3 +1,4 @@
+import { configureProjectModel } from '@omnioperator/product-sdk/model-v1';
 import { expect, test } from 'vitest';
 import { join } from 'node:path';
 import { mkdirSync, writeFileSync, renameSync, linkSync, unlinkSync } from 'node:fs';
@@ -196,6 +197,20 @@ test('queued controls are independent of another client and cannot reuse approva
     await expect(client.call('model.set', { ...model, revision: 1, key: 'other' })).rejects.toThrow(
       'CONFLICT',
     );
+    await expect(
+      configureProjectModel(
+        p,
+        {
+          provider: model.provider,
+          model: model.model,
+          endpoint: model.endpoint,
+          revision: 1,
+          key: 'pending-configuration',
+          cost: 0,
+        },
+        root,
+      ),
+    ).rejects.toThrow('CONFLICT');
     const other = await connect({ root, start: false });
     try {
       const next = await other.projects.open({ path: p.info.path });

@@ -10,11 +10,12 @@ import {
   validate,
 } from '@omnioperator/pd-contracts';
 import { type ChannelRequest, collaborationRequest } from '@omnioperator/pd-contracts/collaboration-v1';
+import { type ModelRequest, modelRequest } from '@omnioperator/pd-contracts/model-v1';
 import { operatorRequest } from '@omnioperator/pd-contracts/operator-v1';
 import { webhookRequest, type WebhookRequest } from '@omnioperator/pd-contracts/webhook-v1';
 
 import { type WorkbenchRequest, workbenchRequest } from '@omnioperator/wb-contracts';
-export type LocalRequest = ChannelRequest | WorkbenchRequest | WebhookRequest;
+export type LocalRequest = ChannelRequest | WorkbenchRequest | WebhookRequest | ModelRequest;
 export type Code = ProductError['code'];
 export const exits: Record<Code, number> = {
   FAILED: 1,
@@ -36,6 +37,8 @@ export function requireThat(test: unknown, code: Code = 'INVALID'): asserts test
   if (!test) throw Error(code);
 }
 export function parseLocal(raw: unknown): LocalRequest {
+  if (raw && typeof raw === 'object' && 'method' in raw && raw.method === 'model.configure.v1')
+    return modelRequest(raw);
   if (raw && typeof raw === 'object' && 'method' in raw && raw.method === 'workbench.v1')
     return workbenchRequest(raw);
   if (raw && typeof raw === 'object' && 'method' in raw && raw.method === 'collaboration.v1')

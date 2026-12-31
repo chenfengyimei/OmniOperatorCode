@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { operatorSchema } from '@omnioperator/pd-contracts/operator-v1';
+import { modelRequestSchema } from '@omnioperator/pd-contracts/model-v1';
 import { apiMethods } from '@omnioperator/product-core';
 import { series, checkIndex, doc } from './architecture-docs.mjs';
 const contents = (file) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
@@ -82,6 +83,16 @@ for (const file of ['product/contracts/dist/operator.d.ts', 'interfaces/sdk/dist
 if (process.argv.includes('--initialize-operator'))
   writeFileSync(operatorLock, JSON.stringify(operator, null, 2) + '\n', { flag: 'wx' });
 assert.deepEqual(parse(operatorLock), operator, 'Local operator.v1 API drift');
+const modelLock = 'product/contracts/baselines/model-1.0.0.json';
+const model = { schema: createHash('sha256').update(JSON.stringify(modelRequestSchema)).digest('hex') };
+for (const file of ['product/contracts/dist/model-v1.d.ts', 'interfaces/sdk/dist/model-v1.d.ts']) {
+  const source = contents(file);
+  assert(!source.includes(process.cwd()) && !source.includes('node_modules'));
+  model[file] = createHash('sha256').update(source).digest('hex');
+}
+if (process.argv.includes('--initialize-model'))
+  writeFileSync(modelLock, JSON.stringify(model, null, 2) + '\n', { flag: 'wx' });
+assert.deepEqual(parse(modelLock), model, 'Local model.configure.v1 API drift');
 const collaborationLock = 'product/contracts/baselines/collaboration-1.0.0.json';
 const { collaborationSchema, caseKinds } = await import('@omnioperator/pd-contracts/collaboration-v1');
 const collaboration = {

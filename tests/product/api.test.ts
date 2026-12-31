@@ -18,6 +18,25 @@ test('API is off by default, read only, revocable, scoped and replayable', () =>
     expect((await read(good, {})).status).toBe(403);
     expect((await read(request('usage.get', { project: 'elsewhere' }))).status).toBe(403);
     expect(
+      (
+        await read({
+          jsonrpc: '2.0',
+          id: 'test',
+          method: 'model.configure.v1',
+          params: {
+            project,
+            trust: p.info.revision,
+            revision: 0,
+            key: 'deny-http',
+            provider: 'local',
+            model: 'offline',
+            endpoint: 'http://127.0.0.1:11434/v1',
+          },
+        })
+      ).status,
+    ).toBe(400);
+    expect(await client.call('model.get', { project })).toBeNull();
+    expect(
       (await read(request('projects.trust', { project, revision: 2, trusted: false, key: 'no' }))).status,
     ).toBe(403);
     await p.conversations.create({ title: 'events' });

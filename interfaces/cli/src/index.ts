@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { version } from '@omnioperator/pd-contracts';
 import { cleanText, exitFor, exits, fault, requireThat, safeText } from '@omnioperator/product-core';
 import { connect, type ProductRun, type Project, type Run } from '@omnioperator/product-sdk';
-import { projectModel } from '@omnioperator/product-sdk/model-v1';
+import { configureProjectModel, projectModel } from '@omnioperator/product-sdk/model-v1';
 import { operate } from '@omnioperator/product-sdk/operator-v1';
 
 import { owner } from './owner.js';
@@ -41,7 +41,7 @@ const help = `OmniOperatorCode  ${version}  ·  Local Preview
   omnicode arcs [action] [JSON]            编辑 ARCS 和工程介入，arcs help 查看参数
   omnicode interventions [run]              查看介入、执行代次、恢复及交付状态
   omnicode approval list|approve|reject [id] [--revision N]
-  omnicode model show|local <base> <model>|go  --tokens N --cost N --rate N
+  omnicode model show|local <base> <model>|go  [--tokens N] [--cost N] [--rate N]
   omnicode config [zh|en] | budget | export
   omnicode daemon status|start|stop | api start|status|stop [--ttl seconds]
   omnicode sandbox | logs [cursor]
@@ -49,7 +49,8 @@ const help = `OmniOperatorCode  ${version}  ·  Local Preview
   --project <dir>  --session <id>  --key <id>  --stdin  --background
   --json  --jsonl  --revision <number>  --help  --version
 
-费用使用微美元，费率按每百万 Token 计。Go 每次外发前须复核。
+Token 和费用上限首次默认 0（不限），切换模型时省略的设置保持不变。
+费用使用微美元，费率按每百万 Token 计，默认 1000000，须为正整数。Go 每次外发前须复核。
 未配置真实受管环境时，run 明确拒绝。请使用 ask 或 plan 进行咨询。`;
 const str = { type: 'string' } as const,
   flag = { type: 'boolean' } as const;
@@ -271,17 +272,25 @@ async function runCli() {
       const current = await projectModel(client, p);
       if (!sub || sub === 'show') return print(current);
       requireThat((sub === 'local' && arg && a[3]) || sub === 'go');
+      const destination = {
+        key,
+        revision: revision(current?.revision ?? 0),
+        provider: sub,
+        model: sub === 'go' ? 'deepseek-v4.1-flash' : (a[3] ?? ''),
+        endpoint: sub === 'go' ? 'https://opencode.ai/inference/go/openai/v1' : (arg ?? ''),
+      } as const;
+      const tokens = v.tokens === undefined ? undefined : number(v.tokens);
+      const cost = v.cost === undefined ? undefined : number(v.cost);
+      const rate = v.rate === undefined ? undefined : number(v.rate);
+      // Preserve the original method and receipt for existing PD05 commands.
+      if (tokens && cost && rate)
+        return print(await call('model.set', { project, ...destination, tokens, cost, rate }));
       return print(
-        await call('model.set', {
-          project,
-          key,
-          revision: revision(current?.revision ?? 0),
-          provider: sub,
-          model: sub === 'go' ? 'deepseek-v4.1-flash' : (a[3] ?? ''),
-          endpoint: sub === 'go' ? 'https://opencode.ai/inference/go/openai/v1' : (arg ?? ''),
-          tokens: number(v.tokens),
-          cost: number(v.cost),
-          rate: number(v.rate),
+        await configureProjectModel(p, {
+          ...destination,
+          ...(tokens !== undefined && { tokens }),
+          ...(cost !== undefined && { cost }),
+          ...(rate !== undefined && { rate }),
         }),
       );
     }
