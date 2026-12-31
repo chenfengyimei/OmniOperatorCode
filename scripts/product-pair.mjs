@@ -167,51 +167,15 @@ function sourceKit() {
   assert.equal(hash(readFileSync(join(built.path, 'manifest.json'))), built.manifestSha256);
   return built;
 }
-function upgrade(built) {
+async function upgrade(built) {
   const { sha, manifestSha256: digest } = built;
   const archive = readFileSync(built.archive);
   assert.equal(hash(archive), sha);
   assert(/^[a-f0-9]{64}$/.test(digest));
   assert(/^[a-f0-9]{64}$/.test(sha));
   const pair = { ...old, boot, versioned: true, packageDigest: digest };
-  guest(
-    `
-umask 077
-kit="omnicode-v2-${digest}"
-if [[ ! -e "$kit" && ! -L "$kit" ]]; then
-  stage="$(mktemp -d "$HOME/.kit-XXXXXXXX")"
-  cat > "$stage/kit.tgz"
-  cd "$stage"
-  echo '${sha}  kit.tgz' | sha256sum --check --status
-  mkdir kit
-  tar -xzf kit.tgz -C kit --no-same-owner
-  cd kit
-  echo '${digest}  manifest.json' | sha256sum --check --status
-  mv -Tn "$stage/kit" "$HOME/$kit"
-  unlink "$stage/kit.tgz"
-  rmdir "$stage"
-else
-  cat >/dev/null
-fi
-cd "$HOME/$kit"
-echo '${digest}  manifest.json' | sha256sum --check --status
-"$HOME/omnicode-v2/bin/node" --input-type=module <<'CHECK'
-import { readFileSync,realpathSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { createHash } from 'node:crypto';
-import assert from 'node:assert/strict';
-const m=JSON.parse(readFileSync('manifest.json'));
-assert.equal(m.platform,'linux-'+process.arch);
-assert.equal(m.node,process.versions.node);
-for(const [name,sha] of Object.entries(m.files)){
- const file=resolve(name);
- assert(file.startsWith(process.cwd()+'/') && realpathSync(file)===file);
- assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'),sha);
-}
-CHECK
-`,
-    archive,
-  );
+  const { guestUpgradeScript } = await import('./product-guest-runtime.mjs');
+  guest(guestUpgradeScript(sha, digest, executableDigest), archive);
   return pair;
 }
 let pairing = { ...old, boot };
@@ -244,7 +208,7 @@ if (resume) {
       const { installedGuest } = await import('./product-guest-runtime.mjs');
       const built = installedGuest(import.meta.dirname, files, existing.files, executableDigest);
       if (built) {
-        pairing = upgrade(built);
+        pairing = await upgrade(built);
         manifest(pairing);
         updated = true;
       }
@@ -253,7 +217,7 @@ if (resume) {
       assert.equal(import.meta.dirname, join(root, 'scripts'));
       const { guestRuntimeChanged } = await import('./product-runtime-files.mjs');
       if (guestRuntimeChanged(root, existing.files)) {
-        pairing = upgrade(sourceKit());
+        pairing = await upgrade(sourceKit());
         assert(!guestRuntimeChanged(root, manifest(pairing).files));
         updated = true;
       }

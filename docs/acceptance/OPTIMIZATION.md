@@ -1542,3 +1542,12 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 2026-12-31，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-428](../decisions/README.md#adr-428-jvm-动态库随镜像交付)。
 
 [b70c56cc Linux 专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52879562541) 已通过 verify、Yarn、pytest 正反例。Maven validate 输出 maven-ok，同时 Jansi 报告 libutil.so.1 缺失，专项按预期拒绝，未到 Gradle。基于 b8de8db1 修正。bash 语法、产品包完整性和架构检查通过，专用 Linux ARM64 客机的临时目录已运行复制步骤，四个库逐个 cmp 一致。完整 x64 重建和 Maven、Gradle 验收另列。
+
+## O10-AF VZ 升级空间和原子校验
+
+2026-12-31，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-429](../decisions/README.md#adr-429-vz-升级空间和原子校验)。
+
+8f63879c 上脚本和用例差异的 SHA-256 为 `ecde3412dfa14e993c0e533893943b2ba2b1df4ae72c77f49193b558a21aa9b6`。专用客机曾剩余 0 字节。核对失败包与本机包一致，清除本次失败暂存。检查 99 个版本的清单和程序摘要，选 24 个非活动测试版本的相同 0700 副本合并占用，逐版复查后可用 2.7 GiB。原始安装和当前配对未动。这次性维护不在产品内自动运行。
+
+- 在客机独立临时目录执行 product-guest-runtime.test.mjs，覆盖损坏归档、正确清单配错误内容、缓存软链接、非只读缓存、双版本共享、旧版本回退、已发布文件被篡改以及失败清理。产品包完整性、架构、格式、lint、Sandbox 契约和范围核对通过。
+- 实际执行 product-pair.mjs --resume --sync-runtime，新版本和 0500 缓存链接到同一程序，原安装仍为独立 0755。重复同步返回 changedBoot=false，未产生新配对。新配对通过 Chromium 的 Python 调查和三模块 Super 全流程，复核八条桥接记录、62 秒构建和 HTTP、DOM、SVG 改动。使用真实隔离和脚本模型。
