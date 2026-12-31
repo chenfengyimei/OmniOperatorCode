@@ -52,10 +52,8 @@ async function upgrade(manual) {
   const workspace = join(base, 'workspace');
   const replies = [];
   const inputs = [];
-  // The previous desktop build treated "继续" as a development command. Keep
-  // every probe unambiguously conversational so this cross-build check
-  // exercises budget migration instead of the old command classifier.
-  const question = (i) => `只讨论第 ${i} 轮订单图表方案。`;
+  const question = (i) =>
+    i === 1 ? '只讨论第 1 轮订单图表方案。' : `请问第 ${i} 轮可以继续讨论订单图表方案吗？`;
   const answer = (i) => `第 ${i} 轮讨论已完成。`;
   const modelErrors = [];
   const model = createServer((req, res) => {
@@ -69,6 +67,10 @@ async function upgrade(manual) {
         const turn = replies.length + 1;
         const last = body.messages.findLast((entry) => entry.role === 'user');
         assert(last?.content.includes(question(turn)));
+        if (turn === 2) {
+          const history = body.messages.map((entry) => entry.content).join('\n');
+          assert(history.includes(question(1)) && history.includes(answer(1)), 'Missing previous turn');
+        }
         replies.push(turn);
         const tokens = turn === 1 ? 12500 : 25000;
         res.writeHead(200, {
@@ -82,11 +84,7 @@ async function upgrade(manual) {
           { choices: [], usage: { prompt_tokens: tokens - 20, completion_tokens: 20, total_tokens: tokens } },
         ])
           res.write(`data: ${JSON.stringify(frame)}\n\n`);
-        // Give the fetch reader a complete SSE boundary before closing. This
-        // is useful when both builds reuse this endpoint in consecutive calls.
-        await new Promise((resolve) => setTimeout(resolve, 5));
         res.end('data: [DONE]\n\n');
-        await once(res, 'close').catch(() => {});
       } catch (error) {
         modelErrors.push(error);
         if (!res.headersSent) res.writeHead(400, { 'content-type': 'text/plain' });
@@ -104,6 +102,7 @@ async function upgrade(manual) {
         ? await previous(root, workspace)
         : await openModuleDesktop(root, current, workspace);
       const { page, project, trust } = desktop;
+      let call;
       try {
         original ??= project;
         assert.equal(project, original);
@@ -111,7 +110,7 @@ async function upgrade(manual) {
           { project, trust, generation: 0, body: { action: 'open' } },
           root,
         );
-        const call = (body) => workbench({ project, trust, generation, body }, root);
+        call = (body) => workbench({ project, trust, generation, body }, root);
         if (old) {
           await call({
             action: 'modelConfigure',
@@ -150,11 +149,6 @@ async function upgrade(manual) {
           // Saving the identical values explicitly must protect them on upgrade.
           await dialog.getByRole('button', { name: '保存预算', exact: true }).click();
           await dialog.getByText('已保存项目预算').waitFor();
-          // Settings are revisioned. Reopen the page before handing the same
-          // project to the current build so its workbench generation observes
-          // the committed budget revision.
-          await page.reload();
-          await page.locator('main .composer textarea').waitFor();
         }
         if (await dialog.isVisible().catch(() => false))
           await dialog.getByRole('button', { name: '关闭设置' }).click();
@@ -162,10 +156,7 @@ async function upgrade(manual) {
           await page.locator(`.rail [data-session="${inputs[0].session}"]`).first().click();
           await page.getByText(answer(1), { exact: true }).first().waitFor();
         }
-        // The explicit-cap scenario checks that the historical Super session
-        // and its saved limit survive the upgrade. The uncapped scenario above
-        // exercises a long continuation on the new build.
-        const end = old ? 1 : manual ? 1 : 41;
+        const end = old ? 1 : manual ? 2 : 41;
         for (let n = old ? 1 : 2; n <= end; n++) {
           await page.locator('main .composer textarea').fill(question(n));
           await page.locator('main .composer .send').click();
@@ -178,11 +169,15 @@ async function upgrade(manual) {
           assert.equal(inputs.length, n);
           assert.deepEqual(inputs.at(-1), { session: inputs[0].session, family: 'super', mode: 'ask' });
         }
-        const { usage } = await call({ action: 'modelScope' });
+        const { usage, model: saved } = await call({ action: 'modelScope' });
+        for (const key of ['tokens', 'cost', 'rate']) assert.equal(saved[key], scope.model[key]);
         assert.equal(usage.requests, end);
         assert.equal(usage.tokens, 12500 + (end - 1) * 25000);
         assert.equal(usage.cost, usage.tokens);
         assert.equal(usage.unknown + usage.reserved, 0);
+        const thread = await call({ action: 'thread', session: inputs[0].session, after: 0, watermark: 0 });
+        assert.equal(thread.total, end);
+        assert.equal(thread.items.find((row) => row.input === question(end))?.state, 'completed');
         firstUsage ??= usage;
         console.log(
           manual ? 'manual' : 'automatic',
@@ -196,6 +191,13 @@ async function upgrade(manual) {
           usage.tokens,
         );
       } catch (error) {
+        if (call && inputs.length) {
+          const session = inputs.at(-1).session;
+          const thread = await call({ action: 'thread', session, after: 0, watermark: 0 }).catch(() => {});
+          const scope = await call({ action: 'modelScope' }).catch(() => {});
+          const { state, reason } = thread?.items.find((row) => row.input === question(inputs.length)) ?? {};
+          console.error({ state, reason, usage: scope?.usage, modelErrors });
+        }
         console.error(
           'Submissions',
           inputs,

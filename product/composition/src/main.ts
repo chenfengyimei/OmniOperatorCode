@@ -1,6 +1,6 @@
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
 import { openProject } from '@omnioperator/owa-composition';
-import { cleanText, requireThat } from '@omnioperator/product-core';
+import { cleanText, fault as productFault, requireThat } from '@omnioperator/product-core';
 import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import { bindObjective, checkTurnMessages } from '@omnioperator/rt-gateway/turn-v1';
@@ -208,6 +208,7 @@ export function engineeringSource(
           if (['main', 'developer', 'reviewer'].includes(role)) {
             if (fault) failure?.(fault.reason, fault.rejected);
             else if (error instanceof PromptOverflow) failure?.('MODEL_CONTEXT');
+            else if (productFault(error) === 'BUDGET') failure?.('BUDGET');
           }
           throw error;
         }
@@ -286,18 +287,30 @@ function createMain(projectId: string, reservation = 16384, accountingWindow = r
         ? current.records
         : undefined;
     let removed = 0;
+    // The gateway normalizes ordinary source exceptions to INTERRUPTED.
+    // Preserve a local ledger refusal without interpreting provider text.
+    let budgetDenied = false;
+    const account = (operation: () => void) => {
+      try {
+        operation();
+      } catch (error) {
+        budgetDenied = productFault(error) === 'BUDGET';
+        throw error;
+      }
+    };
     const source: ModelSource = {
       model: s.model,
       async *stream(req, inner) {
         const combined = AbortSignal.any([inner, signal]);
         combined.throwIfAborted();
-        current.started();
+        account(current.started);
         current.contacted = true;
         current.context?.measure(req, removed);
         for await (const f of actual.stream(req, combined)) {
           if (f.kind === 'usage' && f.usage) {
             current.context?.measure(req, removed, f.usage.input);
-            current.usage(f.usage.input + f.usage.output);
+            const tokens = f.usage.input + f.usage.output;
+            account(() => current.usage(tokens));
           }
           yield f;
         }
@@ -395,7 +408,8 @@ function createMain(projectId: string, reservation = 16384, accountingWindow = r
             // OWA normalizes consult failures. Capture the vetted reason at
             // the gateway while it still refers to this specific invocation.
             const fault = providerFailure(error);
-            if (fault) current.failure(fault.reason, fault.rejected);
+            if (budgetDenied) current.failure('BUDGET', false);
+            else if (fault) current.failure(fault.reason, fault.rejected);
             else if (error instanceof Error && error.message === 'BUDGET') {
               // MODEL_CONTEXT promises no provider was contacted. A later
               // overflow cannot erase a settled query or its actual usage.
@@ -470,11 +484,13 @@ function createMain(projectId: string, reservation = 16384, accountingWindow = r
 // Consultation is stateless outside the journal. Do not share mutable model or
 // stream callbacks across concurrent conversations or keep cleared turns alive.
 export async function consult(project: string, ...args: Parameters<ReturnType<typeof createMain>['ask']>) {
-  const { reservation, settings, tuning } = args[2];
+  const { reservation, settings, tuning, context } = args[2];
+  // A metered request is fitted against live credit in attachHistory.
+  // Its initial estimate must not also cap RT/OWA receipt settlement.
   const main = createMain(
     project,
     reservation,
-    unlimitedBudget(settings) ? tuning?.window : undefined,
+    context || unlimitedBudget(settings) ? tuning?.window : undefined,
     settings.rate,
   );
   try {

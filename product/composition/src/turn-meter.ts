@@ -40,9 +40,8 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
 
   const balance = () => charge.tokens - spent - outstanding;
   function grow(increment: number, allowPartial = true) {
-    const extra = extendHold(model, projectUsage(db), charge, increment);
-    if (!extra || (!allowPartial && extra.tokens - charge.tokens < increment)) return;
-    db.atomic(() => {
+    // Read other conversations' reservations under the same write lock.
+    const extra = db.atomic(() => {
       const current = db.need<Charge>('charge', id);
       requireThat(
         current.state === 'reserved' &&
@@ -51,15 +50,18 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
           current.requests === charge.requests,
         'CONFLICT',
       );
-      db.put('charge', id, { ...charge, ...extra });
+      const next = extendHold(model, projectUsage(db), charge, increment);
+      if (!next || (!allowPartial && next.tokens - charge.tokens < increment)) return;
+      db.put('charge', id, { ...charge, ...next });
+      return next;
     });
-    Object.assign(charge, extra);
+    if (extra) Object.assign(charge, extra);
   }
   function remaining(room = kind === 'query' ? Math.min(options.tokens, window) : window) {
     if (exhausted) return 0;
     const free = balance();
     // The first query can already include the complete tool catalogue.
-    const renewable = kind === 'change' || (kind === 'query' && (uncapped || requests > 0));
+    const renewable = kind === 'change' || kind === 'query';
     if (free >= room || !renewable || !valid()) return free;
     // Retain settled and in-flight use, then top up only the missing
     // portion of this window. Recovery keeps the whole outstanding hold.
@@ -73,7 +75,6 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
     if (kind !== 'query' || exhausted || !valid()) return 0;
     const free = balance();
     if (uncapped || free >= window) return window;
-    if (!requests) return free;
     const quote = extendHold(model, projectUsage(db), charge, window - free);
     return (quote?.tokens ?? charge.tokens) - spent - outstanding;
   }
@@ -90,13 +91,14 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
     spent += n;
     outstanding -= release;
   }
-  function checkBalance() {
+  function checkBalance(receipt?: number) {
     if (balance() >= 0) return;
-    // A provider can report more than the local estimate (e.g. reasoning
-    // tokens). On an uncapped project bring the durable hold up to the
-    // actual exposure, including siblings, before accepting another call.
-    if (uncapped && !exhausted && valid()) {
-      grow(-balance());
+    // Consultation and query holds are estimates, not spending caps.
+    // Settle a larger receipt only within both project limits. Fixed
+    // assignments do not gain extra authority from a parent's balance.
+    const estimated = (kind === 'consult' || kind === 'query') && receipt !== undefined && receipt <= window;
+    if ((uncapped || estimated) && !exhausted && valid()) {
+      grow(-balance(), false);
       if (balance() >= 0) return;
     }
     exhausted = true;
@@ -114,8 +116,7 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
     requireThat(inFlight, 'DENIED');
     record(n, 0);
     inFlight = false;
-    // A capped overrun still stops the turn and is billed at its actual size.
-    checkBalance();
+    checkBalance(n);
   }
   function reserve(key: string, protect = 0, amount = auxiliaryTokens) {
     if (kind !== 'change' || exhausted || !valid() || auxiliary.has(key)) return;

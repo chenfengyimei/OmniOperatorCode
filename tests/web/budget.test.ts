@@ -7,7 +7,59 @@ import { openJournal } from '@omnioperator/product-store';
 import type { ModelScope } from '@omnioperator/wb-contracts';
 import { expect, onTestFinished, test } from 'vitest';
 import { lab, loopbackModel } from '../product/fixture.js';
+import { serve, sse } from '../runtime/http.js';
 import { local, open } from './settings-fixture.js';
+
+test('Super settles larger receipts, reports a real overrun once and continues after removing the cap', () =>
+  lab(async ({ root, p }) => {
+    const provider = await serve((_request, res) =>
+      sse(res, [
+        { kind: 'text', text: '讨论已完成' },
+        { kind: 'end', finish: 'stop' },
+        { kind: 'usage', usage: { input: 24980, output: 20, cached: 0, reasoning: 0 } },
+        { kind: 'done' },
+      ]),
+    );
+    onTestFinished(provider.close);
+    const call = await open(root, p.id, p.info.revision);
+    await call({ ...local(), port: Number(new URL(provider.base).port) });
+    const free = { tokens: 0, cost: 0, rate: 1000000 };
+    const limited = { ...free, cost: 49999 };
+    await call({ action: 'setBudget', key: randomUUID(), revision: 1, previous: free, ...limited });
+    const session = await call<{ id: string; revision: number }>({
+      action: 'create',
+      key: randomUUID(),
+      title: 'Super',
+    });
+    const send = async (text: string) => {
+      const { id } = await call<{ id: string }>({
+        action: 'submit',
+        key: randomUUID(),
+        family: 'super',
+        mode: 'ask',
+        text,
+        session: session.id,
+        revision: session.revision,
+        binding: { revision: 1, contextWindow: 32768 },
+      });
+      return p.run(id).result(AbortSignal.timeout(5000));
+    };
+    expect(await send('只讨论订单图表')).toMatchObject({ state: 'completed', answer: '讨论已完成' });
+    expect(await send('继续讨论数据来源')).toMatchObject({ state: 'failed', reason: 'BUDGET' });
+    expect(await send('继续讨论配色')).toMatchObject({ state: 'failed', reason: 'BUDGET' });
+    expect(provider.seen).toHaveLength(2);
+    expect(await call({ action: 'modelScope' })).toMatchObject({
+      model: limited,
+      usage: { requests: 2, tokens: 50000, cost: 50000, reserved: 0, unknown: 0 },
+    });
+    await call({ action: 'setBudget', key: randomUUID(), revision: 1, previous: limited, ...free });
+    expect(await send('继续讨论配色')).toMatchObject({ state: 'completed', answer: '讨论已完成' });
+    expect(provider.seen).toHaveLength(3);
+    expect(await call({ action: 'modelScope' })).toMatchObject({
+      model: free,
+      usage: { requests: 3, tokens: 75000, cost: 75000, reserved: 0, unknown: 0 },
+    });
+  }));
 
 test('Super and Work can inspect with exactly one small window left under either cap', () =>
   lab(async ({ root, path, p }) => {

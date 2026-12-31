@@ -23,13 +23,13 @@ pnpm run app:start
 预算跨版本回归需要显式提供旧包和新包的可执行文件，不读取安装中的用户档案。
 
 ```sh
-OMNI_WEB_SCREENSHOTS=temp/o10-bu/actual \
+OMNI_WEB_SCREENSHOTS=temp/budget-upgrade \
 node scripts/app-budget-upgrade.mjs \
   /path/to/old/OmniOperatorCode.app/Contents/MacOS/OmniOperatorCode \
   /path/to/new/OmniOperatorCode.app/Contents/MacOS/OmniOperatorCode
 ```
 
-脚本使用临时 `OMNICODE_HOME`、临时项目和本机回环 SSE 模型。它验证旧版自动预算升级为 `0/0`、同一 Super 历史可见，以及主动保存的正数上限不会被覆盖。输出的模拟 Token 只用于迁移回归，不能当作供应商账单或三平台安装验收。
+脚本使用临时 `OMNICODE_HOME`、临时项目和本机回环 SSE 模型。旧包先发 1 条并结算 12,500 Token。自动预算升级为 `0/0` 后在同一 Super 续发 40 条，累计 1,012,500 Token。主动保存上限的项目在新包续发 1 条，累计 37,500 Token。两组均核对首条问答进入第二次请求、最后一条已完成、无重复请求、无预留和未确认余额。输出的模拟 Token 只用于迁移回归，不能当作供应商账单或三平台安装验收。
 
 ## 边界
 

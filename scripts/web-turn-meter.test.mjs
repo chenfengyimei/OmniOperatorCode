@@ -777,56 +777,117 @@ test('Main selects the actual provider output per window and shortens replies be
   }
 });
 
-test('Main can finish with a real gateway receipt larger than the first project reservation', async (t) => {
-  const db = openJournal(':memory:', randomUUID());
-  t.after(() => db.close());
-  const tuning = { window: 32768 };
-  const id = randomUUID();
-  const settings = { ...model, tokens: 0, cost: 0, rate: 1000000 };
-  const meter = turnMeter(db, id, settings, {
-    kind: 'query',
-    window: tuning.window,
-    tokens: 16384,
-    cost: 16384,
-    valid: () => true,
-  });
-  db.atomic(meter.begin);
-  const frames = [
-    { choices: [{ index: 0, delta: { content: '检查完成' }, finish_reason: null }] },
-    { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
-    { choices: [], usage: { prompt_tokens: 16500, completion_tokens: 20, total_tokens: 16520 } },
-  ];
-  const fetch = t.mock.method(
-    globalThis,
-    'fetch',
-    async () =>
-      new Response(frames.map((f) => 'data: ' + JSON.stringify(f) + '\n\n').join('') + 'data: [DONE]\n\n', {
-        headers: { 'content-type': 'text/event-stream' },
-      }),
-  );
-  const answer = await consult(db.project, id, '总结一下进度', {
-    settings,
-    tuning,
-    reservation: 16384,
-    session: randomUUID(),
-    discussion: true,
-    workerContext: '',
-    records: [],
-    signal: new AbortController().signal,
-    credential() {
-      throw Error('local only');
-    },
-    failure: assert.fail,
-    delta() {},
-    started: meter.started,
-    usage: meter.usage,
-    reserveQuery: meter.remaining,
-    context: { tuning, history: [], remaining: meter.remaining, measure() {} },
-  });
-  assert.equal(answer, '检查完成');
-  assert.equal(fetch.mock.callCount(), 1);
-  db.atomic(meter.finish);
-  assert.equal(projectUsage(db).tokens, 16520);
+for (const kind of ['consult', 'query']) {
+  for (const [tokens, cost] of [
+    [0, 0],
+    [40000, 40000],
+    [0, 40000],
+    [40000, 0],
+    [39999, 0],
+    [0, 39999],
+  ]) {
+    test(`${kind} settles a 25000-token receipt against project caps ${tokens}/${cost} without replay`, async (t) => {
+      const db = openJournal(':memory:', randomUUID());
+      t.after(() => db.close());
+      const tuning = { window: 32768 };
+      const id = randomUUID();
+      const settings = { ...model, tokens, cost, rate: 1000000 };
+      db.atomic(() => {
+        for (const [state, n] of [
+          ['reserved', 3000],
+          ['unknown', 12000],
+        ])
+          db.put('charge', state, { id: state, state, tokens: n, cost: n, requests: 1 });
+      });
+      const hold = turnBudget(settings, projectUsage(db), 'inspect', 6000, tuning.window);
+      assert(hold.fits);
+      assert.equal(hold.tokens, 16384);
+      const meter = turnMeter(db, id, settings, { kind, window: tuning.window, ...hold, valid: () => true });
+      db.atomic(meter.begin);
+      const frames = [
+        { choices: [{ index: 0, delta: { content: '检查完成' }, finish_reason: null }] },
+        { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+        { choices: [], usage: { prompt_tokens: 24980, completion_tokens: 20, total_tokens: 25000 } },
+      ];
+      const fetch = t.mock.method(
+        globalThis,
+        'fetch',
+        async () =>
+          new Response(
+            frames.map((f) => 'data: ' + JSON.stringify(f) + '\n\n').join('') + 'data: [DONE]\n\n',
+            {
+              headers: { 'content-type': 'text/event-stream' },
+            },
+          ),
+      );
+      const failures = [];
+      const answer = consult(db.project, id, '总结一下进度', {
+        settings,
+        tuning,
+        reservation: hold.tokens,
+        session: randomUUID(),
+        discussion: true,
+        workerContext: '',
+        ...(kind === 'query' && { records: [], reserveQuery: meter.remaining }),
+        signal: new AbortController().signal,
+        credential: assert.fail,
+        failure: (...args) => failures.push(args),
+        delta() {},
+        started: meter.started,
+        usage: meter.usage,
+        context: {
+          tuning,
+          history: [],
+          remaining: meter.remaining,
+          queryRoom: meter.queryRoom,
+          measure() {},
+        },
+      });
+      if (tokens === 39999 || cost === 39999) {
+        await assert.rejects(answer);
+        assert.deepEqual(failures, [['BUDGET', false]]);
+        assert.equal(meter.remaining(), 0);
+        assert.throws(meter.started, /BUDGET/);
+      } else {
+        assert.equal(await answer, '检查完成');
+        assert.deepEqual(failures, []);
+      }
+      assert.equal(fetch.mock.callCount(), 1);
+      assert.equal(meter.pending, false);
+      assert.equal(projectUsage(db).reserved, 28000);
+      db.atomic(meter.finish);
+      assert.deepEqual(projectUsage(db), {
+        project: db.project,
+        requests: 3,
+        tokens: 25000,
+        cost: 40000,
+        reserved: 3000,
+        unknown: 12000,
+      });
+    });
+  }
+}
+
+test('a stopped or oversized capped query records actual usage without authorizing a top-up', (t) => {
+  for (const n of [25000, 32769]) {
+    const db = openJournal(':memory:', randomUUID());
+    t.after(() => db.close());
+    let live = true;
+    const meter = turnMeter(db, randomUUID(), model, {
+      kind: 'query',
+      window: 32768,
+      tokens: 16384,
+      cost: 17,
+      valid: () => live,
+    });
+    db.atomic(meter.begin);
+    meter.started();
+    if (n === 25000) live = false;
+    assert.throws(() => meter.usage(n), /BUDGET/);
+    assert.equal(meter.remaining(), 0);
+    db.atomic(meter.finish);
+    assert.equal(projectUsage(db).tokens, n);
+  }
 });
 
 test('uncapped Main pages past a million tokens in one turn without losing the latest page or replaying a write', async (t) => {
@@ -967,32 +1028,35 @@ test('automatic budget upgrade waits for in-flight work and never rewrites a tur
   }
 });
 
-test('an unlimited first query can reserve its tools without advancing a stopped run', (t) => {
-  const db = openJournal(':memory:', randomUUID());
-  t.after(() => db.close());
-  const id = randomUUID();
-  let live = true;
-  const meter = turnMeter(
-    db,
-    id,
-    { ...model, tokens: 0, cost: 0 },
-    {
-      kind: 'query',
-      window: 32768,
-      tokens: 16384,
-      cost: 17,
-      valid: () => live,
-    },
-  );
-  db.atomic(meter.begin);
-  assert.equal(meter.remaining(20000), 20000);
-  assert.equal(projectUsage(db).requests, 0);
-  live = false;
-  assert.equal(meter.remaining(24000), 20000);
-  assert.throws(() => meter.started(), /DENIED/);
-  db.atomic(meter.finish);
-  assert.equal(projectUsage(db).reserved, 0);
-});
+for (const cap of [0, 22000])
+  test(`first query can reserve tools under cap ${cap} without advancing a stopped run`, (t) => {
+    const db = openJournal(':memory:', randomUUID());
+    t.after(() => db.close());
+    const id = randomUUID();
+    let live = true;
+    const meter = turnMeter(
+      db,
+      id,
+      { ...model, tokens: cap, cost: 0 },
+      {
+        kind: 'query',
+        window: 32768,
+        tokens: 16384,
+        cost: 17,
+        valid: () => live,
+      },
+    );
+    db.atomic(meter.begin);
+    assert.equal(meter.queryRoom(), cap || 32768);
+    assert.equal(projectUsage(db).reserved, 16384);
+    assert.equal(meter.remaining(20000), 20000);
+    assert.equal(projectUsage(db).requests, 0);
+    live = false;
+    assert.equal(meter.remaining(24000), 20000);
+    assert.throws(() => meter.started(), /DENIED/);
+    db.atomic(meter.finish);
+    assert.equal(projectUsage(db).reserved, 0);
+  });
 
 test('steering reclaims optional module reply capacity but keeps the current hold and unrelated history private', async (t) => {
   const { db, id, meter: account, finish } = host(t);
