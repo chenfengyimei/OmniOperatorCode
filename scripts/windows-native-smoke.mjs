@@ -455,6 +455,35 @@ if (process.argv[2] === 'cancel') {
   assert.match(report, /cmd[.]exe 10[.]/);
   assert.match(report, /PowerShell 5[.]/);
   assert.match(report, /tsc 6[.]0[.]3/);
+  assert.match(report, /已运行.*Get-Command/);
+  assert.match(report, /curl[.]exe/);
+  assert.match(report, /tar[.]exe/);
+  assert.doesNotMatch(report, /基础清单/);
+  // Check the advertised programs against a real edited source. An
+  // optional system utility may be absent on a Windows installation.
+  const pipeline = await shell(
+    "$line = & findstr.exe /L /C:42 app.js; if ($LASTEXITCODE -ne 0) { exit 8 }; $line | Select-String -SimpleMatch '42' | ForEach-Object { $_.Line }",
+  );
+  assert.equal(pipeline.exit, 0);
+  assert.equal(pipeline.output.trim(), 'module.exports = 42;');
+  console.log('Windows PowerShell pipeline and findstr.exe read edited source');
+  if (/tar[.]exe [0-9]/.test(report)) {
+    const archive = await shell(
+      'tar.exe -cf source.tar app.js; if ($LASTEXITCODE -ne 0) { exit 9 }; tar.exe -xOf source.tar app.js',
+    );
+    assert.equal(archive.exit, 0);
+    assert.equal(archive.output.trim(), 'module.exports = 42;');
+    assert(!existsSync(join(project, 'source.tar')));
+    console.log('Windows tar.exe round-trip passed');
+  }
+  if (/curl[.]exe [0-9]/.test(report)) {
+    const local = await shell(
+      "$url = [Uri]::new([IO.Path]::Combine([Environment]::CurrentDirectory, 'app.js')).AbsoluteUri; curl.exe --disable --fail --silent --proto '=file' $url",
+    );
+    assert.equal(local.exit, 0);
+    assert.equal(local.output.trim(), 'module.exports = 42;');
+    console.log('Windows curl.exe local file passed');
+  }
   const readOnly = await shell(
     "try { $f = [IO.File]::Open($env:OMNI_TSC,'Open','Write','ReadWrite'); $f.Dispose(); exit 22 } catch [UnauthorizedAccessException] { Write-Output 'read-only' }",
   );

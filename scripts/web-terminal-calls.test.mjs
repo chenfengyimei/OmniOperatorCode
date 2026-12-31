@@ -274,7 +274,7 @@ test('multiple editable files leave shared calls unassigned and preserve page-re
   }
 });
 
-import { toolchainPrograms } from '@omnioperator/cp-core';
+import { toolchainHeader, toolchainPrograms, toolchainProgramsV1 } from '@omnioperator/cp-core';
 import { toolchainScript } from '../coding/host/dist/toolchain.js';
 import { toolchainReport, toolchainTurn } from '../product/composition/dist/toolchain.js';
 
@@ -282,26 +282,48 @@ for (const windows of [false, true]) {
   const shell = windows ? 'powershell-v1' : 'bash-v1';
   const scripts = toolchainScript(windows);
   const names = windows ? toolchainPrograms.powershell : toolchainPrograms.bash;
-  const lines = names.map(
+  const rows = names.map(
     (name, i) => name + ' ' + (['5.1.0', 'ok', 'failed', 'missing', 'timeout', 'unknown'][i] ?? '1.2.3'),
   );
+  const lines = [toolchainHeader, ...rows];
+  const previous = windows ? toolchainProgramsV1.powershell : toolchainProgramsV1.bash;
+  const old = rows.slice(0, previous.length);
   test(shell + ' toolchain results have fixed order, public versions and no paths', () => {
     assert(scripts.length <= 4096);
     assert.match(scripts, windows ? /cmd.exe \/d \/c ver/ : /go version/);
     if (windows) {
-      assert.doesNotMatch(scripts, /Get-Command|\| *&|\bRead-Host\b/i);
+      assert.doesNotMatch(scripts, /Get-Command -Name \$tool|\| *&|\bRead-Host\b/i);
+      assert.match(scripts, /Get-Command -Name Get-ChildItem -CommandType Cmdlet -ListImported/);
+      assert.match(scripts, /\$PSModuleAutoLoadingPreference='None'/);
       assert.match(scripts, /\$env:PATH[.]Split/);
+    } else {
+      assert.match(scripts, /omni-tty bash -c 'test -t 0 && test -t 1 && test -t 2/);
+      assert.match(scripts, /javap -version/);
     }
+    assert(scripts.includes(toolchainHeader));
+    assert(scripts.includes(names.join(windows ? "','" : ' ')));
     assert.doesNotMatch(scripts, /[.]Source|Exception[.]Message/);
     const text = toolchainReport(shell, lines.join(windows ? '\r\n' : '\n'));
+    assert(!text.includes('基础清单'));
+    assert.match(toolchainReport(shell, old.join('\n') + '\n'), /基础清单/);
+    assert.equal(toolchainReport(shell, lines.join('\r\n') + '\r\n'), text);
+    const longest = names.map((name) => name + ' 123456.12345678.12345678.12345678');
+    assert(toolchainReport(shell, [toolchainHeader, ...longest].join('\n')).length <= 2048);
     for (const label of ['已确认版本', '已运行', '未找到', '启动或检查失败', '检查超时', '版本未确认'])
       assert(text.includes(label));
     for (const wrong of [
       lines.slice(1),
+      [toolchainHeader, ...old],
+      ['omni-tools/v3', ...rows],
+      old.slice(1),
+      old.toReversed(),
+      [...lines, '', ''],
+      [...lines, ' ', ''],
+      [toolchainHeader, ...rows.toReversed()],
       [...lines, lines[0]],
       lines.toReversed(),
       ...['/private/path', '1.2.3 echo', 'version', '__proto__', 'unknown[link]', 'ok\nsecret'].map(
-        (value) => [names[0] + ' ' + value, ...lines.slice(1)],
+        (value) => [toolchainHeader, names[0] + ' ' + value, ...rows.slice(1)],
       ),
     ])
       assert.throws(() => toolchainReport(shell, wrong.join('\n')), /REVIEW/);
@@ -372,10 +394,10 @@ test('version requests select one fixed invocation, reject extra arguments and e
       }
     }
   }
-  function result(shell, command, output, truncated = false, exit = 0) {
+  function result(shell, command, output, truncated = false, exit = 0, actual = command) {
     const turn = toolchainTurn(shell, base, '/run ' + command);
     const [call] = turn({ messages: [], tools });
-    assert.equal(JSON.parse(call.arguments).command, command);
+    assert.equal(JSON.parse(call.arguments).command, actual);
     assert.throws(() => turn({ messages: [], tools }), /REVIEW/);
     const receipt = {
       kind: 'bash',
@@ -413,6 +435,11 @@ test('version requests select one fixed invocation, reject extra arguments and e
     assert.doesNotMatch(result(shell, 'node --version', 'v24.16.0', false, 7), /24\.16/);
   }
   assert.equal(result('bash-v1', 'go version', 'go version go1.22.2 linux/arm64'), 'go 1.22.2');
+  assert.equal(
+    result('powershell-v1', 'curl --version', 'curl 8.5.0 (Windows)', false, 0, 'curl.exe --version'),
+    'curl.exe 8.5.0',
+  );
+  assert.equal(result('powershell-v1', 'curl.exe --version', 'curl 8.5.0 (Windows)'), 'curl.exe 8.5.0');
   assert.equal(result('bash-v1', 'cmake --version', 'cmake version 3.28.3\n\nOther line'), 'cmake 3.28.3');
   for (const [name, output, version] of [
     ['make', 'GNU Make 4.3\nBuilt for x86_64', '4.3'],

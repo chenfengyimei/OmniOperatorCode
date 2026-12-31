@@ -1,6 +1,11 @@
 import { nodeTestReport, nodeTestRequest, versionProbe } from './fixed-probes.js';
 import { randomUUID } from 'node:crypto';
-import { toolchainCommand, toolchainPrograms } from '@omnioperator/cp-core';
+import {
+  toolchainCommand,
+  toolchainHeader,
+  toolchainPrograms,
+  toolchainProgramsV1,
+} from '@omnioperator/cp-core';
 import { requireThat } from '@omnioperator/product-core';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import type { DiagnosticShell } from './diagnostics.js';
@@ -9,8 +14,11 @@ import { checkReceipt } from './worker-repair.js';
 // Expose a closed vocabulary, never a path, arbitrary command output or
 // model-supplied version. Missing, duplicate and reordered rows are invalid.
 export function toolchainReport(shell: DiagnosticShell, output: string) {
-  const programs = shell === 'powershell-v1' ? toolchainPrograms.powershell : toolchainPrograms.bash;
-  const lines = output.trimEnd().split(/\r?\n/);
+  const lines = output.replace(/\r?\n$/, '').split(/\r?\n/);
+  const expanded = lines[0] === toolchainHeader;
+  if (expanded) lines.shift();
+  const catalog = expanded ? toolchainPrograms : toolchainProgramsV1;
+  const programs = shell === 'powershell-v1' ? catalog.powershell : catalog.bash;
   requireThat(lines.length === programs.length, 'REVIEW');
   const groups = {
     version: [] as string[],
@@ -40,6 +48,7 @@ export function toolchainReport(shell: DiagnosticShell, output: string) {
   };
   return [
     '**当前隔离环境的工具链**',
+    ...(expanded ? [] : ['本次执行端仅检查了基础清单，未列出的命令尚未检测。']),
     ...Object.entries(groups)
       .filter(([, names]) => names.length)
       .map(([state, names]) => '- ' + labels[state as keyof typeof labels] + '　' + names.join('、')),
@@ -53,7 +62,11 @@ export function toolchainTurn(shell: DiagnosticShell, base: string | undefined, 
   const probe = input === undefined ? undefined : versionProbe(input);
   const nodeTests = input !== undefined && nodeTestRequest(input);
   requireThat(input === undefined || probe || nodeTests, 'DENIED');
-  const command = nodeTests ? 'node --test' : (probe?.[0] ?? toolchainCommand);
+  const requested = nodeTests ? 'node --test' : (probe?.[0] ?? toolchainCommand);
+  // Windows PowerShell 5 maps "curl" to Invoke-WebRequest. A fixed version
+  // check must name the executable and never trigger a web request.
+  const command =
+    shell === 'powershell-v1' && requested === 'curl --version' ? 'curl.exe --version' : requested;
   const motion = { name: 'bash' as const, args: nodeTests ? { command } : { command, timeoutMs: 90000 } };
   const usage = { kind: 'usage' as const, usage: { input: 0, output: 0, cached: 0, reasoning: 0 } };
   const done = { kind: 'done' as const };

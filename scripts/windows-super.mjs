@@ -355,6 +355,9 @@ export async function exerciseSuper({ first, call, workspace, desktopPage, loseS
     assert.match(inventory.answer, /cmd[.]exe 10[.]/);
     assert.match(inventory.answer, /tsc 6[.]0[.]3/);
     assert.match(inventory.answer, /PowerShell.*退出码 0/);
+    assert.match(inventory.answer, /已运行.*Get-Command/);
+    assert.match(inventory.answer, /curl[.]exe/);
+    assert.match(inventory.answer, /tar[.]exe/);
     const scanTrace = await call({ action: 'toolTrace', run: scan.data.id });
     assert.equal(scanTrace.operations.length, 1);
     assert(scanTrace.operations[0].result && scanTrace.operations[0].stop);

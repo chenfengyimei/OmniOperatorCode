@@ -61,15 +61,35 @@ test('the capability projection is shared by prompts and platform admission', ()
 test('shell command inventory stays aligned with the omni-tools probe', () => {
   const linux = agentCapabilities('linux-bash');
   const windows = agentCapabilities('windows-powershell');
-  for (const program of toolchainPrograms.bash) expect(linux.commandPrograms).toContain(program);
-  for (const program of toolchainPrograms.powershell) expect(windows.commandPrograms).toContain(program);
+  expect(linux.commandPrograms).toEqual(toolchainPrograms.bash);
+  expect(windows.commandPrograms).toEqual(toolchainPrograms.powershell);
   expect(linux.commandPrograms).toContain('clangd-18');
   expect(linux.commandPrograms).toContain('pip3');
   expect(linux.commandPrograms).toEqual(
-    expect.arrayContaining(['ninja', 'jar', 'javap', 'curl', 'zip', 'unzip', 'npx']),
+    expect.arrayContaining([
+      'ninja',
+      'jar',
+      'javap',
+      'curl',
+      'zip',
+      'unzip',
+      'npx',
+      'omni-tty',
+      'tar',
+      'mvn',
+    ]),
   );
   expect(windows.commandPrograms).toEqual(
-    expect.arrayContaining(['git', 'python', 'npm', 'pnpm', 'findstr.exe']),
+    expect.arrayContaining([
+      'git',
+      'python',
+      'npm',
+      'pnpm',
+      'findstr.exe',
+      'curl.exe',
+      'tar.exe',
+      'Get-Command',
+    ]),
   );
   expect(windows.commandPrograms).not.toContain('findstr');
   expect(new Set(linux.commandPrograms).size).toBe(linux.commandPrograms.length);

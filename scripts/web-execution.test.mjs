@@ -446,6 +446,10 @@ async function exercise(label, items) {
       if (item.exit === null) assert.match(row.answer, /未自动重复执行/);
       if (item.inventory) {
         assert.match(row.answer, /已确认版本.*node 24\.16\.0/);
+        assert.match(row.answer, /已运行.*omni-tty/);
+        assert.doesNotMatch(row.answer, /基础清单/);
+        for (const name of ['grep', 'find', 'awk', 'sed', 'timeout'])
+          assert.match(row.answer, new RegExp('(?:　|、)' + name + ' [0-9]+[.][0-9]+'));
         for (const name of ['bash', 'python3', 'go', 'tsc', 'rustc', 'gcc', 'javac'])
           assert.match(row.answer, new RegExp(name + ' [0-9]+[.][0-9]+'));
         if (hosted)
@@ -461,6 +465,18 @@ async function exercise(label, items) {
             'jq',
             'patch',
             'tree',
+            'npx',
+            'pip3',
+            'jar',
+            'javap',
+            'ninja',
+            'curl',
+            'zip',
+            'unzip',
+            'tar',
+            'gzip',
+            'ar',
+            'ld',
           ]) {
             assert.match(row.answer, new RegExp('(?:　|、)' + tool + ' [0-9]+[.][0-9]+'));
           }

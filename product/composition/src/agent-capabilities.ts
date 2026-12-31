@@ -105,33 +105,8 @@ export const linuxDevelopmentPrograms = fixedPrograms;
 
 // Candidates for discovery only. Only the current guest's receipt proves
 // that a program is available. Use the exact names emitted by omni-tools.
-export const linuxCommandPrograms = Object.freeze([
-  ...toolchainPrograms.bash,
-  'pip3',
-  'grep',
-  'find',
-  'awk',
-  'sed',
-  'timeout',
-  'curl',
-  'npx',
-  'ninja',
-  'jar',
-  'javap',
-  'zip',
-  'unzip',
-] as const);
-
-export const windowsCommandPrograms = Object.freeze([
-  ...toolchainPrograms.powershell,
-  'pwsh',
-  'python3',
-  'pip',
-  'pip3',
-  'npx',
-  'corepack',
-  'Get-Command',
-] as const);
+export const linuxCommandPrograms = toolchainPrograms.bash;
+export const windowsCommandPrograms = toolchainPrograms.powershell;
 
 export type AgentCapabilitySnapshot = {
   execution: AgentExecutionKind;

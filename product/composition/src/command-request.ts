@@ -72,7 +72,7 @@ export function executionRequestKind(input: string): ExecutionRequestKind | unde
   // configured suite cannot promise to use an arbitrary working directory.
   if (commandDirectory(request, true)) return 'command';
   const command =
-    /\b(?:bash|sh|zsh|shell|powershell|pwsh|cmd|npm|pnpm|yarn|npx|bun|pip3?|pytest|cargo|cmake|ctest|make|ninja|git|node|python3?|go|javac?|jar|javap|mvn|gradle|curl|zip|unzip|rustc|gcc|tsc|ls|pwd|dir|rg|grep|find|cat|sed|awk|jq|echo|whoami|uname|which|where|printf)\b|g\+\+|(?:Get|Test|Measure|Select|Write|Resolve)-[a-z]+\b/i;
+    /\b(?:bash|sh|zsh|shell|powershell|pwsh|cmd|npm|pnpm|yarn|npx|bun|pip3?|pytest|cargo|cmake|ctest|make|ninja|git|node|python3?|go|javac?|jar|javap|mvn|gradle|curl|zip|unzip|tar|gzip|rustc|gcc|tsc|ls|pwd|dir|rg|grep|find|cat|sed|awk|jq|echo|whoami|uname|which|where|printf)\b|g\+\+|(?:Get|Test|Measure|Select|Write|Resolve)-[a-z]+\b/i;
   const run = /^(?:运行|执行|调用|跑|run\b|execute\b)/i.test(request);
   if (
     run ||

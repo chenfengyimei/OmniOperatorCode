@@ -111,7 +111,11 @@ java -jar demo.jar
 
 在 Super 或 Work 发送 **`/tools`**、`/toolchain` 或「检查当前环境的工具链」。使用已授权的终端在空副本运行一次，不读取项目内容。Super 保留 Main 计划步骤，Worker 根据回执直接生成工具清单，不把探测结果交给模型改写。开发 Worker 在正常任务中也可用 `bash` 的 `{"command":"omni-tools"}` 查询当前副本里的工具。
 
-结果按已确认版本、已运行、未找到、启动或检查失败、超时和版本未确认分组。整体退出码 0 表示核对已完成，缺少的工具会单独列出。报告覆盖 `omni-tools` 的固定清单，Worker 提示里的常用命令清单还包括 `pip3`、`grep`、`find`、`awk`、`sed`、`timeout`、`curl`、`npx`、`ninja`、`jar`、`javap`、`zip`、`unzip`，以及 Windows 的 `pwsh`、`python3`、`pip`、`pip3`、`npx` 和 `corepack`。这些名称只是当前执行端的可探测命令，不能把提示中的名称当成已安装证明。要核对特定依赖，请继续用 `/run` 在项目副本运行检查。切换执行环境后请重新查询。
+结果按已确认版本、已运行、未找到、启动或检查失败、超时和版本未确认分组。整体退出码 0 表示核对已完成，缺少的工具会单独列出。模型提示和 `/tools` 共用[执行端探测清单](../../coding/core/src/toolchain.ts)。切换环境后请重新查询。只返回基础清单的旧执行端会明确提示还有命令未检测。
+
+- **Bash**　检查 48 项，包括编译器、包管理器、Ninja、JDK、压缩工具、检索工具和 `omni-tty`。伪终端检查会在当次命令内核对三个标准流。镜像中没有某个程序时，清单会标为「未找到」。
+- **PowerShell**　检查 19 项，包括系统解释器、`Get-Command`、Node、TypeScript、`findstr.exe`、`tar.exe` 和 `curl.exe`。Windows PowerShell 5 的 `curl` 是别名。固定查询 `/run curl --version` 会使用 `curl.exe --version`。其他命令需要原生工具时，请写出 `.exe` 后缀。
+- **实际可用性**　确认版本后，可用 `/run` 执行具体检查。比如在 PowerShell 运行 `/run Get-ChildItem -File | Select-Object Name`，在 Bash 运行 `/run find src -type f`。两者都只能看见本次授权副本中的文件。
 
 模型看到的平台提示根据本轮执行端生成。固定检查支持的程序由 CP 的 `fixedPrograms`、已登记平台和实际镜像共同决定。Linux 使用 Node、Python、Go、Rust、GCC/G++ 和 Java。CP12 内部标识 `gxx` 对应命令行的 `g++`。Windows 原生用 Node 运行固定检查和随包 TypeScript 编译器，受管 PowerShell 可以调用清单内的系统命令和项目随附命令，但不会假定 Git、Python、JDK 或用户包管理器已经安装。需要 Linux 编译器或完整 GNU 工具链时，从设置切换到已配对的 WSL2 环境，切换后执行端会重新投影为 Linux Bash。
 

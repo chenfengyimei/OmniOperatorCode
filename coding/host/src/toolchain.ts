@@ -1,4 +1,4 @@
-import { toolchainPrograms } from '@omnioperator/cp-core';
+import { toolchainHeader, toolchainPrograms } from '@omnioperator/cp-core';
 
 // A closed script, generated only from the CP catalog. Do not interpolate
 // project data, user arguments or host paths. Only compact numeric versions
@@ -10,11 +10,17 @@ export function toolchainScript(windows: boolean) {
   if (windows)
     return String.raw`
 $PSModuleAutoLoadingPreference='None'
+[Console]::Out.WriteLine('${toolchainHeader}')
 foreach ($tool in '${toolchainPrograms.powershell.join("','")}') {
   $state='failed'
   $global:LASTEXITCODE=0
   try {
     if ($tool -eq 'PowerShell') { $value=$PSVersionTable.PSVersion.ToString() }
+    elseif ($tool -eq 'Get-Command') {
+      $loaded=Get-Command -Name Get-ChildItem -CommandType Cmdlet -ListImported -ErrorAction Stop
+      if ($loaded.Name -ne 'Get-ChildItem') { throw 'unavailable' }
+      $value='ok'
+    }
     else {
       $found=$tool -eq 'tsc' -and $env:OMNI_TSC
       if (!$found) {
@@ -35,7 +41,7 @@ foreach ($tool in '${toolchainPrograms.powershell.join("','")}') {
     }
     if ($LASTEXITCODE -eq 0) {
       if (($value -join ' ') -match '([0-9]{1,6}(?:\.[0-9]{1,8}){1,3})') { $state=$Matches[1] }
-      elseif ($tool -in 'where.exe','findstr.exe') { $state='ok' }
+      elseif ($tool -in 'where.exe','findstr.exe','Get-Command') { $state='ok' }
       else { $state='unknown' }
     }
   } catch { $state='failed' }
@@ -43,6 +49,7 @@ foreach ($tool in '${toolchainPrograms.powershell.join("','")}') {
 }
 exit 0`;
   return String.raw`
+printf '%s\n' '${toolchainHeader}'
 for tool in ${toolchainPrograms.bash.join(' ')}; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     printf '%s missing\n' "$tool"
@@ -52,17 +59,22 @@ for tool in ${toolchainPrograms.bash.join(' ')}; do
     go) set -- go version ;;
     sh) set -- sh -c 'printf ok' ;;
     java) set -- java -version ;;
+    javap) set -- javap -version ;;
+    awk) set -- awk -W version ;;
+    zip|unzip) set -- "$tool" -v ;;
+    omni-tty) set -- omni-tty bash -c 'test -t 0 && test -t 1 && test -t 2 && printf ok' ;;
     *) set -- "$tool" --version ;;
   esac
   if declare -F "$tool" >/dev/null; then
-    value=$("$@" 2>&1)
+    value=$("$@" </dev/null 2>&1)
   else
-    value=$(timeout -k 1 5 "$@" 2>&1)
+    value=$(timeout -k 1 5 "$@" </dev/null 2>&1)
   fi
   code=$?
   if [[ $code == 124 || $code == 137 ]]; then state=timeout
   elif [[ $code != 0 ]]; then state=failed
-  elif [[ $tool == sh && $value == ok ]]; then state=ok
+  elif [[ $tool == sh || $tool == omni-tty ]]; then
+    if [[ $value == ok ]]; then state=ok; else state=failed; fi
   elif [[ $value =~ ([0-9]{1,6}([.][0-9]{1,8}){1,3}) ]]; then state=$BASH_REMATCH
   else state=unknown
   fi

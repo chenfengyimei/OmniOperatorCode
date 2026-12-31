@@ -1437,3 +1437,12 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - **平台范围**　专用 Ubuntu 的制备脚本与 `web-execution.test.mjs` 增加 Java 编译、打包、检查、运行、压缩比对和 Ninja 构建、本地文件读取。已有旧镜像不替换。这些新增程序需要新制备的 Ubuntu 专项实测。
 - **复跑**　`pnpm run verify` 通过，Vitest 1830 通过、42 跳过。格式、Web、文档与范围检查通过，82 个组件、81 个包、741 份生产源码、163 份 Schema、70 份锁。专用 VZ Linux ARM64、Chromium、脚本模型和实际守护进程复跑 26 项只读场景，含前置 src 子目录、长命令、测试失败和重开，原项目无写入。另用 `OMNI_MODULE_PARALLEL=1` 从空目录创建三模块，原三个 Worker 续改，子代理执行命令，单测与 Bash 分别从退出 1 和 7 恢复到 0，62 秒构建、单独恢复、10 条桥接和 HTTP、DOM、SVG 12 → 76 通过。
 - **真实模型**　在独立临时项目使用本机 Qwen、Chromium、VZ 和 `OMNI_MODULE_LANGUAGE=python OMNI_MODULE_TERMINAL=1`。Worker 首先在 backend 查询 Python，修改后单测首次失败，重新读取、编辑后通过，完成复验和写回。本机未使用付费模型。
+
+## O10-T 终端清单与实测
+
+2026-12-31，起点 `dd8bdf31`，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-420](../decisions/README.md#adr-420-终端清单与实测) 和 [工具手册](../specifications/AGENT_TOOLS.md#工具链怎么查)。
+
+- **前次提交补验**　[Windows 2025 原生及安装专项 52864584574](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52864584574) 在 `9dfd05d8` 通过 AppContainer、12000 码点 PowerShell、标准输入和原生命令退出 7、源码与目录包 Super、临时 NSIS 安装、Unicode 目录、桌面和开始菜单快捷方式。实际启动安装的 Electron，默认工作区、命令、单测、复验、写回和 Main 总结通过。卸载后项目保留。该次清单包括 PowerShell 5.1、cmd.exe、Node 24.16、tsc 6.0.3、where.exe 和 findstr.exe。未找到 Git、Python、npm 和 pnpm。另在 `dd8bdf31` 本机 Chromium、专用 VZ、真实 Qwen 用 `OMNI_MODULE_ROUTING=1` 一轮派遣三个模块 Worker，修改后复验与保存通过。
+- **修复与执行**　用 `agentCapabilities` 和 CP 清单对比，确认 Bash 遗漏 13 个提示项、PowerShell 遗漏 7 个。两端改为按同一清单构造模型提示和版本探测。新增版本标识，验证顺序、漏行、重复、控制字段、未知版本、完整旧清单、摘要长度和拒绝重放。PowerShell 的固定 curl 版本查询不经过 Web 请求别名。
+- **本机回归**　工程检查通过。专用 VZ 的旧工具镜像同步运行时代码后，在 Chromium 的 Super/Work 用脚本模型跑完 26 个只读场景。48 项中 20 项取得版本，sh 与一次性伪终端实跑，26 项未找到。自动与手动调用分别核对，原项目无写入。未安装或替换宿主工具。
+- **其他回归**　`pnpm run verify` 通过，Vitest 1830 项通过、42 项跳过。角色及提示 11 项、终端和工程命令 20 项通过。另通过 `test:web-main`、`test:web-modules`、`check:web`、文档与范围检查。原生 Windows 的新增 19 项探测与可选归档、文件读取用例，以及新制备的 Ubuntu 镜像需另行实测。没有消费版 Windows、个人 WSL 或原生 Linux 桌面的本轮结果。

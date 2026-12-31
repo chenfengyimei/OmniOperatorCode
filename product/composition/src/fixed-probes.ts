@@ -20,6 +20,7 @@ const versions = [
   ['make --version', /^GNU Make ([.\d]+)$/],
   ['ninja --version', /^([.\d]+)$/],
   ['curl --version', /^curl ([.\d]+)(?: |$)/],
+  ['curl.exe --version', /^curl ([.\d]+)(?: |$)/],
   ['jar --version', /^jar ([.\d]+)(?: |$)/],
   ['javap --version', /^([.\d]+)$/],
   ['javac --version', /^javac ([.\d]+)$/],
