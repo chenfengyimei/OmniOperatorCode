@@ -22,6 +22,7 @@ import {
   engineeringFloor,
   engineeringTimeouts,
   replyLimit,
+  teamFloor,
   turnCost,
   unlimitedBudget,
 } from './turn-budget.js';
@@ -162,7 +163,12 @@ export function engineeringSource(
                   engineeringFloor(s.provider, request.maxTokens),
                 )
               : module && guidance.length && meter?.context
-                ? attachHistory(request, { ...meter.context, remaining: () => allowance, history: [] })
+                ? attachHistory(
+                    request,
+                    { ...meter.context, remaining: () => allowance, history: [] },
+                    'main',
+                    teamFloor(meter.context.tuning.window),
+                  )
                 : { request, removed: 0 };
             checkTurnMessages(result.request);
             return result;

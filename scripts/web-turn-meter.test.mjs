@@ -651,3 +651,92 @@ test('an unlimited first query can reserve its tools without advancing a stopped
   db.atomic(meter.finish);
   assert.equal(projectUsage(db).reserved, 0);
 });
+
+test('steering reclaims optional module reply capacity but keeps the current hold and unrelated history private', async (t) => {
+  const { db, id, meter: account, finish } = host(t);
+  const sent = [];
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    sent.push(JSON.parse(options.body));
+    const frames = [
+      { choices: [{ index: 0, delta: { content: '完成' }, finish_reason: null }] },
+      { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+      { choices: [], usage: { prompt_tokens: 32, completion_tokens: 8, total_tokens: 40 } },
+    ];
+    return new Response(
+      frames.map((f) => 'data: ' + JSON.stringify(f) + '\n\n').join('') + 'data: [DONE]\n\n',
+      {
+        headers: { 'content-type': 'text/event-stream' },
+      },
+    );
+  });
+  const workerId = 'worker-a';
+  const request = {
+    model: model.model,
+    maxTokens: 16384,
+    messages: [
+      { role: 'system', content: 'module developer' },
+      { role: 'user', content: 'x'.repeat(3000) },
+    ],
+    tools: [],
+  };
+  const update = { workerId, files: ['a.ts'], text: '调整按钮'.repeat(400) };
+  let accepted;
+  const hold = 20480;
+  const signal = new AbortController().signal;
+  const team = Object.assign(
+    async ({ source }) => {
+      const charge = account.reserve(workerId, 0, hold);
+      assert(charge);
+      for await (const frame of source(workerId, hold).stream(request, signal)) {
+        if (frame.kind === 'usage') charge.settle(frame.usage.input + frame.usage.output);
+      }
+      throw Error('finished module');
+    },
+    { members: [{ workerId }] },
+  );
+  const meter = {
+    context: {
+      history: ['other session'],
+      tuning: { window: 32768 },
+      remaining: assert.fail,
+      measure: assert.fail,
+    },
+    guidance: {
+      pending: () => true,
+      take(id, fits) {
+        assert.equal(id, workerId);
+        accepted = fits([update]);
+        assert(!fits([update, { ...update, text: 'x'.repeat(14000) }]));
+        return accepted ? [update] : [];
+      },
+    },
+  };
+  const source = engineeringSource(
+    model,
+    db.project,
+    id,
+    [],
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    team,
+    meter,
+  );
+  await assert.rejects(async () => {
+    for await (const _frame of source.stream({ ...request, tools: [{ name: 'read' }] }, signal))
+      assert.fail();
+  }, /finished module/);
+  assert.deepEqual(finish(), { id, state: 'settled', requests: 1, tokens: 40, cost: 1 });
+  assert.equal(sent.length, 1);
+  assert.equal(accepted, true);
+  const body = sent[0];
+  assert.deepEqual(JSON.parse(body.messages.at(-1).content).userCorrections, [
+    { text: update.text, files: update.files },
+  ]);
+  assert(!JSON.stringify(body).includes('other session'));
+  assert(body.max_tokens >= 8192 && body.max_tokens < request.maxTokens);
+  assert(Buffer.byteLength(JSON.stringify(body)) + body.max_tokens <= hold);
+});

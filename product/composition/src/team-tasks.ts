@@ -9,7 +9,7 @@ import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import { bindObjective, rejectedCallSize } from '@omnioperator/rt-gateway/turn-v1';
 import { providerFailure, retryableProviderLimit } from '@omnioperator/rt-providers/catalogue-v1';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
-import { auxiliaryTokens, engineeringOutputLimit, engineeringTimeouts } from './turn-budget.js';
+import { auxiliaryTokens, engineeringOutputLimit, engineeringTimeouts, teamFloor } from './turn-budget.js';
 
 export type Motion = {
   name: 'read' | 'edit' | 'create' | 'test' | 'bash';
@@ -76,8 +76,6 @@ export function modelFailureSummary(reason: string | undefined, hasUnits: boolea
     ? `模型请求未完成（${modelFailureLabels[reason] ?? '模型请求失败'}），${unavailable}`
     : unavailable;
 }
-
-const teamFloor = (window: number) => Math.min(8192, engineeringOutputLimit(window));
 
 // Share capacity across concurrent developers. Main coordinates alone.
 // Short research calls have their own smaller share.

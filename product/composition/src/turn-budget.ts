@@ -52,6 +52,11 @@ export function replyLimit(window: number) {
 export function engineeringOutputLimit(window = defaults.window) {
   return Math.min(defaults.output, Math.floor(window / 2));
 }
+// A module reserves its own reply before the developer can receive later
+// user directions. Allocation and last-mile fitting must agree on this floor.
+export function teamFloor(window: number) {
+  return Math.min(8192, engineeringOutputLimit(window));
+}
 export function engineeringFloor(provider: ModelBinding['provider'], output: number) {
   return Math.min(output, provider === 'go' ? consultationFloor : 8192);
 }
