@@ -60,6 +60,7 @@ const {
   threadPageSchema27,
   threadPageSchema28,
   threadPageSchema36,
+  threadPageSchema49,
   twentyEighth,
   twentyEighthRequest,
   twentyEighthIPC,
@@ -173,6 +174,7 @@ const {
   currentCatalogue,
   catalogue47,
   catalogue48,
+  catalogue49,
   externalRegistrySchema48,
   externalHistorySchema48,
   modelBindingSchema47,
@@ -288,7 +290,8 @@ await check('1.44.0', catalogue44, wire('1.44.0', catalogue44), local(catalogue4
 await check('1.45.0', currentCatalogue, wire('1.45.0', currentCatalogue), local(currentCatalogue));
 await check('1.46.0', currentCatalogue, wire('1.46.0', currentCatalogue), local(currentCatalogue));
 await check('1.47.0', catalogue47, wire('1.47.0', catalogue47), local(catalogue47));
-await check(latest, catalogue48, requestSchema, ipcSchema);
+await check('1.48.0', catalogue48, wire('1.48.0', catalogue48), local(catalogue48));
+await check(latest, catalogue49, requestSchema, ipcSchema);
 assert.deepEqual(checked, Object.keys(protocolCatalogues));
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(version, '1.' + checked.length + '.0');
@@ -414,21 +417,23 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     }),
     ...(minor >= 4 && {
       ThreadPage:
-        minor >= 36
-          ? threadPageSchema36
-          : minor >= 28
-            ? threadPageSchema28
-            : minor >= 27
-              ? threadPageSchema27
-              : minor >= 26
-                ? threadPageSchema26
-                : minor >= 25
-                  ? threadPageSchema25
-                  : minor >= 23
-                    ? threadPageSchema
-                    : minor >= 21
-                      ? deliveryThreadPageSchema
-                      : previousThreadPageSchema,
+        minor >= 49
+          ? threadPageSchema49
+          : minor >= 36
+            ? threadPageSchema36
+            : minor >= 28
+              ? threadPageSchema28
+              : minor >= 27
+                ? threadPageSchema27
+                : minor >= 26
+                  ? threadPageSchema26
+                  : minor >= 25
+                    ? threadPageSchema25
+                    : minor >= 23
+                      ? threadPageSchema
+                      : minor >= 21
+                        ? deliveryThreadPageSchema
+                        : previousThreadPageSchema,
       BranchPage: minor >= 36 ? branchPageSchema36 : branchPageSchema,
     }),
     ...(minor >= 5 && {

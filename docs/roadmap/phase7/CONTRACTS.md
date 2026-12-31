@@ -588,3 +588,9 @@ WB19 的只读 `turnPreview` 新增阻断原因 `superRequired`。仅当 `mode=w
 [ADR-438](../../decisions/README.md#adr-438-外部事件检索与社区回调) 扩展 WB20。信息源与收件记录返回 `category`，可取 community、chat、website、agent。保存信息源的 `adapter` 增加 gitee。1.44 至 1.47 的读取省略分类，Gitee 显示为自定义回调，旧客户端不能通过编辑替换其验证器。新版工作台连接旧网关时只提供原有接收记录读取。
 
 `externalEvents` 仍以 `after: 0` 从最新开始。可选 `filter` 按 query、source、category、state、recipient、progress、since 取交集。since 是包含起点的毫秒时间，recipient 匹配会话或 Worker ID，progress 和 recipient 必须命中同一接收者。state 表示最初的投递结果。每次最多检查 128 条、返回 16 条，稀疏结果可为空。next 不为空时继续使用相同筛选条件和该游标，不按已返回条数推算偏移。
+
+## WB 1.49 · 长消息队列
+
+[ADR-442](../../decisions/README.md#adr-442-长消息队列容量) 将 WB08 的 `thread.queue` 和 WB09 的 `moveMessage.order` 一起扩至 1,024 条。宿主按项目累计运行、排队、暂停和待批记录。原键查询与重放不占新名额。超过容量的新请求明确拒绝，既有记录不被挤出。
+
+`queue[].text` 为最多 512 个 Unicode 码点的预览。长队列可能缩短预览，此时 `truncated: true` 提示客户端按原会话与运行编号获取完整消息。原有恰好 512 个码点的预览仍按需查询。移动消息必须携带整队编号和修订，过期顺序返回 `CONFLICT`。1.25 至 1.48 读取无法表示的队列时返回 `VERSION`，更早版本继续省略队列。

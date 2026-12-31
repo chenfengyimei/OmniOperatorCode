@@ -14,7 +14,7 @@ import { Worker } from 'node:worker_threads';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { projectHost } from '@omnioperator/product-host';
 import { connect } from '@omnioperator/product-sdk';
-import { local, open } from './settings-fixture.js';
+import { local, open, syntheticEngine } from './settings-fixture.js';
 import { openJournal } from '@omnioperator/product-store';
 import type {
   BuildOptions,
@@ -542,28 +542,6 @@ test('a new project can see legacy accounts before their old hosts open, without
       }
     }
   }));
-
-function syntheticEngine(root: string, guest: string) {
-  const write = (file: string, value: string) => writeFileSync(file, value, { mode: 0o600 });
-  // Private metadata only. The fixture cannot run a tool or contact a guest.
-  const hash = 'a'.repeat(64);
-  const manifest = JSON.stringify({ image: 'sha256:' + hash, executableDigest: hash });
-  const bridge = JSON.stringify({
-    instance: 'omnicode-123456789012',
-    boot: randomUUID(),
-    machine: hash,
-    packageDigest: hash,
-    launcher: hash,
-    program: join(guest, 'unavailable'),
-  });
-  write(join(guest, 'fixture.json'), manifest);
-  write(join(guest, 'bridge.json'), bridge);
-  write(join(guest, 'bridge.key'), 'b'.repeat(32));
-  write(
-    join(root, 'build-engine.json'),
-    JSON.stringify({ path: guest, manifest: sha(manifest), bridge: sha(bridge), automatic: hash }),
-  );
-}
 
 test('manual shell consent binds only the saved scope and does not authorize automatic renewal', () =>
   lab(async ({ root, path, p }) => {

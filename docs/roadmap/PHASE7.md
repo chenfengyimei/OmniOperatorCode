@@ -18,6 +18,8 @@ N177、N182、N189 补验 [O10-AM 项目累计预算](../acceptance/OPTIMIZATION
 
 O10-AR [通用运行时默认开放](../acceptance/OPTIMIZATION.md#o10-ar-通用运行时默认开放) 已在 `optimize` 上追加。无显式配置的 RT10 使用协议允许的开发上界，项目级额度、隔离、授权、上下文和未知效果门禁保持不变。
 
+O10-AS [长消息队列容量](../acceptance/OPTIMIZATION.md#o10-as-长消息队列容量) 已在 WB 1.49 打通项目准入、长队列显示、全文读取、排序和满队列草稿保留。
+
 N177、N182、N189 补验 [O10-AL 项目脚本请求、回执与失败恢复](../acceptance/OPTIMIZATION.md#o10-al-项目脚本请求、回执与失败恢复)。把单独脚本、包任务和混合开发请求绑定到同一候选与执行端，核对失败、修复、复测和写回。
 
 N177、N182、N189 补验 [O10-AK 终端请求和脚本参数](../acceptance/OPTIMIZATION.md#o10-ak-终端请求和脚本参数)。核对脚本名、包任务、选项、混合开发指令和独立副本的写入范围。

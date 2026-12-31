@@ -16,6 +16,8 @@ import {
   replyFile,
   sessionDirectory,
   threadPage,
+  threadPage49,
+  threadPage36,
   toolTrace,
   type WebCommand,
   workbenchRequest,
@@ -332,6 +334,15 @@ test.each(descriptions())(
     if (body.action === 'moveMessage') {
       expect(write).toBe(true);
       expect(() => envelope(v125)).toThrow('INVALID');
+      const order = Array.from({ length: 1024 }, (_, n) => ({ id: 'queued-' + n, revision: 1 }));
+      const move = { ...current, version: '1.49.0', body: { ...body, order } };
+      expect(envelope(move)).toEqual(move);
+      expect(() => envelope({ ...move, version: '1.48.0' })).toThrow('INVALID');
+      for (const invalid of [
+        [...order, { id: 'overflow', revision: 1 }],
+        [order[0], order[0]],
+      ])
+        expect(() => envelope({ ...move, body: { ...body, order: invalid } })).toThrow('INVALID');
       for (const patch of [
         { revision: 0 },
         { over: '' },
@@ -892,6 +903,21 @@ test('WB08 history projections reject hidden metadata and allow identical exchan
     branch: [exchange],
   };
   expect(threadPage(head)).toEqual(head);
+  const queue = Array.from({ length: 1024 }, (_, i) => ({
+    id: 'queued-' + i,
+    target: 'running',
+    revision: 1,
+    text: 'msg',
+    mode: 'queue',
+    canSteer: false,
+    byMain: false,
+  }));
+  expect(threadPage49({ ...head, queue }).queue).toHaveLength(1024);
+  expect(() => threadPage36({ ...head, queue: queue.slice(0, 65) })).toThrow('INVALID');
+  expect(() => threadPage49({ ...head, queue: [...queue, { ...queue[0], id: 'overflow' }] })).toThrow(
+    'INVALID',
+  );
+  expect(() => threadPage49({ ...head, queue: [{ ...queue[0], truncated: false }] })).toThrow('INVALID');
   expect(() => threadPage({ ...head, current: { ...head.current, token: 'no' } })).toThrow('INVALID');
   expect(() => threadPage({ ...head, branch: [{ ...exchange, grant: 'no' }] })).toThrow('INVALID');
 });

@@ -1421,26 +1421,21 @@ export const threadPageSchema = {
   },
 };
 const currentTurns = threadPageSchema.properties.items;
+const queueRow = {
+  id,
+  target: run,
+  revision,
+  text: text(512),
+  mode: followUp,
+  canSteer: yes,
+  workerId: uuid,
+  byMain: yes,
+};
 export const threadPageSchema25 = {
   ...threadPageSchema,
   properties: {
     ...threadPageSchema.properties,
-    queue: list(
-      record(
-        {
-          id,
-          target: run,
-          revision,
-          text: text(512),
-          mode: followUp,
-          canSteer: yes,
-          workerId: uuid,
-          byMain: yes,
-        },
-        ['workerId'],
-      ),
-      64,
-    ),
+    queue: list(record(queueRow, ['workerId']), 64),
     items: {
       ...currentTurns,
       items: {
@@ -2185,9 +2180,36 @@ export const workerThreadSchema46 = {
     calls: workerCalls(workerPageSize, true),
   },
 };
+// WB 1.49. The order is the complete optimistic concurrency check, including
+// off-screen messages. Only preview text may shrink to fit a history frame.
+export const pendingRunLimit = 1024;
+export const threadPageSchema49 = {
+  ...threadPageSchema36,
+  properties: {
+    ...threadPageSchema36.properties,
+    queue: list(
+      record({ ...queueRow, truncated: { const: true } }, ['workerId', 'truncated']),
+      pendingRunLimit,
+    ),
+  },
+};
+export const catalogue49 = catalogue48.map((command) =>
+  command.action === 'moveMessage'
+    ? {
+        ...command,
+        schema: {
+          ...command.schema,
+          properties: {
+            ...command.schema.properties,
+            order: list(record({ id, revision }), pendingRunLimit, 1),
+          },
+        },
+      }
+    : command,
+);
 // Each public wire version has a pinned command catalogue. Only these exact
 // keys can be negotiated, accepted or used for capability checks.
-export const latestWebVersion = '1.48.0';
+export const latestWebVersion = '1.49.0';
 export const protocolCatalogues = Object.freeze({
   '1.0.0': original,
   '1.1.0': second,
@@ -2237,10 +2259,11 @@ export const protocolCatalogues = Object.freeze({
   '1.45.0': currentCatalogue,
   '1.46.0': currentCatalogue,
   '1.47.0': catalogue47,
-  [latestWebVersion]: catalogue48,
+  '1.48.0': catalogue48,
+  [latestWebVersion]: catalogue49,
 });
-export const requestSchema = wire(latestWebVersion, catalogue48);
-export const ipcSchema = local(catalogue48);
+export const requestSchema = wire(latestWebVersion, catalogue49);
+export const ipcSchema = local(catalogue49);
 export const replySchema = {
   oneOf: [
     record({ ok: { const: true }, request: uuid, result: { type: 'object', maxProperties: 64 } }),

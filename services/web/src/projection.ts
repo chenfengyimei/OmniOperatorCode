@@ -28,7 +28,7 @@ import {
   threadPage,
   sessionDirectory,
   mergedHistory,
-  threadPage36,
+  threadPage49,
   toolTrace,
   turnPoint,
   turnPreview,
@@ -271,7 +271,12 @@ function projection(body: WebCommand, value: unknown, minor: number) {
       return result;
     }
     case 'thread': {
-      const page28 = threadPage36(value);
+      const page28 = threadPage49(value);
+      if (minor < 49 && page28.queue) {
+        // A partial queue cannot be used as the order for a safe move.
+        if (minor < 25) delete page28.queue;
+        else ensure(page28.queue.length <= 64 && !page28.queue.some((row) => row.truncated), 'VERSION');
+      }
       if (minor < 36) {
         page28.items.forEach(legacyInput);
         page28.branch.forEach(legacyInput);

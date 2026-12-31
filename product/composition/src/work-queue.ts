@@ -31,13 +31,20 @@ type Cancel = (run: ProductRun) => string;
 function waiting(db: Journal) {
   const links = db.list<Waiting>('run-after');
   const byId = new Map(links.map((item) => [item.id, item]));
+  // Resolve each predecessor once, including after a drag has changed the
+  // chain. Walking to the head on every sort comparison stalls long queues.
+  const depths = new Map<Waiting, number>();
   const depth = (item: Waiting) => {
-    let n = 0,
-      prior = byId.get(item.run);
-    while (prior) {
-      requireThat(++n <= links.length, 'CONFLICT');
+    if (depths.has(item)) return depths.get(item) ?? 0;
+    const path: Waiting[] = [];
+    let prior: Waiting | undefined = item;
+    while (prior && !depths.has(prior)) {
+      requireThat(path.length < links.length, 'CONFLICT');
+      path.push(prior);
       prior = byId.get(prior.run);
     }
+    let n = prior ? (depths.get(prior) ?? 0) : 0;
+    for (const row of path.reverse()) depths.set(row, ++n);
     return n;
   };
   return links.filter((item) => !!item.mode).sort((a, b) => depth(a) - depth(b));
@@ -285,8 +292,11 @@ export function startedWork(db: Journal, trust: number, job: ProductRun) {
 
 export function queueView(db: Journal, trust: number, session: string) {
   const result: Row[] = [];
-  for (const item of waiting(db)) {
-    if (item.byMain || item.trust !== trust || item.session !== session) continue;
+  const rows = waiting(db).filter((item) => !item.byMain && item.trust === trust && item.session === session);
+  // Reserve space for the complete newest turn, metadata and JSON escaping
+  // within the thread frame. Preserve all identities for optimistic moves.
+  const width = Math.min(512, Math.floor(131072 / Math.max(1, rows.length)));
+  for (const item of rows) {
     const job = db.need<ProductRun>('run', item.id);
     if (
       job.session !== session ||
@@ -298,6 +308,9 @@ export function queueView(db: Journal, trust: number, session: string) {
     const input = db.need<ProductInput>('input', item.id);
     requireThat(input.session === session && input.key === job.key && input.project === db.project, 'DENIED');
     const member = parent && matching(db, trust, job, parent);
+    const text = Array.from(cleanText(input.text).slice(0, 2 * width))
+      .slice(0, width)
+      .join('');
     result.push({
       id: item.id,
       target: item.target,
@@ -306,7 +319,8 @@ export function queueView(db: Journal, trust: number, session: string) {
       mode: member ? item.mode : 'queue',
       canSteer: !!member,
       ...(member && { workerId: member.workerId }),
-      text: Array.from(cleanText(input.text)).slice(0, 512).join(''),
+      text,
+      ...(width < 512 && text.length < input.text.length && { truncated: true as const }),
     });
   }
   return result;

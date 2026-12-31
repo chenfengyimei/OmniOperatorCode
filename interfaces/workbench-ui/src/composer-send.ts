@@ -437,6 +437,11 @@ export function useComposerSend(
       const result = await request<Record<string, unknown>>(message).catch(async (error: unknown) => {
         if (!props.projectResults || error instanceof NotSent || !active(command)) throw error;
         const receipt = await recoverIntent(request, command, command.binding);
+        // A plain submission has already passed the wire length check. Only
+        // a confirmed intake refusal can identify saturation. Project spend
+        // is checked later, when a run actually starts.
+        if (receipt?.state === 'declined' && receipt.reason === 'BUDGET' && !anchor)
+          throw new NotSent('QUEUE_FULL');
         if (receipt?.state === 'declined') throw new NotSent(receipt.reason ?? 'DENIED');
         if (receipt?.state !== 'accepted' || !active(command)) throw error;
         return { id: receipt.reference, session: command.target };
@@ -458,7 +463,7 @@ export function useComposerSend(
             e.message === 'CONFLICT' &&
             (await request<BuildOptions>({ action: 'buildOptions' }).catch(() => undefined))?.busy;
           if (busyProject) showNotSent('PROJECT_BUSY');
-          else if (['PREVIOUS_PENDING', 'BUILD_ENVIRONMENT', 'BUILD_MODEL'].includes(e.message))
+          else if (['QUEUE_FULL', 'PREVIOUS_PENDING', 'BUILD_ENVIRONMENT', 'BUILD_MODEL'].includes(e.message))
             showNotSent(e.message);
           else error(e);
         } else error(Error('REVIEW'));

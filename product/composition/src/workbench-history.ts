@@ -6,7 +6,7 @@ import {
   mergedHistory,
   type MergedHistory,
   type ModelBinding as ModelSettings,
-  threadPage36 as threadPage,
+  threadPage49 as threadPage,
   turnPoint,
   type WebCommand,
 } from '@omnioperator/wb-contracts';

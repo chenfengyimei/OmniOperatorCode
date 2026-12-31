@@ -86,7 +86,7 @@ export function MessageQueue({
   const selected = rows.find((item) => item.id === detail?.id);
   async function inspect(item: Queue[number]) {
     let body = item.text;
-    if (Array.from(body).length === 512) {
+    if (item.truncated || Array.from(body).length === 512) {
       // The queue contains only a short preview. Resolve a long message by
       // its ID, including when the reader is viewing a different history page.
       try {

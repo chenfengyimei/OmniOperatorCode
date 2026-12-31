@@ -34,6 +34,10 @@ const reasons: Record<string, string[]> = {
     '项目仍在变化，消息没有发出。内容已保留，稍后可再发。',
     'The project is still changing. Your message was not sent and is still here.',
   ],
+  QUEUE_FULL: [
+    '项目队列已满，消息已保留。等任务完成或移出一条排队消息后再发送。',
+    'The project queue is full. Your draft is saved. Wait for a task to finish or remove a queued message before sending again.',
+  ],
   PROJECT_BUSY: [
     '这个项目还有任务没有完成。这条消息还没发出，内容已保留。',
     'Another task in this project is unfinished. Your message is still here.',

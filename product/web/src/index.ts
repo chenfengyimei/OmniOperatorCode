@@ -49,7 +49,7 @@ import {
   buildDefaultsSchema,
   buildOptionsSchema45,
   type catalogue,
-  catalogue48,
+  catalogue49,
   latestWebVersion,
   sessionDirectorySchema,
   sessionDirectorySchema40,
@@ -79,6 +79,7 @@ import {
   tasksSchema,
   threadPageSchema28,
   threadPageSchema36,
+  threadPageSchema49,
   toolTraceSchema,
   toolTraceSchema37,
   tracePageSize,
@@ -239,7 +240,14 @@ export function sessionDirectory(raw: unknown, activity = false): SessionDirecto
 }
 export const mergedHistory = checker<MergedHistory>(mergedHistorySchema);
 
-export { candidateLimits, candidateFileLimit, maxRequests, maxTeamSize, minRequests } from './schema.js';
+export {
+  pendingRunLimit,
+  candidateLimits,
+  candidateFileLimit,
+  maxRequests,
+  maxTeamSize,
+  minRequests,
+} from './schema.js';
 export const budgetPolicy = checker<BudgetPolicy>(budgetPolicySchema);
 export const budgetCenter = checker<BudgetCenter>(budgetCenterSchema);
 export const developmentTeam = checker<DevelopmentTeam>(developmentTeamSchema39);
@@ -354,6 +362,7 @@ function checkedTrace(t: ToolTrace) {
 export const threadPage = checker<ThreadPage>(threadPageSchema28);
 export const branchPage = checker<BranchPage>(branchPageSchema);
 export const threadPage36 = checker<ThreadPage>(threadPageSchema36);
+export const threadPage49 = checker<ThreadPage>(threadPageSchema49);
 export const branchPage36 = checker<BranchPage>(branchPageSchema36);
 const scope = checker<ModelScope>(modelScopeSchema47);
 export function modelScope(value: unknown) {
@@ -366,7 +375,7 @@ export function modelScope(value: unknown) {
     throw Error('INVALID');
   return result;
 }
-export const workbenchRequest = byAction<WorkbenchRequest>(catalogue48.filter(routed));
+export const workbenchRequest = byAction<WorkbenchRequest>(catalogue49.filter(routed));
 export const reply = checker<unknown>(replySchema);
 export function descriptions() {
   return structuredClone(protocolCatalogues[latestWebVersion]);

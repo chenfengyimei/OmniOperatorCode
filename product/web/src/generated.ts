@@ -1124,7 +1124,7 @@ export type WebCommand =
       over: string;
       /**
        * @minItems 1
-       * @maxItems 64
+       * @maxItems 1024
        */
       order: {
         id: string;
@@ -3620,7 +3620,7 @@ export interface ThreadPage {
   branchCount?: number;
   /**
    * @minItems 0
-   * @maxItems 64
+   * @maxItems 1024
    */
   queue?: {
     id: string;
@@ -3631,6 +3631,7 @@ export interface ThreadPage {
     canSteer: boolean;
     workerId?: string;
     byMain: boolean;
+    truncated?: true;
   }[];
   family?: 'super' | 'direct';
   activeWork?: string;

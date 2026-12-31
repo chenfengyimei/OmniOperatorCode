@@ -17,7 +17,7 @@ import {
   requireThat,
 } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
-import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
+import { type ModelBinding as ModelSettings, pendingRunLimit } from '@omnioperator/wb-contracts';
 import { approvedExternal, producerFor, externalCapabilities } from './external-tools.js';
 import type { ExternalRecords } from './external-records.js';
 import { blocksNewBuild } from './build-recovery.js';
@@ -134,7 +134,7 @@ export function coordinator(
     requireThat(Array.from(input.text).length <= 32768);
     requireThat(db.need<Conversation>('conversation', input.session).state === 'open', 'CONFLICT');
     const pendingRuns = queue();
-    requireThat(pendingRuns.length < 64, 'BUDGET');
+    requireThat(pendingRuns.length < pendingRunLimit, 'BUDGET');
     // Save follow-ups as queued PD runs. They acquire no approval or snapshot
     // until the preceding instruction has finished its independent recheck.
     const id = db.id();
