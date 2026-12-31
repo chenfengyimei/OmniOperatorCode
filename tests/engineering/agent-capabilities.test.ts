@@ -88,6 +88,8 @@ test('shell command inventory stays aligned with the omni-tools probe', () => {
       'findstr.exe',
       'curl.exe',
       'tar.exe',
+      'omni-pack',
+      'omni-unzip',
       'Get-Command',
     ]),
   );

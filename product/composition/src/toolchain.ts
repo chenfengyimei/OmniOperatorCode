@@ -3,8 +3,10 @@ import { randomUUID } from 'node:crypto';
 import {
   toolchainCommand,
   toolchainHeader,
+  toolchainHeaderV2,
   toolchainPrograms,
   toolchainProgramsV1,
+  toolchainProgramsV2,
 } from '@omnioperator/cp-core';
 import { requireThat } from '@omnioperator/product-core';
 import type { ModelSource } from '@omnioperator/rt-gateway';
@@ -15,10 +17,12 @@ import { checkReceipt } from './worker-repair.js';
 // model-supplied version. Missing, duplicate and reordered rows are invalid.
 export function toolchainReport(shell: DiagnosticShell, output: string) {
   const lines = output.replace(/\r?\n$/, '').split(/\r?\n/);
-  const expanded = lines[0] === toolchainHeader;
-  if (expanded) lines.shift();
-  const catalog = expanded ? toolchainPrograms : toolchainProgramsV1;
-  const programs = shell === 'powershell-v1' ? catalog.powershell : catalog.bash;
+  const current = lines[0] === toolchainHeader;
+  const previous = lines[0] === toolchainHeaderV2;
+  if (current || previous) lines.shift();
+  const catalog = current ? toolchainPrograms : previous ? toolchainProgramsV2 : toolchainProgramsV1;
+  const windows = shell === 'powershell-v1';
+  const programs = windows ? catalog.powershell : catalog.bash;
   requireThat(lines.length === programs.length, 'REVIEW');
   const groups = {
     version: [] as string[],
@@ -28,11 +32,13 @@ export function toolchainReport(shell: DiagnosticShell, output: string) {
     timeout: [] as string[],
     unknown: [] as string[],
   };
+  let converted = false;
   for (const [index, tool] of programs.entries()) {
     const fields = lines[index]?.split(' ');
     const value = fields?.[1];
     requireThat(fields?.length === 2 && fields[0] === tool && value, 'REVIEW');
-    if (/^\d{1,6}(?:\.\d{1,8}){1,3}$/.test(value)) groups.version.push(tool + ' ' + value);
+    if (current && windows && tool === 'tar.exe' && value === 'via-pack') converted = true;
+    else if (/^\d{1,6}(?:\.\d{1,8}){1,3}$/.test(value)) groups.version.push(tool + ' ' + value);
     else {
       requireThat(value !== 'version' && Object.hasOwn(groups, value), 'REVIEW');
       groups[value as keyof typeof groups].push(tool);
@@ -48,10 +54,12 @@ export function toolchainReport(shell: DiagnosticShell, output: string) {
   };
   return [
     '**当前隔离环境的工具链**',
-    ...(expanded ? [] : ['本次执行端仅检查了基础清单，未列出的命令尚未检测。']),
+    ...(current || previous ? [] : ['本次执行端仅检查了基础清单，未列出的命令尚未检测。']),
+    ...(previous && windows ? ['此执行端未核对归档能力，tar.exe 版本仅供参考。'] : []),
     ...Object.entries(groups)
       .filter(([, names]) => names.length)
       .map(([state, names]) => '- ' + labels[state as keyof typeof labels] + '　' + names.join('、')),
+    ...(converted ? ['- tar.exe 直接打包未通过。已验证用 omni-pack 创建 TAR 并用 tar.exe 读回。'] : []),
   ].join('\n');
 }
 

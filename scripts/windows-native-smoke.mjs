@@ -475,13 +475,22 @@ if (process.argv[2] === 'cancel') {
   // Evaluate the independent copies before asserting so a failure cannot
   // conceal another tool's outcome. Keep private profile paths out of CI.
   const utilityChecks = [];
-  async function checkUtility(name, script) {
+  async function checkUtility(name, script, directTar = false) {
     const result = await shell(script);
     const matched = result.output.trim() === 'module.exports = 42;';
     const diagnostics = result.output.match(
       /(?:archive|create|extract|curl)[=:]-?\d+|Get(?:VolumePathName|DiskFreeSpace) failed: \d+|[a-z]+Exception|[a-z]+ failed|couldn't visit|access (?:is )?denied|failed to open|can't open|cannot open|permission denied|no such file|file not found|cannot stat|could not|error opening|read.disk|invalid argument|couldn't open|could not open|not permitted|not supported|not found|invalid (?:path|option)|unknown option|can't restore|warning|fatal|exception/gi,
     );
     console.log('Windows utility', name, result.exit, matched, diagnostics?.slice(0, 10));
+    if (directTar && report.includes('tar.exe 直接打包未通过')) {
+      // A real, reproducible AppContainer volume denial. Never accept
+      // a different error, a missing command, or unverified conversion.
+      assert.equal(result.exit, 9);
+      assert.match(result.output, /GetDiskFreeSpace failed: 5\b/);
+      assert.match(result.output, /create=1\b/);
+      assert.equal(matched, false);
+      return;
+    }
     utilityChecks.push({ name, exit: result.exit, matched });
   }
   if (/curl[.]exe [0-9]/.test(report)) {
@@ -509,7 +518,39 @@ $target = [IO.Path]::Combine($root,'unpacked')
   );
   assert(!existsSync(join(project, 'source.zip')));
   assert(!existsSync(join(project, 'unpacked')));
-  if (/tar[.]exe [0-9]/.test(report)) {
+  await checkUtility(
+    'omni-pack and omni-unzip',
+    "omni-pack app.js source.zip; omni-unzip source.zip unpacked; Get-Content -Raw -LiteralPath 'unpacked/app.js'",
+  );
+  const nestedZip = await shell(
+    "omni-pack 'src/前端 App' '测试 源码.zip'; omni-unzip '测试 源码.zip' '结果 App'; node -p \"require('./结果 App/value.js')\"",
+  );
+  assert.equal(nestedZip.exit, 0, errors(nestedZip));
+  assert.equal(nestedZip.output.trim(), '76');
+  const invalidArchives = await shell(String.raw`
+foreach ($bad in '../outside.zip','/root.zip','C:\x.zip','app.js','bad.ext') {
+  try { omni-pack app.js $bad; exit 41 } catch {}
+}
+omni-pack app.js source.zip
+try { omni-pack app.js source.zip; exit 42 } catch {}
+try { omni-unzip source.zip 'src'; exit 43 } catch {}
+try { omni-unzip source.zip '../bad'; exit 44 } catch {}
+$bad = [IO.Compression.ZipFile]::Open('bad.zip','Create')
+try { $null = $bad.CreateEntry('../escaped.js') } finally { $bad.Dispose() }
+try { omni-unzip bad.zip 'newdir'; exit 45 } catch {}
+if ((Test-Path 'newdir') -or (Test-Path 'escaped.js')) { exit 46 }
+Write-Output 'archive-rejections-ok'`);
+  assert.equal(invalidArchives.exit, 0, errors(invalidArchives));
+  assert.equal(invalidArchives.output.trim(), 'archive-rejections-ok');
+  // Test the raw binary independently, even when /tools reports failure.
+  const tarVersion = await shell('tar.exe --version');
+  if (tarVersion.exit === 0) {
+    assert.match(tarVersion.output, /(?:bsdtar|tar) [0-9]+[.]/);
+    await checkUtility('omni-pack TAR', 'omni-pack app.js source.tar; tar.exe -xOf source.tar app.js');
+    await checkUtility(
+      'omni-pack TAR.GZ',
+      'omni-pack app.js source.tar.gz; tar.exe -xzOf source.tar.gz app.js',
+    );
     await checkUtility(
       'tar.exe from ZIP',
       zip +
@@ -522,10 +563,14 @@ $target = [IO.Path]::Combine($root,'unpacked')
       await checkUtility(
         name,
         `tar.exe -cf source.tar ${flags} app.js; if ($LASTEXITCODE -ne 0) { Write-Output ('create=' + $LASTEXITCODE); exit 9 }; tar.exe -xOf source.tar app.js; if ($LASTEXITCODE -ne 0) { Write-Output ('extract=' + $LASTEXITCODE); exit 11 }`,
+        true,
       );
     }
     assert(!existsSync(join(project, 'source.tar')));
-  }
+    assert.match(report, /tar[.]exe (?:[0-9]+[.]|直接打包未通过.*omni-pack.*读回)/);
+  } else assert.match(report, /未找到.*tar[.]exe/);
+  assert.match(report, /已运行.*omni-pack.*omni-unzip/);
+  console.log('Windows archive directory and rejection cases passed');
   for (const { name, exit, matched } of utilityChecks) {
     assert.equal(exit, 0, name);
     assert(matched, name);

@@ -1472,3 +1472,10 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 
 - **复现**　[macOS 26 失败日志](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52865842445) 的调用链为 app-entry、SDK connect、exchange、key 的身份校验。私有测试进程在创建后和写入 8 字节时读取。基线第一次读取即出现相同的 DENIED。远端未收集用户文件或字节数，无法回溯该次读取的精确大小。
 - **修复与回归**　发布前两次检查均为 UNAVAILABLE。注入写入中断后目录为空。重新创建、重复读取一致。已有硬链接、0、8 和 33 字节文件仍拒绝。原宿主故障注入、单次扣账和中断恢复断言保留。构建、产品合同与集成恢复 47 项、本机默认工作区启动和连续三次独立启动、Web、架构与静态检查通过。另用真实产品目录包 `fa13be45e0d301fff2971445b3744c9627a11d7298ac211edf1253ea036498b4` 通过默认工作区首启、登记中断、显式撤权与占用检查。未在本次本地测试中模拟物理断电，托管环境结果单列。
+
+## O10-X Windows 隔离归档
+
+2026-12-31，起点 `58d12b7c`。见 [ADR-422](../decisions/README.md#adr-422-windows-隔离归档和命令能力探测)。
+
+- **原生定位**　[Windows 2025 x64 专项 52868662093](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52868662093) 在 `bb46e427` 的两个独立 AppContainer 均记录 tar.exe 创建时 `GetDiskFreeSpace failed: 5`、程序退出 1。通过 PowerShell 系统 ZIP 库创建、解包、读取已修改的 app.js，另由原生 tar.exe 转换 ZIP 为 TAR 并读回相同字节。两项退出 0。原生直接创建未通过，未扩大 ACL。
+- **本机**　macOS ARM64、Node 24.16.0、pnpm 11.25.0。归档命令和 v3 探测接入后，终端与工程命令 25 项、工具和角色 11 项通过。工程、架构、静态检查与构建通过，`test:integration` 52 项通过、4 项跳过。Windows 新增单文件、目录、压缩、越界、同名和 Super 受管归档回归，须在 Windows 另验。

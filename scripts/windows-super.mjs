@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -17,7 +17,8 @@ const source = 'console.log(42);\n';
 const summary = '已创建 index.js，运行时会输出 42。';
 const answer = '当前自动准备的终端是 Windows PowerShell。';
 const shellCommand =
-  "if ((Get-Content -Raw index.js) -match '42' -and [IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.Encoding]::UTF8).ReadToEnd() -like '测试*') { Write-Output '已读取 index-42' } else { exit 2 }";
+  'omni-pack index.js check.zip; omni-unzip check.zip restored; ' +
+  "if ((Get-Content -Raw restored/index.js) -ceq (Get-Content -Raw index.js) -and (Get-Content -Raw index.js) -match '42' -and [IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.Encoding]::UTF8).ReadToEnd() -like '测试*') { Write-Output '已读取 index-42' } else { exit 2 }";
 
 const probe = '运行 PowerShell 命令，使用 cmd.exe 和 Node 检查版本';
 // Exercise the full Super → AppContainer → Worker receipt path beyond
@@ -259,6 +260,8 @@ export async function exerciseSuper({ first, call, workspace, desktopPage, loseS
     assert(trace.operations.length >= 4 && trace.operations.every((item) => item.result && item.stop));
     assert.deepEqual(actions, ['plan', 'read', 'edit', 'bash', 'test', 'report', 'summary']);
     const detail = await call({ action: 'workerStep', session: body.session, run: data.id, ordinal: 3 });
+    assert(!existsSync(join(workspace, 'check.zip')));
+    assert(!existsSync(join(workspace, 'restored')));
     assert.equal(detail.command, '# cwd="." · timeoutMs=30000 · stdin=…\n' + shellCommand);
     assert(!JSON.stringify(detail).includes('测试输入'));
     assert.equal(detail.status, 'returned');
@@ -363,6 +366,7 @@ export async function exerciseSuper({ first, call, workspace, desktopPage, loseS
     assert.match(inventory.answer, /已运行.*Get-Command/);
     assert.match(inventory.answer, /curl[.]exe/);
     assert.match(inventory.answer, /tar[.]exe/);
+    assert.match(inventory.answer, /已运行.*omni-pack.*omni-unzip/);
     const scanTrace = await call({ action: 'toolTrace', run: scan.data.id });
     assert.equal(scanTrace.operations.length, 1);
     assert(scanTrace.operations[0].result && scanTrace.operations[0].stop);

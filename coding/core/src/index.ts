@@ -10,4 +10,11 @@ export * from './operations.js';
 export { pathMatcher } from './path-matcher.js';
 export * from './scope.js';
 export * from './tree.js';
-export { toolchainCommand, toolchainHeader, toolchainPrograms, toolchainProgramsV1 } from './toolchain.js';
+export {
+  toolchainCommand,
+  toolchainHeader,
+  toolchainHeaderV2,
+  toolchainPrograms,
+  toolchainProgramsV1,
+  toolchainProgramsV2,
+} from './toolchain.js';

@@ -47,7 +47,7 @@ export function shellPrompt(shell: DiagnosticShell | undefined) {
     ' Use cwd for a requested subdirectory on each call. File tools use project-relative paths.';
   if (shell === 'powershell-v1')
     return (
-      'The bash tool runs Windows PowerShell. Use PowerShell syntax. Check uncertain tools with Get-Command. Use cmd.exe /d /c for cmd syntax and node --test --test-isolation=none for Node tests.' +
+      'The bash tool runs Windows PowerShell. Use PowerShell syntax. Check uncertain tools with Get-Command. Use cmd.exe /d /c for cmd syntax and node --test --test-isolation=none for Node tests. For archives probe omni-pack src out.zip (or out.tar.gz) and omni-unzip out.zip newdir. Windows tar.exe may read but fail to create directly.' +
       directory
     );
   if (shell === 'bash-v1')

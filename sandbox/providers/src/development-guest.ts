@@ -88,6 +88,62 @@ function bashArguments(args: string[]) {
   return [...args.slice(0, -1), [...init, args.at(-1)].join('\n')];
 }
 
+// Windows bsdtar may read archives but fail to walk files in an AppContainer
+// (GetDiskFreeSpace on the volume root). Stream the selected files to a ZIP
+// first. For TAR, ask the system tool to convert that archive explicitly.
+// Never shadow tar.exe or replay a failed command through another tool.
+const windowsArchives = String.raw`
+function Resolve-OmniArchivePath([string]$Name) {
+  if (!$Name -or $Name -match '(^[\\/]|:|(^|[\\/])\.\.([\\/]|$))') { throw 'Use a relative archive path' }
+  $basePath = $PWD.ProviderPath.TrimEnd([char]92)
+  $full = [IO.Path]::GetFullPath([IO.Path]::Combine($basePath,$Name))
+  if ($full -ne $basePath -and !$full.StartsWith($basePath+'\',[StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Outside working directory'
+  }
+  return $full
+}
+function omni-pack([string]$Source,[string]$Destination) {
+  $src = Resolve-OmniArchivePath $Source
+  $dest = Resolve-OmniArchivePath $Destination
+  if ($args.Count -or $dest -notmatch '\.(zip|tar|tar\.gz|tgz)$') { throw 'Usage: omni-pack source archive.zip|.tar|.tar.gz' }
+  if ([IO.File]::Exists($dest) -or [IO.Directory]::Exists($dest)) { throw 'Destination exists' }
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $scratch = [IO.Path]::Combine([IO.Path]::GetDirectoryName($env:OMNI_START),[Guid]::NewGuid().ToString('N'))
+  $zip = $scratch+'.zip'
+  $tar = $scratch+'.tar'
+  try {
+    if ([IO.Directory]::Exists($src)) {
+      [IO.Compression.ZipFile]::CreateFromDirectory($src,$zip)
+    } else {
+      $archive = [IO.Compression.ZipFile]::Open($zip,'Create')
+      try { $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$src,[IO.Path]::GetFileName($src)) }
+      finally { $archive.Dispose() }
+    }
+    if ($dest -match '\.zip$') { [IO.File]::Move($zip,$dest) }
+    else {
+      $flags = if ($dest -match '\.tar$') { '-cf' } else { '-czf' }
+      & tar.exe $flags $tar ('@'+$zip)
+      if ($LASTEXITCODE -ne 0) { throw 'TAR conversion failed' }
+      [IO.File]::Move($tar,$dest)
+    }
+  } finally {
+    [IO.File]::Delete($zip)
+    [IO.File]::Delete($tar)
+  }
+}
+function omni-unzip([string]$Source,[string]$Destination) {
+  $src = Resolve-OmniArchivePath $Source
+  $dest = Resolve-OmniArchivePath $Destination
+  if ($args.Count -or [IO.File]::Exists($dest) -or [IO.Directory]::Exists($dest)) { throw 'Use a new directory' }
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $archive = [IO.Compression.ZipFile]::OpenRead($src)
+  try {
+    foreach ($entry in $archive.Entries) { $null = Resolve-OmniArchivePath $entry.FullName }
+    [IO.Compression.ZipFileExtensions]::ExtractToDirectory($archive,$dest)
+  } finally { $archive.Dispose() }
+}
+`;
+
 function windowsEnvironment() {
   const temp = process.env['TEMP'];
   if (!temp || !/^[a-z]:\\Windows$/i.test(systemRoot)) throw Error('system directories');
@@ -514,6 +570,7 @@ async function runWindowsCheck(
         "[IO.File]::WriteAllText($env:OMNI_START,'1') } catch { [Console]::Error.WriteLine('Shell initialization failed: '+$_.Exception.GetType().Name); exit 1 };\n" +
         // PowerShell -Command otherwise collapses nonzero native exit codes to 1.
         "$ErrorActionPreference='Stop'; $global:LASTEXITCODE=0; $OutputEncoding=[Console]::OutputEncoding;\n" +
+        windowsArchives +
         (hasCompiler
           ? "function tsc { & node $env:OMNI_TSC @args; if ($LASTEXITCODE -ne 0) { throw 'TypeScript check failed' } }\n"
           : '') +

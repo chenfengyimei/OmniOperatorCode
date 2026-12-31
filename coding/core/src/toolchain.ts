@@ -47,8 +47,8 @@ export const toolchainProgramsV1 = Object.freeze({
   ] as const),
 });
 
-export const toolchainHeader = 'omni-tools/v2';
-export const toolchainPrograms = Object.freeze({
+export const toolchainHeaderV2 = 'omni-tools/v2';
+export const toolchainProgramsV2 = Object.freeze({
   bash: Object.freeze([
     ...toolchainProgramsV1.bash,
     'pip3',
@@ -85,4 +85,10 @@ export const toolchainPrograms = Object.freeze({
     'curl.exe',
     'tar.exe',
   ] as const),
+});
+
+export const toolchainHeader = 'omni-tools/v3';
+export const toolchainPrograms = Object.freeze({
+  bash: toolchainProgramsV2.bash,
+  powershell: Object.freeze([...toolchainProgramsV2.powershell, 'omni-pack', 'omni-unzip'] as const),
 });

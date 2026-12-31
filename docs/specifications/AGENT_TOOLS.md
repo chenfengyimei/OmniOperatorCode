@@ -109,6 +109,20 @@ java -jar demo.jar
 
 自动范围能识别常见的 `pom.xml`、Gradle 构建脚本、`CMakePresets.json`、Make 片段、Ninja 文件和头文件。它们可作为项目输入，仍需核对运行所需的命令和依赖。缺少 Maven、Gradle 或包缓存时，单有清单无法构建项目。手动范围使用已选文件。临时生成的归档不会自动保存到用户目录。
 
+### 在 Windows 内置 PowerShell 中打包
+
+先发送 `/tools` 核对功能。即使能启动 `tar.exe`，直接打包也可能被系统拒绝。新版清单会测试创建和读回。需要打包时，可让 Worker 在一次命令内使用以下方法。
+
+```powershell
+omni-pack 'src/前端 App' app.zip
+omni-unzip app.zip restored
+Get-ChildItem -Recurse restored
+omni-pack index.js source.tar.gz
+tar.exe -xzOf source.tar.gz index.js
+```
+
+`omni-pack` 接受一个文件或一个目录。目录按目录内的内容打包。使用系统 ZIP 库，TAR、TAR.GZ 和 TGZ 由原生 tar.exe 转换，要求系统提供该程序。适用于核对项目文件内容，不保证 Unix 文件模式、链接和时间戳原样保留。`omni-unzip` 只接受 ZIP 和一个新目录。路径相对于当前目录，不接受绝对路径或上级目录，不覆盖同名文件。原始 tar.exe 命令仍按用户给的参数执行。临时产物只在这一次隔离命令中可用。
+
 ## 工具链怎么查
 
 在 Super 或 Work 发送 **`/tools`**、`/toolchain` 或「检查当前环境的工具链」。使用已授权的终端在空副本运行一次，不读取项目内容。Super 保留 Main 计划步骤，Worker 根据回执直接生成工具清单，不把探测结果交给模型改写。开发 Worker 在正常任务中也可用 `bash` 的 `{"command":"omni-tools"}` 查询当前副本里的工具。
@@ -116,7 +130,7 @@ java -jar demo.jar
 结果按已确认版本、已运行、未找到、启动或检查失败、超时和版本未确认分组。整体退出码 0 表示核对已完成，缺少的工具会单独列出。模型提示和 `/tools` 共用[执行端探测清单](../../coding/core/src/toolchain.ts)。切换环境后请重新查询。只返回基础清单的旧执行端会明确提示还有命令未检测。
 
 - **Bash**　检查 48 项，包括编译器、包管理器、Ninja、JDK、压缩工具、检索工具和 `omni-tty`。伪终端检查会在当次命令内核对三个标准流。镜像中没有某个程序时，清单会标为「未找到」。
-- **PowerShell**　检查 19 项，包括系统解释器、`Get-Command`、Node、TypeScript、`findstr.exe`、`tar.exe` 和 `curl.exe`。Windows PowerShell 5 的 `curl` 是别名。固定查询 `/run curl --version` 会使用 `curl.exe --version`。其他命令需要原生工具时，请写出 `.exe` 后缀。
+- **PowerShell**　检查 21 项，包括系统解释器、`Get-Command`、Node、TypeScript、`findstr.exe`、`tar.exe` 和 `curl.exe`。Windows PowerShell 5 的 `curl` 是别名。固定查询 `/run curl --version` 会使用 `curl.exe --version`。其他命令需要原生工具时，请写出 `.exe` 后缀。
 - **实际可用性**　确认版本后，可用 `/run` 执行具体检查。比如在 PowerShell 运行 `/run Get-ChildItem -File | Select-Object Name`，在 Bash 运行 `/run find src -type f`。两者都只能看见本次授权副本中的文件。
 
 模型看到的平台提示根据本轮执行端生成。固定检查支持的程序由 CP 的 `fixedPrograms`、已登记平台和实际镜像共同决定。Linux 使用 Node、Python、Go、Rust、GCC/G++ 和 Java。CP12 内部标识 `gxx` 对应命令行的 `g++`。Windows 原生用 Node 运行固定检查和随包 TypeScript 编译器，受管 PowerShell 可以调用清单内的系统命令和项目随附命令，但不会假定 Git、Python、JDK 或用户包管理器已经安装。需要 Linux 编译器或完整 GNU 工具链时，从设置切换到已配对的 WSL2 环境，切换后执行端会重新投影为 Linux Bash。

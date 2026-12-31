@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N177、N182、N189 补验 [O10-X Windows 隔离归档](../acceptance/OPTIMIZATION.md#o10-x-windows-隔离归档)。区分直接打包、归档转换、解压和真实读取，不向隔离任务授予系统卷读取权限。
+
 N177、N182、N189 补验 [O10-W 首启握手与身份发布](../acceptance/OPTIMIZATION.md#o10-w-首启握手与身份发布)。修正客户端抢先读取未完成文件时的误拒绝，保留既有损坏文件的拒绝路径。
 
 N177、N182、N189 增加 [O10-V 解释器版本与跨平台复验](../acceptance/OPTIMIZATION.md#o10-v-解释器版本与跨平台复验)。记录打包 App 的本机推理、并发开发、大目录和托管环境差异。Windows 归档与 macOS 26 首启须补验。

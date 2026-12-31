@@ -275,7 +275,13 @@ test('multiple editable files leave shared calls unassigned and preserve page-re
   }
 });
 
-import { toolchainHeader, toolchainPrograms, toolchainProgramsV1 } from '@omnioperator/cp-core';
+import {
+  toolchainHeader,
+  toolchainHeaderV2,
+  toolchainPrograms,
+  toolchainProgramsV1,
+  toolchainProgramsV2,
+} from '@omnioperator/cp-core';
 import { toolchainScript } from '../coding/host/dist/toolchain.js';
 import { toolchainReport, toolchainTurn } from '../product/composition/dist/toolchain.js';
 
@@ -297,6 +303,9 @@ for (const windows of [false, true]) {
       assert.match(scripts, /Get-Command -Name Get-ChildItem -CommandType Cmdlet -ListImported/);
       assert.match(scripts, /\$PSModuleAutoLoadingPreference='None'/);
       assert.match(scripts, /\$env:PATH[.]Split/);
+      assert.match(scripts, /tar.exe -cf/);
+      assert.match(scripts, /omni-pack \$probe/);
+      assert.match(scripts, /omni-unzip \$zip/);
     } else {
       assert.match(scripts, /omni-tty bash -c 'test -t 0 && test -t 1 && test -t 2/);
       assert.match(scripts, /javap -version/);
@@ -308,6 +317,22 @@ for (const windows of [false, true]) {
     assert(!text.includes('基础清单'));
     assert.match(toolchainReport(shell, old.join('\n') + '\n'), /基础清单/);
     assert.equal(toolchainReport(shell, lines.join('\r\n') + '\r\n'), text);
+    const v2 = [
+      toolchainHeaderV2,
+      ...rows.slice(0, (windows ? toolchainProgramsV2.powershell : toolchainProgramsV2.bash).length),
+    ];
+    const compatible = toolchainReport(shell, v2.join('\n'));
+    if (windows) {
+      assert.match(compatible, /未核对归档能力/);
+      const converted = lines.map((line) => (line.startsWith('tar.exe ') ? 'tar.exe via-pack' : line));
+      assert.match(toolchainReport(shell, converted.join('\n')), /直接打包未通过.*omni-pack.*读回/);
+      assert.throws(() => toolchainReport(shell, [toolchainHeaderV2, ...rows].join('\n')), /REVIEW/);
+      assert.throws(() => toolchainReport(shell, [toolchainHeader, ...v2.slice(1)].join('\n')), /REVIEW/);
+      assert.throws(
+        () => toolchainReport(shell, v2.join('\n').replace(/tar[.]exe .+/, 'tar.exe via-pack')),
+        /REVIEW/,
+      );
+    } else assert.equal(compatible, text);
     const longest = names.map((name) => name + ' 123456.12345678.12345678.12345678');
     assert(toolchainReport(shell, [toolchainHeader, ...longest].join('\n')).length <= 2048);
     for (const label of ['已确认版本', '已运行', '未找到', '启动或检查失败', '检查超时', '版本未确认'])
@@ -315,7 +340,7 @@ for (const windows of [false, true]) {
     for (const wrong of [
       lines.slice(1),
       [toolchainHeader, ...old],
-      ['omni-tools/v3', ...rows],
+      ['omni-tools/v4', ...rows],
       old.slice(1),
       old.toReversed(),
       [...lines, '', ''],
@@ -323,9 +348,15 @@ for (const windows of [false, true]) {
       [toolchainHeader, ...rows.toReversed()],
       [...lines, lines[0]],
       lines.toReversed(),
-      ...['/private/path', '1.2.3 echo', 'version', '__proto__', 'unknown[link]', 'ok\nsecret'].map(
-        (value) => [toolchainHeader, names[0] + ' ' + value, ...rows.slice(1)],
-      ),
+      ...[
+        '/private/path',
+        '1.2.3 echo',
+        'via-pack',
+        'version',
+        '__proto__',
+        'unknown[link]',
+        'ok\nsecret',
+      ].map((value) => [toolchainHeader, names[0] + ' ' + value, ...rows.slice(1)]),
     ])
       assert.throws(() => toolchainReport(shell, wrong.join('\n')), /REVIEW/);
   });

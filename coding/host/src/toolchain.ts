@@ -10,6 +10,10 @@ export function toolchainScript(windows: boolean) {
   if (windows)
     return String.raw`
 $PSModuleAutoLoadingPreference='None'
+$probe = [Guid]::NewGuid().ToString('N')
+$zip = $probe+'.zip'
+$unpacked = $probe+'-unpacked'
+$testFile = [IO.Path]::Combine([Environment]::CurrentDirectory,$probe)
 [Console]::Out.WriteLine('${toolchainHeader}')
 foreach ($tool in '${toolchainPrograms.powershell.join("','")}') {
   $state='failed'
@@ -20,6 +24,21 @@ foreach ($tool in '${toolchainPrograms.powershell.join("','")}') {
       $loaded=Get-Command -Name Get-ChildItem -CommandType Cmdlet -ListImported -ErrorAction Stop
       if ($loaded.Name -ne 'Get-ChildItem') { throw 'unavailable' }
       $value='ok'
+    }
+    elseif ($tool -eq 'omni-pack') {
+      [IO.File]::WriteAllText($testFile,'ok')
+      omni-pack $probe $zip
+      $archive = [IO.Compression.ZipFile]::OpenRead($testFile+'.zip')
+      try { if ($archive.GetEntry($probe).Length -eq 2) { $state='ok' } }
+      finally { $archive.Dispose() }
+      [Console]::Out.WriteLine("$tool $state")
+      continue
+    }
+    elseif ($tool -eq 'omni-unzip') {
+      omni-unzip $zip $unpacked
+      if ([IO.File]::ReadAllText([IO.Path]::Combine($testFile+'-unpacked',$probe)) -ceq 'ok') { $state='ok' }
+      [Console]::Out.WriteLine("$tool $state")
+      continue
     }
     else {
       $found=$tool -eq 'tsc' -and $env:OMNI_TSC
@@ -35,7 +54,26 @@ foreach ($tool in '${toolchainPrograms.powershell.join("','")}') {
         [Console]::Out.WriteLine("$tool missing")
         continue
       }
-      if ($tool -eq 'cmd.exe') { $value = & cmd.exe /d /c ver }
+      if ($tool -eq 'tar.exe') {
+        [IO.File]::WriteAllText($testFile,'ok')
+        $direct = $false
+        try {
+          & tar.exe -cf ($probe+'.tar') $probe 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $read = & tar.exe -xOf ($probe+'.tar') $probe 2>$null
+            $direct = $LASTEXITCODE -eq 0 -and $read -ceq 'ok'
+          }
+        } catch { $direct = $false }
+        if (!$direct) {
+          omni-pack $probe ($probe+'-converted.tar')
+          $read = & tar.exe -xOf ($probe+'-converted.tar') $probe 2>$null
+          if ($LASTEXITCODE -eq 0 -and $read -ceq 'ok') { $state='via-pack' }
+          [Console]::Out.WriteLine("$tool $state")
+          continue
+        }
+        $value = & tar.exe --version 2>&1
+      }
+      elseif ($tool -eq 'cmd.exe') { $value = & cmd.exe /d /c ver }
       elseif ($tool -in 'where.exe','findstr.exe') { $null = & $tool /? 2>&1; $value='ok' }
       else { $value = & $tool --version 2>&1 }
     }
