@@ -612,6 +612,17 @@ export function teamDriver(
       active = { workerId: owner.workerId, motion, callId };
       return { note, motion, callId };
     }
+    // A read or baseline test can reveal a need for help. Only a change to
+    // the candidate invalidates the snapshot shared with the investigator.
+    const canDelegate = () =>
+      limits.subagents > 0 &&
+      (meter.available?.() ?? 2) >= 2 &&
+      !delegated &&
+      team.members.length === 1 &&
+      !touched.size &&
+      !meter.guidance?.pending() &&
+      !declinesDelegation(instruction);
+    if (delegate) requireThat(canDelegate() && request.tools.some((t) => t.name === 'read'), 'DENIED');
     const turn = delegate ?? (!started ? automatic : undefined);
     if (turn && !delegated) {
       requireThat(!declinesDelegation(instruction), 'DENIED');
@@ -871,9 +882,25 @@ export function teamDriver(
     const reports = delegated ? helpers.reports() : [];
     const feedback = reports.length ? prefix(JSON.stringify(reports), 3072) : '';
     if (delegate) {
-      const file = spec.writable[0];
-      requireThat(file && !observed && !touched.size, 'DENIED');
-      return { note: feedback, motion: { name: 'read', args: { file } } };
+      // Return through a new CP read. Never turn the investigator's text
+      // into an edit binding or jump from a later page to another file.
+      const page = observed && spec.writable.includes(observed.file) ? observed : undefined;
+      const file = page?.file ?? spec.writable[0];
+      requireThat(file && !touched.size, 'DENIED');
+      // A second identical CP batch is a stalled loop. Revalidate the
+      // observed UTF-8 range explicitly after research. If the Worker
+      // already requested a limited slice, read the normal page from that
+      // position so it can also inspect the surrounding code.
+      const last = request.messages.at(-2)?.calls?.[0];
+      const limited = last?.name === 'read' && Object.hasOwn(checkArguments(last.arguments), 'limit');
+      const range = page && {
+        offset: page.offset ?? 0,
+        ...(!limited && { limit: Math.max(1, Buffer.byteLength(page.text)) }),
+      };
+      return {
+        note: feedback,
+        motion: { name: 'read', args: { file, ...range } },
+      };
     }
     requireThat(live() && !signal.aborted, 'DENIED');
     if (edits.size) {
@@ -925,15 +952,7 @@ export function teamDriver(
       return verify();
     return {
       note: prefix(note + feedback, 4000),
-      offer:
-        limits.subagents > 0 &&
-        (meter.available?.() ?? 2) >= 2 &&
-        !delegated &&
-        team.members.length === 1 &&
-        !observed &&
-        !touched.size &&
-        request.messages.every((m) => m.role !== 'tool') &&
-        !declinesDelegation(instruction),
+      offer: canDelegate(),
     };
   };
   const matches = moduleReads(base, plan.chunks);

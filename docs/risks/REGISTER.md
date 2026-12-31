@@ -1334,6 +1334,8 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 
 [O10-AB](../acceptance/OPTIMIZATION.md#o10-ab-linux-离线构建资源) 将 Linux 受管终端的 JVM 线程和文件描述符纳入专项验证。版本探测无法代表项目可构建，仍须核对任务退出和日志。资源上限并不保证任意并行构建都能容纳。
 
+[O10-AC](../acceptance/OPTIMIZATION.md#o10-ac-worker-读后委托和连续检索) 已复现并修正调查交接时相同读取造成的 NO_CHANGE。长行检索和多轮查询有摘录与预算边界。三模块与 Python 实测不能推断任意规模项目的自主完成率。
+
 [O10-AA](../acceptance/OPTIMIZATION.md#o10-aa-执行端识别和-windows-子命令) 只用登记和桥接摘要判断受管工程声明。启动时仍可能遇到凭据失效、客机断开或系统模块不可用。路径含分号时私有 PATH 会略过有歧义的目录，PowerShell 的 node 仍指向随包解释器，cmd 子脚本应使用带引号的 %OMNI_NODE%。
 
 [O10-Z](../acceptance/OPTIMIZATION.md#o10-z-隔离工具链与版本查询) 区分工具版本、项目验证和依赖可用性。新镜像制备需要连通发行站点，下载或校验失败会中止制备。旧配对不会自动安装附加工具。离线 Maven validate 不证明依赖、插件或完整构建可用。Windows 的探测清单也包含可能缺失的工具。

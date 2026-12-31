@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N177、N182、N189 补验 [O10-AC Worker 读后委托和连续检索](../acceptance/OPTIMIZATION.md#o10-ac-worker-读后委托和连续检索)。复验初读之后的调查、查询中断、编辑交接、三模块修复和同会话续改。
+
 N177、N182、N189 补验 [O10-AB Linux 离线构建资源](../acceptance/OPTIMIZATION.md#o10-ab-linux-离线构建资源)。按实际工程构建核验 Gradle、Maven 和隔离资源。
 
 N177、N182、N189 补验 [O10-AA 执行端识别和 Windows 子命令](../acceptance/OPTIMIZATION.md#o10-aa-执行端识别和-windows-子命令)。按登记和实际配对区分 VZ、WSL2、Linux 与原生 PowerShell，覆盖嵌套启动。

@@ -1517,3 +1517,14 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 ### O10-AA Windows 嵌套命令分步核验
 
 [Windows 专项 52879148668](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52879148668) 在 `ac479b0f` 核对了 23 行清单、PowerShell 5.1、cmd、Node、TypeScript、归档、中文目录和长命令。随后组合探测在约 24 秒后退出 1。保留原有子命令的退出断言，拆分系统解释器查找、cmd 调用、子进程内命令和项目脚本，单独记录各步状态。显式限制本次查找的自动模块扫描。未确认嵌套启动成功。
+
+## O10-AC Worker 读后委托和连续检索
+
+2026-12-31，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-426](../decisions/README.md#adr-426-worker-读后委托和连续检索)。
+
+在 68195c57 上改动，代码与用例暂存差异 SHA-256 为 `af43ec4666156682e731e61ba79b9717086dc8269e30576e57db18f3f02def47`。先在已有用例补出读后委托和二次查询的失败。初步修复后专用 VZ 真实执行中，调查结束但主任务因重复请求失败，磁盘未变化。采用按页重新取证后通过。
+
+- `node scripts/web-team.test.mjs`、`node scripts/web-worker-provider.test.mjs`、`pnpm run audit:scope` 通过。覆盖分页、有限长度、禁用、基线、重复键、权限不足、无命中、取消、Unicode 长行命中、重复查询和中断恢复。
+- `OMNI_MODULE_RESEARCH=1 OMNI_MODULE_LANGUAGE=python node scripts/web-modules.test.mjs --dedicated-guest <pair>` 通过。Chromium 的 Super 交给一个 Worker，先读源码再委托。子代理按两条查询定位定义和断言，Worker 读回原文后改到 13，测试失败、修到 76、复测和保存，测试文件未改。
+- 同一脚本不设语言变量，专用 VZ 实测三模块开发、复用原三个 Worker、CSS 引导、Node 和 Bash 失败修正、62 秒构建、子代理命令、Main 查看回执、合并复验、写回、重开与 HTTP、DOM、SVG 12 → 76。核对了八条桥接记录。此轮在追加单文件基线选项回归之前完成，追加后重跑 Python 路径。两项均为脚本模型和真实 Linux ARM64 执行，未联测外部模型。
+- 本机补验 `test:web-main`、`test:web-modules`、`check:arch`、`lint`、`format:check`、`check:web` 通过。Web ARCS 通过 1 项，4 项跳过。离线模拟含重启、审批、队列与丢回执恢复。

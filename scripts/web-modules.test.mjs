@@ -363,6 +363,10 @@ async function browserTrial() {
     );
   if (idle) assert(dedicated && language && !localPort && !process.env.CI);
   if (autonomous) assert(localPort && language);
+  const research = process.env.OMNI_MODULE_RESEARCH === '1';
+  if (research) assert(dedicated && language === 'python' && !localPort && !premature && !noop && !idle);
+  let researchStage = 0;
+  const finding = 'count.py 定义 total，原测试要求 76。';
   const behaviorTask = script
     ? scriptScenario.task
     : terminal
@@ -375,7 +379,7 @@ async function browserTrial() {
           ? '修改 ' +
             code +
             '。严格依次执行：先将返回值 12 改为 13，立即运行 unit 测试并确认失败。失败后再读取同目录的测试文件，找出正确的订单数量，修复并重新运行 unit。不要使用子代理或修改测试。'
-          : '修改 ' + code + '，把订单数量从 12 改为 76。不要使用子代理。';
+          : '修改 ' + code + '，把订单数量从 12 改为 76。' + (research ? '' : '不要使用子代理。');
   const largeTask = '修改 backend/server.js，把 count 从 12 改为 76。不要使用子代理。';
   const seed = 'module.exports = { count: 12 };\n';
   // Exercise rejected planning before any developer effect. This fixture
@@ -584,6 +588,37 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       }
       if (language) {
         if (script) return scriptScenario.decide(++substep, body, motion, code);
+        if (research && instruction.includes('disposable investigation subagent')) {
+          assert(!body.tools?.length);
+          const task = JSON.parse(JSON.parse(body.messages[1].content).objective);
+          assert.equal(substep, 1);
+          assert.equal(disk(code), source);
+          switch (++researchStage) {
+            case 2:
+              return { action: 'search', query: 'def total', summary: '定位定义' };
+            case 3:
+              assert(task.evidence.some((line) => line.includes(code + ':1 def total')));
+              return { action: 'search', query: 'assertEqual', summary: '检查行为要求' };
+            case 4:
+              assert(task.evidence.some((line) => line.includes(testFile + ':4') && line.includes('76')));
+              return { action: 'finish', summary: finding };
+            default:
+              assert.fail('Unexpected investigation request');
+          }
+        }
+        if (research && substep === 1) {
+          const prior = body.messages.at(-1);
+          assert.equal(JSON.parse(JSON.parse(prior.content).untrustedData).file, code);
+          const offer = body.tools.some((t) => t.function.name === 'delegate');
+          if (researchStage === 0) {
+            assert(offer);
+            researchStage++;
+            return motion('delegate', { kind: 'explore', objective: 'Check the existing total assertion.' });
+          }
+          assert.equal(researchStage, 4);
+          assert(!offer);
+          assert(content.includes(finding));
+        }
         assert(++substep <= (premature || noop ? 8 : 7));
         if (noop && substep === 2)
           return motion('edit', {
@@ -1648,6 +1683,22 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       const trace = await call({ action: 'workerThread', session: job.session, run: job.id });
       assert.deepEqual(trace.files, [code]);
       const checks = trace.operations.filter((o) => o.name === 'test').map((o) => o.test);
+      if (research) {
+        const team = await call({ action: 'developmentTeam', session: job.session, run: job.id });
+        assert.equal(team.members.length, 1);
+        const children = team.steps.filter((s) => s.role === 'subagent');
+        assert.deepEqual(
+          children.map((s) => [s.workerId, s.state, s.summary]),
+          [[team.members[0].workerId, 'completed', finding]],
+        );
+        assert.deepEqual(
+          trace.calls.slice(0, 3).map((c) => c.name),
+          ['read', 'read', 'edit'],
+        );
+        console.log(
+          'Solo Worker delegated after first read, followed two scoped searches and rebound the source.',
+        );
+      }
       if (script) {
         await scriptScenario.verify(
           trace,

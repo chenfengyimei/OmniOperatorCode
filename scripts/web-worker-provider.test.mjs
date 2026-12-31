@@ -753,6 +753,28 @@ try {
     step(['read', 'delegate'], delegateCall({ kind: 'edit', objective: 'rewrite' }), delegator),
   );
   assert.equal(dispatches, 1);
+  receipt('read', { file }, { file, text, digest });
+  const late = await step(
+    ['edit', 'delegate'],
+    delegateCall({ kind: 'explore', objective: 'Inspect the title dependency.' }),
+    delegator,
+  );
+  assert.equal(late[0].name, 'read');
+  assert.equal(dispatches, 2);
+  const offeredKinds = () =>
+    body.tools.find((t) => t.function.name === 'delegate').function.parameters.properties.kind.enum;
+  assert.deepEqual(offeredKinds(), ['explore']);
+  const baseline = tools[2].parameters;
+  tools[2].parameters = JSON.stringify({
+    type: 'object',
+    required: ['suite'],
+    additionalProperties: false,
+    properties: { suite: { type: 'string', minLength: 1, maxLength: 4096 } },
+  });
+  await step(['edit', 'delegate'], [{ content: 'done' }], delegator);
+  assert.deepEqual(offeredKinds(), ['explore', 'test']);
+  tools[2].parameters = baseline;
+  messages.splice(2);
   // A mistaken create against the current source must leave no write
   // intent and no proposed contents. An existing test is never writable.
   {

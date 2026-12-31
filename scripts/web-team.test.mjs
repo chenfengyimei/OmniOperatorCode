@@ -26,6 +26,7 @@ import {
 } from '../product/composition/dist/build-files.js';
 import { diagnosticView } from '../coding/host/dist/diagnostics.js';
 import { diagnosticOutput, diagnostics } from '../product/composition/dist/diagnostics.js';
+import { investigationSearch } from '../product/composition/dist/investigation-search.js';
 import { workerCapabilityContext } from '../product/composition/dist/main-consultation.js';
 import {
   mainRecords,
@@ -2263,6 +2264,85 @@ function returnedCheck({ motion: { name, args }, callId }, exit, changes = {}) {
   ])
     assert.equal(receive(JSON.stringify(forged)), undefined);
 }
+// The developer may discover a need for help while inspecting the original
+// candidate. The decision cannot be replayed after an edit or a first wave.
+for (const scenario of ['read', 'baseline', 'opt-out', 'no-room', 'edited', 'paged', 'limited']) {
+  const file = 'source.js';
+  const original = 'const 答案 = 42;';
+  const { driver, job } = setup(
+    { [file]: original },
+    scenario === 'opt-out' ? '不要使用子代理，修改 source.js' : '修改 source.js',
+    scenario !== 'baseline',
+    undefined,
+    () => (scenario === 'no-room' ? 1 : 4),
+  );
+  let calls = 0;
+  const source = respond(() => {
+    calls++;
+    return JSON.stringify({ summary: 'late-report', action: 'finish' });
+  });
+  const tools = [...fileTools(), testTool];
+  const first = { ...decision, source, request: { messages: [], tools } };
+  await driver(first);
+  const observed = {
+    file,
+    text: original,
+    digest: textDigest(original),
+    callId: randomUUID(),
+    ...(scenario === 'paged' && { offset: 6, text: original.slice(6), total: original.length }),
+  };
+  const baseline = scenario === 'baseline';
+  const step = {
+    ...first,
+    request: {
+      messages: baseline
+        ? returnedCheck({ motion: { name: 'test', args: { suite: 'unit' } }, callId: randomUUID() }, 1)
+        : [
+            {
+              role: 'assistant',
+              calls: [
+                {
+                  name: 'read',
+                  id: observed.callId,
+                  arguments: JSON.stringify({
+                    file,
+                    ...(scenario === 'limited' && { limit: 64 }),
+                    ...(scenario === 'paged' && { offset: 6 }),
+                  }),
+                },
+              ],
+            },
+            { role: 'tool', callId: observed.callId },
+          ],
+      tools,
+    },
+    touched: new Set(scenario === 'edited' ? [file] : []),
+    observed: baseline ? undefined : observed,
+  };
+  const eligible = ['read', 'baseline', 'paged', 'limited'].includes(scenario);
+  const delegate = { kind: 'explore', objective: 'Trace answer.' };
+  assert.equal((await driver(step)).offer, eligible, scenario);
+  if (eligible) {
+    const result = await driver({ ...step, delegate });
+    assert.deepEqual(result.motion, {
+      name: 'read',
+      args: {
+        file,
+        ...(!baseline && {
+          offset: observed.offset ?? 0,
+          ...(scenario !== 'limited' && { limit: Buffer.byteLength(observed.text) }),
+        }),
+      },
+    });
+    assert.notEqual(result.callId, observed.callId);
+    assert.match(result.note, /late-report/);
+  }
+  await assert.rejects(driver({ ...step, delegate }), /DENIED/);
+  assert.equal(calls, Number(eligible));
+  assert.equal(readSteps(db, job.id).length, Number(eligible));
+  db.close();
+}
+
 // The same instruction runs in each batch. Only a sealed earlier child of
 // this exact task prevents automatic duplication. Explicit new work is live.
 for (const previous of ['none', 'completed', 'failed', 'other-task']) {
@@ -2949,6 +3029,20 @@ console.log(
   'Single-use, scoped Worker offers, stale/expired responses, opt-out, dependencies and legacy clients passed.',
 );
 assert.throws(() => parseDelegate('{"kind":"delegate","objective":"another"}'));
+assert.throws(() => parseDelegate('{"kind":"test","kind":"explore","objective":"ambiguous"}'));
+{
+  const base = [
+    ['a.ts', 'a'.repeat(1100000)],
+    ['private.ts', 'hidden'],
+  ];
+  const controller = new AbortController();
+  const find = () => investigationSearch(base, ['a.ts'], controller.signal, () => true, 'hidden');
+  assert.deepEqual(await find(), { lines: [], incomplete: false });
+  const search = find();
+  controller.abort();
+  await assert.rejects(search, { name: 'AbortError' });
+  await assert.rejects(find(), { name: 'AbortError' });
+}
 assert.throws(() => parseDelegate('{"kind":"command","objective":"check","command":"touch abc"}'));
 assert.equal(automaticDelegation('让子代理用 PowerShell 获取文件列表', 1)?.kind, 'command');
 assert.equal(automaticDelegation('Ask a subagent to use pwsh to check the build', 1)?.kind, 'command');
@@ -3133,6 +3227,59 @@ for (const failure of [false, true]) {
   assert.match((await driver({ ...decision, source })).note, /source.js/);
   assert.equal(calls, 2);
   assert.equal(readSteps(db, job.id)[0].state, 'completed');
+  db.close();
+}
+for (const scenario of ['chain', 'repeat', 'low-budget', 'ambiguous']) {
+  const file = 'source.js';
+  const text =
+    'let label = "start";\n' +
+    '/* unchanged */\n'.repeat(20000) +
+    'const show = ' +
+    '长'.repeat(12000) +
+    '🌾 format(key[0]);\nconst key = ["result"];';
+  const { driver, job } = setup({ [file]: text }, '请子代理探索代码', true, undefined, () =>
+    scenario === 'low-budget' ? 1 : 10,
+  );
+  const calls = [];
+  const source = respond((_, req) => {
+    const task = JSON.parse(JSON.parse(req.messages[1].content).objective);
+    assert.deepEqual(req.tools, []);
+    calls.push(task);
+    if (scenario === 'ambiguous')
+      return '{"action":"search","summary":"first","query":"secret","query":"key"}';
+    if (scenario === 'low-budget') {
+      assert.doesNotMatch(req.messages[0].content, /"action":"search"/);
+      return JSON.stringify({ summary: 'bounded', action: 'finish' });
+    }
+    if (calls.length === 1)
+      return JSON.stringify({ summary: 'find call', action: 'search', query: 'FORMAT(KEY[0])' });
+    if (calls.length === 2) {
+      assert(task.incomplete);
+      assert.equal(task.evidence.length, 1);
+      assert.match(task.evidence[0], /^source.js:20002 .*🌾 format\(key\[0\]\)/u);
+      assert(task.evidence[0].isWellFormed());
+      return JSON.stringify({
+        summary: 'format uses key',
+        action: 'search',
+        query: scenario === 'repeat' ? 'format(key[0])' : 'const key',
+      });
+    }
+    assert.equal(calls.length, 3);
+    assert.match(task.evidence[0], /^source.js:20003 const key/);
+    assert.equal(task.search.previousFinding, 'format uses key');
+    assert.equal(task.search.query, 'const key');
+    return JSON.stringify({ summary: 'located key', action: 'finish' });
+  });
+  const result = await driver({ ...decision, source });
+  const rows = readSteps(db, job.id);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].state, ['repeat', 'ambiguous'].includes(scenario) ? 'failed' : 'completed', scenario);
+  assert.equal(
+    calls.length,
+    ['low-budget', 'ambiguous'].includes(scenario) ? 1 : scenario === 'repeat' ? 2 : 3,
+  );
+  if (scenario === 'chain') assert.match(result.note, /located key/);
+  if (scenario === 'repeat') assert.equal(result.note, '');
   db.close();
 }
 for (const [overWindow, engine, extended = false, wrongInput = false, compact = false] of [

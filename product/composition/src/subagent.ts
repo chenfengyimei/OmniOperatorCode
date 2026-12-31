@@ -14,6 +14,7 @@ import {
   validCheck,
 } from './diagnostics.js';
 import { subagentPrompt } from './harness-prompts.js';
+import { investigationSearch } from './investigation-search.js';
 import { sameCommand } from './model-context.js';
 import { runProposals } from './team-proposals.js';
 import { type RecordStep, readSteps, writeStep } from './team-records.js';
@@ -93,16 +94,17 @@ export function delegationTool(tools: Tool[]) {
   };
 }
 export function parseDelegate(raw: string, tools: Tool[] = []): Delegation {
-  const args = JSON.parse(raw);
+  const args = checkArguments(raw);
+  const kind = delegationKinds(tools).find((value) => value === args['kind']);
+  const objective = args['objective'];
   requireThat(
-    args &&
-      Object.keys(args).length === 2 &&
-      delegationKinds(tools).includes(args.kind) &&
-      typeof args.objective === 'string' &&
-      Array.from(args.objective).length <= 240,
+    Object.keys(args).length === 2 &&
+      kind &&
+      typeof objective === 'string' &&
+      Array.from(objective).length <= 240,
     'DENIED',
   );
-  return { kind: args.kind, objective: cleanText(args.objective) };
+  return { kind, objective: cleanText(objective) };
 }
 
 export function declinesDelegation(text: string) {
@@ -159,6 +161,8 @@ type Leaf = {
   tools?: Tool[];
   command?: ReturnType<typeof diagnosticArguments>;
   query?: string;
+  searches: Set<string>;
+  search?: { query: string; previousFinding: string };
   testRequested?: true;
   checkpoint?: string | { lines: string[]; incomplete: boolean };
 };
@@ -183,133 +187,141 @@ export function subagents(
     leaves
       .filter((l) => l.record.state === 'completed')
       .map((l) => ({ owner: l.record.workerId, report: l.record.summary, files: l.record.files }));
-  function search(leaf: Leaf, query?: string) {
-    const filtered = base.filter(([file]) => leaf.record.files.includes(file));
-    const lines: string[] = [];
-    let size = 0,
-      incomplete = false;
-    for (const [file, text] of filtered) {
-      const rows = text.split('\n');
-      for (const [index, line] of rows.entries()) {
-        if (query && !line.toLowerCase().includes(query.toLowerCase())) continue;
-        const match = file + ':' + (index + 1) + ' ' + prefix(line, 800);
-        if (line.length > 800) incomplete = true;
-        if (size + match.length > 4050) {
-          incomplete = true;
-          break;
-        }
-        size += match.length + 1;
-        lines.push(match);
-      }
-    }
-    return { lines, incomplete };
-  }
+  const protectedCalls = members.length > 1 ? members.length : 0;
   async function execute(batch: Leaf[], ctx: TeamRuntime, signal: AbortSignal, canWait = true) {
-    const assignments = batch.map((leaf): Assignment | undefined => {
-      const row = leaf.record;
-      const system = subagentPrompt(leaf.kind, !!leaf.checkpoint, shell);
-      const source = leaf.checkpoint ?? search(leaf);
-      // Preserve the original checkpoint for retries. Only the model's
-      // view of the excerpt or numbered search lines may be shortened.
-      const objective = fitTeamObjective(
-        ctx,
-        system,
-        (units) => {
-          const request = prefix(input, Math.min(900, units ?? 900));
-          const evidence =
-            typeof source === 'string'
-              ? units === undefined
-                ? source
-                : JSON.stringify(fitDiagnostic(JSON.parse(source), units))
-              : units === undefined
-                ? source.lines
-                : prefix(source.lines.join('\n'), units).split('\n').filter(Boolean);
-          const incomplete =
-            units !== undefined ||
-            request.length < input.length ||
-            (typeof source !== 'string' && source.incomplete);
-          return JSON.stringify({
-            question: leaf.objective,
-            request,
-            evidence,
-            ...(incomplete && { incomplete }),
-          });
-        },
-        leaf.checkpoint ? undefined : leaf.tools,
-      );
-      // The optional investigation must not terminate the whole module if
-      // its checkpoint cannot fit. Preserve the receipt and never reissue it.
-      if (!objective) {
-        row.state = 'failed';
-        row.retryUntil = 0;
-        row.summary = '子代理的调查内容超出可用上下文，已交回 Worker 继续处理。';
-        save(leaf);
-        return undefined;
-      }
-      return {
-        id: row.id,
-        role: 'research',
-        requires: [],
-        objective: objective.text,
-        system,
-        start(_assignment, attempt = 1) {
-          row.state = 'running';
-          row.attempt = Math.max(row.attempt, attempt);
-          if (!row.revision) row.started = db.now();
+    // Discard the previous model request and its evidence before a new
+    // search round. Keep siblings in their admitted concurrency group.
+    let pending = batch;
+    while (pending.length) {
+      requireThat(ctx.live() && !signal.aborted && Date.now() < ctx.until, 'DENIED');
+      pending = await round(pending, ctx, signal, canWait);
+    }
+  }
+  async function round(
+    batch: Leaf[],
+    ctx: TeamRuntime,
+    signal: AbortSignal,
+    canWait: boolean,
+  ): Promise<Leaf[]> {
+    const next: Leaf[] = [];
+    const search = (leaf: Leaf, query?: string) =>
+      investigationSearch(base, leaf.record.files, signal, () => ctx.live() && Date.now() < ctx.until, query);
+    const assignments = await Promise.all(
+      batch.map(async (leaf): Promise<Assignment | undefined> => {
+        const row = leaf.record;
+        const canSearch =
+          leaf.kind === 'explore' && (ctx.available?.() ?? Infinity) >= protectedCalls + batch.length + 1;
+        const system = subagentPrompt(
+          leaf.kind,
+          leaf.kind === 'explore' ? !canSearch : !!leaf.checkpoint,
+          shell,
+        );
+        const source = leaf.checkpoint ?? (await search(leaf));
+        // Preserve the original checkpoint for retries. Only the model's
+        // view of the excerpt or numbered search lines may be shortened.
+        const objective = fitTeamObjective(
+          ctx,
+          system,
+          (units) => {
+            const request = prefix(input, Math.min(900, units ?? 900));
+            const evidence =
+              typeof source === 'string'
+                ? units === undefined
+                  ? source
+                  : JSON.stringify(fitDiagnostic(JSON.parse(source), units))
+                : units === undefined
+                  ? source.lines
+                  : prefix(source.lines.join('\n'), units).split('\n').filter(Boolean);
+            const incomplete =
+              units !== undefined ||
+              request.length < input.length ||
+              (typeof source !== 'string' && source.incomplete);
+            return JSON.stringify({
+              question: leaf.objective,
+              request,
+              evidence,
+              ...(leaf.search && { search: leaf.search }),
+              ...(incomplete && { incomplete }),
+            });
+          },
+          leaf.checkpoint ? undefined : leaf.tools,
+        );
+        // The optional investigation must not terminate the whole module if
+        // its checkpoint cannot fit. Preserve the receipt and never reissue it.
+        if (!objective) {
+          row.state = 'failed';
           row.retryUntil = 0;
+          row.summary = '子代理的调查内容超出可用上下文，已交回 Worker 继续处理。';
           save(leaf);
-        },
-        // Once a command receipt is accepted the next model turn receives
-        // the bounded observation only. Keeping the execution tool attached
-        // would let a malformed model response request a second command.
-        ...(leaf.tools && !leaf.checkpoint ? { tools: leaf.tools } : {}),
-        acceptCall(name, raw) {
-          const args = checkArguments(raw);
-          if (name === 'bash') {
-            const tool = leaf.tools?.find((tool) => usableTool(tool, 'bash'));
-            requireThat(leaf.kind === 'command' && tool, 'DENIED');
-            leaf.command = commandInput(args, tool.parameters);
-            leaf.kind = 'command';
-            return '正在隔离副本中执行 终端调查。';
-          }
-          requireThat(
-            leaf.kind === 'test' &&
-              name === 'test' &&
-              leaf.tools?.some((tool) => usableTool(tool, 'test')) &&
-              args &&
-              Object.keys(args).length === 1 &&
-              args['suite'] === 'unit',
-            'DENIED',
-          );
-          leaf.kind = 'test';
-          leaf.testRequested = true;
-          return '正在运行已批准的 unit 检查。';
-        },
-        accept(raw) {
-          const v = JSON.parse(raw);
-          requireThat(
-            v &&
-              typeof v.summary === 'string' &&
-              v.summary.length <= 1400 &&
-              Object.keys(v).every((k) => ['summary', 'action', 'query'].includes(k)),
-            'INVALID',
-          );
-          requireThat(
-            v.action === 'finish' || (leaf.kind === 'explore' && !leaf.checkpoint && v.action === 'search'),
-            'DENIED',
-          );
-          if (v.action === 'search') {
-            requireThat(typeof v.query === 'string' && v.query.length <= 120, 'DENIED');
-            leaf.query = cleanText(v.query);
-          } else requireThat(!Object.hasOwn(v, 'query'), 'DENIED');
-          return cleanText(v.summary);
-        },
-      };
-    });
+          return undefined;
+        }
+        return {
+          id: row.id,
+          role: 'research',
+          requires: [],
+          objective: objective.text,
+          system,
+          start(_assignment, attempt = 1) {
+            row.state = 'running';
+            row.attempt = Math.max(row.attempt, attempt);
+            if (!row.revision) row.started = db.now();
+            row.retryUntil = 0;
+            save(leaf);
+          },
+          // Once a command receipt is accepted the next model turn receives
+          // the bounded observation only. Keeping the execution tool attached
+          // would let a malformed model response request a second command.
+          ...(leaf.tools && !leaf.checkpoint ? { tools: leaf.tools } : {}),
+          acceptCall(name, raw) {
+            const args = checkArguments(raw);
+            if (name === 'bash') {
+              const tool = leaf.tools?.find((tool) => usableTool(tool, 'bash'));
+              requireThat(leaf.kind === 'command' && tool, 'DENIED');
+              leaf.command = commandInput(args, tool.parameters);
+              leaf.kind = 'command';
+              return '正在隔离副本中执行 终端调查。';
+            }
+            requireThat(
+              leaf.kind === 'test' &&
+                name === 'test' &&
+                leaf.tools?.some((tool) => usableTool(tool, 'test')) &&
+                args &&
+                Object.keys(args).length === 1 &&
+                args['suite'] === 'unit',
+              'DENIED',
+            );
+            leaf.kind = 'test';
+            leaf.testRequested = true;
+            return '正在运行已批准的 unit 检查。';
+          },
+          accept(raw) {
+            const v = checkArguments(raw);
+            const summary = v['summary'];
+            requireThat(
+              v &&
+                typeof summary === 'string' &&
+                summary.length <= 1400 &&
+                Object.keys(v).every((k) => ['summary', 'action', 'query'].includes(k)),
+              'INVALID',
+            );
+            requireThat(v['action'] === 'finish' || (canSearch && v['action'] === 'search'), 'DENIED');
+            if (v['action'] === 'search') {
+              const query = v['query'];
+              requireThat(
+                typeof query === 'string' && query.length <= 120 && !/[\r\n]/.test(query),
+                'DENIED',
+              );
+              requireThat(!leaf.searches.has(query.toLowerCase()), 'DENIED');
+              leaf.query = cleanText(query);
+            } else requireThat(!Object.hasOwn(v, 'query'), 'DENIED');
+            return cleanText(summary);
+          },
+        };
+      }),
+    );
     const tasks = assignments.filter((task) => task !== undefined);
-    if (!tasks.length) return;
+    if (!tasks.length) return next;
     // Investigations may not consume the calls reserved for module proposals.
-    const protectedCalls = members.length > 1 ? members.length : 0;
     const { answers, rejected, interrupted, failures } = await runProposals(
       tasks,
       {
@@ -325,12 +337,16 @@ export function subagents(
         answer = answers.get(row.id);
       if (answer) {
         leaf.result = answer;
-        if (leaf.query && !leaf.checkpoint) {
-          leaf.checkpoint = search(leaf, leaf.query);
-          row.title = ('检索 · ' + leaf.query).slice(0, 256);
+        if (leaf.query) {
+          const query = leaf.query;
+          delete leaf.query;
+          leaf.searches.add(query.toLowerCase());
+          leaf.search = { query, previousFinding: prefix(answer, 600) };
+          leaf.checkpoint = await search(leaf, query);
+          row.title = '检索 · ' + query;
           row.summary = '已完成检索，正在分析结果。';
           save(leaf);
-          await execute([leaf], ctx, signal, canWait);
+          next.push(leaf);
           continue;
         }
         if (leaf.kind === 'explore' || leaf.checkpoint) {
@@ -394,6 +410,7 @@ export function subagents(
         : '未取得有效回报，Worker 将自行处理。';
       save(leaf);
     }
+    return next;
   }
   return {
     reports,
@@ -471,6 +488,7 @@ export function subagents(
           objective: title + ' · ' + args.objective,
           kind: i ? 'explore' : args.kind,
           result: '',
+          searches: new Set(),
           ...(i === 0 && args.kind !== 'explore' && tools.length ? { tools } : {}),
           record: {
             id: randomUUID(),
