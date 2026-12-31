@@ -10,21 +10,27 @@ import {
 import { cost } from './pricing.js';
 export const defaults: Readonly<Limits> = Object.freeze({
   window: 32768,
-  output: 2048,
-  tokens: 200000,
-  costMicros: 1000000,
-  runMs: 300000,
-  requestMs: 60000,
-  stepMs: 90000,
-  // A run is still bounded by tokens, time and cost. These generous segment
-  // ceilings support large multi-file work while managed callers may roll
-  // into another segment after settled receipts.
+  // The runtime default is deliberately an open-ended development envelope.
+  // Product-level project allowances use 0 for unlimited. RT10 is an older
+  // frozen contract whose numeric fields are positive, so the largest safe
+  // integer represents the same practical policy here without changing the
+  // protocol fingerprint. Explicit host assignments can still use tighter
+  // limits, and the request/context window remains enforced per call.
+  output: 16384,
+  tokens: Number.MAX_SAFE_INTEGER,
+  costMicros: Number.MAX_SAFE_INTEGER,
+  runMs: 86400000,
+  requestMs: 3600000,
+  stepMs: 3600000,
+  // These are the RT10 maxima. Managed callers may roll into another segment
+  // after settled receipts, while ordinary long-running agents no longer stop
+  // after a small default allowance.
   steps: 512,
   tools: 1024,
-  batch: 8,
-  parallel: 4,
-  retries: 2,
-  retryMs: 5000,
+  batch: 32,
+  parallel: 32,
+  retries: 8,
+  retryMs: 60000,
 });
 export function maximum(limits: Limits, upper: Limits) {
   for (const k of Object.keys(upper) as (keyof Limits)[]) ensure(limits[k] <= upper[k], 'DENIED');

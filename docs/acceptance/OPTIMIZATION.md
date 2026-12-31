@@ -1643,3 +1643,11 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - **不限额运行**　Main 的首个查询可以使用完整的会话上下文窗口。供应商回报超过初始预留时，账本按实际暴露扩大预留，Main、Worker 和 Subagent 的用量继续计入历史。查询可用容量只读估算，不会改写账本，重启后仍可继续。
 - **设置与兼容**　预算页默认显示 `0` 和「不限」，可以单独设置 Token 或费用上限，也可以把任一项设回 `0`。旧版网关仍拒绝不可表示的零值，当前 WB 版本协商后才开放不限额输入。调度并发的默认 5 个 Worker、5 个 Subagent 保持不变，它与累计 Token 预算是两个独立配置域。
 - **本机验证**　`pnpm run web:build`、`pnpm exec vitest run tests/web/budget.test.ts tests/web/setup.test.ts`（30 通过、1 跳过）、`node --test scripts/web-turn-meter.test.mjs scripts/web-main-queries.test.mjs`（22 通过）、`pnpm run check:web`、`pnpm run test:web-arcs`、`pnpm run format:check`、`pnpm run lint` 和 `pnpm run check:arch` 均通过。真实付费供应商、整日运行和三平台真机未在本节点取证。
+
+## O10-AR 通用运行时默认开放
+
+2026-12-31，Node.js 24.16.0、pnpm 11.25.0。基于 `8939ce59` 的 `optimize` 工作树。见 [ADR-441](../decisions/README.md#adr-441-通用运行时默认开放)。
+
+- 通用 RT10 默认不再以 20 万 Token、1 美元、5 分钟运行时长或 60 秒请求时长提前结束长程会话。累计 Token 和费用使用 `Number.MAX_SAFE_INTEGER` 作为旧正数协议中的实际无上限表示，输出上限提高到 16,384，运行时长为 24 小时，单请求和单步为 1 小时，批量、并发和重试使用 RT10 允许的上界。
+- 这项调整只影响没有显式传入更紧限制的通用运行时。项目预算中心仍以 Token `0` 和费用 `0` 表示不限，产品级授权、上下文窗口、隔离资源、工作区候选容量、租约与未知效果保护保持不变。不会把安全边界改成无限，也没有改变协议版本或兼容锁。
+- `pnpm --filter @omnioperator/rt-budget run typecheck`、`pnpm --filter @omnioperator/rt-budget run build` 以及 Runtime 预算、循环、托管和恢复回归共 105 项通过。真实供应商、整日持续运行和三平台真机未在本节点取证。

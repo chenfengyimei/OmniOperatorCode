@@ -33,8 +33,21 @@ test('overrun recorded, explicit rejection releases cost and retries bounded', (
   expect(within(d)).toBe(false);
   expect(backoff(limits, 2, 300)).toBe(0);
   expect(backoff(limits, 0, limits.retryMs)).toBe(0);
-  expect(defaults.parallel).toBe(4);
+  expect(defaults.parallel).toBe(32);
   expect(() => maximum({ ...limits, tools: 100 }, limits)).toThrow('DENIED');
+});
+
+test('generic runtime defaults do not impose a small cumulative allowance', () => {
+  expect(defaults.tokens).toBe(Number.MAX_SAFE_INTEGER);
+  expect(defaults.costMicros).toBe(Number.MAX_SAFE_INTEGER);
+  expect(defaults.output).toBe(16384);
+  expect(defaults.runMs).toBe(24 * 60 * 60 * 1000);
+  expect(defaults.requestMs).toBe(60 * 60 * 1000);
+  expect(defaults.stepMs).toBe(60 * 60 * 1000);
+  expect(defaults.batch).toBe(32);
+  expect(defaults.parallel).toBe(32);
+  expect(defaults.retries).toBe(8);
+  expect(defaults.retryMs).toBe(60000);
 });
 
 test('input planning agrees with actual reservations, including unknown holds and rounded prices', () => {
