@@ -534,7 +534,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       },
     ],
   });
-  let historyQuery;
+  let historyQuery, observeSecondBatch;
   const decision = async (body) => {
     if (historyQuery) return historyQuery.decide(body);
     const instruction = body.messages[0].content;
@@ -1096,6 +1096,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           return { summary: '暂时失败', edits: [] };
         }
         if (file === back && batch === 1 && !task.progress) return motion('read', { file });
+        if (file === back && batch === 2 && !task.progress) await observeSecondBatch?.();
         if (file === back) assert(content.includes(contract));
         else assert(!content.includes(contract));
         if (!task.progress || task.progress.last === 'updated instructions') return motion('read', { file });
@@ -2230,6 +2231,38 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       return route.continue();
     };
     await page.route('**/workbench/v1', race);
+    // The second batch starts and finishes entirely behind the paused
+    // events feed. Make sure its live roster has actually been rendered.
+    let observed = false;
+    observeSecondBatch = async () => {
+      await page
+        .locator('main .thread .chat .worker-roster header small')
+        .filter({ hasText: '0/2 已回报' })
+        .waitFor({ timeout: 3500 });
+      observed = true;
+    };
+    const rosterFor = (job) => page.locator('main .thread .chat [data-turn="' + job.id + '"] .worker-roster');
+    const checkReports = async (job) => {
+      const team = await call({ action: 'developmentTeam', session: job.session, run: job.id });
+      const card = rosterFor(job);
+      const reports = team.steps.filter((s) => s.role === 'worker' && s.state === 'completed');
+      assert.equal(reports.length, 1);
+      await card
+        .locator('header small')
+        .filter({ hasText: reports.length + '/' + team.members.length + ' 已回报' })
+        .waitFor({ timeout: 3500 });
+      const links = card.locator('.worker-links button');
+      assert.equal(await links.count(), team.members.length);
+      assert.equal(await links.filter({ hasText: '执行中' }).count(), 0);
+      for (const step of reports)
+        assert.equal(
+          await links
+            .filter({ hasText: step.workerId.slice(0, 8) })
+            .locator('small')
+            .textContent(),
+          '已回报',
+        );
+    };
     let views;
     try {
       views = await send(initial);
@@ -2247,6 +2280,9 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert(pausedAt > 0 && pausedAt < headCursor);
       assert.equal(Number(await page.locator('main').getAttribute('data-events-through')), pausedAt);
       assert.equal(approvals, 1);
+      assert(observed);
+      await checkReports(views[1]);
+      await checkReports(views.at(-1));
     } finally {
       backlog.resolve();
       await page.unrouteAll({ behavior: 'wait' });
@@ -2426,6 +2462,8 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     // Three deliveries, one discussion and one follow-up span two WB pages.
     if (!(await originalTurn.isVisible())) await page.getByRole('button', { name: /加载更早记录/ }).click();
     await originalTurn.locator('.question').waitFor();
+    await checkReports(views[1]);
+    await checkReports(views.at(-1));
     assert.equal(await page.locator('main .question').count(), 3);
     assert.deepEqual(await checkUsage(), settled);
 

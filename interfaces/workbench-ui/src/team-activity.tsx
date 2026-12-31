@@ -10,11 +10,18 @@ import { activityStatusLabel, projectActivityStatus } from '@omnioperator/workbe
 export type Member = DevelopmentTeam['members'][number];
 type Task = DevelopmentTeam['steps'][number];
 
-export function useTeam(request: Request, source: StepSource | undefined, enabled: boolean, main = false) {
-  const { project, trust, generation, session, run, cursor } = source ?? {};
+export function useTeam(
+  request: Request,
+  source: (StepSource & { turnState?: WorkerThread['state'] }) | undefined,
+  enabled: boolean,
+  main = false,
+) {
+  const { project, trust, generation, session, run, cursor, turnState } = source ?? {};
   const [saved, set] = useState<{ key: string; team?: DevelopmentTeam }>();
   const [revision, refresh] = useState(0);
-  const id = JSON.stringify([project, trust, generation, session, run, main, revision]);
+  // A whole batch may finish before its first event reaches this client.
+  // Never carry a live roster across a turn transition, even on read failure.
+  const id = JSON.stringify([project, trust, generation, session, run, main, turnState, revision]);
   useEffect(() => {
     if (!enabled || !project || !trust || !generation || !session || !run || cursor === undefined) return;
     const controller = new AbortController();

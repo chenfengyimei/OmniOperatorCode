@@ -1837,6 +1837,8 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       releaseBatched.resolve();
     }
     await batched.turn.getByText('登录和支付两个模块的版本号都改为 2。', { exact: true }).first().waitFor();
+    await batched.turn.locator('.worker-roster header small').filter({ hasText: '2/2 已回报' }).waitFor();
+    assert.equal(await batched.turn.locator('.worker-links button').filter({ hasText: '已回报' }).count(), 2);
     await batchedBadge.waitFor({ state: 'detached' });
     const complete = await call({ action: 'overview', session: batched.job.session, after: 0, watermark: 0 });
     assert(

@@ -89,7 +89,7 @@ export function useTurnTrace(
 ) {
   const { session, id, mode, state } = run;
   const [saved, set] = useState<{ key: string; trace: Trace }>();
-  const key = JSON.stringify([project, trust, generation, session, id, mode]);
+  const key = JSON.stringify([project, trust, generation, session, id, mode, state]);
   const cursor =
     events.findLast(
       (e) => e.kind.startsWith('model.') || e.kind === 'run.running' || e.kind === 'main.reporting',
@@ -121,7 +121,7 @@ export function useTurnTrace(
   }, [enabled, key, request, project, generation, trust, session, id, mode, active, through]);
   const group = useTeam(
     request,
-    { project, generation, trust, run: id, session, cursor: through },
+    { project, generation, trust, run: id, session, cursor: through, turnState: state },
     enabled && !!teams,
     mode === 'build',
   );

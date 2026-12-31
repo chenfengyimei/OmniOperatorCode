@@ -1878,3 +1878,11 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - **开发续改**　`test:web-modules` 使用本机脚本模型、合成执行端和真实浏览器、网关、SQLite 与临时项目文件。首条请求的响应丢失后只恢复同一任务。三个模块分批保存，初次累计 52 万。Main 从同一会话核对前端 Worker 的 262 条个人调用记录和检查结果，累计 108 万。刷新后继续使用原三个 Worker 修改四个文件并收到总结。运行固定示例，实际 HTTP、DOM 和 SVG 核对订单从 12 变为 76。全部 60 次回环请求每次报告 20,000，累计 120 万。重新打开数据库后逐项比对用量。早期试验每次回报 40,000，超过该场景 32,768 的窗口且脚本进入非预期分支，未计为通过。另核对五条运行分两页只显示三条用户消息。
 - **同包**　`pnpm run app:package --dir` 的 kit 为 `b6338557e7206d15f51d72f97e0d94a14b4d3166422989582898dba8cc684e3f`，Web 为 `1f5e5c63a0cc2edb2b870dacc38e1d050750cbdfed02ce04a24346548383f36a`。`codesign --verify --deep --strict` 通过。桌面和浏览器都通过外部事件查询，长留言、五个来源摘要及完整配置分别使用 7、2、16 次回环请求。
 - **回归与范围**　`test:web-main` 的 73 项 Node 测试及浏览器、`test:web-external` 的 37 项及浏览器、`web:smoke` 通过。`test:web-arcs` 选中 1 项通过，另 4 项未选。模型、提示、Web 契约和直连专项 221 项通过。预算与设置专项 31 项通过，Windows 专项跳过 1 项。`format:check`、`lint`、`typecheck`、`check:product-api`、`check:web`、`check:arch` 通过。`audit:scope` 统计 82 层、81 包、772 个源码文件、163 份 Schema 和 76 份锁。沿用 O10-BL 全仓基线，本节点按影响复跑。专用 VZ 配对缺少桥接文件。未接入真实供应商、复验专用客机或 Windows、Linux 桌面。未公证、发布或替换用户安装。
+
+## O10-BP 事件滞后时的派工回报
+
+2026-12-31，基于 `0069aee2` 的 `optimize` 工作树，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。界面和脚本暂存差异 SHA-256 为 `c8e61b8c8d650330ae4eb28c5bf93f8667fb2a374f77515dde68e69091106e94`。见 [ADR-465](../decisions/README.md#adr-465-事件滞后时的派工回报)。
+
+- **复现**　原 `test:web-modules` 通过。补充试验在事件流暂停时等第二批的 0/2 名单出现，再让后端 Worker 继续。项目已保存，Main 已汇总三批成果，宿主第二批有一条回报。旧页面在 3.5 秒内仍显示 0/2 和后端执行中。
+- **复验**　两次 `test:web-modules` 通过。Chromium 149 在事件仍滞后时显示第一批 1/3、第二批 1/2，逐项对照回报者 ID 和状态。刷新、原三个 Worker 续改、跨页查看原派工结果一致。首条提交响应丢失后只查原键，按三批写入，实际运行临时项目并核对 HTTP、DOM、SVG 从 12 变为 76。60 次本机脚本模型请求共 120 万模拟 Token，使用合成执行端。
+- **回归**　`web:build`、`check:web`、`format:check`、`lint`、`typecheck`、`audit:scope` 通过。首次 lint 提示测试读取布局文本，改用 textContent 后复跑。`test:web-main` 的 73 项和浏览器通过，含 1/2 → 2/2、双侧栏草稿、预算审批和外部事件。`web:smoke` 通过，构建为 `610c8296643d3dc3f7536c8ef19802d0081b0fb15626dbca187900a60370e152`。`test:web-arcs` 选中 1 项通过，另 4 项未选。未单独复验安装包、真实隔离、实网模型、Windows 或 Linux 桌面。
