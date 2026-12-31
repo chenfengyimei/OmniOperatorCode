@@ -1,7 +1,7 @@
 import type { Conversation, ProductApproval, ProductProject, ProductRun } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { workbenchRequest } from '@omnioperator/wb-contracts';
+import { externalSearchFields, workbenchRequest } from '@omnioperator/wb-contracts';
 import type { Vault } from './connections.js';
 import { archiveReader } from './external-archive.js';
 import { changeExternal, sources, subscriptions } from './external-events.js';
@@ -10,14 +10,18 @@ import {
   type ExternalAccess,
   type ExternalRecords,
   type ExternalWrite,
+  type EventSearch,
   eventArguments,
   externalSnapshot,
   InvalidExternalArguments,
+  receivedBy,
   type Source,
   type Subscription,
   sourceView,
   subscriptionView,
 } from './external-records.js';
+
+const states = externalSearchFields().events.progress.enum;
 
 export function approvedExternal(
   db: Journal,
@@ -25,20 +29,25 @@ export function approvedExternal(
   session: string,
   workerOnly: boolean,
 ): ExternalRecords {
+  const recipients = subscriptions(db, trust);
+  const head = db.get<number>('external-head', String(trust)) ?? 0;
+  const worker = workerOnly
+    ? { session, sources: recipients.filter((s) => s.session === session).map((s) => s.source) }
+    : undefined;
+  const progress: Record<string, NonNullable<EventSearch['progress']>> = Object.create(null);
+  for (const [id, state] of db.deliveryProgress(trust, head, worker)) {
+    requireThat(states.includes(state), 'DENIED');
+    progress[id] = state as NonNullable<EventSearch['progress']>;
+  }
   return {
-    ...externalSnapshot(
-      session,
-      workerOnly,
-      sources(db, trust),
-      subscriptions(db, trust),
-      readExternalEvents(db, trust),
-    ),
+    ...externalSnapshot(session, workerOnly, sources(db, trust), recipients, readExternalEvents(db, trust)),
     ...(!workerOnly && { delegation: 'create-v1' as const }),
     archive: {
       project: db.project,
       trust,
       workerOnly,
-      head: db.get<number>('external-head', String(trust)) ?? 0,
+      head,
+      progress,
     },
   };
 }
@@ -97,6 +106,9 @@ export function externalCapabilities(
   const external: ExternalAccess = {
     ...snapshot,
     sources: snapshot.sources.slice(),
+    // Preserve the approved bytes. Project older previews to the same
+    // recipient-only view as archive reads before filtering.
+    ...(workerOnly && { events: snapshot.events.flatMap((row) => receivedBy(row, run.session) ?? []) }),
     check,
     ...(readPage && { readPage }),
   };

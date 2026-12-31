@@ -2248,11 +2248,15 @@ export const catalogue49 = catalogue48.map((command) =>
 );
 export const eventTopics = Object.freeze([...communityType.enum, 'merged']);
 const filter50 = { ...eventFilter, topic: choice(...eventTopics) };
+export const eventFilterSchema = record(filter50, Object.keys(filter50));
+// Consumers get a detached copy. Model tool descriptions must not be
+// able to change a frozen WB catalogue or its validator.
+export function externalSearchFields() {
+  return structuredClone({ events: filter50, sourceState: externalState });
+}
 export const catalogue50 = catalogue49.map((command) =>
   command.action === 'externalEvents'
-    ? externalCommand('externalEvents', { after, filter: record(filter50, Object.keys(filter50)) }, false, [
-        'filter',
-      ])
+    ? externalCommand('externalEvents', { after, filter: eventFilterSchema }, false, ['filter'])
     : command,
 );
 // Each public wire version has a pinned command catalogue. Only these exact

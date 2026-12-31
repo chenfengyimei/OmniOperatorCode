@@ -1,12 +1,12 @@
 import type { ProductProject, ProductRun } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
-import { historicalRow, matchesEvent, searchTerms } from './external-history.js';
-import type { ExternalRecords, EventSearch } from './external-records.js';
+import { historicalRow, matchesEvent, matchesTargets, searchTerms } from './external-history.js';
+import { receivedBy, type ExternalRecords, type EventSearch } from './external-records.js';
 
 // Only the immutable delivery chain up to the approved head is in scope.
 // Do not re-read a changed directory, subscription, or run to enrich an old
-// approval. Only the recent snapshot has observed execution states.
+// approval. Older approvals have states for their recent snapshot only.
 export function archiveReader(
   db: Journal,
   project: ProductProject,
@@ -21,7 +21,7 @@ export function archiveReader(
     snapshot.sources.filter((s) => s.subscriptions.some((t) => t.session === run.session)).map((s) => s.id),
   );
   const recent = new Map(snapshot.events.map((item) => [item.id, item.targets]));
-  return ({ offset, query, source, sequence, start, topic }: EventSearch) => {
+  return ({ offset, sequence, start, ...filter }: EventSearch) => {
     check();
     requireThat(
       project.trusted &&
@@ -35,34 +35,48 @@ export function archiveReader(
         scope.head >= 0,
       'DENIED',
     );
-    const terms = searchTerms(query);
+    const terms = searchTerms(filter.query);
     const records = [];
+    let unknownProgress = 0;
     let next = sequence ?? (offset || scope.head);
     requireThat(Number.isSafeInteger(next) && next >= 0 && next <= scope.head, 'DENIED');
     for (let i = 0; next && records.length < 4 && i < 128; i++) {
       const key = next;
-      const { item, previous } = historicalRow(db, scope.trust, key);
+      const { item: original, previous } = historicalRow(db, scope.trust, key);
       next = sequence ? 0 : previous;
-      if (
-        workerOnly &&
-        (!allowed.has(item.source) || !item.targets.some((t) => t.session === run.session && t.run))
-      )
-        continue;
-      if (!matchesEvent(item, { ...(source && { source }), ...(topic && { topic }) }, terms)) continue;
+      if (workerOnly && !allowed.has(original.source)) continue;
+      const item = workerOnly ? receivedBy(original, run.session) : original;
+      if (!item || !matchesEvent(item, filter, terms)) continue;
+      const observed = recent.get(item.id);
+      const targets = observed
+        ? observed.filter((t) => !workerOnly || (t.session === run.session && t.run))
+        : item.targets.map((t) => {
+            const state =
+              t.run && scope.progress && Object.hasOwn(scope.progress, t.run) && scope.progress[t.run];
+            return state ? { ...t, state } : t;
+          });
+      const matched = matchesTargets(targets, filter);
+      if (matched === 'unknown') unknownProgress++;
+      if (matched !== true) continue;
       const text = Array.from(item.content);
       const from = start ?? 0;
       requireThat(from < text.length, 'INVALID');
       const end = Math.min(text.length, from + (sequence ? 6400 : 1600));
-      const targets = recent.get(item.id) ?? item.targets;
       records.push({
         ...item,
         sequence: key,
         content: text.slice(from, end).join(''),
         truncated: item.truncated || end < text.length || from > 0,
         nextContent: end < text.length ? end : null,
-        targets: workerOnly ? targets.filter((t) => t.session === run.session) : targets,
+        targets,
       });
     }
-    return { session: snapshot.session, records, next: next || null, olderEvents: !!next };
+    return {
+      session: snapshot.session,
+      records,
+      next: next || null,
+      olderEvents: !!next,
+      ...(unknownProgress && { unknownProgress }),
+    };
   };
 }

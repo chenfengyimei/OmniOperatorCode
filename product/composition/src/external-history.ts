@@ -51,8 +51,20 @@ export function matchesEvent(row: Row, filter: Filter, terms: string[]) {
   );
 }
 
-function resolveTargets(db: Journal, trust: number, item: Row, { recipient, progress }: Filter) {
-  let found = !recipient && !progress;
+// A failed delivery without a run never started. An old approval may
+// instead lack the status of a run that really did start.
+export function matchesTargets(targets: Row['targets'], { recipient, progress }: Filter) {
+  if (!recipient && !progress) return true;
+  let unknown = false;
+  for (const target of targets) {
+    if (recipient && recipient !== target.session && recipient !== target.worker) continue;
+    if (!progress || progress === target.state) return true;
+    if (target.run && !target.state) unknown = true;
+  }
+  return unknown ? 'unknown' : false;
+}
+
+function resolveTargets(db: Journal, trust: number, item: Row, filter: Filter) {
   for (const target of item.targets) {
     if (target.run) {
       const run = db.need<ProductRun>('run', target.run);
@@ -65,14 +77,8 @@ function resolveTargets(db: Journal, trust: number, item: Row, { recipient, prog
       target.state = run.state;
       if (run.reason && /^[A-Z_]{1,128}$/.test(run.reason)) target.reason = run.reason;
     }
-    // Both predicates must belong to one delivery, even on a partial fan-out.
-    if (
-      (!recipient || recipient === target.session || recipient === target.worker) &&
-      (!progress || progress === target.state)
-    )
-      found = true;
   }
-  return found;
+  return matchesTargets(item.targets, filter) === true;
 }
 
 // Old immutable deliveries predate the category field. Tombstones retain the

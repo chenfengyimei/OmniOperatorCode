@@ -726,6 +726,35 @@ test('search walks past empty intervals and deleted sources without losing histo
   });
 });
 
+test('progress snapshot includes only bound delivery targets from visible sources and the approved head', (t) => {
+  const db = openJournal(':memory:', 'project');
+  t.after(() => db.close());
+  db.atomic(() => {
+    for (let i = 1; i <= 2000; i++) {
+      const run = 'run-' + i;
+      const session = i % 2 ? 'peer' : 'self';
+      const source = i % 4 ? 'site' : 'private';
+      db.put('external-page:3', String(i), {
+        item: { source, targets: [{ session, run }], content: 'foo'.repeat(256) },
+      });
+      db.put('run', run, {
+        id: run,
+        project: i === 2 ? 'other' : 'project',
+        session: i === 6 ? 'peer' : session,
+        state: 'completed',
+        answer: 'private answer',
+      });
+      db.put('binding', run, { trust: i === 10 ? 4 : 3 });
+    }
+  });
+  assert.equal(db.deliveryProgress(3, 2000).length, 1997);
+  assert.deepEqual(db.deliveryProgress(3, 2000, { session: 'self', sources: [] }), []);
+  const visible = db.deliveryProgress(3, 1997, { session: 'self', sources: ['site'] });
+  assert.equal(visible.length, 496);
+  assert(visible.every(([id, state]) => state === 'completed' && Number(id.slice(4)) % 4 === 2));
+  assert(!JSON.stringify(visible).includes('private answer'));
+});
+
 test('Agent archive queries are bound to the approved generation and actual Worker recipients', (t) => {
   const project = { id: randomUUID(), trusted: true, revision: 3 };
   const db = openJournal(':memory:', project.id);
@@ -801,10 +830,48 @@ test('Agent archive queries are bound to the approved generation and actual Work
   assert.equal(prior.records[0].category, 'website');
   assert.equal(prior.records[0].content, 'Unsubscribed history');
   assert.equal(prior.records[0].targets.length, 0);
+  const unclaimed = { category: 'website', state: 'received', since: prior.records[0].receivedAt };
+  assert.equal(lookup(grant, { ...unclaimed, offset: history.next }).records[0].sequence, hidden);
+  assert.equal(
+    lookup(grant, { ...unclaimed, sequence: hidden, since: unclaimed.since + 1 }).records.length,
+    0,
+  );
+  assert.equal(lookup(grant, { ...unclaimed, sequence: hidden, recipient: main }).records.length, 0);
+  const directoryQuery = (g, args) => lookup(g, args, 'list_external_sources').records.map((r) => r.id);
+  const subscriptions = { category: 'website', state: 'active', adapter: 'custom', subscription: 'mine' };
+  assert.deepEqual(
+    directoryQuery(grant, { ...subscriptions, recipient: worker, query: '留言 /hooks/posts' }),
+    [site.id],
+  );
+  assert.deepEqual(directoryQuery(limited, { ...subscriptions, recipient: main }), []);
+  assert.deepEqual(directoryQuery(limited, { query: main }), []);
+  assert.deepEqual(directoryQuery(grant, { category: 'agent', subscription: 'none', query: 'summarize' }), [
+    report.id,
+  ]);
+  assert.deepEqual(directoryQuery(grant, { subscription: 'subscribed' }), [site.id]);
+  assert.deepEqual(directoryQuery(grant, { subscription: 'none', recipient: main }), []);
   const page = lookup(limited, { offset: history.next, query: 'detail' });
   const [entry] = page.records;
   assert.equal(entry.targets.length, 1);
   assert.equal(entry.targets[0].session, worker);
+  const selected = { sequence: entry.sequence, recipient: worker, progress: 'completed', state: 'delivered' };
+  const [recalled] = lookup(grant, selected).records;
+  assert.equal(recalled.targets.length, 2);
+  assert.equal(lookup(limited, selected).records[0].targets[0].state, 'completed');
+  assert.deepEqual(lookup(limited, { ...selected, recipient: main }).records, []);
+  const workerRun = entry.targets[0].run;
+  const otherRun = recalled.targets.find((t) => t.session === main).run;
+  assert(!JSON.stringify(limited.external).includes(otherRun));
+  db.atomic(() => db.put('run', workerRun, { ...db.need('run', workerRun), state: 'running' }));
+  assert.equal(lookup(access(main, JSON.parse(JSON.stringify(head))), selected).records.length, 1);
+  assert.deepEqual(lookup(access(main), selected).records, []);
+  assert.equal(lookup(access(main), { ...selected, recipient: main }).records.length, 1);
+  assert.equal(lookup(access(worker), { ...selected, progress: 'running' }).records.length, 1);
+  const legacy = structuredClone(head);
+  delete legacy.archive.progress;
+  const unknown = lookup(access(main, legacy), selected);
+  assert.deepEqual(unknown.records, []);
+  assert.equal(unknown.unknownProgress, 1);
   assert(entry.content.endsWith('🚀'));
   assert.equal(
     lookup(limited, { sequence: entry.sequence, start: entry.nextContent }).records[0].content,
@@ -832,8 +899,33 @@ test('Agent archive queries are bound to the approved generation and actual Work
     { source: null },
     { topic: 'unknown' },
     { session: main },
+    { recipient: ' ' },
+    { category: 'other' },
+    { state: 'active' },
+    { progress: 'delivered' },
+    { adapter: 'custom' },
+    { subscription: 'mine' },
+    { since: -1 },
+    { since: Number.MAX_SAFE_INTEGER + 1 },
+    { since: null },
+    { since: '0' },
+    { since: 1.5 },
   ])
     assert.throws(() => lookup(grant, args));
+  for (const args of [
+    { subscription: 'all' },
+    { state: 'delivered' },
+    { category: null },
+    { recipient: [] },
+    { adapter: 'unknown' },
+    { progress: 'running' },
+    { topic: 'issue' },
+    { since: 1 },
+    { sequence: hidden },
+    { start: 0 },
+    { future: 'field' },
+  ])
+    assert.throws(() => directoryQuery(grant, args), /DENIED/);
   const oldApproval = { ...head };
   delete oldApproval.archive;
   assert(!access(main, oldApproval).external.readPage);
@@ -883,6 +975,48 @@ test('Agent archive queries are bound to the approved generation and actual Work
   const fallback = approve(main);
   delete fallback.archive;
   assert.equal(lookup(access(main, fallback), { ...filter, query: 'EEEEEEEE  github' }).records.length, 1);
+  assert.equal(
+    lookup(access(main, fallback), { ...filter, recipient: worker, progress: 'completed' }).records.length,
+    1,
+  );
+  assert.equal(
+    lookup(access(main, fallback), { ...filter, recipient: main, progress: 'completed' }).records.length,
+    0,
+  );
+  // A Worker must not be able to infer a failed sibling delivery by filtering
+  // for partial fan-out, even when resuming an older snapshot.
+  deliverEvent(
+    db,
+    project,
+    row,
+    {
+      kind: row.kind,
+      source: row.source,
+      deliveryId: randomUUID(),
+      receivedAt: Date.now(),
+      event: 'mixed',
+    },
+    ({ session }) => {
+      if (session === main) throw Error('CONFLICT');
+      const id = randomUUID();
+      db.put('run', id, { id, project: project.id, session, state: 'queued' });
+      db.put('binding', id, { trust: 3 });
+      return id;
+    },
+  );
+  const partial = { query: 'mixed', state: 'partial' };
+  assert.equal(lookup(access(main), { ...partial, progress: 'queued', recipient: worker }).records.length, 1);
+  assert.deepEqual(lookup(access(main), { ...partial, progress: 'queued', recipient: main }).records, []);
+  const workerSnapshot = approve(worker);
+  assert.equal(workerSnapshot.events[0].state, 'delivered');
+  for (const archived of [true, false]) {
+    const legacyWorker = structuredClone(workerSnapshot);
+    legacyWorker.events[0].state = 'partial';
+    if (!archived) delete legacyWorker.archive;
+    const self = access(worker, legacyWorker);
+    assert.deepEqual(lookup(self, partial).records, []);
+    assert.equal(lookup(self, { query: 'mixed', state: 'delivered' }).records[0].targets.length, 1);
+  }
   changeExternal(db, project, change(site, 'delete'));
   assert.equal(lookup(grant, { sequence: hidden }).records[0].content, 'Unsubscribed history');
   valid = false;

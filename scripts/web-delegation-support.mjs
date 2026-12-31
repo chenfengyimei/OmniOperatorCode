@@ -514,7 +514,16 @@ export async function approvedDelegation(t, fixture) {
 }
 
 export function approvalRestartCases(fixture, register) {
-  for (const scenario of ['history', 'suffix', 'snapshot', 'super', 'worker', 'old-ticket', 'boundary']) {
+  for (const scenario of [
+    'history',
+    'suffix',
+    'snapshot',
+    'progress',
+    'super',
+    'worker',
+    'old-ticket',
+    'boundary',
+  ]) {
     register('query approval through a real host restart · ' + scenario, async (t) => {
       const sent = [];
       t.mock.method(globalThis, 'fetch', async (_, init) => {
@@ -591,6 +600,8 @@ export function approvalRestartCases(fixture, register) {
             db.put('input', id, { ...db.need('input', id), text: '当前事件' });
           } else if (scenario === 'snapshot') {
             data.external.archive.head++;
+          } else if (scenario === 'progress') {
+            data.external.archive.progress[first.id] = 'completed';
           } else if (scenario === 'super') {
             data.supers[0].state = 'running';
           } else if (scenario === 'worker') {

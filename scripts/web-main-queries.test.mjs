@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { externalEventFilter, externalSearchFields } from '../product/web/dist/index.js';
 import { mainQueryToolNames } from '../product/composition/dist/agent-capabilities.js';
 import { consult } from '../product/composition/dist/main.js';
 import { offeredQueries, queryEvent } from '../product/composition/dist/main-queries.js';
@@ -24,6 +25,22 @@ test('Main inventory agrees with actual descriptions, events and role filters', 
   assert(!offeredQueries(true, false, true).some((t) => t.name === 'delegate_external_source'));
   assert(!offeredQueries(false, false, true, true).some((t) => t.name === 'delegate_external_source'));
   assert.throws(() => queryEvent('bash'), /DENIED/);
+});
+
+test('event discovery shares the WB filter vocabulary without exposing mutable protocol definitions', () => {
+  const fields = externalSearchFields();
+  const tools = offeredQueries(true, true).map((tool) => {
+    assert(tool.parameters.length <= 4096 && tool.description.length <= 1024);
+    return JSON.parse(tool.parameters).properties;
+  });
+  const [sources, events] = tools;
+  for (const key of ['state', 'category', 'recipient', 'progress', 'topic', 'source', 'since'])
+    assert.deepEqual(events[key], fields.events[key]);
+  assert.deepEqual(sources.state, fields.sourceState);
+  assert.deepEqual(sources.subscription.enum, ['mine', 'subscribed', 'none']);
+  fields.events.progress.enum.push('invented');
+  assert.throws(() => externalEventFilter({ progress: 'invented' }), /INVALID/);
+  assert(!externalSearchFields().events.progress.enum.includes('invented'));
 });
 
 const query = (id, name, args) => ({

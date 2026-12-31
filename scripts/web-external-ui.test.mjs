@@ -42,13 +42,13 @@ const model = createServer(async (req, res) => {
     const assignment = delegatedResponse(payload, steps, tool);
     if (assignment) delta = assignment;
     else if (raw.includes('查找存档里最早的留言')) {
-      const query = '订阅之前  产品留言板';
+      const filter = { query: '订阅之前  产品留言板', category: 'website', state: 'received', since: 0 };
       assert(payload.tools.some((t) => t.function.name === 'list_external_events'));
-      if (!steps.length) delta = tool('list_external_events', { query }, 0);
+      if (!steps.length) delta = tool('list_external_events', filter, 0);
       else if (steps.length === 1) {
         assert.deepEqual(steps[0].records, []);
         assert(steps[0].next);
-        delta = tool('list_external_events', { query, offset: steps[0].next }, 1);
+        delta = tool('list_external_events', { ...filter, offset: steps[0].next }, 1);
       } else {
         assert.equal(steps.length, 2);
         assert.equal(steps[1].records.length, 1);
@@ -100,7 +100,18 @@ const model = createServer(async (req, res) => {
         );
       } else if (steps.length === 3) {
         assert(steps[2].id);
-        delta = tool('list_external_sources', {}, 3);
+        delta = tool(
+          'list_external_sources',
+          {
+            adapter: 'agent',
+            category: 'agent',
+            state: 'paused',
+            subscription: 'mine',
+            recipient: steps[0].session,
+            query: '整理今日 /digest',
+          },
+          3,
+        );
       } else {
         assert.equal(steps.length, 4);
         assert.equal(steps[3].records.length, 1);

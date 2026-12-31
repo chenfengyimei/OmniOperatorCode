@@ -38,6 +38,7 @@ import type {
 } from './generated.js';
 import origins from './provider-ids.json' with { type: 'json' };
 import {
+  eventFilterSchema,
   externalRegistrySchema48,
   externalHistorySchema50,
   communitySchema,
@@ -224,7 +225,9 @@ export function envelope(raw: unknown) {
   if (!parse) throw Error('INVALID');
   return parse(raw);
 }
-export { eventTopics } from './schema.js';
+export { eventTopics, externalSearchFields } from './schema.js';
+export const externalEventFilter =
+  checker<NonNullable<Extract<WebCommand, { action: 'externalEvents' }>['filter']>>(eventFilterSchema);
 export const externalRegistry = checker<ExternalRegistry>(externalRegistrySchema48);
 export const externalHistory = checker<ExternalHistory>(externalHistorySchema50);
 export const communityEvent =

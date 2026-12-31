@@ -145,6 +145,14 @@ export function eventArguments(raw: Record<string, unknown>, session: string) {
   return args;
 }
 
+// A Worker sees the outcome of its own successful delivery. Even an
+// aggregate "partial" would reveal that another recipient was rejected.
+export function receivedBy(row: ExternalHistory['items'][number], session: string) {
+  const targets = row.targets.filter((t) => t.session === session && t.run);
+  if (!targets.length) return;
+  return { ...row, state: 'delivered' as const, targets };
+}
+
 // The model sees a detached, approval-bound view. No journal, callbacks,
 // credential slot or other recipients' messages enter a Worker query.
 export function externalSnapshot(
@@ -165,30 +173,35 @@ export function externalSnapshot(
   return {
     session,
     sources: directory.map((row) => sourceView(row, (links.get(row.id) ?? []).map(subscriptionView))),
-    events: recent.items
-      .filter(
-        (row) =>
-          !workerOnly || (links.has(row.source) && row.targets.some((t) => t.session === session && t.run)),
-      )
-      .map((row) => ({
-        ...row,
-        targets: row.targets.filter((t) => !workerOnly || t.session === session),
-        content: Array.from(row.content).slice(0, 1600).join(''),
-        truncated: row.truncated || Array.from(row.content).length > 1600,
-      })),
+    events: recent.items.flatMap((item) => {
+      if (workerOnly && !links.has(item.source)) return [];
+      const row = workerOnly ? receivedBy(item, session) : item;
+      if (!row) return [];
+      const content = Array.from(row.content);
+      return [
+        {
+          ...row,
+          content: content.slice(0, 1600).join(''),
+          truncated: row.truncated || content.length > 1600,
+        },
+      ];
+    }),
     older: !!recent.next,
   };
 }
 // An old approval contains neither this descriptor nor access to the archive.
 export type ExternalRecords = ReturnType<typeof externalSnapshot> & {
   delegation?: 'create-v1';
-  archive?: { project: string; trust: number; workerOnly: boolean; head: number };
+  archive?: {
+    project: string;
+    trust: number;
+    workerOnly: boolean;
+    head: number;
+    progress?: Record<string, NonNullable<EventSearch['progress']>>;
+  };
 };
-export type EventSearch = {
-  topic?: NonNullable<Extract<WebCommand, { action: 'externalEvents' }>['filter']>['topic'];
+export type EventSearch = NonNullable<Extract<WebCommand, { action: 'externalEvents' }>['filter']> & {
   offset: number;
-  query?: string;
-  source?: string;
   sequence?: number;
   start?: number;
 };

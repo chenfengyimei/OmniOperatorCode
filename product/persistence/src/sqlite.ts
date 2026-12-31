@@ -252,6 +252,35 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       .all(trust)
       .map((r) => JSON.parse(String(r['body'])) as Omit<ProductRun, 'answer'>);
   }
+  // Project only the run state from actual delivery targets. Neither the
+  // external payload nor the conversation history leaves SQLite. A Worker
+  // snapshot is restricted to that session and its granted sources here,
+  // before the approval is serialized.
+  function deliveryProgress(trust: number, head: number, worker?: { session: string; sources: string[] }) {
+    if (!head || (worker && !worker.sources.length)) return [];
+    // Expand each delivery once, then look up its run and binding by key.
+    // Without this order SQLite may rescan every page for every run.
+    return prepare(`SELECT r.id, json_extract(r.body,'$.state') AS state
+      FROM records p CROSS JOIN json_each(p.body,'$.item.targets') t
+      CROSS JOIN records r ON r.kind='run' AND r.id=json_extract(t.value,'$.run')
+      CROSS JOIN records b ON b.kind='binding' AND b.id=r.id
+      WHERE p.kind=? AND CAST(p.id AS INTEGER) BETWEEN 1 AND ?
+      AND (?='' OR (json_extract(t.value,'$.session')=?
+        AND json_extract(p.body,'$.item.source') IN (SELECT value FROM json_each(?))))
+      AND json_extract(r.body,'$.id')=r.id AND json_extract(r.body,'$.project')=?
+      AND json_extract(r.body,'$.session')=json_extract(t.value,'$.session')
+      AND json_type(b.body,'$.trust')='integer' AND json_extract(b.body,'$.trust')=?`)
+      .all(
+        'external-page:' + trust,
+        head,
+        worker?.session ?? '',
+        worker?.session ?? '',
+        JSON.stringify(worker?.sources ?? []),
+        project,
+        trust,
+      )
+      .map((r) => [String(r['id']), String(r['state'])] as const);
+  }
   // Read only runs that can have a review. The host still verifies each
   // receipt, its grant and the original run answer before using a candidate.
   function reviewIds(trust: number) {
@@ -692,6 +721,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     modelBudgetHistory,
     latestBuild,
     runHeaders,
+    deliveryProgress,
     reviewIds,
     sessionTurnIds,
     latestRecheck,

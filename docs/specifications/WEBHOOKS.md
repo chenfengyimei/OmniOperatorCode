@@ -25,6 +25,10 @@ OWA 已具备 Super Agent 所需的核心链路。目标和约束进入 OWA，Ma
 
 [ADR-439](../decisions/README.md#adr-439-agent-的外部事件历史读取) 的 `list_external_events` 允许传入 query 和来源 ID source。使用返回的 next 作为 offset，即使该页为空也要继续至 next 为 null。单条消息可传 sequence 与 nextContent 对应的 start，按 Unicode 码点读取余下的已保存内容。宿主在批准的收件序列范围内查找，不读取授权之后的消息。旧审批只读原有摘录。
 
+两个查询工具都接受 `category`、`source` 和 `recipient`。后者是完整会话或 Worker ID。在 `list_external_sources` 中查的是批准时的订阅及本轮修改，可指定 `adapter`、启停状态 `state` 和 `subscription`。传 `mine` 查当前会话的订阅，`subscribed` 和 `none` 分别查询有、无可见订阅的来源。关键词还可以匹配已批准的接收路径、网址、任务和接收者 ID。
+
+在 `list_external_events` 中查的是当时的实际投递。筛选使用 WB 1.50 的 `externalEvents.filter`。时间 `since` 是含起点的 Unix 毫秒数。`state` 为整次投递结果，`progress` 为处理请求的运行状态。指定接收者后只匹配同一目标的进度。Worker 只能查看授权内实际投给自己的消息及结果。没有订阅的历史仍可由 Main 用 `state=received` 检索。先前批准的状态不会被后来的运行覆盖。指定进度时，`unknownProgress` 计入本次扫描中因缺少运行状态而未能判定的事件数，不代表执行失败。
+
 ### 仓库回调
 
 [WB 1.50](../roadmap/phase7/CONTRACTS.md#wb-150--社区事件与提交查询) 支持用 `topic` 和提交号查找单次投递。Main 和有读取权限的 Worker 在 `list_external_events` 中使用相同主题和搜索规则，授权快照、订阅与实际收件范围不变。日报把远端报告的结论和提交号放进对应消息的摘录。
