@@ -208,6 +208,14 @@ try {
     await dialog.getByText('已保存项目预算').waitFor();
   };
   await budget();
+  const price = () => dialog.getByLabel('估算单价（美元 / 百万 Token）', { exact: true });
+  assert.equal(await price().inputValue(), '1');
+  await price().fill('2.5');
+  await save();
+  await check(42);
+  assert.equal((await call({ action: 'modelScope' })).model.rate, 2500000);
+  assert.deepEqual(await dialog.locator('.budget-balances b').allTextContents(), ['不限', '不限']);
+  await price().fill('1');
   await dialog.locator('input[name=tokens]').fill('1050001');
   await dialog.locator('input[name=cost]').fill('1.050001');
   await save();

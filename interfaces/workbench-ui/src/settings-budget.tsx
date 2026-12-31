@@ -228,6 +228,7 @@ export function BudgetSettings({
   open: (section: SettingsSection) => void;
 }) {
   const uncapped = preferences.unlimitedBudget;
+  const rateLabel = en ? 'Price estimate (USD / million tokens)' : '估算单价（美元 / 百万 Token）';
   const hint = uncapped ? (en ? '0 = unlimited' : '0 = 不限') : '';
   const [model, setModel] = useState<ModelScope['model']>();
   const [busy, work] = useState(false);
@@ -319,7 +320,7 @@ export function BudgetSettings({
             {uncapped &&
               (en
                 ? 'Set either limit to 0 for unlimited use. Context length applies to a single request. '
-                : '两项上限都默认不限，按需填写。会话的上下文长度只影响单次请求。')}
+                : '默认不限，填 0 可取消对应上限。上下文长度只影响单次请求。')}
             {en
               ? 'Totals include reserved and unconfirmed usage and carry over across models. Your provider bills for actual usage.'
               : '合计包含预留和未确认用量，切换模型不会清零。实际费用以供应商账单为准。'}
@@ -351,14 +352,14 @@ export function BudgetSettings({
               />
             </Field>
             <Field
-              label={en ? 'USD per million tokens' : '每百万 Token 费率（美元）'}
-              hint={en ? 'Used for cost estimates' : '用于估算费用'}
+              label={rateLabel}
+              hint={en ? 'Changing the price leaves your limits unchanged' : '修改单价不会设置用量上限'}
             >
               <input
                 autoComplete="off"
                 type="number"
                 name="rate"
-                aria-label={en ? 'USD per million tokens' : '每百万 Token 费率（美元）'}
+                aria-label={rateLabel}
                 required
                 min="0.000001"
                 step="0.000001"
