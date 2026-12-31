@@ -106,6 +106,28 @@ test('keeps Main rows at the coordination level', () => {
   assert.equal(rows.filter((row) => row.key.endsWith('-sent')).length, 2);
 });
 
+test('an automatic handoff is visible without counting a second reply or guessing from history', () => {
+  const original = trace();
+  original.developer.assignment = { objective: 'Build both modules', criteria: '', at: 1000 };
+  const group = team();
+  const [step] = group.steps,
+    [member] = group.members;
+  assert(step && member);
+  step.state = 'failed';
+  member.history = ['other-job', 'second-batch'];
+  const before = mainRows(original, [], false, group);
+  assert(before.rows.some((row) => row.title.includes('未取得修改建议')));
+  member.continuedIn = 'second-batch';
+  const handed = mainRows(original, [], false, group);
+  assert.equal(handed.info, before.info);
+  assert.match(handed.info, /收到 1 份回复/);
+  assert(handed.rows.some((row) => row.title.includes('已转入下一批 · frontend')));
+  group.steps.shift();
+  assert(
+    mainRows(original, [], true, group).rows.some((row) => row.title.includes('Continued in next batch')),
+  );
+});
+
 test('only events newer than the saved cursor supplement an overlapping or mismatched prefix', () => {
   const saved = trace([call('read', 1000, 'src/a.ts')]);
   const matching = [event('model.read', 12, 1000), event('model.edit', 13, 2000)];

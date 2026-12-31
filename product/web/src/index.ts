@@ -58,7 +58,7 @@ import {
   mergedHistorySchema,
   protocolCatalogues,
   clearPreviewSchema,
-  developmentTeamSchema39,
+  developmentTeamSchema52,
   executionSchema,
   layoutSchema,
   layoutViewSchema,
@@ -257,7 +257,7 @@ export {
 } from './schema.js';
 export const budgetPolicy = checker<BudgetPolicy>(budgetPolicySchema);
 export const budgetCenter = checker<BudgetCenter>(budgetCenterSchema);
-export const developmentTeam = checker<DevelopmentTeam>(developmentTeamSchema39);
+export const developmentTeam = checker<DevelopmentTeam>(developmentTeamSchema52);
 export const turnPreview = checker<TurnPreview>(turnPreviewSchema43);
 
 // WB 1.19 reserves these prefixes only at the start of an engineering turn.

@@ -1,7 +1,7 @@
 import { useHost } from './host.js';
 import type { DevelopmentTeam, WorkerThread } from '@omnioperator/wb-contracts';
-import { useEffect, useRef, useState } from 'react';
-import { key, type Request } from './channel.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { key, type Request, type Run } from './channel.js';
 import { bindWrite, recoverIntent } from './intent.js';
 import type { StepSource } from './tool-detail.js';
 import { Icon } from './ui.js';
@@ -12,16 +12,24 @@ type Task = DevelopmentTeam['steps'][number];
 
 export function useTeam(
   request: Request,
-  source: (StepSource & { turnState?: WorkerThread['state'] }) | undefined,
+  source: (StepSource & { turn?: Pick<Run, 'state' | 'delivery' | 'answer'> }) | undefined,
   enabled: boolean,
   main = false,
 ) {
-  const { project, trust, generation, session, run, cursor, turnState } = source ?? {};
-  const [saved, set] = useState<{ key: string; team?: DevelopmentTeam }>();
+  const { project, trust, generation, session, run, cursor, turn } = source ?? {};
   const [revision, refresh] = useState(0);
   // A whole batch may finish before its first event reaches this client.
   // Never carry a live roster across a turn transition, even on read failure.
-  const id = JSON.stringify([project, trust, generation, session, run, main, turnState, revision]);
+  // The host can update an earlier delivery when it dispatches a later
+  // batch. Re-read on that change without parsing prose or polling history.
+  const savedReply = main && turn?.delivery === 'saved' ? turn.answer : undefined;
+  const state = turn?.state,
+    delivery = turn?.delivery;
+  const id = useMemo(
+    () => ({ project, trust, generation, session, run, main, state, delivery, savedReply, revision }),
+    [project, trust, generation, session, run, main, state, delivery, savedReply, revision],
+  );
+  const [saved, set] = useState<{ key: typeof id; team?: DevelopmentTeam }>();
   useEffect(() => {
     if (!enabled || !project || !trust || !generation || !session || !run || cursor === undefined) return;
     const controller = new AbortController();
@@ -153,7 +161,12 @@ export function workerProgress(
       : ['completed', 'failed', 'review'].includes(run)
         ? 'failed'
         : 'assigned');
-  const label = workerStates[state][en ? 1 : 0];
+  const label =
+    member.continuedIn && state !== 'completed'
+      ? en
+        ? 'Continued in next batch'
+        : '已转入下一批'
+      : workerStates[state][en ? 1 : 0];
   return {
     member,
     task,
@@ -231,7 +244,8 @@ export function WorkerIdentity({
     const timer = window.setTimeout(() => set(false), 1800);
     return () => window.clearTimeout(timer);
   }, [copied]);
-  const prior = member.history.filter((r) => r !== run);
+  const { continuedIn } = member;
+  const prior = member.history.filter((r) => r !== run && r !== continuedIn);
   return (
     <div className="worker-identity">
       <strong>{member.module}</strong>
@@ -248,6 +262,12 @@ export function WorkerIdentity({
       >
         {copied ? (en ? 'Copied' : '已复制') : 'ID · ' + member.workerId.slice(0, 8)}
       </button>
+      {continuedIn && (
+        <button type="button" className="outline" onClick={() => openRun(continuedIn)}>
+          {en ? 'View next batch' : '查看下一批'}
+          <Icon name="arrow" size={13} />
+        </button>
+      )}
       {prior.length > 0 && (
         <select
           autoComplete="off"
@@ -318,7 +338,7 @@ export function WorkerLinks({
               <Icon name="chat" size={15} />
               <span>{member.module}</span>
               <code>{member.workerId.slice(0, 8)}</code>
-              <small title={activityStatusLabel(activity, en)}>{label}</small>
+              <small title={member.continuedIn ? label : activityStatusLabel(activity, en)}>{label}</small>
               <Icon name="arrow" size={13} />
             </button>
           );

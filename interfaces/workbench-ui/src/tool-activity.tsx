@@ -121,7 +121,7 @@ export function useTurnTrace(
   }, [enabled, key, request, project, generation, trust, session, id, mode, active, through]);
   const group = useTeam(
     request,
-    { project, generation, trust, run: id, session, cursor: through, turnState: state },
+    { project, generation, trust, run: id, session, cursor: through, turn: run },
     enabled && !!teams,
     mode === 'build',
   );

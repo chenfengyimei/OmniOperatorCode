@@ -94,6 +94,7 @@ const {
   developmentTeamSchema27,
   developmentTeamSchema38,
   developmentTeamSchema39,
+  developmentTeamSchema52,
   twentyFifth,
   twentyFifthRequest,
   twentyFifthIPC,
@@ -297,6 +298,7 @@ await check('1.47.0', catalogue47, wire('1.47.0', catalogue47), local(catalogue4
 await check('1.48.0', catalogue48, wire('1.48.0', catalogue48), local(catalogue48));
 await check('1.49.0', catalogue49, wire('1.49.0', catalogue49), local(catalogue49));
 await check('1.50.0', catalogue50, wire('1.50.0', catalogue50), local(catalogue50));
+await check('1.51.0', catalogue51, wire('1.51.0', catalogue51), local(catalogue51));
 await check(latest, catalogue51, requestSchema, ipcSchema);
 assert.deepEqual(checked, Object.keys(protocolCatalogues));
 async function check(version, catalogue, requestSchema, ipcSchema) {
@@ -368,13 +370,15 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     }),
     ...(minor >= 24 && {
       DevelopmentTeam:
-        minor >= 39
-          ? developmentTeamSchema39
-          : minor >= 38
-            ? developmentTeamSchema38
-            : minor >= 27
-              ? developmentTeamSchema27
-              : developmentTeamSchema,
+        minor >= 52
+          ? developmentTeamSchema52
+          : minor >= 39
+            ? developmentTeamSchema39
+            : minor >= 38
+              ? developmentTeamSchema38
+              : minor >= 27
+                ? developmentTeamSchema27
+                : developmentTeamSchema,
     }),
     ...(minor >= 23 && { ReplyFile: replyFileSchema }),
     ...(minor >= 22 && {

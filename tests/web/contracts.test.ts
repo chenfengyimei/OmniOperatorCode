@@ -3,6 +3,7 @@ import {
   branchPage,
   buildOptions,
   clearPreview,
+  developmentTeam,
   descriptions,
   type Envelope,
   latestWebVersion,
@@ -905,6 +906,32 @@ test('a directory hint needs a signed open page, has no IPC route and grants no 
   expect(a.host.list()).toHaveLength(1);
   a.host.forget('project');
   expect(() => a.packet(body, context)()).toThrow('LOCKED');
+});
+
+test('WB12 accepts an optional next batch ID only on a team member', () => {
+  const member = { workerId: randomUUID(), module: 'chart', files: ['chart/index.js'], history: [] };
+  const team = {
+    project: 'project',
+    generation: 3,
+    trust: 2,
+    session: 'session',
+    run: 'first',
+    cursor: 42,
+    members: [member],
+    steps: [],
+  };
+  expect(developmentTeam(team)).toEqual(team);
+  const next = (continuedIn: unknown) => ({ ...team, members: [{ ...member, continuedIn }] });
+  expect(developmentTeam(next('second'))).toEqual(next('second'));
+  for (const id of [null, {}, '', '../run', 'x'.repeat(97)])
+    expect(() => developmentTeam(next(id))).toThrow('INVALID');
+  expect(() => developmentTeam({ ...team, continuedIn: 'second' })).toThrow('INVALID');
+  expect(() =>
+    envelope({
+      ...command({ action: 'developmentTeam', run: team.run, session: team.session, continuedIn: 'second' }),
+      version: '1.52.0',
+    }),
+  ).toThrow('INVALID');
 });
 
 test('WB08 history projections reject hidden metadata and allow identical exchanges', () => {

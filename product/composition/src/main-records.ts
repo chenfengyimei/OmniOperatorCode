@@ -1,6 +1,7 @@
 import type { Conversation, ProductApproval, ProductRun } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
+import { batchHandoff } from './batch-handoff.js';
 import { buildReviewRequiresInspection } from './build-recovery.js';
 import { pendingBudget } from './dispatch-budget.js';
 import { sessionFamily } from './session-mode.js';
@@ -82,6 +83,7 @@ export function mainRecords(
 ) {
   const records = [];
   const seen = new Set<string>();
+  const visible = new Set<string>();
   let recentRuns = 0;
   for (const run of runs.toReversed()) {
     if (
@@ -108,6 +110,9 @@ export function mainRecords(
       unavailable = true;
     }
     const delivery = deliveryOf(run);
+    // Newest first. Never disclose a successor that is outside this snapshot.
+    const handoff = batchHandoff(db, run, trust, () => delivery === 'saved');
+    visible.add(run.id);
     const members = reportedMembers(team, steps);
     const live = run.state === 'running';
     const closed = run.state === 'cancelled' || delivery === 'saved' || delivery === 'undone';
@@ -191,6 +196,7 @@ export function mainRecords(
             delivery === 'conflict' ||
             delivery === 'stopped'));
       const needsIntervention = needsUserDecision || needsMainIntervention;
+      const continuedIn = handoff?.get(m.workerId);
       records.push({
         workerId: m.workerId,
         session: run.session,
@@ -200,6 +206,7 @@ export function mainRecords(
         ...(run.reason && { reason: run.reason }),
         ...(delivery && { delivery }),
         workerState,
+        ...(continuedIn && visible.has(continuedIn) && { continuedIn }),
         files: owner?.files.length ?? m.files.length,
         subagents: subagentRows.length,
         activeSubagents,

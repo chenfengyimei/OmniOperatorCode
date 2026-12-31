@@ -206,7 +206,7 @@ export function WorkerChat({
             {en ? 'Unconfirmed outcome' : '结果未确认'}
           </span>
         ) : progress ? (
-          <span className="status" data-state={progress.state}>
+          <span className="status" data-state={progress.member.continuedIn ? 'continued' : progress.state}>
             {progress.label}
           </span>
         ) : (
@@ -266,6 +266,12 @@ export function WorkerChat({
         )}
         {answer ? (
           <Text value={answer} />
+        ) : progress?.member.continuedIn ? (
+          <p className="worker-note" role="status">
+            {en
+              ? 'No proposal in this batch. This Worker continued in the next batch.'
+              : '本批未回报修改建议，原 Worker 已在下一批继续处理。'}
+          </p>
         ) : stopped && !reviewer ? (
           <p className="worker-note" role="status">
             {en ? 'The Worker stopped without a final reply.' : '这次任务未完成，Worker 没有返回最终回复。'}

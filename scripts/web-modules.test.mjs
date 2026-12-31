@@ -32,7 +32,7 @@ import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
 import { observeMessages, readWorkerThread } from '../product/composition/dist/worker-thread.js';
 import { fileTools, fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
 import { api, areas, companion, seedModules, verifyModules } from './web-module-orders.mjs';
-import { moduleHistory } from './web-module-history.mjs';
+import { checkBatchHistory, checkTeamVersions, moduleHistory } from './web-module-history.mjs';
 import { scriptScenario } from './web-module-script.mjs';
 import { loseSetupReply } from './web-setup-receipt.mjs';
 
@@ -2242,8 +2242,9 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       observed = true;
     };
     const rosterFor = (job) => page.locator('main .thread .chat [data-turn="' + job.id + '"] .worker-roster');
-    const checkReports = async (job) => {
+    const checkReports = async (job, next) => {
       const team = await call({ action: 'developmentTeam', session: job.session, run: job.id });
+      if (team.members.length === 3) checkTeamVersions(team);
       const card = rosterFor(job);
       const reports = team.steps.filter((s) => s.role === 'worker' && s.state === 'completed');
       assert.equal(reports.length, 1);
@@ -2254,14 +2255,19 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       const links = card.locator('.worker-links button');
       assert.equal(await links.count(), team.members.length);
       assert.equal(await links.filter({ hasText: '执行中' }).count(), 0);
-      for (const step of reports)
+      const remaining = await call({ action: 'developmentTeam', session: job.session, run: next.id });
+      for (const member of team.members) {
+        const continued = remaining.members.some((m) => m.workerId === member.workerId);
+        assert.equal(member.continuedIn, continued ? next.id : undefined, member.module);
+        assert.equal(continued, !reports.some((step) => step.workerId === member.workerId));
         assert.equal(
           await links
-            .filter({ hasText: step.workerId.slice(0, 8) })
+            .filter({ hasText: member.workerId.slice(0, 8) })
             .locator('small')
             .textContent(),
-          '已回报',
+          continued ? '已转入下一批' : '已回报',
         );
+      }
     };
     let views;
     try {
@@ -2281,8 +2287,8 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(Number(await page.locator('main').getAttribute('data-events-through')), pausedAt);
       assert.equal(approvals, 1);
       assert(observed);
-      await checkReports(views[1]);
-      await checkReports(views.at(-1));
+      await checkReports(views[1], views[0]);
+      await checkReports(views.at(-1), views[1]);
     } finally {
       backlog.resolve();
       await page.unrouteAll({ behavior: 'wait' });
@@ -2312,6 +2318,23 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         assert.equal(member.workerId, owners.find((m) => m.module === member.module).workerId);
     }
     const originalTurn = page.locator('main .thread .chat [data-turn="' + views.at(-1).id + '"]');
+    const carried = owners.find((m) => m.module === 'visualization');
+    await originalTurn.locator('.worker-links button').filter({ hasText: carried.module }).click();
+    const pane = page.locator('#inspector .pane-worker:visible');
+    for (const job of views.toReversed()) {
+      const active = pane.filter({ has: page.locator('[data-turn="' + job.id + '"]') });
+      await active.waitFor({ timeout: 3500 });
+      await active.locator('.worker-identity button[title="' + carried.workerId + '"]').waitFor();
+      const button = active.getByRole('button', { name: '查看下一批', exact: true });
+      if (job !== views[0]) {
+        await button.waitFor();
+        if (job === views[1]) await capture(page, 'orders-handoff');
+        await button.click();
+      } else {
+        assert.equal(await button.count(), 0);
+        await active.getByRole('button', { name: '返回主会话' }).click();
+      }
+    }
     const run = views.at(-1).id;
     const threadRequest = { action: 'workerThread', session: views[0].session, run };
     const head = await call(threadRequest);
@@ -2359,6 +2382,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     await launch(first, 12);
     historyQuery = moduleHistory(motion, {
       session: views[0].session,
+      batches: views.map((job) => job.id),
       run,
       frontend,
       calls: [...head.calls, ...tail.calls],
@@ -2462,8 +2486,10 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     // Three deliveries, one discussion and one follow-up span two WB pages.
     if (!(await originalTurn.isVisible())) await page.getByRole('button', { name: /加载更早记录/ }).click();
     await originalTurn.locator('.question').waitFor();
-    await checkReports(views[1]);
-    await checkReports(views.at(-1));
+    await checkReports(views[1], views[0]);
+    await checkReports(views.at(-1), views[1]);
+    assert(current.every((m) => !m.continuedIn));
+    assert((await members(views[0])).every((m) => !m.continuedIn));
     assert.equal(await page.locator('main .question').count(), 3);
     assert.deepEqual(await checkUsage(), settled);
 
@@ -2523,6 +2549,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.deepEqual(db.chargeTotals(), { project, ...settled });
       assert(usage.requests >= 5);
       const job = db.need('run', run);
+      checkBatchHistory(db, trust, views, updated[0].id);
       const read = (journal) => readWorkerThread(journal, job, trust, session, 256);
       const restored = read(db);
       assert.deepEqual(restored.calls, tail.calls);

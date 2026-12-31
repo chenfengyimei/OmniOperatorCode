@@ -1886,3 +1886,12 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - **复现**　原 `test:web-modules` 通过。补充试验在事件流暂停时等第二批的 0/2 名单出现，再让后端 Worker 继续。项目已保存，Main 已汇总三批成果，宿主第二批有一条回报。旧页面在 3.5 秒内仍显示 0/2 和后端执行中。
 - **复验**　两次 `test:web-modules` 通过。Chromium 149 在事件仍滞后时显示第一批 1/3、第二批 1/2，逐项对照回报者 ID 和状态。刷新、原三个 Worker 续改、跨页查看原派工结果一致。首条提交响应丢失后只查原键，按三批写入，实际运行临时项目并核对 HTTP、DOM、SVG 从 12 变为 76。60 次本机脚本模型请求共 120 万模拟 Token，使用合成执行端。
 - **回归**　`web:build`、`check:web`、`format:check`、`lint`、`typecheck`、`audit:scope` 通过。首次 lint 提示测试读取布局文本，改用 textContent 后复跑。`test:web-main` 的 73 项和浏览器通过，含 1/2 → 2/2、双侧栏草稿、预算审批和外部事件。`web:smoke` 通过，构建为 `610c8296643d3dc3f7536c8ef19802d0081b0fb15626dbca187900a60370e152`。`test:web-arcs` 选中 1 项通过，另 4 项未选。未单独复验安装包、真实隔离、实网模型、Windows 或 Linux 桌面。
+
+## O10-BQ 分批派工的续接记录
+
+2026-12-31，基于 `40344db4` 的 `optimize` 工作树，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。`interfaces product scripts services tests` 暂存差异 SHA-256 为 `2e94c45bb5c7b4650ebb7d008f08a9160499fd38411d9b1f31a778a4311f1cfa`。见 [ADR-466](../decisions/README.md#adr-466-分批派工的续接记录)。
+
+- **对照**　O10-BP 的浏览器记录中，第一批图表 Worker 在后续已保存的情况下仍显示未完成。新增 `test:web-modules` 断言。事件滞后时从同一 Super 的原派工进入，点击两次「查看下一批」，核对三批图表任务、前端 262 条工具记录及退出码。原批计数保持 1/3 和 1/2。首次提交回执丢失后只查原键，三批写入，刷新后复用原三人续改四个文件，Main 汇总。真实运行临时示例，HTTP、DOM、SVG 结果从 12 变为 76。使用合成执行端、本机脚本模型、真实 Chromium 149、网关、SQLite 和临时工作目录。61 次请求各报告 20,000，累计 52 万、110 万和 122 万模拟 Token。
+- **恢复**　重开项目，检查不含下一批的查询快照和 18 种只读副本异常，涵盖独立任务、错授信、损坏关联、范围、工作区与审批不符、派工缺失、未确认写回及清空会话。WB 1.24、1.51、1.52 投影逐一核对含自指的反例。完全重复对象由 Schema 拒绝，同标识不同内容由网关拒绝。复跑 12 模块 8 人、重启和反向撤销。
+- **目录包**　`app:package --dir` 与本地严格验签通过。Electron 45.8.2，kit `d49a59afd4a59274e9d08d4858ad01bef9e44d47fee5e614d05e78114c1c5248`，Web `69d530146175641bda7c7f3ed24f7b9066ac748dac0616896b6ebbbc9e0f24fc`。独立新项目和模拟旧自动限额升级均经 42 次输入框发送，100 万模拟 Token 时刷新，第 43 条在 8,192 窗口用 5 次请求查完前 42 条，累计 1,050,480。包内复验外部事件订阅、管理、收件、会话及小窗口查询。
+- **回归**　`test:web` 436 项通过，Windows 1 项未选。`test:web-main` 73 项和浏览器、`test:web-external` 37 项和浏览器、`web:smoke`、`test:web-arcs` 选中的 1 项通过，另 4 项未选。前台 `app:journey` 在复制断言超时，临时诊断确认原生窗口可见但焦点为假，提示手动复制。`app:journey --background` 用焦点及剪贴板替身核对拒绝、成功、分批、并发、反馈、续改及写回通过。未验证系统剪贴板。`check:protocols`、`test:contracts` 253 项、`check:web`、`check:product-api`、类型、格式、静态和架构检查通过。`audit:scope` 统计 82 层、81 包、773 源码、163 Schema、77 锁。保留两个独立 Wiki 入口。未复验真实供应商、专用隔离、原生 Windows、Linux 桌面，未公证、发布或替换用户安装。

@@ -741,7 +741,7 @@ for (const [i, cmd] of twentyEighth.entries()) {
   ]);
   catalogue[i] = { ...cmd, schema: { ...cmd.schema, properties: { ...cmd.schema.properties, binding } } };
 }
-const developmentTeamView = (maxMembers: number, count = 128) =>
+const developmentTeamView = (maxMembers: number, count = 128, handoffs = false) =>
   record({
     project: id,
     trust: pos,
@@ -750,7 +750,16 @@ const developmentTeamView = (maxMembers: number, count = 128) =>
     session,
     run,
     members: list(
-      record({ workerId: uuid, module: text(96), files: list(file, count), history: list(run, 32) }),
+      record(
+        {
+          workerId: uuid,
+          module: text(96),
+          files: list(file, count),
+          history: list(run, 32),
+          ...(handoffs && { continuedIn: run }),
+        },
+        ['continuedIn'],
+      ),
       maxMembers,
     ),
     steps: list(
@@ -2294,9 +2303,11 @@ export const catalogue51 = [
     ['worker'],
   ),
 ];
+// WB 1.52 adds an optional, read-only link to the immediate next assignment.
+export const developmentTeamSchema52 = developmentTeamView(maxTeamSize, candidateFileLimit, true);
 // Each public wire version has a pinned command catalogue. Only these exact
 // keys can be negotiated, accepted or used for capability checks.
-export const latestWebVersion = '1.51.0';
+export const latestWebVersion = '1.52.0';
 export const protocolCatalogues = Object.freeze({
   '1.0.0': original,
   '1.1.0': second,
@@ -2349,6 +2360,7 @@ export const protocolCatalogues = Object.freeze({
   '1.48.0': catalogue48,
   '1.49.0': catalogue49,
   '1.50.0': catalogue50,
+  '1.51.0': catalogue51,
   [latestWebVersion]: catalogue51,
 });
 export const requestSchema = wire(latestWebVersion, catalogue51);

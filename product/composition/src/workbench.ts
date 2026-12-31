@@ -14,6 +14,7 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { clearPreview, modelScope, type WorkbenchRequest, workerPageSize } from '@omnioperator/wb-contracts';
 import { board } from './board.js';
+import { batchHandoff } from './batch-handoff.js';
 import { creationTarget, creationTargets } from './build-files.js';
 import { buildReviewRequiresInspection, checkpointHasRecovery } from './build-recovery.js';
 import { configureBuild, defaultsView, prepareDefaults, setupView } from './build-setup.js';
@@ -33,7 +34,7 @@ import type { Inspection } from './investigation.js';
 import { NativeReadUnavailable } from './ntfs.js';
 import { traceView } from './observations.js';
 import { personal, profile } from './profile.js';
-import { checkSave, saveInstruction } from './project-save.js';
+import { checkSave, saveInstruction, saveResult } from './project-save.js';
 import { readReplyFile } from './reply-file.js';
 import { candidateFacts, completeReview, recentBuilds, recentReviews, reviewPart } from './review.js';
 import { readDirectory, organize, mergeSessions } from './session-directory.js';
@@ -310,7 +311,13 @@ export async function dispatch(
         const job = visible(b.run);
         requireThat(job.id === b.run && job.session === b.session, 'DENIED');
         readWorkerThread(db, job, trust, b.session);
-        if (b.action === 'developmentTeam') return viewTeam(db, job, trust);
+        if (b.action === 'developmentTeam')
+          return viewTeam(
+            db,
+            job,
+            trust,
+            batchHandoff(db, job, trust, () => saveResult(db, job) === 'saved'),
+          );
         return requestRetry(db, job, trust, b.subagent, b.revision);
       }
       case 'workerSession':

@@ -2069,6 +2069,7 @@ export interface DevelopmentTeam {
      * @maxItems 32
      */
     history: string[];
+    continuedIn?: string;
   }[];
   /**
    * @minItems 0

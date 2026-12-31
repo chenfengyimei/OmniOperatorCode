@@ -195,8 +195,8 @@ export function mainRows(trace: Trace | undefined, events: Events, en: boolean, 
           title: (en ? 'Assigned to Worker · ' : '已派发给 Worker · ') + label,
           detail: files.join(' · ') + '\n' + assignmentText(assignment.objective, en),
         });
-        if (result && result.state !== 'running') {
-          const receivedReport = result.state === 'completed';
+        if (member.continuedIn || (result && result.state !== 'running')) {
+          const receivedReport = result?.state === 'completed';
           if (receivedReport) received++;
           rows.push({
             key: workerId + '-reply',
@@ -209,10 +209,14 @@ export function mainRows(trace: Trace | undefined, events: Events, en: boolean, 
                 ? en
                   ? 'Received proposal · '
                   : '已收到修改建议 · '
-                : en
-                  ? 'No proposal · '
-                  : '未取得修改建议 · ') + label,
-            detail: result.summary,
+                : member.continuedIn
+                  ? en
+                    ? 'Continued in next batch · '
+                    : '已转入下一批 · '
+                  : en
+                    ? 'No proposal · '
+                    : '未取得修改建议 · ') + label,
+            detail: result?.summary ?? '',
           });
         }
       }

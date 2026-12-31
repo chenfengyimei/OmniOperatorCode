@@ -18,7 +18,7 @@ const queries: Record<MainQueryToolName, string> = {
   list_worker_sessions:
     'List Workers in this trusted project across Main chats, latest assignment per workerId. Use next as offset. Only delivery saved proves writeback.',
   get_worker_records:
-    'Get assignments by full workerId, newest first. Activity is a sample. runCalls is run-wide. Use get_worker_activity for all personal calls or get_worker_checks for failures and shared checks.',
+    'Assignments by full workerId, newest first. continuedIn points to the next batch, not success. Activity is sampled. runCalls is shared. Use get_worker_activity or get_worker_checks for details.',
   get_worker_activity:
     'Read one Worker assignment’s own tools in execution order by full workerId and run. Pass next as offset. Ordinals are run-wide. Gaps may be shared or other Workers. A receipt alone does not prove success.',
   list_worker_attention:
@@ -145,7 +145,7 @@ const compactDescriptions: Record<MainQueryToolName, string> = {
   list_super_sessions: 'Approved Super status only. Pass next as offset.',
   get_super_records: 'Requests and assignments by Super session ID. Check delivery for writeback.',
   list_worker_sessions: 'Latest assignment by workerId. Only delivery saved proves writeback.',
-  get_worker_records: 'Assignments by workerId. Activity is sampled, runCalls is shared.',
+  get_worker_records: 'By workerId. continuedIn links batches. runCalls is shared.',
   get_worker_activity: 'Personal tool receipts in order. A receipt alone does not prove success.',
   list_worker_attention:
     'Investigate internally. Only needsUserDecision requires the user. Never replay unknown writes.',

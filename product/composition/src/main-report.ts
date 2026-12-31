@@ -1,6 +1,7 @@
 import type { ProductInput, ProductRun, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { cleanText, publicPath, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
+import { batchHandoff } from './batch-handoff.js';
 import { componentSource, requestBody } from './build-target.js';
 import { changeSummary } from './change-summary.js';
 import { deliveryReceipt } from './control.js';
@@ -348,12 +349,20 @@ function describeBuild(
           .map(fileLink)
           .join(en ? ', ' : '、');
         const left = facts.remaining.map((u) => u.files[0]).join(en ? ', ' : '、');
-        const next = db.get<string>('module-next', run.id);
-        const following = next && db.get<ProductRun>('run', next);
-        const stopped = !following || ['failed', 'review', 'cancelled'].includes(following.state);
+        const continued = batchHandoff(db, run, trust, () => status === 'saved', facts.remaining);
         return en
-          ? 'Saved ' + files + '. ' + (stopped ? 'Still pending: ' : 'Next: ') + left + '.'
-          : '已保存 ' + files + '。' + (stopped ? '尚未完成的模块有 ' : '接续模块为 ') + left + '。';
+          ? 'Saved ' +
+              files +
+              '. ' +
+              (continued ? 'Continued in the next batch: ' : 'Outside this delivery: ') +
+              left +
+              '.'
+          : '已保存 ' +
+              files +
+              '。' +
+              (continued ? '已转入下一批处理的模块有 ' : '本批未保存的模块有 ') +
+              left +
+              '。';
       }
       const lead = mixed
         ? en

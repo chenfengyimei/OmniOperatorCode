@@ -57,13 +57,14 @@ export function reportedMembers(team: Roster, steps: RecordStep[]) {
   });
 }
 
-export function viewTeam(db: Journal, job: ProductRun, trust: number) {
+export function viewTeam(db: Journal, job: ProductRun, trust: number, handoff?: ReadonlyMap<string, string>) {
   const r = roster(db, trust, job.id);
   requireThat(!r || r.session === job.session, 'DENIED');
   const recent = workerHistory(db, trust, job.session);
   const recorded = readSteps(db, job.id);
   const members = (r ? reportedMembers(r, recorded) : []).map((m) => ({
     ...m,
+    ...(handoff?.has(m.workerId) && { continuedIn: handoff.get(m.workerId) }),
     history: recent
       .filter((h) => h.member.workerId === m.workerId)
       .map((h) => h.job.id)

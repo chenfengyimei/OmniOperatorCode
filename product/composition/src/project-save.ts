@@ -8,6 +8,7 @@ import type {
 import { pending, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ThreadPage } from '@omnioperator/wb-contracts';
+import { batchMembers } from './batch-handoff.js';
 import { type Connections, runModel } from './connections.js';
 import { deliveryReceipt, operate } from './control.js';
 import { creationTargets } from './build-files.js';
@@ -177,23 +178,9 @@ function checkBatch(
       'DENIED',
     );
   }
-  const spec = disclosureOf(db, previous.id).spec;
-  const left = candidateFacts(db, previous.id).remaining;
-  const names = left.flatMap((u) => u.files);
-  const priorTeam = roster(db, p.revision, previous.id);
-  const currentTeam = roster(db, p.revision, run.id);
+  batchMembers(db, link, candidateFacts(db, previous.id).remaining);
   requireThat(
-    priorTeam &&
-      currentTeam &&
-      priorTeam.session === run.session &&
-      currentTeam.session === run.session &&
-      digest(priorTeam.members.filter((m) => m.files.every((f) => names.includes(f)))) ===
-        digest(currentTeam.members) &&
-      spec.configDigest === link.configDigest &&
-      left.length &&
-      digest(left) === digest(link.units) &&
-      digest(link.creates) === digest(creationTargets(spec).filter((f) => names.includes(f))) &&
-      parents.every((parent) => saveResult(db, parent) === 'saved') &&
+    parents.every((parent) => saveResult(db, parent) === 'saved') &&
       (settled ||
         (link.inventory === inventoryStamp(db) &&
           db.need<{ after: string }>('undo', previous.id).after === link.inventory)),

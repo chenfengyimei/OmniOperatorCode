@@ -117,6 +117,7 @@ function projection(body: WebCommand, value: unknown, minor: number) {
       return budgetCenter(value);
     case 'developmentTeam': {
       const result = developmentTeam(value);
+      const continued = result.members.filter((m) => m.continuedIn !== undefined);
       ensure(
         [...result.members, ...result.steps].every((m) => m.files.length <= fileLimit),
         'VERSION',
@@ -125,9 +126,16 @@ function projection(body: WebCommand, value: unknown, minor: number) {
       ensure(
         result.session === body.session &&
           result.run === body.run &&
+          new Set(result.members.map((m) => m.workerId)).size === result.members.length &&
+          (!continued.length ||
+            (continued.length < result.members.length &&
+              continued.every(
+                (m) => m.continuedIn === continued[0]?.continuedIn && m.continuedIn !== result.run,
+              ))) &&
           result.steps.every((step) => result.members.some((m) => m.workerId === step.workerId)),
         'CONFLICT',
       );
+      if (minor < 52) for (const m of continued) delete m.continuedIn;
       return result;
     }
     case 'workerSession': {
