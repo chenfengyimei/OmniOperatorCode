@@ -278,12 +278,40 @@ test('multiple editable files leave shared calls unassigned and preserve page-re
 import {
   toolchainHeader,
   toolchainHeaderV2,
+  toolchainHeaderV3,
+  toolchainHeaderV4,
   toolchainPrograms,
   toolchainProgramsV1,
   toolchainProgramsV2,
+  toolchainProgramsV3,
+  toolchainProgramsV4,
 } from '@omnioperator/cp-core';
 import { toolchainScript } from '../coding/host/dist/toolchain.js';
 import { toolchainReport, toolchainTurn } from '../product/composition/dist/toolchain.js';
+
+test('paired inventories retain their exact release order and identifiers', () => {
+  const base =
+    'bash sh zsh node tsc npm pnpm yarn python python3 pip go rustc cargo gcc g++ java javac make cmake ctest git rg jq patch tree clangd-18';
+  const extended =
+    base +
+    ' pip3 grep find awk sed timeout curl npx ninja jar javap zip unzip tar gzip ar ld pytest mvn gradle omni-tty';
+  const win = 'PowerShell cmd.exe node tsc where.exe findstr.exe git python npm pnpm';
+  const previous = win + ' pwsh python3 pip pip3 npx corepack Get-Command curl.exe tar.exe';
+  const archive = previous + ' omni-pack omni-unzip';
+  assert.deepEqual(
+    [toolchainHeaderV2, toolchainHeaderV3, toolchainHeaderV4, toolchainHeader],
+    ['omni-tools/v2', 'omni-tools/v3', 'omni-tools/v4', 'omni-tools/v4'],
+  );
+  for (const [catalog, bash, ps] of [
+    [toolchainProgramsV1, base, win],
+    [toolchainProgramsV2, extended, previous],
+    [toolchainProgramsV3, extended, archive],
+    [toolchainProgramsV4, extended, archive + ' yarn'],
+  ]) {
+    assert.equal(catalog.bash.join(' '), bash);
+    assert.equal(catalog.powershell.join(' '), ps);
+  }
+});
 
 for (const windows of [false, true]) {
   const shell = windows ? 'powershell-v1' : 'bash-v1';
@@ -293,6 +321,11 @@ for (const windows of [false, true]) {
     (name, i) => name + ' ' + (['5.1.0', 'ok', 'failed', 'missing', 'timeout', 'unknown'][i] ?? '1.2.3'),
   );
   const lines = [toolchainHeader, ...rows];
+  const legacyNames = windows ? toolchainProgramsV3.powershell : toolchainProgramsV3.bash;
+  const legacyRows = legacyNames.map(
+    (name, i) => name + ' ' + (['5.1.0', 'ok', 'failed', 'missing', 'timeout', 'unknown'][i] ?? '1.2.3'),
+  );
+  const legacyLines = [toolchainHeaderV3, ...legacyRows];
   const previous = windows ? toolchainProgramsV1.powershell : toolchainProgramsV1.bash;
   const old = rows.slice(0, previous.length);
   test(shell + ' toolchain results have fixed order, public versions and no paths', () => {
@@ -315,6 +348,20 @@ for (const windows of [false, true]) {
     assert.doesNotMatch(scripts, /[.]Source|Exception[.]Message/);
     const text = toolchainReport(shell, lines.join(windows ? '\r\n' : '\n'));
     assert(!text.includes('基础清单'));
+    const legacyText = toolchainReport(shell, legacyLines.join('\n'));
+    assert(!legacyText.includes('基础清单'));
+    if (windows) assert(!legacyText.includes('yarn'));
+    assert.equal((windows ? toolchainProgramsV4.powershell : toolchainProgramsV4.bash).length, names.length);
+    if (windows)
+      assert.throws(
+        () =>
+          toolchainReport(
+            shell,
+            [toolchainHeaderV4, ...toolchainProgramsV3.powershell.map((name) => name + ' ok')].join('\n'),
+          ),
+        /REVIEW/,
+      );
+    assert.throws(() => toolchainReport(shell, ['omni-tools/v5', ...rows].join('\n')), /REVIEW/);
     assert.match(toolchainReport(shell, old.join('\n') + '\n'), /基础清单/);
     assert.equal(toolchainReport(shell, lines.join('\r\n') + '\r\n'), text);
     const v2 = [
@@ -326,7 +373,16 @@ for (const windows of [false, true]) {
       assert.match(compatible, /未核对归档能力/);
       const converted = lines.map((line) => (line.startsWith('tar.exe ') ? 'tar.exe via-pack' : line));
       assert.match(toolchainReport(shell, converted.join('\n')), /直接打包未通过.*omni-pack.*读回/);
+      assert.match(
+        toolchainReport(
+          shell,
+          legacyLines.map((line) => (line.startsWith('tar.exe ') ? 'tar.exe via-pack' : line)).join('\n'),
+        ),
+        /直接打包未通过.*omni-pack.*读回/,
+      );
+      assert.throws(() => toolchainReport(shell, [toolchainHeaderV3, ...rows].join('\n')), /REVIEW/);
       assert.throws(() => toolchainReport(shell, [toolchainHeaderV2, ...rows].join('\n')), /REVIEW/);
+      assert.throws(() => toolchainReport(shell, [toolchainHeader, ...legacyRows].join('\n')), /REVIEW/);
       assert.throws(() => toolchainReport(shell, [toolchainHeader, ...v2.slice(1)].join('\n')), /REVIEW/);
       assert.throws(
         () => toolchainReport(shell, v2.join('\n').replace(/tar[.]exe .+/, 'tar.exe via-pack')),
@@ -340,7 +396,6 @@ for (const windows of [false, true]) {
     for (const wrong of [
       lines.slice(1),
       [toolchainHeader, ...old],
-      ['omni-tools/v4', ...rows],
       old.slice(1),
       old.toReversed(),
       [...lines, '', ''],
@@ -462,9 +517,28 @@ test('version requests select one fixed invocation, reject extra arguments and e
   for (const shell of ['bash-v1', 'powershell-v1']) {
     assert.equal(result(shell, 'node -v', 'v24.16.0\n'), 'node 24.16.0');
     assert.equal(result(shell, 'tsc --version', 'Version 6.0.3\n'), 'tsc 6.0.3');
+    assert.equal(result(shell, 'yarn --version', '1.22.22\n'), 'yarn 1.22.22');
     assert.equal(result(shell, 'node --version', 'v24.16.0 /private/info'), 'node · Version unconfirmed');
     assert.equal(result(shell, 'node --version', 'v24.16.0', true), 'node · Version unconfirmed');
     assert.doesNotMatch(result(shell, 'node --version', 'v24.16.0', false, 7), /24\.16/);
+  }
+  for (const [tool, banner, version] of [
+    ['mvn', 'Apache Maven 3.9.11 (hash)\nJava version: 21.0.9', '3.9.11'],
+    ['gradle', 'Welcome to Gradle 8.14.3!\r\n------\r\nGradle 8.14.3\r\n------\r\nJVM: 21.0.9', '8.14.3'],
+    ['pytest', 'pytest 7.4.4', '7.4.4'],
+  ]) {
+    const command = tool + ' --version';
+    const text = diagnosticOutput('JVM 21.0.9 /tmp/private\n' + banner);
+    const unknown = tool + ' · Version unconfirmed';
+    assert.equal(result('bash-v1', command, text), tool + ' ' + version);
+    assert.equal(result('bash-v1', command, text, true), unknown);
+    assert.equal(result('bash-v1', command, 'JVM 21.0.9'), unknown);
+    assert.equal(result('bash-v1', command, diagnosticOutput(banner + '\n' + banner)), unknown);
+    assert.equal(
+      result('bash-v1', command, diagnosticOutput(banner.replaceAll(version, version + '-dev'))),
+      unknown,
+    );
+    assert.throws(() => toolchainTurn('bash-v1', base, '/run ' + command + ' | cat'), /DENIED/);
   }
   assert.equal(result('bash-v1', 'go version', 'go version go1.22.2 linux/arm64'), 'go 1.22.2');
   assert.equal(

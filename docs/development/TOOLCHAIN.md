@@ -69,4 +69,12 @@ A7 锁定 electron-builder 26.18.0（MIT）为分发工具，仅用于开发期�
 
 ## 专用 Ubuntu 镜像中的命令工具
 
-适用于 [O10-F](../acceptance/OPTIMIZATION.md#o10-f-项目脚本与镜像工具)。[制备脚本](../../scripts/build-engineering-fixture.sh)在创建隔离镜像时获取 npm 11.13.0（Artistic-2.0）和 pnpm 11.25.0（MIT）官方归档。二者支持已固定的 Node 24.16.0。保留包内许可与通知，固定 SHA-512，使用前校验归档，不执行安装脚本。不在工作台进程中加载这些包。更新版本须重新核对上游来源、许可、完整性和离线脚本实测。CMake、Cargo、zsh 和 pip 使用专用 Ubuntu 24.04 环境的发行版软件包。项目依赖不从宿主复制。现有工程的 pnpm 锁和运行时依赖图没有变化。
+[制备脚本](../../scripts/build-engineering-fixture.sh)只在专用环境准备镜像时下载发行包。运行项目时不读取宿主缓存、项目依赖或凭据。保留上游许可与通知，更新时重新核对来源、许可、摘要及离线执行结果。仓库的 pnpm 锁和运行时依赖图保持不变。
+
+| 工具 | 来源和完整性 | 隔离执行 |
+| --- | --- | --- |
+| npm 11.13.0、pnpm 11.25.0、Yarn 1.22.22 | npm 官方归档，分别使用 Artistic-2.0、MIT、BSD-2-Clause，固定 SHA-512 | 由固定的 Node 24.16.0 启动，不运行安装脚本 |
+| Maven 3.9.11、Gradle 8.14.3 | Apache 和 Gradle 官方二进制发行包，Apache-2.0，分别固定 SHA-512、SHA-256，重定向只允许 HTTPS | 使用 OpenJDK 21 和临时目录，Gradle 使用当次构建目录的独立缓存，默认关闭常驻守护进程 |
+| pytest、pip、CMake、Cargo、zsh | Ubuntu 24.04 发行版软件包，使用系统签名的索引，实际版本随制备日期而异 | Python 从指定包的文件清单复制模块和元数据，命令入口统一使用镜像内的 Python 3 |
+
+参见 [O10-F](../acceptance/OPTIMIZATION.md#o10-f-项目脚本与镜像工具) 与 [O10-Z](../acceptance/OPTIMIZATION.md#o10-z-隔离工具链与版本查询)。既有镜像不会随运行时同步而替换。

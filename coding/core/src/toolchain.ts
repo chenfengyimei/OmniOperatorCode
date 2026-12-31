@@ -87,8 +87,23 @@ export const toolchainProgramsV2 = Object.freeze({
   ] as const),
 });
 
-export const toolchainHeader = 'omni-tools/v3';
-export const toolchainPrograms = Object.freeze({
+// v3 is sealed and remains readable for already paired guests. Do not add
+// rows to this catalog because the row count and order are part of its wire
+// contract.
+export const toolchainHeaderV3 = 'omni-tools/v3';
+export const toolchainProgramsV3 = Object.freeze({
   bash: toolchainProgramsV2.bash,
   powershell: Object.freeze([...toolchainProgramsV2.powershell, 'omni-pack', 'omni-unzip'] as const),
 });
+
+// v4 is the current catalog. Every row is still a closed, fixed probe. New
+// programs belong here so old v1/v2/v3 receipts remain parseable.
+export const toolchainHeaderV4 = 'omni-tools/v4';
+export const toolchainProgramsV4 = Object.freeze({
+  bash: toolchainProgramsV3.bash,
+  powershell: Object.freeze([...toolchainProgramsV3.powershell, 'yarn'] as const),
+});
+
+// These aliases are the current catalog used by new host and product code.
+export const toolchainHeader = toolchainHeaderV4;
+export const toolchainPrograms = toolchainProgramsV4;

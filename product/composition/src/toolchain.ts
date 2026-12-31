@@ -1,26 +1,41 @@
-import { nodeTestReport, nodeTestRequest, versionCommand, versionProbe } from './fixed-probes.js';
+import {
+  nodeTestReport,
+  nodeTestRequest,
+  versionCommand,
+  versionFromOutput,
+  versionProbe,
+} from './fixed-probes.js';
 import { randomUUID } from 'node:crypto';
 import {
   toolchainCommand,
-  toolchainHeader,
   toolchainHeaderV2,
-  toolchainPrograms,
+  toolchainHeaderV3,
+  toolchainHeaderV4,
   toolchainProgramsV1,
   toolchainProgramsV2,
+  toolchainProgramsV3,
+  toolchainProgramsV4,
 } from '@omnioperator/cp-core';
 import { requireThat } from '@omnioperator/product-core';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import type { DiagnosticShell } from './diagnostics.js';
 import { checkReceipt } from './worker-repair.js';
 
+const inventories = new Map<string, { bash: readonly string[]; powershell: readonly string[] }>([
+  [toolchainHeaderV2, toolchainProgramsV2],
+  [toolchainHeaderV3, toolchainProgramsV3],
+  [toolchainHeaderV4, toolchainProgramsV4],
+] as const);
+
 // Expose a closed vocabulary, never a path, arbitrary command output or
 // model-supplied version. Missing, duplicate and reordered rows are invalid.
 export function toolchainReport(shell: DiagnosticShell, output: string) {
   const lines = output.replace(/\r?\n$/, '').split(/\r?\n/);
-  const current = lines[0] === toolchainHeader;
-  const previous = lines[0] === toolchainHeaderV2;
-  if (current || previous) lines.shift();
-  const catalog = current ? toolchainPrograms : previous ? toolchainProgramsV2 : toolchainProgramsV1;
+  const header = lines[0] ?? '';
+  const versioned = inventories.get(header);
+  if (versioned) lines.shift();
+  const catalog = versioned ?? toolchainProgramsV1;
+  const checksArchives = header === toolchainHeaderV3 || header === toolchainHeaderV4;
   const windows = shell === 'powershell-v1';
   const programs = windows ? catalog.powershell : catalog.bash;
   requireThat(lines.length === programs.length, 'REVIEW');
@@ -37,7 +52,7 @@ export function toolchainReport(shell: DiagnosticShell, output: string) {
     const fields = lines[index]?.split(' ');
     const value = fields?.[1];
     requireThat(fields?.length === 2 && fields[0] === tool && value, 'REVIEW');
-    if (current && windows && tool === 'tar.exe' && value === 'via-pack') converted = true;
+    if (checksArchives && windows && tool === 'tar.exe' && value === 'via-pack') converted = true;
     else if (/^\d{1,6}(?:\.\d{1,8}){1,3}$/.test(value)) groups.version.push(tool + ' ' + value);
     else {
       requireThat(value !== 'version' && Object.hasOwn(groups, value), 'REVIEW');
@@ -54,8 +69,8 @@ export function toolchainReport(shell: DiagnosticShell, output: string) {
   };
   return [
     '**当前隔离环境的工具链**',
-    ...(current || previous ? [] : ['本次执行端仅检查了基础清单，未列出的命令尚未检测。']),
-    ...(previous && windows ? ['此执行端未核对归档能力，tar.exe 版本仅供参考。'] : []),
+    ...(versioned ? [] : ['本次执行端仅检查了基础清单，未列出的命令尚未检测。']),
+    ...(header === toolchainHeaderV2 && windows ? ['此执行端未核对归档能力，tar.exe 版本仅供参考。'] : []),
     ...Object.entries(groups)
       .filter(([, names]) => names.length)
       .map(([state, names]) => '- ' + labels[state as keyof typeof labels] + '　' + names.join('、')),
@@ -96,12 +111,8 @@ export function toolchainTurn(shell: DiagnosticShell, base: string | undefined, 
     else if (receipt.exit === 0) {
       if (!fixed) summary = toolchainReport(shell, output);
       else {
-        const version = fixed.pattern.exec(output.trimStart().split('\n', 1)[0]?.trim() ?? '')?.[1];
-        const name = fixed.label;
-        summary =
-          version && /^\d{1,6}(?:\.\d{1,8}){1,3}$/.test(version)
-            ? name + ' ' + version
-            : name + ' · Version unconfirmed';
+        const version = versionFromOutput(fixed.pattern, output);
+        summary = fixed.label + (version ? ' ' + version : ' · Version unconfirmed');
       }
     }
     return [

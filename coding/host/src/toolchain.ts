@@ -113,6 +113,18 @@ for tool in ${toolchainPrograms.bash.join(' ')}; do
   elif [[ $code != 0 ]]; then state=failed
   elif [[ $tool == sh || $tool == omni-tty ]]; then
     if [[ $value == ok ]]; then state=ok; else state=failed; fi
+  elif [[ $tool == gradle || $tool == mvn || $tool == pytest ]]; then
+    case "$tool" in
+      gradle) tag='^Gradle ([0-9]{1,6}([.][0-9]{1,8}){1,3})$' ;;
+      mvn) tag='^Apache Maven ([0-9]{1,6}([.][0-9]{1,8}){1,3})( |$)' ;;
+      pytest) tag='^pytest ([0-9]{1,6}([.][0-9]{1,8}){1,3})$' ;;
+    esac
+    state=unknown
+    while IFS= read -r line; do
+      [[ $line =~ $tag ]] || continue
+      if [[ $state != unknown ]]; then state=unknown; break; fi
+      state=${'$'}{BASH_REMATCH[1]}
+    done <<<"$value"
   elif [[ $value =~ ([0-9]{1,6}([.][0-9]{1,8}){1,3}) ]]; then state=$BASH_REMATCH
   else state=unknown
   fi

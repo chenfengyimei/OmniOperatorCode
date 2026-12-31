@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { startDaemon } from '@omnioperator/product-daemon';
@@ -141,6 +141,36 @@ const packages = {
   output: /package-check 42[\s\S]+package-check 42/,
   exit: 0,
 };
+const yarn = {
+  text: '/run yarn 离线运行 check',
+  args: { command: 'yarn --offline --silent run check' },
+  output: /package-check 42/,
+  exit: 0,
+};
+const pytest = {
+  text: '/run pytest 执行 Python 行为测试',
+  args: { command: 'python3 -m pytest -q tests/test_answer.py' },
+  output: /1 passed/,
+  exit: 0,
+};
+const pytestFailure = {
+  text: '/run pytest 验证失败退出码',
+  args: { command: 'pytest -q tests/test_failure.py' },
+  output: /1 failed/,
+  exit: 1,
+};
+const maven = {
+  text: '/run mvn 离线执行 validate',
+  args: { command: 'test -s pom.xml && mvn --offline --batch-mode --quiet validate && printf maven-ok' },
+  output: /maven-ok/,
+  exit: 0,
+};
+const gradle = {
+  text: '/run Gradle 离线执行 verify',
+  args: { command: 'gradle --offline --no-daemon --quiet verify' },
+  output: /gradle-ok/,
+  exit: 0,
+};
 const rust = {
   text: '/run rustc src/main.rs 编译并运行',
   args: { command: 'rustc --edition=2021 src/main.rs -o "$OMNI_BUILD_DIR/demo" && "$OMNI_BUILD_DIR/demo"' },
@@ -158,6 +188,7 @@ const compileWithHeader = {
 };
 const archiveTree = {
   text: '/run tar -czf src.tar.gz src',
+  english: true,
   args: { command: 'tar -czf src.tar.gz src && tar -xzOf src.tar.gz src/app.h' },
   output: /^#define ANSWER 42\s*$/,
   exit: 0,
@@ -176,7 +207,7 @@ const javaArchive = {
   args: {
     command: [
       'set -eu',
-      'test -s pom.xml && test -s build.gradle.kts',
+      'test -s pom.xml && test -s build.gradle',
       'javac -d "$OMNI_BUILD_DIR" src/App.java src/Value.java',
       'jar --create --file demo.jar --main-class App -C "$OMNI_BUILD_DIR" App.class -C "$OMNI_BUILD_DIR" Value.class',
       'javap -cp demo.jar App | grep -F "public static void main" >/dev/null',
@@ -364,6 +395,11 @@ async function exercise(label, items) {
             'run_check() { node -e \'console.log("shell-check",require("./src/index.js"))\'; }\n',
           'src/index.test.cjs':
             "require('node:test').test('fixture-42-ran', () => require('node:assert/strict').equal(require('./index.js'), 42));",
+          ...(hosted && {
+            'tests/test_answer.py': 'def test_answer():\n    assert 20 + 22 == 42\n',
+            'tests/test_failure.py': 'def test_failure():\n    assert 20 + 21 == 42\n',
+            'pytest.ini': '[pytest]\ntestpaths = tests\n',
+          }),
           'Cargo.toml': '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n',
           'src/main.rs': 'fn main() { println!("ok"); }\n#[test] fn addition() { assert_eq!(20+22,42); }\n',
           'CMakeLists.txt':
@@ -373,8 +409,10 @@ async function exercise(label, items) {
           'src/main.cpp':
             '#include "app.h"\n#include <cstdio>\nint main() { std::printf("header-%d",ANSWER); }\n',
           ...(hosted && {
-            'pom.xml': '<project><modelVersion>4.0.0</modelVersion></project>',
-            'build.gradle.kts': 'plugins { java }\n',
+            'pom.xml':
+              '<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion><groupId>demo</groupId><artifactId>demo</artifactId><version>1.0</version><packaging>pom</packaging></project>',
+            'build.gradle':
+              "task verify { doLast { if (!file('src/index.js').exists()) throw new GradleException('missing source'); println 'gradle-ok' } }\n",
             'src/App.java':
               'public class App { public static void main(String[] args) { System.out.println(Value.answer); } }',
             'src/Value.java': 'class Value { public static final int answer = 42; }',
@@ -393,7 +431,10 @@ async function exercise(label, items) {
   if (label === 'project') mkdirSync(join(path, 'src/前端 App'));
   if (direct)
     inputs['src/broken.test.cjs'] = "require('node:test').test('broken', () => require('./index.js'));";
-  for (const [name, content] of Object.entries(inputs)) writeFileSync(join(path, name), content);
+  for (const [name, content] of Object.entries(inputs)) {
+    mkdirSync(dirname(join(path, name)), { recursive: true });
+    writeFileSync(join(path, name), content);
+  }
   const before = readdirSync(path, { recursive: true }).sort();
   const daemon = await startDaemon(root);
   let page, client, web, project, trust;
@@ -456,7 +497,8 @@ async function exercise(label, items) {
       );
       assert(!decision.body.saveToProject);
       let row;
-      for (let n = 0; n < 450; n++) {
+      const attempts = item === gradle || item.inventory ? 1050 : 450;
+      for (let n = 0; n < attempts; n++) {
         if (failure) throw failure;
         const view = await call({ action: 'thread', session: body.session, after: 0, watermark: 0 });
         row = view.items.find((i) => i.id === data.id);
@@ -485,7 +527,9 @@ async function exercise(label, items) {
           assert.match(row.answer, new RegExp('(?:　|、)' + name + ' [0-9]+[.][0-9]+'));
         for (const name of ['bash', 'python3', 'go', 'tsc', 'rustc', 'gcc', 'javac'])
           assert.match(row.answer, new RegExp(name + ' [0-9]+[.][0-9]+'));
-        if (hosted)
+        if (hosted) {
+          for (const version of ['yarn 1.22.22', 'mvn 3.9.11', 'gradle 8.14.3'])
+            assert(row.answer.includes(version));
           for (const tool of [
             'zsh',
             'cargo',
@@ -510,9 +554,14 @@ async function exercise(label, items) {
             'gzip',
             'ar',
             'ld',
+            'yarn',
+            'pytest',
+            'mvn',
+            'gradle',
           ]) {
             assert.match(row.answer, new RegExp('(?:　|、)' + tool + ' [0-9]+[.][0-9]+'));
           }
+        }
         assert.doesNotMatch(row.answer, /\/usr\/|\/tmp\/|\/home\//);
       } else if (item.exit === 0) assert(row.answer.includes(item.summary));
       else assert(!row.answer.includes('执行成功'));
@@ -573,6 +622,21 @@ async function exercise(label, items) {
         assert(spec.files.includes('src/index.test.cjs'));
         assert(spec.files.includes('src/index.js'));
         assert.deepEqual(spec.writable, []);
+      }
+      if ([yarn, pytest, pytestFailure, maven, gradle].includes(item)) {
+        const { spec } = db.need('disclosure', run);
+        for (const file of [
+          'pytest.ini',
+          'tests/test_answer.py',
+          'tests/test_failure.py',
+          'pom.xml',
+          'build.gradle',
+          'package.json',
+          'src/index.js',
+        ])
+          assert(spec.files.includes(file), file);
+        assert.deepEqual(spec.writable, []);
+        assert.deepEqual(spec.createRoots, []);
       }
       if (item === compileWithHeader || item === archiveTree) {
         const { spec } = db.need('disclosure', run);
@@ -686,7 +750,9 @@ try {
     packageScript,
     rust,
     compileWithHeader,
-    ...(hosted ? [packages, nativeBuild, javaArchive, ninja, archiveTree] : []),
+    ...(hosted
+      ? [packages, yarn, pytest, pytestFailure, maven, gradle, nativeBuild, javaArchive, ninja, archiveTree]
+      : []),
   ]);
   await exercise('work', [
     { ...inventory, text: '/toolchain' },

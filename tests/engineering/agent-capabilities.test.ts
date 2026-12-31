@@ -74,6 +74,7 @@ test('shell command inventory stays aligned with the omni-tools probe', () => {
       'zip',
       'unzip',
       'npx',
+      'yarn',
       'omni-tty',
       'tar',
       'mvn',
@@ -90,6 +91,7 @@ test('shell command inventory stays aligned with the omni-tools probe', () => {
       'tar.exe',
       'omni-pack',
       'omni-unzip',
+      'yarn',
       'Get-Command',
     ]),
   );

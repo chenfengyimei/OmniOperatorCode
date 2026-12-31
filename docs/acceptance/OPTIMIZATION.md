@@ -1488,3 +1488,12 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - **回归**　10 项工程输入与任务台账测试通过。重新完整执行 `pnpm run verify` 通过，Vitest 1830 项通过、42 项跳过。另通过 test:web-main、test:web-modules、check:web、test:web-arcs（1 项通过、4 项跳过）、audit:scope（82 层、81 包、741 份源码、163 份 Schema、70 个锁）。专用 VZ Linux ARM64、Chromium 和脚本模型运行 29 个 Super/Work 场景，核对选中的头文件，G++ 编译后执行真实程序返回 header-42，退出 0，原项目未写入。该旧镜像没有 tar，按目录打包的真实运行在新镜像另验。
 - **前版 Ubuntu**　[52867363388](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52867363388) 在 `3f487cef` 新制备的专用 x64 环境验证 48 项清单。42 项得到版本，sh 和 omni-tty 实际运行。Yarn、pytest、Maven、Gradle 缺失。工程与扩展测试通过，独立容器和镜像已释放。
 - **打包复验**　同一工作树的 Electron 45.8.2 目录包，kit `d4b61bb03221b2cdac4c27b27fa5cd47b4608c3b1ca38b16c40c98ad454a0d48`，Web `cde30c79c8e8f5657cb8c57a7dfb4e6ce67905fb26ee1f3a1c9fcf943a0cd301`。专用 VZ 与回环 Qwen3-4B-Instruct-2507 真实推理。Worker 首先在 backend 执行 Python 版本命令，编辑后单测失败，重新读取并修复，单测通过并保存。Web 和重新打开的 Electron 恢复相同回执及回复，没有再次执行。
+
+## O10-Z 隔离工具链与版本查询
+
+2026-12-31，起点 `580f4288`。见 [ADR-423](../decisions/README.md#adr-423-隔离工具链与版本查询)。macOS ARM64，Node 24.16.0，pnpm 11.25.0。
+
+- **前版证据**　`d8139704` 的 [三平台](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52869708314) 和 [Windows 专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52869703221) 成功。上一轮打包桌面测试进程已正常退出，另确认真实本地模型三个模块 Worker 复验和保存。上述结果只属于前版。
+- **本机**　新增固定查询用例先复现 DENIED。修正后 `web-terminal-calls` 和 `web-project-check` 24 项通过，工具、Worker、参数、角色和提示词 41 项通过。构建、工程检查、lint 和三个脚本逐一 `bash -n` 通过。下载并核对 Yarn、Maven 的 SHA-512 和 Gradle 的 SHA-256。Bash 合成横幅中 JVM 版本不会覆盖工具版本。
+- **待单列**　新制备的 Ubuntu x64 应单独运行脚本、pytest 正反例、离线 Maven validate、Gradle verify 和目录归档。Windows 原生与 WSL2、macOS VZ 的旧镜像分别计证。未覆盖任意依赖安装、持续交互终端或原生 macOS SDK。
+- **旧配对**　同步客机运行时后用 Chromium 和回环脚本模型运行 `web-execution.test.mjs --dedicated-guest`，29 个 Super/Work 请求均核对通过，包括非零、超时、项目未写入与重开。保留原 VZ 镜像，Yarn、pytest、Maven 和 Gradle 均返回缺失。制备脚本 SHA-256 为 `f5fd5298d00c4ad8d2f01263b50c5afc32fdc0c50862ccb47024e04936becef3`。

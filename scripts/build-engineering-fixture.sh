@@ -55,20 +55,39 @@ buildroot(){
  ln -s python3 usr/bin/python
  install_package_cli npm 11.13.0 7119a16a0843580d65160977520e3f5710c974f04afd4fad36d9eb97d917ba716a856c35c78c4be6dc64367eeaccfb957ef5ce997ca31e9330b2e936ba2b1b92 npm-cli.js
  install_package_cli pnpm 11.25.0 5cde925b4f075f725eb71fbae18a42ffe784524789f19b61c731cb8721ec28aaee160e01a8d5af4fedb2a42cdbf300efe23db356b0d4a17b4d63e11f8ab7c956 pnpm.mjs
+ install_package_cli yarn 1.22.22 a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e yarn.js
  printf '%s\n' '#!/bin/sh' 'exec /usr/bin/node /usr/share/omni-cli/npm/bin/npx-cli.js "$@"' >usr/bin/npx
  printf '%s\n' '#!/bin/sh' 'exec /usr/bin/python3 -m pip "$@"' >usr/bin/pip
  chmod 755 usr/bin/{npx,pip}
  ln -s pip usr/bin/pip3
  mkdir -p usr/share usr/lib/python3/dist-packages
  cp -R /usr/share/cmake-*/ usr/share/
- cp -R /usr/lib/python3/dist-packages/pip usr/lib/python3/dist-packages/
+ # Follow Ubuntu's installed file lists. Keep module metadata and licenses
+ # without inheriting arbitrary site packages or overwriting CLI launchers.
+ copy_deb_files() {
+   local package="$1" path listing
+   dpkg-query -W -f='${db:Status-Status}' "$package" | grep -qx installed
+   listing="$(dpkg-query -L "$package")"
+   cp -L --parents "/usr/share/doc/$package/copyright" .
+   while IFS= read -r path; do
+     [[ "$path" == /usr/lib/python3/dist-packages/* ]] || continue
+     [[ -f "$path" || -L "$path" ]] || continue
+     cp -L --parents "$path" .
+   done <<<"$listing"
+ }
+ python_packages=(python3-pytest python3-iniconfig python3-packaging python3-pluggy python3-pkg-resources python3-pip python3-setuptools python3-wheel)
+ for package in "${python_packages[@]}"; do copy_deb_files "$package"; done
+ for module in pytest _pytest pip packaging pluggy iniconfig; do
+   test -s "usr/lib/python3/dist-packages/$module/__init__.py"
+ done
  cp -RL --parents /usr/lib/"$(gcc -dumpmachine)"/zsh .
  if [[ -d /usr/share/python-wheels ]]; then cp -R /usr/share/python-wheels usr/share/; fi
  # Pin the JDK runtime, compiler, archive tools and configuration. Keep the same
- # paths across Debian architecture suffixes. No Maven, downloads or host mounts.
+ # paths across Debian architecture suffixes. No host runtime mounts.
  jdk="/usr/lib/jvm/java-21-openjdk-$(dpkg --print-architecture)"
  mkdir -p usr/lib/jvm/omni/bin
  cp -L "$jdk"/bin/{java,javac,jar,javap} usr/lib/jvm/omni/bin/
+ cp -L "$jdk/release" usr/lib/jvm/omni/
  cp -RL "$jdk"/conf usr/lib/jvm/omni/
  mkdir -p usr/lib/jvm/omni/lib
  for part in "$jdk"/lib/*; do
@@ -78,6 +97,40 @@ buildroot(){
    ldd "$tool" | awk '{for(i=1;i<=NF;i++)if($i ~ /^\/(usr\/)?lib\// && $i !~ /\/jvm\//)print $i}' | xargs -r cp -L --parents -t .
  done
  for name in java javac jar javap; do ln -s "../lib/jvm/omni/bin/$name" "usr/bin/$name"; done
+ # Maven and Gradle are launcher-plus-library distributions. Both are pinned
+ # upstream archives so the sealed image never inherits an apt distribution,
+ # host repository links or a version that cannot run on the pinned JDK.
+ maven_version=3.9.11
+ maven_sha512=bcfe4fe305c962ace56ac7b5fc7a08b87d5abd8b7e89027ab251069faebee516b0ded8961445d6d91ec1985dfe30f8153268843c89aa392733d1a3ec956c9978
+ maven_tar="$root/apache-maven-${maven_version}-bin.tar.gz"
+ env -i PATH=/usr/bin:/bin /usr/bin/curl --disable --location --proto '=https' --proto-redir '=https' \
+   --fail --silent --show-error --retry 2 --max-time 180 --max-filesize 16000000 \
+   "https://archive.apache.org/dist/maven/maven-3/${maven_version}/binaries/apache-maven-${maven_version}-bin.tar.gz" --output "$maven_tar"
+ printf '%s  %s\n' "$maven_sha512" "$maven_tar" | sha512sum --check --status
+ /usr/bin/tar -xzf "$maven_tar" -C usr/share
+ mv "usr/share/apache-maven-${maven_version}" usr/share/maven
+ test -s usr/share/maven/LICENSE
+ test -s usr/share/maven/NOTICE
+ test -x usr/share/maven/bin/mvn
+ rm -f "$maven_tar"
+ gradle_version=8.14.3
+ gradle_sha256=bd71102213493060956ec229d946beee57158dbd89d0e62b91bca0fa2c5f3531
+ gradle_zip="$root/gradle-${gradle_version}-bin.zip"
+ env -i PATH=/usr/bin:/bin /usr/bin/curl --disable --location --proto '=https' --proto-redir '=https' --fail --silent --show-error \
+   --retry 2 --max-time 180 --max-filesize 150000000 \
+   "https://services.gradle.org/distributions/gradle-${gradle_version}-bin.zip" --output "$gradle_zip"
+ printf '%s  %s\n' "$gradle_sha256" "$gradle_zip" | sha256sum --check --status
+ /usr/bin/unzip -q "$gradle_zip" -d usr/share
+ mv "usr/share/gradle-${gradle_version}" usr/share/gradle
+ test -s usr/share/gradle/LICENSE
+ test -s usr/share/gradle/NOTICE
+ test -x usr/share/gradle/bin/gradle
+ rm -f "$gradle_zip"
+ printf '%s\n' '#!/bin/sh' 'export JAVA_HOME=/usr/lib/jvm/omni' 'export MAVEN_OPTS="-Duser.home=$HOME -Dstyle.color=never -XX:ActiveProcessorCount=2 -XX:+UseSerialGC"' 'exec /usr/share/maven/bin/mvn "$@"' > usr/bin/mvn
+ printf '%s\n' '#!/bin/sh' 'export JAVA_HOME=/usr/lib/jvm/omni' 'export GRADLE_USER_HOME="${OMNI_BUILD_DIR:-/tmp}/.gradle"' 'export JAVA_OPTS="-Duser.home=$HOME -XX:ActiveProcessorCount=2 -XX:+UseSerialGC"' 'export GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2 -Dorg.gradle.vfs.watch=false -Dorg.gradle.jvmargs=\"-Xmx512m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC\""' 'exec /usr/share/gradle/bin/gradle "$@"' > usr/bin/gradle
+ chmod 755 usr/bin/mvn usr/bin/gradle
+ printf '%s\n' '#!/bin/sh' 'exec /usr/bin/python3 -m pytest "$@"' > usr/bin/pytest
+ chmod 755 usr/bin/pytest
  ln -s gcc usr/bin/cc
  ln -s g++ usr/bin/c++
  arch="$(gcc -dumpmachine)"

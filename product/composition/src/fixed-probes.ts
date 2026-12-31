@@ -15,9 +15,13 @@ const versions = [
   ['tsc -v', /^Version ([.\d]+)$/],
   ['npm --version', /^([.\d]+)$/],
   ['pnpm --version', /^([.\d]+)$/],
+  ['yarn --version', /^([.\d]+)$/],
   ['npx --version', /^([.\d]+)$/],
   ['pip --version', /^pip ([.\d]+)(?: |$)/],
   ['pip3 --version', /^pip ([.\d]+)(?: |$)/],
+  ['pytest --version', /^pytest ([.\d]+)$/m],
+  ['mvn --version', /^Apache Maven ([.\d]+)(?: |$)/m],
+  ['gradle --version', /^Gradle ([.\d]+)$/m],
   ['python --version', /^Python ([.\d]+)$/],
   ['python3 --version', /^Python ([.\d]+)$/],
   ['git --version', /^git version ([.\d]+)$/],
@@ -57,6 +61,20 @@ export function versionCommand(probe: NonNullable<ReturnType<typeof versionProbe
     return { command: '$PSVersionTable.PSVersion.ToString()', label: 'PowerShell', pattern };
   const command = windows && requested === 'curl --version' ? 'curl.exe --version' : requested;
   return { command, label: command.split(' ')[0], pattern };
+}
+
+// Multi-line banners can contain unrelated JVM and dependency versions.
+// Accept a single named version row. Other probes still require the first row.
+export function versionFromOutput(pattern: RegExp, output: string) {
+  const lines = output.trimStart().split(/\r?\n/, pattern.multiline ? undefined : 1);
+  let found: string | undefined;
+  for (const line of lines) {
+    const value = pattern.exec(line.trim())?.[1];
+    if (!value) continue;
+    if (found || !/^\d{1,6}(?:\.\d{1,8}){1,3}$/.test(value)) return;
+    found = value;
+  }
+  return found;
 }
 
 export function nodeTestRequest(input: string) {

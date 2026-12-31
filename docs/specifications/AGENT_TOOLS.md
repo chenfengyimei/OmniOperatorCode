@@ -63,7 +63,7 @@
 
 单独发送 `/run node --version`、`/run tsc --version`、`/run git --version`、`/run go version` 等[固定版本查询](../../product/composition/src/fixed-probes.ts)时，Worker 在空副本中只运行一次指定查询。只显示能从已核对回执中读出的版本。带附加参数或管道的命令仍走普通流程。
 
-想核对解释器时，可以发 `/shell bash --version`、`/run zsh --version`、`/run powershell --version` 或 `/run cmd.exe /d /c ver`。Windows PowerShell 5 用当前进程的 `$PSVersionTable.PSVersion.ToString()` 读取版本。其他固定查询还支持 pwsh、npx、pip、pip3、Java、GCC 和 G++。只查询已选环境，不切换执行端。工具缺失、命令失败和版本格式无法确认分别以回执为准。
+想核对解释器时，可以发 `/shell bash --version`、`/run zsh --version`、`/run powershell --version` 或 `/run cmd.exe /d /c ver`。Windows PowerShell 5 用当前进程的 `$PSVersionTable.PSVersion.ToString()` 读取版本。其他固定查询还支持 pwsh、npx、Yarn、pip、pip3、pytest、Java、GCC 和 G++。使用 `/run mvn --version` 和 `/run gradle --version` 查询构建工具时只认明确标记的版本行，忽略 JVM 版本和欢迎信息。只查询已选环境，不切换执行端。工具缺失、命令失败和版本格式无法确认分别以回执为准。
 
 单独发送 `/run node --test` 时也只执行一次。自动范围会加入已索引且允许读取的项目源码和测试，手动范围沿用勾选清单。测试数量来自 Node 报告，不能证明整个仓库的覆盖率。项目使用 Jest 或 Vitest 等框架时应运行相应项目脚本。Windows 内置环境使用进程内 Node 测试模式，测试文件共享 Node 进程。系统仍在 AppContainer 中隔离整次调用。
 
@@ -131,8 +131,8 @@ tar.exe -xzOf source.tar.gz index.js
 
 结果按已确认版本、已运行、未找到、启动或检查失败、超时和版本未确认分组。整体退出码 0 表示核对已完成，缺少的工具会单独列出。模型提示和 `/tools` 共用[执行端探测清单](../../coding/core/src/toolchain.ts)。切换环境后请重新查询。只返回基础清单的旧执行端会明确提示还有命令未检测。
 
-- **Bash**　检查 48 项，包括编译器、包管理器、Ninja、JDK、压缩工具、检索工具和 `omni-tty`。伪终端检查会在当次命令内核对三个标准流。镜像中没有某个程序时，清单会标为「未找到」。
-- **PowerShell**　检查 21 项，包括系统解释器、`Get-Command`、Node、TypeScript、`findstr.exe`、`tar.exe` 和 `curl.exe`。Windows PowerShell 5 的 `curl` 是别名。固定查询 `/run curl --version` 会使用 `curl.exe --version`。其他命令需要原生工具时，请写出 `.exe` 后缀。
+- **Bash**　当前 `omni-tools/v4` 检查 48 项，包括编译器、npm/pnpm/Yarn、Python/pytest、Go、Rust、Maven、Gradle、Ninja、JDK、压缩工具、检索工具和 `omni-tty`。伪终端检查会在当次命令内核对三个标准流。镜像中没有某个程序时，清单会标为「未找到」。
+- **PowerShell**　当前 `omni-tools/v4` 探测 22 项，可能显示「未找到」。探测范围包括系统解释器、`Get-Command`、Node、TypeScript、Yarn、`findstr.exe`、`tar.exe` 和 `curl.exe`。Windows PowerShell 5 的 `curl` 是别名。固定查询 `/run curl --version` 会使用 `curl.exe --version`。其他命令需要原生工具时，请写出 `.exe` 后缀。
 - **实际可用性**　确认版本后，可用 `/run` 执行具体检查。比如在 PowerShell 运行 `/run Get-ChildItem -File | Select-Object Name`，在 Bash 运行 `/run find src -type f`。两者都只能看见本次授权副本中的文件。
 
 模型看到的平台提示根据本轮执行端生成。固定检查支持的程序由 CP 的 `fixedPrograms`、已登记平台和实际镜像共同决定。Linux 使用 Node、Python、Go、Rust、GCC/G++ 和 Java。CP12 内部标识 `gxx` 对应命令行的 `g++`。Windows 原生用 Node 运行固定检查和随包 TypeScript 编译器，受管 PowerShell 可以调用清单内的系统命令和项目随附命令，但不会假定 Git、Python、JDK 或用户包管理器已经安装。需要 Linux 编译器或完整 GNU 工具链时，从设置切换到已配对的 WSL2 环境，切换后执行端会重新投影为 Linux Bash。
@@ -144,7 +144,7 @@ tar.exe -xzOf source.tar.gz index.js
 | Windows PowerShell | `Get-Command node,tsc,cmd.exe` | `tsc --version`、`cmd.exe /d /c echo ok` |
 | Linux Bash | `command -v node tsc python3 git rg jq javac` | `python -V`、`tsc --version`、`git diff --no-index a.txt b.txt` |
 
-新建的专用 Ubuntu 环境在制作镜像时加入 zsh、npm、pnpm、pip、Cargo、CMake、CTest 与常用构建工具。默认仍是 Bash。可以发 `/run zsh -fc 'print $ZSH_VERSION'` 核对 zsh。命令只能访问隔离镜像和获准的输入，包管理器可运行脚本和离线检查。构建产物只在同一次命令内可用，多个相互依赖的步骤可以用 `&&` 串联。现有配对不会被自动替换。内置 PowerShell 不会使用其他盘里的包管理器或用户缓存。
+新建的专用 Ubuntu 环境在制作镜像时加入 zsh、npm、pnpm、Yarn、pytest、Maven、Gradle、pip、Cargo、CMake、CTest 与常用构建工具。默认仍是 Bash。可以发 `/run zsh -fc 'print $ZSH_VERSION'` 或 `/run yarn --version` 核对实际入口。pytest 可用 `python3 -m pytest -q`，Maven 和 Gradle 应使用 `--offline`，Gradle 还应使用 `--no-daemon`。命令只能访问隔离镜像和获准的输入，包管理器可运行脚本和离线检查。构建产物只在同一次命令内可用，多个相互依赖的步骤可以用 `&&` 串联。现有配对不会被自动替换。内置 PowerShell 不会使用其他盘里的包管理器或用户缓存。
 
 新版执行端把已配对的 TypeScript 编译器提供为 `tsc`。Windows 在受管 PowerShell 内提供此函数，并在单次命令的私有目录为 cmd.exe 项目脚本提供 `tsc.cmd`。Bash 在已有镜像缺少入口时调用镜像内的编译器和 Python 3。函数只在当次命令中生效。新构建的 Linux 镜像还提供独立的 `tsc`、`python`、`rg`、`jq`、`patch`、`tree` 和常用文件工具。更新运行时不会自动替换既有镜像。Windows 内置环境不假定已安装 Git、Python、JDK 或 WSL。
 

@@ -2344,3 +2344,11 @@ ADR-403 已修订 ADR-401 的独立 65 秒恢复窗口实现。旧记录保留�
 - **决定**　受管 PowerShell 单次调用内提供 omni-pack 和 omni-unzip。使用系统 ZIP 库创建、检查相对路径和解包，TAR 通过原生 tar.exe 读取私有临时 ZIP 转换。显式请求 tar.exe 仍调用原程序，不自动重试。拒绝覆盖现有目标。不持久化命令产物，不新增网络与宿主访问。
 - **兼容与回退**　CP 封闭清单新增两项，`omni-tools/v3` 的 Windows tar.exe 行可报告 `via-pack`，仅用于直接创建读回未通过、另行转换和读回通过的情况。宿主仍按原有完整清单读取 v2 和无首行的基础结果。旧 Windows v2 的版本不能代替归档实测。CP12、SB06、RT、PD 和 WB 参数不变。同步升级 CP、产品和执行端，回退时一起恢复，既有回执与授权保持原状。
 - **验证**　见 [O10-X](../acceptance/OPTIMIZATION.md#o10-x-windows-隔离归档)。
+
+## ADR-423 隔离工具链与版本查询
+
+2026-12-31。旧镜像能探测但缺少部分工具。JVM 欢迎信息可能包含多个无关版本号。
+
+- **决定**　CP 的 `omni-tools/v4` 保持 Bash 的 48 行，在 PowerShell 末尾增加 Yarn，合计 22 行。产品宿主按声明逐行核对。固定版本请求只允许完整匹配的命令，在空副本中核对唯一的工具版本行。专用 Ubuntu 制备增加 Yarn、pytest、Maven 和 Gradle，详见[工具链](../development/TOOLCHAIN.md#专用-ubuntu-镜像中的命令工具)。
+- **兼容与回退**　保留无首行的 v1 和原顺序的 v2、v3。旧宿主遇到新格式可能拒收，先升级宿主再升级执行端。回退时一起恢复两端与原配对，原有授权、历史记录和 CP12、SB06、RT、PD、WB Schema 无需迁移。命令仍只在已授权的离线副本执行。
+- **验证**　见 [O10-Z](../acceptance/OPTIMIZATION.md#o10-z-隔离工具链与版本查询)。

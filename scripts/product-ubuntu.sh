@@ -16,7 +16,7 @@ dir=$(mktemp -d "$RUNNER_TEMP/omni-engineering-XXXXXXXX")
 trap 'rm -rf "$dir"' EXIT
 # System toolchain and package verification happen outside the workload.
 sudo apt-get -q update
-sudo apt-get install -y --no-install-recommends build-essential golang-go golang-1.22-go rustc openjdk-21-jdk-headless clangd-18 python3 ripgrep jq patch tree curl ca-certificates zsh cargo cmake python3-pip ninja-build zip unzip
+sudo apt-get install -y --no-install-recommends build-essential golang-go golang-1.22-go rustc openjdk-21-jdk-headless clangd-18 python3 python3-pytest python3-iniconfig python3-packaging python3-pluggy python3-pkg-resources ripgrep jq patch tree curl ca-certificates zsh cargo cmake python3-pip python3-setuptools python3-wheel ninja-build zip unzip
 node scripts/product-package.mjs > "$dir/kit.json"
 kit=$(node -p "require(process.argv[1]).path" "$dir/kit.json")
 "$kit/bin/node" "$kit/verify.mjs" > "$dir/result.json"
