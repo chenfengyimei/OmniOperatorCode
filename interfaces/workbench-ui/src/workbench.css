@@ -321,7 +321,10 @@ dialog>input{margin-bottom:12px}
 .settings-project-chip{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:var(--tint);color:var(--brand);font-size:12px;overflow-wrap:anywhere}
 .effective-card{display:flex;align-items:center;justify-content:space-between;gap:16px;background:linear-gradient(110deg,var(--tint),var(--bg) 72%)}.effective-card small,.effective-card p{color:var(--muted);font-size:12px}.effective-card h3{font-size:20px;margin:4px 0 2px;overflow-wrap:anywhere}
 .settings-dialog-note{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;margin-top:16px;background:var(--sub);border-radius:9px;color:var(--muted);font-size:12px;line-height:1.55}.settings-dialog-note svg{flex:none;color:var(--brand)}
-.settings-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}.metric{display:grid;gap:4px;margin:0}.metric strong{font-size:22px}
+.settings-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
+.settings-metrics .metric{display:grid;gap:4px;margin:0;container-type:inline-size;overflow-wrap:anywhere}
+.settings-metrics strong{font-size:clamp(15px,18cqi,22px);font-variant-numeric:tabular-nums}
+.usage-total,.budget-balances{min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .settings-scroll{container-type:inline-size}
 .connection-form .bar,.provider-card .bar{flex-wrap:wrap}
 .provider-card header>div{flex:1;min-width:0}
@@ -382,12 +385,12 @@ dialog>input{margin-bottom:12px}
  .settings-section-head>.primary{margin-top:12px}
  .effective-card{display:block}
  .effective-card .status{display:inline-block;margin-top:12px}
- .settings-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
  .profile-menu{left:8px;right:8px;bottom:64px;width:auto}
  .settings-dialog{inset:0;margin:0;width:100%;height:100dvh;border:0;border-radius:0}
  .settings-dialog-bar{height:54px;padding-inline:12px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@container(max-width:640px){.settings-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .filter{max-width:36rem}
 .lineage{padding:12px 0;overflow-wrap:anywhere}
 .chain{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0;color:var(--muted)}

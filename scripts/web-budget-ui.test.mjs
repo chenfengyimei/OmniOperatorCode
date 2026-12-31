@@ -129,6 +129,8 @@ try {
   assert.equal(await page.getByLabel('Token 上限', { exact: true }).inputValue(), '0');
   assert.equal(await page.getByLabel('费用上限（美元）', { exact: true }).inputValue(), '0');
   assert.deepEqual(await page.locator('.budget-balances b').allTextContents(), ['不限', '不限']);
+  assert.equal(await page.locator('.budget-balances progress').count(), 0);
+  assert.match(await page.locator('.budget-balances').textContent(), /\$1\.05/);
   await capture('budget-million');
   await page.locator('.settings-nav').getByRole('button', { name: '用量与费用' }).click();
   await page
@@ -136,6 +138,71 @@ try {
     .first()
     .waitFor();
   await capture('usage-million');
+  const dialog = page.locator('.settings-dialog');
+  const usage = await dialog.locator('.settings-section').textContent();
+  await page.setViewportSize({ width: 320, height: 720 });
+  const overflowing = await dialog
+    .locator('.settings-scroll, .metric, .settings-card')
+    .evaluateAll((items) =>
+      items.filter((item) => item.scrollWidth > item.clientWidth + 1).map((item) => item.className),
+    );
+  await capture('usage-compact');
+  await page.setViewportSize({ width: 1280, height: 830 });
+  await page.locator('.settings-nav').getByRole('button', { name: '当前项目' }).click();
+  const scope = dialog.locator('.model-scope:not(.environment)');
+  await scope.scrollIntoViewIfNeeded();
+  await capture('project-budget-million');
+  const summary = await scope.textContent();
+  assert.match(summary, /\$1\.05/);
+  assert.match(summary, /费用上限 不限/);
+  assert.match(summary, /\$1 \/ 百万 Token/);
+  assert.doesNotMatch(summary, /配置单位/);
+  assert.equal(await scope.locator('progress').count(), 0);
+  assert.match(usage, /1,050,000 · 不限/);
+  assert.match(usage, /\$1\.05 · 不限/);
+  for (const title of ['已结算 Token', '已预留 Token', '未确认 Token']) {
+    assert(usage.includes(title) && summary.includes(title));
+  }
+  assert.deepEqual(overflowing, []);
+  const budget = () => dialog.locator('.settings-nav').getByRole('button', { name: '预算中心' }).click();
+  const save = async () => {
+    await dialog.getByRole('button', { name: '保存预算', exact: true }).click();
+    await dialog.getByText('已保存项目预算').waitFor();
+  };
+  await budget();
+  await dialog.locator('input[name=tokens]').fill('1050001');
+  await dialog.locator('input[name=cost]').fill('1.050001');
+  await save();
+  assert.deepEqual(await dialog.locator('.budget-balances b').allTextContents(), ['1', '$0.000001']);
+  await dialog.getByRole('button', { name: '查看用量' }).click();
+  assert.deepEqual(await dialog.locator('.usage-total b').allTextContents(), [
+    '1,050,000 / 1,050,001',
+    '$1.05 / $1.050001',
+  ]);
+  assert.deepEqual(
+    await dialog.locator('.usage-total progress').evaluateAll((bars) => bars.map((b) => [b.value, b.max])),
+    [
+      [1050000, 1050001],
+      [1050000, 1050001],
+    ],
+  );
+  await capture('usage-limited');
+  await budget();
+  await dialog.getByRole('button', { name: '两项设为不限' }).click();
+  await save();
+  await check(42);
+  await dialog.getByRole('button', { name: 'English' }).click();
+  await dialog.getByRole('button', { name: 'View usage' }).click();
+  assert.deepEqual(await dialog.locator('.usage-total b').allTextContents(), [
+    '1,050,000 · unlimited',
+    '$1.05 · unlimited',
+  ]);
+  assert.equal(await dialog.locator('.usage-total progress').count(), 0);
+  await dialog.getByRole('button', { name: 'Current project' }).click();
+  assert.match(
+    await scope.textContent(),
+    /Estimated cost \$1\.05 · Cost limit Unlimited · Rate \$1 per million tokens/,
+  );
   assert.equal((await call({ action: 'readiness' })).state, environment.state);
   assert.deepEqual(builds, []);
   assert.deepEqual(errors, []);

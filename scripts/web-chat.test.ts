@@ -17,6 +17,7 @@ import {
   workStatus,
 } from '../interfaces/workbench-ui/src/board/progress.ts';
 import { buildPreflightIssue, buildPreflightText } from '../interfaces/workbench-ui/src/build-preflight.ts';
+import { budgetRows, tokenMetrics, usd } from '../interfaces/workbench-ui/src/budget-format.ts';
 import { changeSummary, indexChanges } from '../interfaces/workbench-ui/src/change-index.ts';
 import { changedText, layout, parseChange, visible } from '../interfaces/workbench-ui/src/change-lines.ts';
 import type { Request, Run, Thread } from '../interfaces/workbench-ui/src/channel.ts';
@@ -57,6 +58,26 @@ import {
   recoverableTurn,
   referenceStart,
 } from '../interfaces/workbench-ui/src/turn-recovery.ts';
+
+test('budget views preserve microdollars and separate settled, reserved and unconfirmed tokens', () => {
+  const usage = { requests: 5, tokens: 1_050_000, reserved: 3, unknown: 17, cost: 1_050_001 };
+  for (const en of [false, true]) {
+    assert.equal(usd(0, en), '$0');
+    assert.equal(usd(1, en), '$0.000001');
+    assert.equal(usd(100_000, en), '$0.1');
+    assert.equal(usd(1_000_000, en), '$1');
+    assert.equal(usd(1_050_000, en), '$1.05');
+    assert.equal(usd(Number.MAX_SAFE_INTEGER, en), '$9,007,199,254.740991');
+    const [tokens, cost] = budgetRows(usage, { tokens: 0, cost: 1_050_002 }, en);
+    assert.equal(tokens.limit, 0);
+    assert.equal(tokens.display(tokens.used), '1,050,020');
+    assert.equal(cost.display(cost.limit - cost.used), '$0.000001');
+    assert.deepEqual(
+      tokenMetrics(usage, en).map(([, value]) => value),
+      ['1,050,000', '3', '17'],
+    );
+  }
+});
 
 const project = { id: 'project', trust: 8, name: 'Test' };
 const base: Run = {

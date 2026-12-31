@@ -1,5 +1,6 @@
 import type { BudgetCenter, ModelScope } from '@omnioperator/wb-contracts';
 import { useEffect, useState } from 'react';
+import { budgetRows, tokenMetrics } from './budget-format.js';
 import { key, type Snapshot } from './channel.js';
 import { Field, type SettingsProps, type SettingsSection } from './settings-shared.js';
 import { describe } from './ui.js';
@@ -192,33 +193,21 @@ function BudgetBalances({
   usage: NonNullable<Snapshot['usage']>;
   model: NonNullable<ModelScope['model']>;
 }) {
-  const format = (n: number) => n.toLocaleString(en ? 'en-US' : 'zh-CN', { maximumFractionDigits: 6 });
-  const held = usage.tokens + usage.reserved + usage.unknown;
   return (
     <div className="budget-balances">
-      {[
-        { title: en ? 'Tokens remaining' : '剩余 Token', used: held, total: model.tokens, prefix: '' },
-        {
-          title: en ? 'Estimated balance' : '预计剩余费用',
-          used: usage.cost / 1000000,
-          total: model.cost / 1000000,
-          prefix: '$',
-        },
-      ].map(({ title, total, used, prefix }) => {
-        const unlimited = total === 0;
-        const remaining = unlimited ? 0 : Math.max(0, total - used);
+      {budgetRows(usage, model, en).map(({ balance, limit, used, display }) => {
+        const remaining = Math.max(0, limit - used);
         return (
-          <div key={title}>
+          <div key={balance}>
             <div>
-              <span>{title}</span>
-              <b>{unlimited ? (en ? 'Unlimited' : '不限') : prefix + format(remaining)}</b>
+              <span>{balance}</span>
+              <b>{limit === 0 ? (en ? 'Unlimited' : '不限') : display(remaining)}</b>
             </div>
-            {!unlimited && <progress aria-label={title} value={remaining} max={total} />}
+            {limit > 0 && <progress aria-label={balance} value={remaining} max={limit} />}
             <small>
-              {en ? 'Used and held ' : '已用及预留 '}
-              {prefix}
-              {format(used)}
-              {!unlimited && ' / ' + prefix + format(total)}
+              {en ? 'Total ' : '合计 '}
+              {display(used)}
+              {limit > 0 && ' / ' + display(limit)}
             </small>
           </div>
         );
@@ -332,8 +321,8 @@ export function BudgetSettings({
                 ? 'Set either limit to 0 for unlimited use. Context length applies to a single request. '
                 : '两项上限都默认不限，按需填写。会话的上下文长度只影响单次请求。')}
             {en
-              ? 'Usage carries over across models. Your provider still bills for usage.'
-              : '切换模型会保留累计用量，实际费用以供应商账单为准。'}
+              ? 'Totals include reserved and unconfirmed usage and carry over across models. Your provider bills for actual usage.'
+              : '合计包含预留和未确认用量，切换模型不会清零。实际费用以供应商账单为准。'}
           </p>
           <div className="budget-fields">
             <Field label={en ? 'Token limit' : 'Token 上限'} hint={hint}>
@@ -447,10 +436,8 @@ export function UsageSettings({
       </p>
       <div className="settings-metrics">
         {[
-          [en ? 'Requests' : '请求次数', usage?.requests?.toLocaleString() ?? '—'],
-          [en ? 'Tokens' : 'Token 用量', usage?.tokens?.toLocaleString() ?? '—'],
-          [en ? 'Reserved' : '待核销', usage?.reserved?.toLocaleString() ?? '—'],
-          [en ? 'Unknown outcomes' : '结果未知', usage?.unknown?.toLocaleString() ?? '—'],
+          [en ? 'Requests' : '请求次数', usage?.requests?.toLocaleString(en ? 'en-US' : 'zh-CN') ?? '—'],
+          ...tokenMetrics(usage, en),
         ].map(([label, value]) => (
           <div className="settings-card metric" key={label}>
             <small>{label}</small>
@@ -467,39 +454,23 @@ export function UsageSettings({
               {en ? 'Edit budget' : '调整预算'}
             </button>
           </div>
-          {[
-            {
-              label: en ? 'Tokens including holds' : 'Token（含预留）',
-              used: usage.tokens + usage.reserved + usage.unknown,
-              limit: model.tokens,
-            },
-            {
-              label: en ? 'Estimated cost (USD)' : '估算费用（美元）',
-              used: usage.cost / 1000000,
-              limit: model.cost / 1000000,
-            },
-          ].map((row) => (
-            <div key={row.label}>
+          {budgetRows(usage, model, en).map(({ label, used, limit, display }) => (
+            <div key={label} className="usage-total">
               <div className="bar wrap">
-                <span>{row.label}</span>
+                <span>{label}</span>
                 <span className="spacer" />
                 <b>
-                  {row.limit === 0
-                    ? en
-                      ? `${row.used.toLocaleString(undefined, { maximumFractionDigits: 6 })} · unlimited`
-                      : `${row.used.toLocaleString(undefined, { maximumFractionDigits: 6 })} · 不限`
-                    : `${row.used.toLocaleString(undefined, { maximumFractionDigits: 6 })} / ${row.limit.toLocaleString(undefined, { maximumFractionDigits: 6 })}`}
+                  {display(used)}
+                  {limit === 0 ? (en ? ' · unlimited' : ' · 不限') : ' / ' + display(limit)}
                 </b>
               </div>
-              {row.limit > 0 && (
-                <progress aria-label={row.label} value={Math.min(row.used, row.limit)} max={row.limit} />
-              )}
+              {limit > 0 && <progress aria-label={label} value={Math.min(used, limit)} max={limit} />}
             </div>
           ))}
           <p className="muted">
             {en
-              ? 'Unknown usage is still recorded. A zero project allowance means unlimited, while the provider controls actual billing.'
-              : '未核实的用量仍会记录。项目额度为 0 表示不限，实际费用以供应商账单为准。'}
+              ? 'Totals include reserved and unconfirmed usage. A limit of 0 means unlimited. Your provider bills for actual usage.'
+              : '合计包含预留和未确认用量。上限为 0 表示不限，实际费用以供应商账单为准。'}
           </p>
         </div>
       )}

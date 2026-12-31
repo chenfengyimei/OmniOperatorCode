@@ -1,5 +1,6 @@
 import type { ModelScope } from '@omnioperator/wb-contracts';
 import { useEffect, useState } from 'react';
+import { tokenMetrics, totalTokens, usd } from './budget-format.js';
 import type { Snapshot, Tools } from './channel.js';
 import { Environment } from './observations.js';
 import { format } from './ui.js';
@@ -7,7 +8,7 @@ import { format } from './ui.js';
 export function BudgetView({ scope, en }: { scope: ModelScope; en: boolean }) {
   const { usage: u, model: m, approval: a } = scope;
   const unlimited = en ? 'Unlimited' : '不限';
-  const left = m ? Math.max(0, m.tokens - u.tokens - u.reserved - u.unknown) : 0;
+  const left = m ? Math.max(0, m.tokens - totalTokens(u)) : 0;
   return (
     <section className="model-scope">
       {m && (
@@ -45,37 +46,36 @@ export function BudgetView({ scope, en }: { scope: ModelScope; en: boolean }) {
         />
       )}
       <div className="ledger">
-        <span>
-          {en ? 'Settled' : '已结算'} <b>{format(u.tokens)}</b>
-        </span>
-        <span>
-          {en ? 'Reserved' : '已预留'} <b>{format(u.reserved)}</b>
-        </span>
-        <span>
-          {en ? 'Unknown' : '待核销'} <b>{format(u.unknown)}</b>
-        </span>
+        {tokenMetrics(u, en).map(([label, value]) => (
+          <span key={label}>
+            {label} <b>{value}</b>
+          </span>
+        ))}
         {m && (
           <span>
-            {en ? 'Available' : '可用'} <b>{m.tokens ? format(left) : unlimited}</b>
+            {en ? 'Tokens remaining' : '剩余 Token'} <b>{m.tokens ? format(left) : unlimited}</b>
           </span>
         )}
       </div>
       <small>
-        {en ? 'Model requests' : '模型请求'} {format(u.requests)} ·{' '}
-        {en ? 'Cost including holds' : '费用含占用'} {format(u.cost)}
-        {m ? ' / ' + (m.cost ? format(m.cost) : unlimited) : ''}
+        {en ? 'Model requests' : '模型请求'} {format(u.requests)} · {en ? 'Estimated cost' : '估算费用'}{' '}
+        {usd(u.cost, en)}
+        {(u.reserved > 0 || u.unknown > 0) &&
+          (en ? ' (includes reserved and unconfirmed usage)' : '（含预留和未确认用量）')}
         {m && (
           <>
-            {' '}
-            · {format(m.rate)} {en ? 'units per million tokens' : '配置单位 / 百万 Token'}
+            {' · '}
+            {en ? 'Cost limit' : '费用上限'} {m.cost ? usd(m.cost, en) : unlimited}
+            {' · '}
+            {en ? 'Rate' : '费率'} {usd(m.rate, en)} {en ? 'per million tokens' : '/ 百万 Token'}
           </>
         )}
       </small>
       {!!u.unknown && (
         <p className="warning">
           {en
-            ? 'Unknown usage stays reserved. Inspect before retrying.'
-            : '未知用量仍占额度，请按原请求核查。'}
+            ? 'Unconfirmed usage still counts toward any limits. Check the original request before retrying.'
+            : '未确认用量仍计入合计。重试前请核对原请求。'}
         </p>
       )}
     </section>

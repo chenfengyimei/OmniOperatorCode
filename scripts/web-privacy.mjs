@@ -204,10 +204,22 @@ try {
     .filter({ hasText: kit ? '审批中心' : '待我处理' })
     .first();
   if (!kit) {
+    const checkAmounts = async () => {
+      const summary = await tab
+        .locator('.model-scope:visible')
+        .filter({ hasText: 'https://opencode.ai' })
+        .textContent();
+      assert.match(summary, /费用上限 \$0\.1\b/);
+      assert.match(summary, /\$0\.000004 \/ 百万 Token/);
+      assert.doesNotMatch(summary, /配置单位/);
+    };
+    await checkAmounts();
     await btn('工作台').click();
     await inboxTab.click();
     await tab.locator('.model-scope code').filter({ hasText: 'https://opencode.ai' }).waitFor();
     await tab.locator('pre').filter({ hasText: secret }).waitFor();
+    await checkAmounts();
+    checks.push('approval-and-inbox-usd-micro-precision');
   }
   await btn('拒绝').click();
   await btn('拒绝', tab.getByRole('dialog')).click();

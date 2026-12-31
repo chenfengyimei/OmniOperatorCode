@@ -887,6 +887,14 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     assert.match(await approval.textContent(), /rain\.txt.*10 行非空文本/s);
     assert.match(await approval.textContent(), /额外调用一次模型/);
     await capture('01-approval');
+    const scopeToggle = approval.locator('details summary').first();
+    await scopeToggle.click();
+    const ledger = approval.locator('.model-scope');
+    await ledger.waitFor();
+    assert.match(await ledger.textContent(), /剩余 Token 不限/);
+    assert.match(await ledger.textContent(), /费用上限 不限 · 费率 \$1 \/ 百万 Token/);
+    assert.equal(await ledger.locator('progress').count(), 0);
+    await scopeToggle.click();
     await checkMessage(turn, text, '01-message');
     const thread = await call({ action: 'thread', session: submitted.session, after: 0, watermark: 0 });
     assert.equal(
@@ -1568,6 +1576,9 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await button('预算中心', budgetSettings.locator('.settings-nav')).click();
     const workerLimit = budgetSettings.locator('input[name=workers]');
     assert.equal(await workerLimit.inputValue(), '5');
+    assert.equal(await budgetSettings.locator('input[name=tokens]').inputValue(), '0');
+    assert.equal(await budgetSettings.locator('input[name=cost]').inputValue(), '0');
+    assert.deepEqual(await budgetSettings.locator('.budget-balances b').allTextContents(), ['不限', '不限']);
     await workerLimit.fill('1');
     await button('保存调度预算', budgetSettings).click();
     await budgetSettings.getByText('已保存调度预算').waitFor();
