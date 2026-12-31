@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
+import { trialBuild } from './web-trial-build.mjs';
 
 for (const name of [
   'OPENCODE_GO_API_KEY',
@@ -30,6 +31,7 @@ const { startDaemon } = await pkg('product-daemon'),
   { connect } = await pkg('product-sdk'),
   { startWeb } = await pkg('web-gateway');
 const assets = join(base, kit ? 'omnicode' : 'cli', 'dist/web');
+const { manifest, archived } = trialBuild(assets, kit);
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'oc-focus-')));
 const root = join(dir, 'state'),
   source = join(dir, '演示项目');
@@ -151,7 +153,7 @@ try {
     assert.equal(await page.getByTestId('pairing').textContent(), code);
     web.allow(code, audit ? 'chat' : 'read');
     await page.locator('.top').waitFor();
-    if (!kit) {
+    if (!archived) {
       if (width === 320) await activate('.toggle');
       await activate('.rail .new');
       await page.locator('.conversation-view').waitFor();
@@ -231,6 +233,7 @@ try {
     web.revoke();
   }
   assert.deepEqual(errors, []);
+  assert.equal((await (await fetch(web.origin + '/info')).json()).build, manifest.build);
   if (audit) {
     assert.equal((await client.call('usage.get', { project: p.id })).requests, 0);
     assert.deepEqual(await p.conversations.list(), []);
@@ -238,10 +241,11 @@ try {
   console.log(
     JSON.stringify({
       platform: process.platform + '-' + process.arch,
-      build: (await (await fetch(web.origin + '/info')).json()).build,
+      build: manifest.build,
+      packaged: !!kit,
       version: browser.version(),
       ...(moz && { channel: 'moz-firefox' }),
-      ...(frames && { frames, observe, packaged: !!kit }),
+      ...(frames && { frames, observe }),
       engine,
       viewports,
       checks,

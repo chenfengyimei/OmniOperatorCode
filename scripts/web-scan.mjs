@@ -2,20 +2,12 @@
 // product host records real scan intents and controls every index update.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import {
-  linkSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
+import { trialBuild } from './web-trial-build.mjs';
 
 for (const k of [
   'OPENCODE_GO_API_KEY',
@@ -33,6 +25,7 @@ const { startDaemon } = await pkg('product-daemon'),
   { connect } = await pkg('product-sdk'),
   { startWeb } = await pkg('web-gateway');
 const assets = join(base, kit ? 'omnicode' : 'cli', 'dist/web');
+const { manifest, archived } = trialBuild(assets, kit);
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wb-scan-')));
 const root = join(dir, 'state'),
   path = join(dir, 'project'),
@@ -130,7 +123,7 @@ try {
     assert(await tab.locator('.files aside header button').isDisabled());
     const receipt = tab.locator('.files aside [data-intent]');
     assert.equal(
-      kit && !(await receipt.count())
+      archived && !(await receipt.count())
         ? await tab.locator('.files aside code').textContent()
         : await receipt.getAttribute('data-intent'),
       scans.at(-1),
@@ -151,14 +144,14 @@ try {
   await pin.waitFor();
   assert.equal(await pin.textContent(), code);
   web.allow(code, 'chat');
-  if (kit) await click('项目源码');
+  if (archived) await click('项目源码');
   else await tab.getByRole('button', { name: /^浏览项目源码/ }).click();
   await click('扫描');
   await pending();
-  if (!kit) await click('工作台');
+  if (!archived) await click('工作台');
   await click('核查与恢复');
-  if (!kit) await click('工作台');
-  if (kit) await click('项目源码');
+  if (!archived) await click('工作台');
+  if (archived) await click('项目源码');
   else await tab.getByRole('button', { name: /^浏览项目源码/ }).click();
   await pending();
   for (let i = 0; i < 3; i++) {
@@ -243,7 +236,8 @@ try {
       platform: process.platform + '-' + process.arch,
       engine,
       browser: browser.version(),
-      build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
+      packaged: !!kit,
+      build: manifest.build,
       checks,
       attempts: scans.length,
       lookups: lookups.length,

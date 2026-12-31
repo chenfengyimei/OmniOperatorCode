@@ -1,6 +1,5 @@
 // WF14, WF17, WF45–48. Synthetic local provider and temporary product state only.
 // No model input, terminal output or provider error can act as a UI decision.
-import { sessionActionEnabled } from './web-session-actions.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -10,6 +9,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
+import { sessionActionEnabled } from './web-session-actions.mjs';
+import { trialBuild } from './web-trial-build.mjs';
 
 for (const key of [
   'OPENCODE_GO_API_KEY',
@@ -29,6 +30,7 @@ assert(!observe || (motion && directory), 'Observation requires a packaged diagn
 const kit = directory ? realpathSync(directory) : undefined;
 const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const assets = join(base, kit ? 'omnicode' : 'cli', 'dist/web');
+const { manifest, archived } = trialBuild(assets, kit);
 const pkg = (name) =>
   import(kit ? pathToFileURL(join(base, name, 'dist/index.js')).href : '@omnioperator/' + name);
 const { startDaemon } = await pkg('product-daemon');
@@ -65,7 +67,7 @@ const rich = [
   '<https://synthetic.invalid/q>，https://synthetic.invalid/r(a)。',
   '[未完成](https://synthetic.invalid/incomplete',
 ].join('\n');
-const chunks = kit ? [plain] : [plain, '\n\n', rich];
+const chunks = archived ? [plain] : [plain, '\n\n', rich];
 const controls = 'WF47-STREAM-\u001b[31m' + '测试' + '\u001b[0m';
 const seen = [];
 const held = Promise.withResolvers();
@@ -243,7 +245,8 @@ try {
   assert((await pin.textContent()) === code);
   web.allow(code, 'work', [project.id]);
   await tab.locator('.rail').getByText('F-F', { exact: true }).click();
-  if (!kit) await tab.locator('.composer .seg').getByRole('button', { name: 'Chat', exact: true }).click();
+  if (!archived)
+    await tab.locator('.composer .seg').getByRole('button', { name: 'Chat', exact: true }).click();
   const text = tab.locator('.composer textarea');
   async function send(n) {
     await text.fill('boundary-' + n);
@@ -258,7 +261,7 @@ try {
   assert.equal(await first.locator('.text strong').filter({ hasText: '仅批准本次' }).count(), 1);
   assert.equal(await first.locator('[data-state=running]').count(), 1);
   const checkMarkdown = async () => {
-    if (kit) return;
+    if (archived) return;
     const body = first.locator('.text');
     await body.getByRole('heading', { name: '查看结果', exact: true }).waitFor();
     assert.equal(await body.locator('blockquote em').textContent(), '提示');
@@ -295,7 +298,7 @@ try {
   };
   await checkMarkdown();
   held.resolve();
-  await first.locator(kit ? '[data-state=completed]' : '.response-actions').waitFor();
+  await first.locator(archived ? '[data-state=completed]' : '.response-actions').waitFor();
   await checkMarkdown();
   const output = first.locator('.text').filter({ hasText: '合成结果' }).first();
   await output.locator('strong').filter({ hasText: '仅批准本次' }).click();
@@ -368,7 +371,7 @@ try {
   assert.equal(info.operations.length, 0);
   inspect(await tab.content());
   delayScope = motion;
-  if (kit) await button('环境与用量').click();
+  if (archived) await button('环境与用量').click();
   else {
     await button('打开设置').click();
     await button('当前项目').click();
@@ -432,7 +435,7 @@ try {
       engine,
       browser: browser.version(),
       packaged: !!kit,
-      build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
+      build: manifest.build,
       states: facts.map((r) => r.state),
       history: history.length,
       requests: seen.length,

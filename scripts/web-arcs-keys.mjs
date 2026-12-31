@@ -2,12 +2,13 @@
 // each attempted registration with the actual project host via the SDK.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
 import { keyboardSteps } from './web-key-driver.mjs';
+import { trialBuild } from './web-trial-build.mjs';
 
 for (const name of [
   'OPENCODE_GO_API_KEY',
@@ -30,6 +31,7 @@ const { connect } = await pkg('product-sdk');
 const { workbench } = await pkg('product-sdk', 'workbench-v1');
 const { startWeb } = await pkg('web-gateway');
 const assets = join(base, kit ? 'omnicode' : 'cli', 'dist/web');
+const { manifest, archived } = trialBuild(assets, kit);
 const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
 const browser = await { chromium, firefox, webkit }[engine].launch({
   headless: true,
@@ -45,7 +47,7 @@ try {
       engine,
       browser: browser.version(),
       packaged: !!kit,
-      build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
+      build: manifest.build,
       results,
       externalModel: false,
     }),
@@ -174,23 +176,23 @@ async function journey(width, en) {
     web.allow(code, 'collab', [project.id]);
     await page.locator('.shell main:not([inert])').waitFor();
     async function navigate(name) {
-      if (!kit && name !== collab) {
+      if (!archived && name !== collab) {
         await press(page.locator('.wb-sub').getByRole('button', { name, exact: true }), 'navigate', true);
         await heading.waitFor();
         return;
       }
       // Both the menu and the desktop rail precede the current page.
       // Do not require Tab to wrap through the browser's own controls.
-      if (kit && width === 320) await press(button('Menu'), 'menu', true);
+      if (archived && width === 320) await press(button('Menu'), 'menu', true);
       await press(
-        page.locator(kit ? '.links' : '.wb-utilities').getByRole('button', { name, exact: true }),
+        page.locator(archived ? '.links' : '.wb-utilities').getByRole('button', { name, exact: true }),
         'navigate',
         width !== 320,
       );
-      if (!kit) await press(button(en ? 'Advanced collaboration settings' : '高级协作设置'), 'advanced');
+      if (!archived) await press(button(en ? 'Advanced collaboration settings' : '高级协作设置'), 'advanced');
       await heading.waitFor();
     }
-    const collab = en ? 'Collaboration' : kit ? 'ARCS 协作' : '协作';
+    const collab = en ? 'Collaboration' : archived ? 'ARCS 协作' : '协作';
     await navigate(collab);
     const subject = ui.getByRole('button', { name: en ? 'subject' : '登记主体', exact: true });
     await press(subject, 'subject');
@@ -210,7 +212,7 @@ async function journey(width, en) {
       await check.waitFor();
       assert(await submit.isDisabled());
       const receipt = ui.locator('.warning [data-intent]');
-      if (kit && !(await receipt.count()))
+      if (archived && !(await receipt.count()))
         assert((await ui.locator('.warning code').textContent()).includes(attempts.at(-1)));
       else {
         assert.equal(await receipt.getAttribute('data-intent'), attempts.at(-1));
@@ -290,7 +292,7 @@ async function journey(width, en) {
     }
     assert.equal((await inspect()).state, 'accepted');
     await ui
-      .locator(kit ? 'aside .record :is(code,bdi)' : 'aside .record bdi')
+      .locator(archived ? 'aside .record :is(code,bdi)' : 'aside .record bdi')
       .filter({ hasText: /^first$/ })
       .waitFor();
     assert(!(await submit.isDisabled()));

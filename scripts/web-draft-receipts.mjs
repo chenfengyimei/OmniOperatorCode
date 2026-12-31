@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
 import { sessionAction } from './web-session-actions.mjs';
+import { trialBuild } from './web-trial-build.mjs';
 
 for (const name of [
   'OPENCODE_GO_API_KEY',
@@ -41,6 +42,7 @@ const { connect } = await pkg('product-sdk');
 const { workbench } = await pkg('product-sdk', 'workbench-v1');
 const { startWeb } = await pkg('web-gateway');
 const assets = join(base, kit ? 'omnicode' : 'cli', 'dist/web');
+const { manifest, archived: archivedBuild } = trialBuild(assets, kit);
 const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
 const cases = ['lost', 'newer-same', 'newer-different', 'late-save'];
 if (!observe)
@@ -89,7 +91,7 @@ try {
       engine,
       browser: browser.version(),
       packaged: !!kit,
-      build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
+      build: manifest.build,
       observe,
       results,
       passed,
@@ -340,9 +342,10 @@ async function journey(scenario) {
     web.allow(code, 'chat', [project.id]);
     const initial = await response('draft', () => button(title).click());
     assert.equal(initial.revision, 0);
-    // The source workbench defaults to Super. This fixture grants Chat
+    // The current workbench defaults to Super. This fixture grants Chat
     // only and intentionally has no project execution environment.
-    if (!kit) await page.locator('.composer .seg').getByRole('button', { name: 'Chat', exact: true }).click();
+    if (!archivedBuild)
+      await page.locator('.composer .seg').getByRole('button', { name: 'Chat', exact: true }).click();
     stage = 'save';
     await input.fill(sent);
     if (late) {

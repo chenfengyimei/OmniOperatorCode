@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { trialBuild } from './web-trial-build.mjs';
 
 for (const key of [
   'OPENCODE_GO_API_KEY',
@@ -47,6 +48,7 @@ const pkg = (name) =>
 const { startDaemon } = await pkg('product-daemon'),
   { connect } = await pkg('product-sdk');
 const cli = join(base, kit ? 'omnicode' : 'cli', 'dist/index.js');
+const { manifest, archived } = trialBuild(join(base, kit ? 'omnicode' : 'cli', 'dist/web'), kit);
 // This fixture exercises the manual approver, including older kits which
 // predate the explicit switch. Never ask the default launcher to open a UI.
 const manual = !kit || existsSync(join(base, 'web-gateway/dist/desktop.js')) ? ['--no-open'] : [];
@@ -232,6 +234,10 @@ async function checkBrowserRevocation(terminal, origin, project, pages, attempt)
   });
   const errors = [];
   let dropped = 0;
+  async function openProjectSettings(page) {
+    await page.getByRole('button', { name: '打开设置', exact: true }).press('Enter');
+    await page.getByRole('button', { name: '当前项目', exact: true }).press('Enter');
+  }
   async function open(width) {
     const connections = new Set();
     const page = await browser.newPage({
@@ -270,11 +276,8 @@ async function checkBrowserRevocation(terminal, origin, project, pages, attempt)
     await terminal.command('allow ' + code + ' read ' + project, /授权完成/);
     const button = (name) => page.getByRole('button', { name, exact: true });
     if (width === 320) await button('Menu').press('Enter');
-    if (kit) await button('环境与用量').press('Enter');
-    else {
-      await button('打开设置').press('Enter');
-      await button('当前项目').press('Enter');
-    }
+    if (archived) await button('环境与用量').press('Enter');
+    else await openProjectSettings(page);
     const detail = page.locator('.connection-summary[data-scope=read]');
     await detail.waitFor();
     assert.equal(connections.size, 1);
@@ -293,14 +296,22 @@ async function checkBrowserRevocation(terminal, origin, project, pages, attempt)
     await attempt('lost-lock-id', 'revoke ' + leaving.connection, leaving, true);
     await active.page.bringToFront();
     await attempt('active-code', 'revoke ' + active.code, active, false);
-    const snapshot = active.page.waitForResponse((r) => {
-      if (r.request().method() !== 'POST') return false;
-      const packet = r.request().postDataJSON();
-      return packet.connection === active.connection && packet.body.action === 'snapshot';
-    });
-    await active.page.getByRole('button', { name: 'Refresh', exact: true }).press('Enter');
-    assert((await (await snapshot).json()).ok === true);
-    assert(await active.detail.isVisible());
+    // The page toolbar is inert while the current settings dialog is open.
+    if (!archived) {
+      await active.page.getByRole('button', { name: '关闭设置', exact: true }).press('Enter');
+      await active.detail.waitFor({ state: 'hidden' });
+    }
+    const [snapshot] = await Promise.all([
+      active.page.waitForResponse((r) => {
+        if (r.request().method() !== 'POST') return false;
+        const packet = r.request().postDataJSON();
+        return packet.connection === active.connection && packet.body.action === 'snapshot';
+      }),
+      active.page.getByRole('button', { name: 'Refresh', exact: true }).press('Enter'),
+    ]);
+    assert.equal((await snapshot.json()).ok, true);
+    if (!archived) await openProjectSettings(active.page);
+    await active.detail.waitFor();
     await attempt('active-id', 'revoke ' + active.connection, active, true);
     await active.page.getByRole('heading', { name: '连接已锁定', exact: true }).waitFor();
     assert.equal(await active.page.locator('.rail, main, dialog[open]').count(), 0);
@@ -437,13 +448,14 @@ try {
   const next = run('start', '--project', source);
   // A wrapper may close the pipe before registration finishes. A gateway
   // launched with no controlling terminal still responds to status and stop.
-  if (!kit) next.child.stdin.end();
+  if (!archived) next.child.stdin.end();
   await until(() => next.log.includes('Web · http'), 'start after stale entry');
   const updated = JSON.parse(readFileSync(entry));
   assert.notEqual(updated.origin, origin);
   assert.notEqual(updated.instance, instance);
   assert.equal(await control('status'), updated.origin);
   const current = await pretend(updated.origin);
+  assert.equal(current.meta.build, manifest.build);
   assert.equal((await current.send({ action: 'claim' }, 409, { instance })).error, 'VERSION');
   assert.equal(await control('stop'), 'Web · stopped');
   assert.equal(await next.closed, 0, next.error);
@@ -455,6 +467,7 @@ try {
     JSON.stringify({
       platform: process.platform + '-' + process.arch,
       build: current.meta.build,
+      packaged: !!kit,
       writers: 1,
       decoyRequests: hits,
       revocation,

@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
+import { trialBuild } from './web-trial-build.mjs';
 
 for (const key of [
   'OPENCODE_GO_API_KEY',
@@ -46,6 +47,7 @@ const prefix = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('inte
 const pkg = (name) =>
   import(kit ? pathToFileURL(join(prefix, name, 'dist/index.js')).href : '@omnioperator/' + name);
 const assets = join(prefix, kit ? 'omnicode' : 'cli', 'dist/web');
+const { manifest, archived } = trialBuild(assets, kit);
 const { startDaemon } = await pkg('product-daemon'),
   { startWeb } = await pkg('web-gateway'),
   { connect } = await pkg('product-sdk');
@@ -154,14 +156,14 @@ try {
   await tab.locator('.composer button:enabled').filter({ hasText: '保存草稿' }).waitFor();
   const text = tab.locator('.composer textarea');
   await btn(/^(?:Chat|规划)$/, tab.locator('.composer .seg')).click();
-  const long = '长文'.repeat(kit ? 4000 : 16384) + '🌲末';
+  const long = '长文'.repeat(archived ? 4000 : 16384) + '🌲末';
   await text.fill(long);
   assert.equal(await text.inputValue(), long);
   await text.press('Enter');
   await tab.getByText(/请缩短/).waitFor();
   assert((await btn('发送').isDisabled()) && (await btn('保存草稿').isDisabled()));
   assert.equal(sent, 0);
-  if (kit) {
+  if (archived) {
     const overBytes = '字'.repeat(5461) + 'ab';
     await text.fill(overBytes);
     await text.press('Enter');
@@ -190,20 +192,20 @@ try {
   }
   const secret = 'Synthetic-example-not-for-export';
   await text.fill(secret);
-  if (kit) await tab.locator('.outbound summary').click();
+  if (archived) await tab.locator('.outbound summary').click();
   else await tab.locator('.context-meter .window-trigger').focus();
-  await tab.getByText(kit ? /最近至多 12 轮/ : /上下文用量/).waitFor();
+  await tab.getByText(archived ? /最近至多 12 轮/ : /上下文用量/).waitFor();
   await btn(/^(?:Chat|规划)$/, tab.locator('.composer .seg')).click();
   await btn('发送').click();
-  if (kit) await btn('查看审批范围').click();
+  if (archived) await btn('查看审批范围').click();
   else await tab.locator('.turn-approval details summary').click();
   await tab.locator('.model-scope code').filter({ hasText: 'https://opencode.ai' }).waitFor();
   await tab.locator('pre').filter({ hasText: secret }).waitFor();
   const inboxTab = tab
-    .locator(kit ? '.rail button' : '.wb-metrics button')
-    .filter({ hasText: kit ? '审批中心' : '待我处理' })
+    .locator(archived ? '.rail button' : '.wb-metrics button')
+    .filter({ hasText: archived ? '审批中心' : '待我处理' })
     .first();
-  if (!kit) {
+  if (!archived) {
     const checkAmounts = async () => {
       const summary = await tab
         .locator('.model-scope:visible')
@@ -223,10 +225,10 @@ try {
   }
   await btn('拒绝').click();
   await btn('拒绝', tab.getByRole('dialog')).click();
-  await tab.getByText(kit ? '暂无待审批操作' : '当前没有需要你处理的操作。', { exact: true }).waitFor();
+  await tab.getByText(archived ? '暂无待审批操作' : '当前没有需要你处理的操作。', { exact: true }).waitFor();
   assert.equal((await p.approvals()).length, 0);
   checks.push('prompt+origin+disclosure-rejected');
-  if (kit) await btn('环境与用量').click();
+  if (archived) await btn('环境与用量').click();
   else {
     await btn('打开设置').click();
     await btn('当前项目').click();
@@ -294,7 +296,7 @@ try {
     assert(!json.includes(s));
   await download.delete();
   checks.push('local-download-exact-preview+allowlisted-counters-only');
-  if (!kit) {
+  if (!archived) {
     await btn('关闭设置').click();
     await btn('工作台').click();
   }
@@ -307,7 +309,7 @@ try {
   const [a] = await p.approvals();
   // Wait for the independent native submission to reach the current page
   // before opening its dialog. The view may be showing an earlier snapshot.
-  await (kit ? inboxTab.locator('.badge') : tab.locator('.rail .links .badge'))
+  await (archived ? inboxTab.locator('.badge') : tab.locator('.rail .links .badge'))
     .filter({ hasText: /^1$/ })
     .waitFor();
   // Move only the wall clock, before loading the approval. Advancing the
@@ -333,7 +335,7 @@ try {
       platform: process.platform + '-' + process.arch,
       engine,
       browser: browser.version(),
-      build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
+      build: manifest.build,
       packaged: !!kit,
       checks,
       modelRequests: u.requests,

@@ -2,13 +2,14 @@
 // trusted side prepares the test project, grants access and checks outcomes.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
 import { keyboardSteps } from './web-key-driver.mjs';
+import { trialBuild } from './web-trial-build.mjs';
 
 for (const name of [
   'OPENCODE_GO_API_KEY',
@@ -41,6 +42,7 @@ const { connect } = await pkg('product-sdk');
 const { workbench } = await pkg('product-sdk', 'workbench-v1');
 const { startWeb } = await pkg('web-gateway');
 const assets = join(base, kit ? 'omnicode' : 'cli', 'dist/web');
+const { manifest, archived } = trialBuild(assets, kit);
 const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
 if (moz)
   assert(engine === 'firefox' && process.env.OMNI_WEB_EXECUTABLE, 'Select the verified Firefox executable');
@@ -68,9 +70,10 @@ try {
       platform: process.platform + '-' + process.arch,
       engine,
       browser: browser.version(),
-      ...(moz && { channel: 'moz-firefox', keysFrom: 'recent', packaged: !!kit }),
-      build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
-      ...(trial ? { observe, packaged: !!kit } : {}),
+      ...(moz && { channel: 'moz-firefox', keysFrom: 'recent' }),
+      build: manifest.build,
+      packaged: !!kit,
+      ...(trial ? { observe } : {}),
       results,
       externalModel: false,
     }),
@@ -192,7 +195,7 @@ async function journey(width, height, en) {
       await button('中文').waitFor();
     }
     web.allow(code, 'chat', [project]);
-    if (!kit) {
+    if (!archived) {
       if (width === 320) {
         await reach('menu', button('Menu'));
         await key('Enter');
@@ -201,13 +204,15 @@ async function journey(width, height, en) {
       await key('Enter');
     }
     const editor = page.locator('.composer textarea');
-    const reference = kit
+    const reference = archived
       ? button(en ? 'Reference source' : '引用源码')
       : page.locator('.composer .context-trigger');
-    const completed = page.locator(kit ? '.turn .status[data-state=completed]' : '.turn .response-actions');
+    const completed = page.locator(
+      archived ? '.turn .status[data-state=completed]' : '.turn .response-actions',
+    );
     await reach('compose', editor);
     // This read-only quote journey uses a chat-only grant and no build environment.
-    if (!kit) {
+    if (!archived) {
       const chat = page.locator('.composer .seg').getByRole('button', { name: 'Chat', exact: true });
       await reach('chat mode', chat);
       await key('Enter');
@@ -389,7 +394,7 @@ async function journey(width, height, en) {
     assert(await selectedControl(editor));
     await reach('reference', reference);
     await key('Enter');
-    if (!kit) {
+    if (!archived) {
       await reach('source', page.getByRole('menuitem', { name: en ? /^Reference source/ : /^引用源码/ }));
       await key('Enter');
     }
@@ -415,8 +420,8 @@ async function journey(width, height, en) {
     assert.equal(await editor.inputValue(), text);
     assert.equal(received.length, 0);
     await key('Enter');
-    const clear = kit ? button(en ? 'Clear' : '清除') : page.locator('.session-trigger');
-    const readyToReview = kit
+    const clear = archived ? button(en ? 'Clear' : '清除') : page.locator('.session-trigger');
+    const readyToReview = archived
       ? clear.and(page.locator(':enabled'))
       : page.locator('.composer[data-draft-ready=true]');
     let stream;
@@ -427,7 +432,7 @@ async function journey(width, height, en) {
       // stream open while waiting for the control to enter the tab order.
       const initiallyDisabled = await clear.isDisabled();
       await readyToReview.waitFor();
-      await reach('clear during stream', clear, !kit);
+      await reach('clear during stream', clear, !archived);
       assert(await running.isVisible());
       const read = () =>
         clear.evaluate((el) => {
@@ -465,7 +470,7 @@ async function journey(width, height, en) {
       assert(after.visible, 'Streaming pushed a focused action out of view');
       // The menu trigger is pinned in the header, so a focused trigger can
       // follow the reply all the way down without requiring a jump button.
-      if (kit || after.remaining >= 72) await page.locator('.latest').waitFor();
+      if (archived || after.remaining >= 72) await page.locator('.latest').waitFor();
       else assert(after.scroll > 0);
     } else {
       await page.locator('.turn').getByText(answer, { exact: true }).waitFor();
@@ -473,8 +478,8 @@ async function journey(width, height, en) {
     }
     const disabledAtCompletion = await clear.isDisabled();
     await readyToReview.waitFor();
-    await reach(kit ? 'clear' : 'actions', clear, !kit && !stream);
-    if (!kit) {
+    await reach(archived ? 'clear' : 'actions', clear, !archived && !stream);
+    if (!archived) {
       await key('ArrowDown');
       await key('End');
       await reach('clear', page.getByRole('menuitem', { name: en ? 'Clear' : '清除', exact: true }));
@@ -488,7 +493,7 @@ async function journey(width, height, en) {
     if (stream) {
       await reach('after cancel', clear);
       // Tabbing to the last turn can itself reach the bottom and hide Latest.
-      await reach('timeline', page.locator(kit ? '.turn .timeline summary' : '.turn .history-trigger'));
+      await reach('timeline', page.locator(archived ? '.turn .timeline summary' : '.turn .history-trigger'));
       const gap = await page
         .locator('.scroll')
         .evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
