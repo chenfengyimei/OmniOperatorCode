@@ -4,7 +4,7 @@ import type { Journal } from '@omnioperator/product-store';
 import type { MainQueryToolName } from './agent-capabilities.js';
 import { buildReviewRequiresInspection } from './build-recovery.js';
 import { pendingBudget } from './dispatch-budget.js';
-import type { FitsPage } from './external-event-page.js';
+import type { FitsPage } from './external-page.js';
 import { externalQuery } from './external-query.js';
 import type { ExternalAccess } from './external-records.js';
 import { sessionFamily } from './session-mode.js';

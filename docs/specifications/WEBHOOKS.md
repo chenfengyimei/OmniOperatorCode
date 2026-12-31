@@ -29,6 +29,12 @@ OWA 已具备 Super Agent 所需的核心链路。目标和约束进入 OWA，Ma
 
 在 `list_external_events` 中查的是当时的实际投递。筛选使用 WB 1.50 的 `externalEvents.filter`。时间 `since` 是含起点的 Unix 毫秒数。`state` 为整次投递结果，`progress` 为处理请求的运行状态。指定接收者后只匹配同一目标的进度。Worker 只能查看授权内实际投给自己的消息及结果。没有订阅的历史仍可由 Main 用 `state=received` 检索。先前批准的状态不会被后来的运行覆盖。指定进度时，`unknownProgress` 计入本次扫描中因缺少运行状态而未能判定的事件数，不代表执行失败。
 
+### 信息源详情分页
+
+需要名称、状态、标识与订阅人数时，优先单独调用 `list_external_sources` 并传 `summary=true`。摘要含来源 ID、名称、修订、类别、适配器、状态、可见订阅数 `subscriptionCount` 和当前会话是否订阅 `mine`。摘要不返回订阅者 ID、任务正文或网址。用完整来源 ID 作为 `source`，省略 `summary` 即可查询详情。两种列表均先筛选后分页，传入相同条件和 `offset=next` 读取下一页。只要 `next` 非空就还有匹配项。本轮管理操作改变目录后，重新从首条查询。
+
+单个来源超过窗口时，保留 ID、名称、修订、适配器、状态和可见订阅数。将 `more` 中每一项原样传回同一工具，分别读取订阅名单和配置。订阅按完整记录返回。配置按 Unicode 码点分段，将同一来源的 `metadataJSON` 按 `start` 顺序拼接后解析。每一部分单独跟随其后续 `more`。不要把详情的 `cursor` 与列表偏移或摘要模式混用。授权失效或本轮可见记录变化后旧位置失效。
+
 ### 事件详情分页
 
 单独调用 `list_external_events` 时，工具按模型窗口调整本页大小。列表的 `next` 是下一条未读记录的位置，沿用原筛选条件作为 `offset` 继续查询。正文的 `nextContent` 是本条事件内的 Unicode 码点位置，与原 `sequence` 一起作为 `start` 续读。正文分页结束时仍要区分传输结束与来源已截断。

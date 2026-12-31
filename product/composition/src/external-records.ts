@@ -1,5 +1,6 @@
-import type { EventPart, FitsPage } from './external-event-page.js';
 import type { ExternalHistory, ExternalRegistry, WebCommand } from '@omnioperator/wb-contracts';
+import type { EventPart } from './external-event-page.js';
+import type { FitsPage } from './external-page.js';
 export type Save = Extract<WebCommand, { action: 'externalSourceSave' }>;
 export type ExternalWrite = Extract<
   WebCommand,

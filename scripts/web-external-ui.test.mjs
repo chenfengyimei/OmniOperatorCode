@@ -40,6 +40,18 @@ const longAnswer = '已读完这条反馈。最后一条建议是增加短信登
 let longCalls = 0,
   savedText = '';
 let archiveRequests = 0;
+const overviewQuestion = '列出说明含目录核对的信息源，只看订阅状态。';
+const overviewResult = '反馈站点 140、141、142、143、144 均无人订阅。';
+const overviewIDs = new Set();
+let overviewCalls = 0;
+const directoryQuestion = '请逐一读完这五个信息源的完整说明，再检查订阅状态。';
+const directoryResult = '已核对反馈站点 140 至 144，共 5 个信息源，目前都没有订阅会话。';
+const description = '目录核对 ' + '查看新反馈。'.repeat(82);
+const sourceFilter = { query: '目录核对', subscription: 'none' };
+const seenSources = new Set();
+let sourceCalls = 0,
+  sourceText = '',
+  nextSource;
 const model = createServer(async (req, res) => {
   let raw = '';
   for await (const chunk of req) raw += chunk;
@@ -49,6 +61,7 @@ const model = createServer(async (req, res) => {
   try {
     const steps = payload.messages.filter((m) => m.role === 'tool').map((m) => JSON.parse(m.content));
     const assignment = delegatedResponse(payload, steps, tool);
+    const latestUser = payload.messages.findLast((m) => m.role === 'user')?.content;
     if (payload.messages[0].content.includes('read-only file snapshots')) {
       assert(!payload.tools);
       assert(raw.includes('+module.exports = 76;') && raw.includes('-module.exports = 12;'));
@@ -58,7 +71,69 @@ const model = createServer(async (req, res) => {
       assert(!payload.tools);
       delta = { content: '已收到新的合并请求。' };
     } else if (assignment) delta = assignment;
-    else if (raw.includes(readLongMessage)) {
+    else if (latestUser?.includes(overviewQuestion)) {
+      overviewCalls++;
+      assert(overviewCalls <= 5);
+      assert(payload.tools?.some((t) => t.function.name === 'list_external_sources'));
+      const latest = steps.at(-1);
+      if (latest) {
+        assert.equal(latest.total, 5);
+        assert(latest.records.length && !latest.omitted);
+        for (const row of latest.records) {
+          assert.equal(row.subscriptionCount, 0);
+          assert.equal(row.mine, false);
+          assert(/^反馈站点 14[0-4]$/.test(row.name));
+          assert(!row.description && !row.subscriptions && !row.task && !row.url);
+          assert(!overviewIDs.has(row.id));
+          overviewIDs.add(row.id);
+        }
+      }
+      if (latest?.next === null) {
+        assert.equal(overviewIDs.size, 5);
+        delta = { content: overviewResult };
+      } else {
+        const offset = latest?.next ?? 0;
+        assert.equal(offset, overviewIDs.size);
+        delta = tool('list_external_sources', { query: '目录核对', summary: true, offset }, overviewCalls);
+      }
+    } else if (latestUser?.includes(directoryQuestion)) {
+      sourceCalls++;
+      assert(sourceCalls <= 32);
+      assert(payload.tools?.some((t) => t.function.name === 'list_external_sources'));
+      const latest = steps.at(-1);
+      if (!latest) delta = tool('list_external_sources', sourceFilter, 0);
+      else {
+        assert(!latest.omitted && latest.records.length === 1);
+        const [row] = latest.records;
+        if (row.metadataJSON !== undefined) {
+          assert.equal(row.start, Array.from(sourceText).length);
+          sourceText += row.metadataJSON;
+        } else {
+          assert.equal(latest.total, 5);
+          assert.equal(row.subscriptionCount ?? row.subscriptions.length, 0);
+          assert(overviewIDs.has(row.id) && !seenSources.has(row.id));
+          seenSources.add(row.id);
+          nextSource = latest.next;
+          if (nextSource !== null) assert.equal(nextSource, seenSources.size);
+        }
+        if (row.more) {
+          assert.equal(row.more.length, 1);
+          delta = tool('list_external_sources', row.more[0], sourceCalls);
+        } else {
+          const source = sourceText ? JSON.parse(sourceText) : row;
+          assert.equal(source.id, row.id);
+          assert.equal(source.description, description);
+          assert(/^site-14[0-4]$/.test(source.provider));
+          sourceText = '';
+          if (nextSource !== null)
+            delta = tool('list_external_sources', { ...sourceFilter, offset: nextSource }, sourceCalls);
+          else {
+            assert.equal(seenSources.size, 5);
+            delta = { content: directoryResult };
+          }
+        }
+      }
+    } else if (raw.includes(readLongMessage)) {
       longCalls++;
       assert(longCalls < 32);
       assert(payload.tools?.some((t) => t.function.name === 'list_external_events'));
@@ -251,7 +326,10 @@ try {
     if (body.action === 'externalEvents' && body.after) olderPageReads++;
     if (
       body.action === 'submit' &&
-      (body.text.includes('查找存档里最早的留言') || body.text.includes(readLongMessage))
+      (body.text.includes('查找存档里最早的留言') ||
+        body.text.includes(readLongMessage) ||
+        body.text.includes(overviewQuestion) ||
+        body.text.includes(directoryQuestion))
     )
       historySubmits.push(body.binding.contextWindow);
     if (body.action === 'externalSourceSave' && !body.id) {
@@ -385,7 +463,7 @@ try {
       key: randomUUID(),
       source: 'site-' + i,
       name: '反馈站点 ' + i,
-      description: '客户支持',
+      description: i >= 140 && i <= 144 ? description : '客户支持',
       kind: i % 2 ? 'wecom' : 'website',
       adapter: 'custom',
       path: '/hooks/site-' + i,
@@ -511,6 +589,25 @@ try {
   assert.equal(after.usage.reserved, 0);
   assert.equal(after.usage.unknown, 0);
   await capture('events-full-message');
+  await page.locator('main .composer textarea').fill('/events ' + overviewQuestion);
+  await page.locator('main .composer .send').click();
+  await page.getByText(overviewResult, { exact: true }).first().waitFor();
+  const { usage: overviewUsage } = await call({ action: 'modelScope' });
+  assert.equal(overviewUsage.requests - after.usage.requests, overviewCalls);
+  assert.equal(overviewUsage.tokens - after.usage.tokens, overviewCalls * 80);
+  assert.equal(overviewUsage.reserved, 0);
+  assert.equal(overviewUsage.unknown, 0);
+  await page.locator('main .composer textarea').fill('/events ' + directoryQuestion);
+  await page.locator('main .composer .send').click();
+  await page.getByText(directoryResult, { exact: true }).first().waitFor();
+  assert.deepEqual(historySubmits, [8192, 8192, 8192, 8192]);
+  const { usage: sourceUsage } = await call({ action: 'modelScope' });
+  assert(sourceCalls > 5);
+  assert.equal(sourceUsage.requests - overviewUsage.requests, sourceCalls);
+  assert.equal(sourceUsage.tokens - overviewUsage.tokens, sourceCalls * 80);
+  assert.equal(sourceUsage.reserved, 0);
+  assert.equal(sourceUsage.unknown, 0);
+  await capture('events-source-pages');
   await call({
     action: 'externalSourceSave',
     key: randomUUID(),
@@ -606,7 +703,7 @@ try {
   assert.equal(await topic.count(), 0);
   await button('社区协作', events).click();
   assert.equal(await topic.inputValue(), '');
-  assert.equal(received.length, 11 + longCalls);
+  assert.equal(received.length, 11 + longCalls + overviewCalls + sourceCalls);
   await exerciseDelegation(page, call, button, capture);
   const { sha: local, baseSha } = reviewFixture(path);
   const session = (await call({ action: 'create', title: '订单仓库审查', key: randomUUID() })).id;
@@ -666,12 +763,16 @@ try {
   await answerView.waitFor();
   assert.equal(prTasks.length, 1);
   await exerciseApproval(page, call, button, capture);
-  assert.equal(received.length, 19 + longCalls);
+  assert.equal(received.length, 19 + longCalls + overviewCalls + sourceCalls);
   assert.deepEqual(errors, []);
   console.log(
     packaged ? 'Packaged desktop.' : 'Chromium.',
     'Read a long message in',
     longCalls,
+    'model requests. Queried 5 source summaries in',
+    overviewCalls,
+    'model requests. Read full configurations in',
+    sourceCalls,
     'model requests.',
     'External events: Super tools, subscription, dedicated Worker, inbox, chat, manual CRUD, reload, 8192 context archive search, repository events, narrow layout. Local SSE only.',
   );

@@ -76,9 +76,12 @@ function packPage(content: string, room: number, dropped: boolean) {
       const rows = page.records;
       if (Array.isArray(rows)) {
         let best = marker;
-        // A page has at most twelve rows. Preserve the original total and
-        // cursor, and say how many rows of this page are missing.
-        for (let n = 0; n < rows.length; n++) {
+        // A large directory may contain hundreds of records. Preserve its
+        // original cursor and report omissions only on the tool-free answer.
+        let low = 0,
+          high = rows.length - 1;
+        while (low <= high) {
+          const n = Math.floor((low + high) / 2);
           const candidate = JSON.stringify({
             ...page,
             ...prior,
@@ -86,8 +89,11 @@ function packPage(content: string, room: number, dropped: boolean) {
             omitted: rows.length - n,
             omissionReason,
           });
-          if (wireSize(candidate) > room || !validSize(candidate)) break;
-          best = candidate;
+          if (wireSize(candidate) > room || !validSize(candidate)) high = n - 1;
+          else {
+            best = candidate;
+            low = n + 1;
+          }
         }
         return best;
       }

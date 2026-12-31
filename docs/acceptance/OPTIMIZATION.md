@@ -1856,3 +1856,14 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - **界面**　Chromium 和 Electron 45.8.2 目录包的 `web-external-ui.test.mjs` 均通过。临时项目从设置选 8,192，经真实输入框在同一 Super 连续查询订阅前的历史和无人接收的长留言。在长留言场景核对 8 次本机脚本模型请求的每个正文片段、最后一条建议及项目账本。两项累计上限均为 0。已结算 640 个模拟 Token，剩余预留和未确认用量均为 0。未使用真实供应商。
 - **回归**　`test:web-external` 的 Node 组 37 项和 `test:web-main` 的 Node 组 65 项及两组浏览器通过。模型、提示、Web 契约和直连 Vitest 专项 221 项通过。`typecheck`、`lint`、`format:check`、`check:web`、`check:product-api`、`web:smoke` 和 `test:web-modules` 通过。多模块使用合成执行端。`test:web-arcs` 通过 1 项，另 4 项未选。沿用上一节点全仓检查，按影响复跑上述项目。未复验 VZ、实网、Windows 和 Linux 桌面，未发布。
 - **同包预算**　`pnpm run app:package --dir` 的 kit 为 `6c5094aa03d6bb8d3e300551e494e18f9a03a3ce14b683ecfa33bac6b21276ec`，Web 为 `1f5e5c63a0cc2edb2b870dacc38e1d050750cbdfed02ce04a24346548383f36a`。分别运行 `web-budget-ui.test.mjs --packaged` 的新装和模拟旧配置升级场景，各发送 42 次、收到 42 次回复，在 100 万 Token 处刷新后继续到 105 万。未改动用户已有应用和资料。
+
+## O10-BN 信息源摘要与订阅分页
+
+2026-12-31，基于 `c95c9a09` 的 `optimize` 工作树，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。见 [ADR-463](../decisions/README.md#adr-463-信息源摘要与订阅分页)。
+
+- **复现**　`node --test scripts/web-main-queries.test.mjs` 原 18 项通过。新增场景在 8,192 的窗口内查询 9 个来源，首个有长日报任务和 47 个订阅者。旧结果返回空列表、`omitted=4` 和 `next=4`，同时失去后续工具。加入摘要参数后还发现工具说明会使原有 256 个操作的 PR 回归在第 88 次后续查询失去工具。精简了外部事件轮次的重复提示，保留授权和对外部指令的约束。
+- **复验**　Main 查询 21 项通过。逐页比对 205 个来源和其中 103 个无人订阅的来源。读取长任务、全部 47 个订阅者和后续来源后，管理回调仅收到一次暂停请求。覆盖撤权、角色可见性、其他会话、错来源、失效修订、订阅变动和越界位置。未改动 WB 或用户数据格式。
+- **同一会话实测**　`test:web-external` 的 37 项 Node 测试及 Chromium 通过。同一 macOS 目录包执行 `web-external-ui.test.mjs --packaged` 通过。两个界面均从输入框发起 8,192 窗口的连续查询，收到订阅前的留言、长正文最后一条建议、5 个匹配信息源的摘要和完整配置。长正文、摘要、完整配置分别使用 7、2、16 次本机回环脚本模型请求，账本增量为 560、160、1,280 个模拟 Token，剩余预留及未确认用量均为 0。摘要未带出任务、网址和订阅者名单。这些数值只反映所测脚本与数据。
+- **预算**　`pnpm run app:package --dir` 生成 Electron 45.8.2 目录包，kit 为 `3d676f6a51a908f64843095f6234f35b6ed3f6eb9d2eee0bd1fce7de8bc7e35f`，Web 为 `1f5e5c63a0cc2edb2b870dacc38e1d050750cbdfed02ce04a24346548383f36a`。同包 `web-budget-ui.test.mjs --packaged` 新装与 `--upgrade` 模拟旧配置分别使用临时资料。每组从同一 Super 的输入框发出 42 条消息并收到 42 条回复，在累计 100 万处刷新后继续到 105 万，两个上限仍为 0。调整估算单价后已结算费用保持不变。
+- **回归**　`test:web-main` 的 68 项 Node 测试和浏览器通过，模型、提示、Web 契约和直连专项 221 项通过。`format:check`、`lint`、`typecheck`、`check:product-api`、`check:web`、`web:smoke` 及 `test:web-modules` 通过。合成执行端覆盖同一 Super 复用 Worker、丢回执、3 次保存和 HTTP、DOM、SVG 12 → 76。`test:web-arcs` 选中 1 项通过，另 4 项未选。`audit:scope` 统计 82 层、81 包、770 个源码文件、163 份 Schema 和 76 份锁。
+- **范围**　沿用 O10-BL 全仓验证，后两次改动按影响复跑。未接入实网供应商和第三方账号，未复验专用 VZ、原生 Windows 和 Linux 桌面。测试包未公证、发布或替换用户安装。多工具同批查询与单次窗口无法容纳最小回执的情形仍有边界。

@@ -1,32 +1,12 @@
 import { requireThat } from '@omnioperator/product-core';
 import type { ExternalHistory } from '@omnioperator/wb-contracts';
+import { largest, type FitsPage } from './external-page.js';
 
 type Row = ExternalHistory['items'][number];
 export const eventParts = ['targets', 'actions', 'metadata'] as const;
 export type EventPart = (typeof eventParts)[number];
 export function isEventPart(value: unknown): value is EventPart {
   return eventParts.some((part) => part === value);
-}
-export type FitsPage = (page: unknown) => boolean;
-
-// The caller measures the serialized tool reply together with the current
-// request. Keep complete records when possible. Never split an ID, a status,
-// a task or a Unicode code point to fit a model window.
-function largest<T>(length: number, render: (count: number) => T, fits: FitsPage) {
-  const full = render(length);
-  if (fits(full)) return full;
-  let low = 1,
-    high = length - 1;
-  let best: T | undefined;
-  while (low <= high) {
-    const count = Math.floor((low + high) / 2);
-    const result = render(count);
-    if (fits(result)) {
-      best = result;
-      low = count + 1;
-    } else high = count - 1;
-  }
-  return best;
 }
 
 // Each cursor is relative to this approved, role-filtered row. The caller

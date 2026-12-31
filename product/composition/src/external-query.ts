@@ -1,8 +1,10 @@
 import { requireThat } from '@omnioperator/product-core';
 import { externalEventFilter, externalSearchFields } from '@omnioperator/wb-contracts';
-import { eventParts, type FitsPage, isEventPart } from './external-event-page.js';
+import { eventParts, isEventPart } from './external-event-page.js';
 import { matchesEvent, matchesTargets, matchesTerms, searchTerms } from './external-history.js';
+import type { FitsPage } from './external-page.js';
 import { type ExternalAccess, sourceAdapters } from './external-records.js';
+import { sourcePage, sourceCursor } from './external-source-page.js';
 
 const { events, sourceState } = externalSearchFields();
 const shared = {
@@ -23,6 +25,8 @@ const sourceFields = {
   ...shared,
   adapter: { type: 'string', enum: sourceAdapters },
   state: sourceState,
+  cursor: sourceCursor,
+  summary: { type: 'boolean' },
   subscription: { type: 'string', enum: subscriptions },
 };
 
@@ -103,14 +107,19 @@ export function externalQuery(
       Object.keys(args).every((k) => Object.hasOwn(fields, k)),
     'DENIED',
   );
-  const page = (rows: ExternalAccess['events'] | ExternalAccess['sources']) => ({
+  if (name === 'list_external_sources') {
+    const { cursor, summary = false, ...filter } = args;
+    requireThat(typeof summary === 'boolean' && !(summary && cursor !== undefined), 'DENIED');
+    requireThat(cursor === undefined || (typeof filter['source'] === 'string' && offset === 0), 'DENIED');
+    return sourcePage(external, searchSources(external, filter), offset, cursor, summary, fits);
+  }
+  const page = (rows: ExternalAccess['events']) => ({
     session: external.session,
     records: rows.slice(offset, offset + 4),
     total: rows.length,
     next: offset + 4 < rows.length ? offset + 4 : null,
     olderEvents: external.older,
   });
-  if (name === 'list_external_sources') return page(searchSources(external, args));
   const { sequence, start, part, ...raw } = args;
   requireThat(
     (sequence === undefined ||

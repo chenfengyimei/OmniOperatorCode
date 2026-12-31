@@ -1,8 +1,9 @@
 import type { ProductProject, ProductRun } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
-import { eventRecord, type FitsPage } from './external-event-page.js';
+import { eventRecord } from './external-event-page.js';
 import { historicalRow, matchesEvent, matchesTargets, searchTerms } from './external-history.js';
+import type { FitsPage } from './external-page.js';
 import { receivedBy, type ExternalRecords, type EventSearch } from './external-records.js';
 
 // Only the immutable delivery chain up to the approved head is in scope.
