@@ -17,8 +17,10 @@ import { chromium } from 'playwright-core';
 import { launchDocument } from '../services/web/dist/desktop.js';
 import { delegatedResponse, exerciseApproval, exerciseDelegation } from './web-source-delegation.mjs';
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), 'web-events-')));
-const path = join(base, 'project'),
+const packaged = process.argv[2] === '--packaged';
+if (packaged) assert(process.argv[3]);
+const base = realpathSync(mkdtempSync(join(tmpdir(), packaged ? 'omni-app-events-' : 'web-events-')));
+const path = join(base, packaged ? 'workspace' : 'project'),
   root = join(base, 'state');
 const errors = [],
   received = [];
@@ -31,6 +33,7 @@ const answer = '已创建日报并订阅当前会话。';
 const feedback = '登录后页面没有刷新';
 const report = '今天收到一条留言，建议优先解决登录问题。';
 const summary = '已收到社区日报。';
+let archiveRequests = 0;
 const model = createServer(async (req, res) => {
   let raw = '';
   for await (const chunk of req) raw += chunk;
@@ -43,17 +46,25 @@ const model = createServer(async (req, res) => {
     if (assignment) delta = assignment;
     else if (raw.includes('查找存档里最早的留言')) {
       const filter = { query: '订阅之前  产品留言板', category: 'website', state: 'received', since: 0 };
-      assert(payload.tools.some((t) => t.function.name === 'list_external_events'));
-      if (!steps.length) delta = tool('list_external_events', filter, 0);
-      else if (steps.length === 1) {
+      archiveRequests++;
+      if (archiveRequests < 3) {
+        assert(payload.tools.some((t) => t.function.name === 'list_external_events'));
+        assert(payload.tools.every((t) => t.function.name.includes('_external_')));
+      }
+      if (archiveRequests === 1) delta = tool('list_external_events', filter, 0);
+      else if (archiveRequests === 2) {
+        assert.equal(steps.length, 1);
         assert.deepEqual(steps[0].records, []);
         assert(steps[0].next);
         delta = tool('list_external_events', { ...filter, offset: steps[0].next }, 1);
       } else {
-        assert.equal(steps.length, 2);
-        assert.equal(steps[1].records.length, 1);
-        assert.equal(steps[1].records[0].content, '订阅之前的留言');
-        assert.equal(steps[1].records[0].targets.length, 0);
+        assert.equal(archiveRequests, 3);
+        const latest = steps.at(-1);
+        if (steps.length === 1) assert.equal(latest.earlierBatchesOmitted, true);
+        else assert.equal(steps.length, 2);
+        assert.equal(latest.records.length, 1);
+        assert.equal(latest.records[0].content, '订阅之前的留言');
+        assert.equal(latest.records[0].targets.length, 0);
         delta = { content: '已找到订阅前的历史记录，触发时没有接收会话。' };
       }
     } else if (raw.includes('Recurring Worker assignment')) {
@@ -136,18 +147,27 @@ const model = createServer(async (req, res) => {
     res.write('data: ' + JSON.stringify(f) + '\n\n');
   res.end('data: [DONE]\n\n');
 });
-let daemon, web, browser, page;
+let daemon, web, browser, page, desktop;
 const capture = async (name) => {
   if (process.env.OMNI_WEB_SCREENSHOTS)
     await page.screenshot({ path: join(process.env.OMNI_WEB_SCREENSHOTS, name + '.png') });
 };
 try {
-  mkdirSync(path);
   model.listen(0, '127.0.0.1');
   await once(model, 'listening');
-  daemon = await startDaemon(root);
-  web = await startWeb({ root, assets: resolve('interfaces/cli/dist/web') });
-  const { id: project, trust } = await web.register(path, true);
+  let project, trust;
+  if (packaged) {
+    const { openModuleDesktop } = await import('./app-module-fixture.mjs');
+    mkdirSync(root, { mode: 0o700 });
+    desktop = await openModuleDesktop(root, process.argv[3], path);
+    ({ page, project, trust } = desktop);
+    await page.setViewportSize({ width: 1280, height: 830 });
+  } else {
+    mkdirSync(path);
+    daemon = await startDaemon(root);
+    web = await startWeb({ root, assets: resolve('interfaces/cli/dist/web') });
+    ({ id: project, trust } = await web.register(path, true));
+  }
   const { generation } = await workbench({ project, trust, generation: 0, body: { action: 'open' } }, root);
   const call = (body) => workbench({ project, trust, generation, body }, root);
   await call({
@@ -160,20 +180,23 @@ try {
     key: randomUUID(),
   });
   const start = join(root, 'launch.html');
-  const grant = web.prepareLaunch(project, () => rmSync(start, { force: true }));
-  writeFileSync(start, launchDocument(web.origin, grant.token), { flag: 'wx', mode: 0o600 });
-  browser = await chromium.launch();
-  page = await browser.newPage({
-    viewport: { width: 1280, height: 830 },
-    locale: 'zh-CN',
-    colorScheme: 'light',
-  });
+  if (!packaged) {
+    const grant = web.prepareLaunch(project, () => rmSync(start, { force: true }));
+    writeFileSync(start, launchDocument(web.origin, grant.token), { flag: 'wx', mode: 0o600 });
+    browser = await chromium.launch();
+    page = await browser.newPage({
+      viewport: { width: 1280, height: 830 },
+      locale: 'zh-CN',
+      colorScheme: 'light',
+    });
+  }
   page.on('pageerror', (e) => errors.push(e));
   page.setDefaultTimeout(12000);
   const button = (name, parent = page) => parent.getByRole('button', { name, exact: true });
   const events = page.getByTestId('external-events');
   const scrollTop = () => events.evaluate((el) => el.closest('.body').scrollTop);
   let olderPageReads = 0;
+  const historySubmits = [];
   let dropped,
     lookups = 0,
     creations = 0;
@@ -184,6 +207,8 @@ try {
       return route.abort();
     }
     if (body.action === 'externalEvents' && body.after) olderPageReads++;
+    if (body.action === 'submit' && body.text.includes('查找存档里最早的留言'))
+      historySubmits.push(body.binding.contextWindow);
     if (body.action === 'externalSourceSave' && !body.id) {
       creations++;
       dropped = body.key;
@@ -194,7 +219,8 @@ try {
     if (body.action === 'lookup' && dropped && body.intent === dropped) lookups++;
     return route.continue();
   });
-  await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
+  if (packaged) await page.reload();
+  else await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
   await page.locator('main .composer textarea').fill('创建一个社区日报信息源，订阅到当前会话。');
   await page.locator('main .composer .send').click();
   await page.getByText(answer, { exact: true }).first().waitFor();
@@ -397,10 +423,19 @@ try {
   assert.equal(lookups, 1);
   assert.equal(received.length, 8);
   await button('新建会话', page.locator('.rail')).first().click();
+  await page.locator('.model-picker-trigger').click();
+  await page.locator('.model-picker-settings').click();
+  const settings = page.locator('dialog.settings-dialog');
+  await settings.locator('[data-section="chat"]').click();
+  const custom = settings.getByLabel('自定义 Token 数');
+  await custom.fill('8192');
+  await custom.press('Enter');
+  await button('关闭设置').click();
   await page.locator('main .composer textarea').fill('/events 查找存档里最早的留言');
   await page.locator('main .composer .send').click();
   await page.getByText('已找到订阅前的历史记录，触发时没有接收会话。', { exact: true }).first().waitFor();
   await capture('events-archive-agent');
+  assert.deepEqual(historySubmits, [8192]);
   assert.equal(received.length, 11);
   await call({
     action: 'externalSourceSave',
@@ -503,7 +538,8 @@ try {
   assert.equal(received.length, 17);
   assert.deepEqual(errors, []);
   console.log(
-    'External events browser: Super tools, subscription, dedicated Worker, inbox, chat, manual CRUD, reload, repository events, narrow layout. Local SSE only.',
+    packaged ? 'Packaged desktop.' : 'Chromium.',
+    'External events: Super tools, subscription, dedicated Worker, inbox, chat, manual CRUD, reload, 8192 context archive search, repository events, narrow layout. Local SSE only.',
   );
 } catch (error) {
   if (page) {
@@ -513,6 +549,7 @@ try {
   throw error;
 } finally {
   await browser?.close();
+  await desktop?.close();
   await web?.close();
   await daemon?.close();
   model.close();

@@ -6,15 +6,10 @@ import { agentCapabilities, agentToolSurface, developmentProgramDescription } fr
 import type { EnvironmentSnapshot } from './environment.js';
 import { type ExternalAccess, eventArguments, InvalidExternalArguments } from './external-records.js';
 import { mainReportPrompt, markdownReply } from './harness-prompts.js';
-import {
-  type MainRecords,
-  offeredQueries,
-  queryEvent,
-  queryRecords,
-  type SuperRecords,
-} from './main-queries.js';
+import { type MainRecords, queryEvent, queryRecords, type SuperRecords } from './main-queries.js';
 
 import { fitQueryBatch, nextQueryBatch, queryReceipts, querySize } from './main-query-context.js';
+import type { queryCatalogues } from './main-query-tools.js';
 import { attachHistory, type PromptContext, PromptOverflow, promptParts } from './model-context.js';
 import { consultationFloor } from './turn-budget.js';
 
@@ -160,6 +155,7 @@ export function workerCapabilityContext({
 }
 
 type QueryAccess = {
+  catalogues: ReturnType<typeof queryCatalogues>;
   supers: Consultation['supers'];
   external: Consultation['external'];
   worker: boolean;
@@ -184,17 +180,29 @@ export async function queryDiscussion(
   // Fit each tool batch at the minimum useful reply size. Only spend
   // spare space on output after including its receipts and history.
   const ceiling = request.maxTokens;
-  request = { ...request, maxTokens: Math.min(consultationFloor, ceiling) };
+  const standard = Math.min(consultationFloor, ceiling);
+  // Most tool decisions are small. When the full profile cannot fit, keep
+  // the original input and receipts, sharing spare room with the response.
+  // A tool-free summary still uses the ordinary answer floor.
+  const choices = access.catalogues.map((tools, index) => ({
+    tools,
+    maxTokens: index === 0 ? standard : Math.min(standard, 768),
+  }));
+  let choice = 0;
   let available = true;
   let corrected = false;
   const reserve = (size: number) => access.reserve?.(size) ?? context.remaining();
   for (;;) {
-    const tools = available
-      ? offeredQueries(!!access.external, access.worker, !!access.manageExternal, !!access.delegate)
-      : [];
+    const profile = available && choices[choice];
+    const tools = profile ? profile.tools : [];
+    request = { ...request, maxTokens: profile ? profile.maxTokens : standard };
     const need = querySize({ ...request, tools });
     if (need > context.tuning.window || need > reserve(need)) {
       if (!available) throw Error('BUDGET');
+      if (choice + 1 < choices.length) {
+        choice++;
+        continue;
+      }
       available = false;
       continue;
     }
@@ -298,22 +306,28 @@ export async function queryDiscussion(
     // Try rolling past earlier reads before closing the tool lane. Refit the
     // same receipts against a smaller project balance, never replay a call.
     if (available) {
-      const fitNext = (room: number) =>
-        nextQueryBatch({ ...request, tools }, result.message, calls, contents, room);
-      let next = fitNext(context.tuning.window);
-      if (next) {
+      let next: ReturnType<typeof nextQueryBatch>;
+      for (; choice < choices.length; choice++) {
+        const candidate = choices[choice];
+        if (!candidate) continue;
+        const fitNext = (room: number) =>
+          nextQueryBatch({ ...request, ...candidate }, result.message, calls, contents, room);
+        next = fitNext(context.tuning.window);
+        if (!next) continue;
         const size = querySize(next);
         const balance = reserve(size);
         if (balance < size) next = fitNext(balance);
-        if (next) {
-          request = { ...next, tools: [] };
-          continue;
-        }
+        if (next) break;
+      }
+      if (next) {
+        request = { ...next, tools: [] };
+        continue;
       }
       available = false;
     }
     // Quote the actual next tool-free request. If the project can only
     // grant part of it, fit the same receipts again without repeating a read.
+    request = { ...request, maxTokens: standard };
     const fit = (room: number) => fitQueryBatch(request, result.message, calls, contents, room);
     let fitted = fit(context.tuning.window);
     if (!fitted.fits) throw new PromptOverflow();

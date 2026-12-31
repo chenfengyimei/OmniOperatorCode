@@ -8,6 +8,7 @@ import { mainQueryToolNames } from '../product/composition/dist/agent-capabiliti
 import { consult } from '../product/composition/dist/main.js';
 import { offeredQueries, queryEvent } from '../product/composition/dist/main-queries.js';
 import { nextQueryBatch, queryReceipts, querySize } from '../product/composition/dist/main-query-context.js';
+import { queryCatalogues } from '../product/composition/dist/main-query-tools.js';
 import { promptParts } from '../product/composition/dist/model-context.js';
 
 test('Main inventory agrees with actual descriptions, events and role filters', () => {
@@ -41,6 +42,30 @@ test('event discovery shares the WB filter vocabulary without exposing mutable p
   fields.events.progress.enum.push('invented');
   assert.throws(() => externalEventFilter({ progress: 'invented' }), /INVALID/);
   assert(!externalSearchFields().events.progress.enum.includes('invented'));
+});
+
+test('compact profiles preserve every argument constraint and stay within each role grant', () => {
+  const constraints = (parameters) =>
+    JSON.parse(parameters, (key, value) =>
+      key === 'description' && typeof value === 'string' ? undefined : value,
+    );
+  for (let mask = 0; mask < 16; mask++) {
+    const flags = [1, 2, 4, 8].map((n) => !!(mask & n));
+    const [external, worker] = flags;
+    const [full, compact] = queryCatalogues(...flags);
+    assert.deepEqual(full, offeredQueries(...flags));
+    assert.deepEqual(
+      compact.map((t) => t.name),
+      full.filter((t) => !external || t.name.includes('_external_')).map((t) => t.name),
+    );
+    for (const t of compact) {
+      if (worker) assert(t.name.startsWith('list_external_'));
+      assert.deepEqual(
+        constraints(t.parameters),
+        constraints(full.find((row) => row.name === t.name).parameters),
+      );
+    }
+  }
 });
 
 const query = (id, name, args) => ({
@@ -96,7 +121,7 @@ test('evicted read bodies leave a replay marker while management receipts remain
   assert.equal(cache.get('c'), '📈');
 });
 
-async function ask(snapshot, batches, firstUsage = 96, failure = () => {}, access = {}) {
+async function ask(snapshot, batches, firstUsage = 96, failure = () => {}, access = {}, window = 32768) {
   const sent = [],
     events = [],
     charged = [],
@@ -121,7 +146,7 @@ async function ask(snapshot, batches, firstUsage = 96, failure = () => {}, acces
       { headers: { 'content-type': 'text/event-stream' } },
     );
   };
-  const tuning = { window: 32768 };
+  const tuning = { window };
   try {
     const reply = await consult(randomUUID(), randomUUID(), '检查各模块是否仍有问题', {
       settings: { provider: 'local', endpoint: 'http://127.0.0.1:1/v1', model: 'fixture', rate: 1 },
@@ -163,12 +188,110 @@ async function ask(snapshot, batches, firstUsage = 96, failure = () => {}, acces
     assert.deepEqual(replies, [reply]);
     assert.equal(charged.length, sent.length);
     assert.equal(requests.length, sent.length);
-    assert(requests.every((r) => r.size <= r.available));
+    assert(requests.every((r) => r.size <= r.available && r.size <= window));
     return { sent, events };
   } finally {
     globalThis.fetch = original;
   }
 }
+
+test('8192 window keeps approved event tools, repeated reads, source receipts and one final answer', async () => {
+  const external = { session: 'main', sources: [], events: [], older: false };
+  const writes = [];
+  const access = {
+    external,
+    manageExternal(args) {
+      writes.push(args);
+      return { id: 'subscribed', revision: 2 };
+    },
+    async delegateExternal(args) {
+      writes.push(args);
+      return { id: 'site', source: 'site', revision: 1, session: 'developer' };
+    },
+  };
+  const { sent, events } = await ask(
+    [],
+    [
+      [query('first', 'list_external_sources', { subscription: 'mine' })],
+      [
+        query('second', 'delegate_external_source', {
+          name: '留言板',
+          adapter: 'hmac',
+          instruction: '接收用户反馈',
+        }),
+      ],
+      [query('third', 'manage_external_source', { operation: 'subscribe', source: 'site' })],
+      [query('fourth', 'list_external_events', { category: 'website', state: 'received' })],
+    ],
+    96,
+    undefined,
+    access,
+    8192,
+  );
+  assert.deepEqual(events, [
+    'main.external-sources',
+    'main.external-delegate',
+    'main.external-manage',
+    'main.external-events',
+  ]);
+  assert.equal(sent.length, 5);
+  assert.equal(writes.length, 2);
+  assert(sent.slice(0, 4).every((r) => r.tools?.length === 4));
+  assert(sent[3].messages.some((m) => m.role === 'tool' && JSON.parse(m.content).source === 'site'));
+  assert(sent[3].messages.some((m) => m.role === 'tool' && JSON.parse(m.content).id === 'subscribed'));
+});
+
+test('8192 Worker and ordinary Main queries cannot access unauthorized source management', async () => {
+  const manage = query('blocked', 'manage_external_source', {
+    operation: 'delete',
+    source: 'a',
+    revision: 1,
+  });
+  let writes = 0;
+  const grant = {
+    manageExternal() {
+      writes++;
+    },
+    delegateExternal: async () => {
+      writes++;
+    },
+  };
+  const worker = await ask(
+    [],
+    [[manage]],
+    96,
+    undefined,
+    {
+      ...grant,
+      role: 'developer',
+      external: { session: 'worker', sources: [], events: [], older: false },
+    },
+    8192,
+  );
+  assert.deepEqual(
+    worker.sent[0].tools.map((t) => t.function.name),
+    ['list_external_sources', 'list_external_events'],
+  );
+  const main = await ask(
+    records,
+    [[query('read', 'list_worker_sessions', {})], [manage]],
+    96,
+    undefined,
+    {
+      ...grant,
+      workerContext: 'c'.repeat(1800),
+    },
+    8192,
+  );
+  assert.equal(main.sent[0].tools.length, 7);
+  assert(!main.sent[0].tools.some((t) => t.function.name.includes('_external_')));
+  assert.deepEqual(main.events, ['main.sessions', 'model.step']);
+  for (const result of [main, worker]) {
+    assert.match(result.sent.at(-1).messages.at(-1).content, /DENIED/);
+    assert(!result.sent.at(-1).tools);
+  }
+  assert.equal(writes, 0);
+});
 
 test('identical empty pages of different Workers still allow further investigation', async () => {
   const { sent, events } = await ask(records, [

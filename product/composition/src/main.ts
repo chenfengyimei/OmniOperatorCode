@@ -13,7 +13,7 @@ import {
   consultationSystem,
   queryDiscussion,
 } from './main-consultation.js';
-import { offeredQueries } from './main-queries.js';
+import { queryCatalogues } from './main-query-tools.js';
 import { attachHistory, type PromptContext, PromptOverflow, promptBytes } from './model-context.js';
 import { modelCheck } from './settings.js';
 import {
@@ -303,22 +303,19 @@ function createMain(projectId: string, reservation = 16384, accountingWindow = r
         }
       },
     };
+    const catalogues = directory
+      ? queryCatalogues(
+          !!current.external,
+          !!current.role,
+          !!current.manageExternal,
+          !!current.delegateExternal,
+        )
+      : [];
+    const approved = new Set(catalogues.map((tools) => JSON.stringify(tools)));
     const gate = gateway(source, {
       binding: id,
       allow: (r) =>
-        r.model === s.model &&
-        !signal.aborted &&
-        (!r.tools.length ||
-          (!!directory &&
-            JSON.stringify(r.tools) ===
-              JSON.stringify(
-                offeredQueries(
-                  !!current.external,
-                  !!current.role,
-                  !!current.manageExternal,
-                  !!current.delegateExternal,
-                ),
-              ))),
+        r.model === s.model && !signal.aborted && (!r.tools.length || approved.has(JSON.stringify(r.tools))),
     });
     return {
       id,
@@ -350,6 +347,7 @@ function createMain(projectId: string, reservation = 16384, accountingWindow = r
             if (directory && current.context) {
               const delegate = current.delegateExternal;
               const result = await queryDiscussion(request, directory, current.context, {
+                catalogues,
                 supers: current.supers,
                 external: current.external,
                 worker: !!current.role,
