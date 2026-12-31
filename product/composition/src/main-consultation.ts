@@ -1,9 +1,10 @@
 import { fault, requireThat } from '@omnioperator/product-core';
+import { digest } from '@omnioperator/product-store';
 import { defaults } from '@omnioperator/rt-budget';
 import type { Gateway } from '@omnioperator/rt-gateway';
 import { agentCapabilities, agentToolSurface, developmentProgramDescription } from './agent-capabilities.js';
 import type { EnvironmentSnapshot } from './environment.js';
-import { type ExternalAccess, InvalidExternalArguments } from './external-records.js';
+import { eventArguments, type ExternalAccess, InvalidExternalArguments } from './external-records.js';
 import { mainReportPrompt, markdownReply } from './harness-prompts.js';
 import {
   type MainRecords,
@@ -169,7 +170,9 @@ export async function queryDiscussion(
   context: PromptContext,
   access: QueryAccess,
 ) {
-  const seen = new Set<string>();
+  const replies = new Map<string, string>();
+  let directoryVersion = 0;
+  const unsubscribed = new Map<string, number>();
   // Fit each tool batch at the minimum useful reply size. Only spend
   // spare space on output after including its receipts and history.
   const ceiling = request.maxTokens;
@@ -199,35 +202,45 @@ export async function queryDiscussion(
           tools.some((t) => t.name === call.name) && (available || call.name !== 'manage_external_source'),
           'DENIED',
         );
-        content = JSON.stringify(
-          queryRecords(
-            directory,
-            call.name,
-            call.arguments,
-            access.supers,
-            access.external,
-            access.manageExternal,
-          ),
-        );
+        const args = JSON.parse(call.arguments);
+        requireThat(args && typeof args === 'object' && !Array.isArray(args), 'DENIED');
+        const manage = call.name === 'manage_external_source';
+        // Every supplied argument participates, including invalid extras.
+        // Only a previously validated, successful request can be replayed.
+        const address = manage
+          ? eventArguments(args, access.external?.session ?? '')
+          : { offset: 0, ...args };
+        const scope =
+          call.name === 'list_external_sources'
+            ? directoryVersion
+            : manage && args.operation === 'subscribe'
+              ? (unsubscribed.get(args.source) ?? 0)
+              : 0;
+        const key = digest([call.name, address, scope]);
+        const prior = replies.get(key);
+        if (prior !== undefined) {
+          if (manage || call.name === 'list_external_events' || call.name === 'list_external_sources')
+            access.external?.check?.();
+          content = prior;
+          available = false;
+        } else {
+          content = JSON.stringify(
+            queryRecords(
+              directory,
+              call.name,
+              call.arguments,
+              access.supers,
+              access.external,
+              access.manageExternal,
+            ),
+          );
+          replies.set(key, content);
+          if (manage) {
+            directoryVersion++;
+            if (args.operation === 'unsubscribe') unsubscribed.set(args.source, directoryVersion);
+          }
+        }
         kind = queryEvent(call.name);
-        // Equal responses from distinct Workers (often empty checks) are
-        // distinct lookups. Compare the validated page address, not the data.
-        const {
-          session,
-          workerId,
-          run,
-          offset = 0,
-          query,
-          source,
-          sequence,
-          start,
-        } = JSON.parse(call.arguments);
-        const key =
-          call.name === 'manage_external_source'
-            ? call.arguments
-            : JSON.stringify([call.name, session, workerId, run, offset, query, source, sequence, start]);
-        if (seen.has(key)) available = false;
-        seen.add(key);
       } catch (error) {
         // Permit one new, corrected argument set. A journal or transport
         // failure is never eligible, even if it also says INVALID.

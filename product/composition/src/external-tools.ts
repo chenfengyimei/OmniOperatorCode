@@ -6,7 +6,11 @@ import { archiveReader } from './external-archive.js';
 import { readExternalEvents } from './external-history.js';
 import { sources, subscriptions, changeExternal } from './external-events.js';
 import {
+  eventArguments,
   externalSnapshot,
+  sourceView,
+  subscriptionView,
+  type Subscription,
   InvalidExternalArguments,
   type ExternalAccess,
   type ExternalRecords,
@@ -68,31 +72,104 @@ export function externalCapabilities(
   changed?: () => void,
 ) {
   function check() {
-    requireThat(valid() && db.need<Conversation>('conversation', run.session).state === 'open', 'DENIED');
+    requireThat(
+      p.trusted &&
+        db.project === p.id &&
+        run.project === p.id &&
+        run.session === snapshot.session &&
+        (!snapshot.archive ||
+          (snapshot.archive.project === p.id &&
+            snapshot.archive.trust === p.revision &&
+            snapshot.archive.workerOnly === workerOnly)) &&
+        valid() &&
+        db.need<Conversation>('conversation', run.session).state === 'open',
+      'DENIED',
+    );
     if (!local) {
       const a = db.need<ProductApproval>('approval', run.id);
       requireThat(a.state === 'approved' && a.expires > db.now(), 'DENIED');
     }
   }
   const readPage = archiveReader(db, p, run, snapshot, workerOnly, check);
-  const external: ExternalAccess = readPage ? { ...snapshot, readPage } : snapshot;
+  // Never replace an approval with a fresh registry. Overlay only this
+  // turn's own receipts on a detached list. The archive head stays frozen.
+  const external: ExternalAccess = {
+    ...snapshot,
+    sources: snapshot.sources.slice(),
+    check,
+    ...(readPage && { readPage }),
+  };
   if (workerOnly) return { external };
+  const detached = new Map<string, number>();
   function manageExternal(raw: Record<string, unknown>) {
     check();
-    let command: ExternalWrite;
+    let decoded: ExternalWrite;
     try {
-      command = agentCommand(db, p, run.session, raw);
+      decoded = agentCommand(db, p, run.session, raw);
     } catch (error) {
       if (!(error instanceof Error) || error.message !== 'INVALID') throw error;
       throw new InvalidExternalArguments(
         'Invalid event parameters. No write attempted. For create use name and adapter only (website: hmac, report: agent with task, feed: url with HTTPS url). Omit path, provider, kind and worker unless explicitly specified. To subscribe use the returned source ID and omit session for the current chat.',
       );
     }
-    const key = digest([p.id, p.revision, run.id, raw]);
+    const command = decoded;
+    const link = command.action === 'externalSubscribe' || command.action === 'externalUnsubscribe';
+    const id = link ? command.source : command.id;
+    const prior = external.sources.find((s) => s.id === id);
+    requireThat(!id || prior, 'DENIED');
+    const { key: _, ...effect } = command;
+    const target = link ? digest([command.source, command.session]) : '';
+    const key = digest([
+      p.id,
+      p.revision,
+      run.id,
+      effect,
+      command.action === 'externalSubscribe' ? (detached.get(target) ?? 0) : 0,
+    ]);
+    const before = db.cursor();
     const result = changeExternal(db, p, { ...command, key }, true, vault);
-    changed?.();
-    if (command.action !== 'externalSourceSave') return result;
+    const wrote = db.cursor() !== before;
+    if (wrote) changed?.();
+    if (link) {
+      if (wrote && prior) {
+        const subscriptions = prior.subscriptions.slice();
+        if (command.action === 'externalSubscribe') {
+          const sub = db.need<Subscription>('external-sub:' + p.revision, result.id);
+          subscriptions.push(subscriptionView(sub));
+        } else {
+          detached.set(target, result.revision);
+          const index = subscriptions.findIndex((s) => s.revision === command.revision);
+          if (index >= 0) {
+            const old = subscriptions.splice(index, 1)[0];
+            if (old)
+              for (const recipient of [old.session, old.worker])
+                if (recipient) detached.set(digest([command.source, recipient]), result.revision);
+          }
+        }
+        external.sources[external.sources.indexOf(prior)] = { ...prior, subscriptions };
+      }
+      return result;
+    }
+    if (command.action === 'externalRun') return result;
     const saved = db.need<Source>('external-source', result.id);
+    if (wrote) {
+      // Detaching a dedicated reporter also removes it from every input.
+      // Mirror only those removals, never another client's new subscribers.
+      const reporter = prior?.producer;
+      if (reporter && !prior.worker && (saved.state === 'deleted' || saved.producer !== reporter)) {
+        for (const [i, row] of external.sources.entries()) {
+          if (row === prior || !row.subscriptions.some((s) => s.session === reporter)) continue;
+          external.sources[i] = {
+            ...row,
+            subscriptions: row.subscriptions.filter((s) => s.session !== reporter),
+          };
+        }
+      }
+      const position = prior ? external.sources.indexOf(prior) : external.sources.length;
+      if (saved.state === 'deleted') external.sources.splice(position, 1);
+      else external.sources[position] = sourceView(saved, prior?.subscriptions ?? []);
+    }
+    if (command.action !== 'externalSourceSave') return result;
     return {
       ...result,
       source: result.id,
@@ -111,7 +188,8 @@ export function agentCommand(
   session: string,
   raw: Record<string, unknown>,
 ): ExternalWrite {
-  const { operation, source, provider, revision, ...fields } = raw;
+  const args = eventArguments(raw, session);
+  const { operation, source, provider, revision, ...fields } = args;
   const key = db.id();
   let body: unknown;
   if (operation === 'create' || operation === 'update') {
@@ -122,18 +200,17 @@ export function agentCommand(
       'INVALID',
     );
     const creating = operation === 'create';
-    const adapter = fields['adapter'] ?? (creating && fields['kind'] === 'website' ? 'hmac' : undefined);
+    const adapter = fields['adapter'];
     const slug =
-      provider ?? (creating ? 'inbox-' + digest([p.id, p.revision, session, raw]).slice(0, 16) : undefined);
+      provider === undefined && creating
+        ? 'inbox-' + digest([p.id, p.revision, session, args]).slice(0, 16)
+        : provider;
     requireThat(adapter === 'agent' || (!('worker' in fields) && !('task' in fields)), 'INVALID');
     body = {
       ...fields,
-      adapter,
-      kind: fields['kind'] ?? (creating ? (adapter === 'hmac' ? 'website' : adapter) : undefined),
-      path: fields['path'] ?? (creating && typeof slug === 'string' ? '/hooks/' + slug : undefined),
+      ...(fields['path'] === undefined && creating && typeof slug === 'string' && { path: '/hooks/' + slug }),
       action: 'externalSourceSave',
       key,
-      description: fields['description'] ?? '',
       source: slug,
       ...(operation === 'update' && { id: source, revision }),
     };
@@ -146,9 +223,8 @@ export function agentCommand(
         ...fields,
         action: operation === 'subscribe' ? 'externalSubscribe' : 'externalUnsubscribe',
         key,
-        revision: revision ?? (operation === 'subscribe' ? 0 : undefined),
+        revision,
         source,
-        session: fields['session'] ?? session,
       };
     } else {
       requireThat(operation === 'pause' || operation === 'resume' || operation === 'delete', 'INVALID');

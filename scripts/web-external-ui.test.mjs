@@ -94,9 +94,17 @@ const model = createServer(async (req, res) => {
           { operation: 'subscribe', source: steps[1].id, revision: 0 },
           2,
         );
-      } else {
-        assert.equal(steps.length, 3);
+      } else if (steps.length === 3) {
         assert(steps[2].id);
+        delta = tool('list_external_sources', {}, 3);
+      } else {
+        assert.equal(steps.length, 4);
+        assert.equal(steps[3].records.length, 1);
+        const saved = steps[3].records[0];
+        assert.equal(saved.id, steps[1].id);
+        assert.equal(saved.state, 'paused');
+        assert.equal(saved.subscriptions[0].session, steps[0].session);
+        assert.equal(saved.subscriptions[0].revision, steps[2].revision);
         delta = { content: answer };
       }
     }
@@ -312,13 +320,13 @@ try {
   assert.equal(await events.locator('article').count(), 16);
   assert.equal(creations, 1);
   assert.equal(lookups, 1);
-  assert.equal(received.length, 7);
+  assert.equal(received.length, 8);
   await button('新建会话', page.locator('.rail')).first().click();
   await page.locator('main .composer textarea').fill('/events 查找存档里最早的留言');
   await page.locator('main .composer .send').click();
   await page.getByText('已找到订阅前的历史记录，触发时没有接收会话。', { exact: true }).first().waitFor();
   await capture('events-archive-agent');
-  assert.equal(received.length, 10);
+  assert.equal(received.length, 11);
   assert.deepEqual(errors, []);
   console.log(
     'External events browser: Super tools, subscription, dedicated Worker, inbox, chat, manual CRUD, reload, narrow layout. Local SSE only.',

@@ -204,3 +204,71 @@ test('external tools are scoped to the approved turn and Worker sessions have no
   assert.equal(calls.length, 1);
   assert.equal(JSON.parse(main.sent[1].messages.at(-1).content).revision, 2);
 });
+
+test('equivalent management calls use one receipt and distinct tool call IDs', async () => {
+  const external = { session: 'main', sources: [], events: [], older: false };
+  const writes = [];
+  const manageExternal = (args) => {
+    writes.push(args);
+    return { id: 'saved-' + writes.length, revision: 1 };
+  };
+  const name = 'manage_external_source';
+  const { sent } = await ask(
+    [],
+    [
+      [
+        query('first', name, { operation: 'create', name: '留言', adapter: 'hmac' }),
+        query('again', name, {
+          description: '',
+          name: '留言',
+          kind: 'website',
+          adapter: 'hmac',
+          operation: 'create',
+        }),
+      ],
+    ],
+    96,
+    undefined,
+    { external, manageExternal },
+  );
+  assert.equal(writes.length, 1);
+  const replies = sent[1].messages.filter((m) => m.role === 'tool');
+  assert.deepEqual(
+    replies.map((m) => m.tool_call_id),
+    ['first', 'again'],
+  );
+  assert.equal(replies[0].content, replies[1].content);
+  assert(!sent[1].tools);
+});
+
+test('reading the same event page twice does not repeat an archive scan or bypass validation', async () => {
+  let reads = 0;
+  const external = {
+    session: 'main',
+    sources: [],
+    events: [],
+    older: false,
+    readPage() {
+      reads++;
+      return { records: ['approved'], next: null };
+    },
+  };
+  const name = 'list_external_events';
+  const { sent } = await ask(
+    [],
+    [
+      [
+        query('a', name, { query: 'topic' }),
+        query('b', name, { offset: 0, query: 'topic' }),
+        query('invalid', name, { query: 'topic', path: 'private' }),
+      ],
+    ],
+    96,
+    undefined,
+    { external },
+  );
+  assert.equal(reads, 1);
+  const replies = sent[1].messages.filter((m) => m.role === 'tool');
+  assert.equal(replies[0].content, replies[1].content);
+  assert.match(replies[2].content, /DENIED/);
+});

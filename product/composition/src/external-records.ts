@@ -49,6 +49,69 @@ export function sourceCategory(
 // Only the argument decoder may issue this error, before any journal write.
 export class InvalidExternalArguments extends Error {}
 
+export function subscriptionView({ revision, session, worker }: Subscription) {
+  return { revision, session, ...(worker && { worker }) };
+}
+
+export function sourceView(row: Source, subscriptions: ReturnType<typeof subscriptionView>[]) {
+  const {
+    id,
+    name,
+    kind,
+    source,
+    description,
+    adapter,
+    path,
+    revision,
+    state,
+    slot,
+    worker,
+    producer,
+    task,
+    schedule,
+    url,
+  } = row;
+  return {
+    id,
+    name,
+    kind,
+    provider: source,
+    category: sourceCategory(row),
+    description,
+    adapter,
+    path,
+    revision,
+    state,
+    secretConfigured: !!slot,
+    ...(worker && { worker }),
+    ...(producer && { producer }),
+    ...(task && { task }),
+    ...(schedule && { schedule }),
+    ...(url && { url }),
+    subscriptions,
+  };
+}
+
+// Normalize only omitted fields. Keep all supplied fields for validation,
+// including unknown keys, nulls, and invalid types.
+export function eventArguments(raw: Record<string, unknown>, session: string) {
+  const args = { ...raw };
+  const operation = args['operation'];
+  if (operation === 'create' || operation === 'update') {
+    if (args['description'] === undefined) args['description'] = '';
+    if (operation === 'create') {
+      if (args['adapter'] === undefined && args['kind'] === 'website') args['adapter'] = 'hmac';
+      if (args['kind'] === undefined) args['kind'] = args['adapter'] === 'hmac' ? 'website' : args['adapter'];
+      if (args['path'] === undefined && typeof args['provider'] === 'string')
+        args['path'] = '/hooks/' + args['provider'];
+    }
+  } else if (operation === 'subscribe' || operation === 'unsubscribe') {
+    if (args['session'] === undefined) args['session'] = session;
+    if (operation === 'subscribe' && args['revision'] === undefined) args['revision'] = 0;
+  }
+  return args;
+}
+
 // The model sees a detached, approval-bound view. No journal, callbacks,
 // credential slot or other recipients' messages enter a Worker query.
 export function externalSnapshot(
@@ -68,47 +131,7 @@ export function externalSnapshot(
   const directory = rows.filter((s) => !workerOnly || links.has(s.id) || s.producer === session);
   return {
     session,
-    sources: directory.map(
-      ({
-        id,
-        name,
-        kind,
-        source,
-        description,
-        adapter,
-        path,
-        revision,
-        state,
-        slot,
-        worker,
-        producer,
-        task,
-        schedule,
-        url,
-      }) => ({
-        id,
-        name,
-        kind,
-        provider: source,
-        category: sourceCategory({ adapter, kind }),
-        description,
-        adapter,
-        path,
-        revision,
-        state,
-        secretConfigured: !!slot,
-        ...(worker && { worker }),
-        ...(producer && { producer }),
-        ...(task && { task }),
-        ...(schedule && { schedule }),
-        ...(url && { url }),
-        subscriptions: (links.get(id) ?? []).map(({ revision, session, worker }) => ({
-          revision,
-          session,
-          ...(worker && { worker }),
-        })),
-      }),
-    ),
+    sources: directory.map((row) => sourceView(row, (links.get(row.id) ?? []).map(subscriptionView))),
     events: recent.items
       .filter(
         (row) =>
@@ -134,4 +157,7 @@ export type EventSearch = {
   sequence?: number;
   start?: number;
 };
-export type ExternalAccess = ExternalRecords & { readPage?: (input: EventSearch) => unknown };
+export type ExternalAccess = ExternalRecords & {
+  readPage?: (input: EventSearch) => unknown;
+  check?: () => void;
+};

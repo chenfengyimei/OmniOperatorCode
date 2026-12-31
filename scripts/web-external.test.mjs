@@ -642,9 +642,74 @@ test('Agent archive queries are bound to the approved generation and actual Work
   delete oldApproval.archive;
   assert(!access(main, oldApproval).external.readPage);
   assert.throws(() => lookup(access(worker, head)), /DENIED/);
+  assert.throws(() => lookup(access(worker, head), {}, 'list_external_sources'), /DENIED/);
   assert.throws(() => lookup(access(main, head, false)));
   changeExternal(db, project, change(site, 'delete'));
   assert.equal(lookup(grant, { sequence: hidden }).records[0].content, 'Unsubscribed history');
   valid = false;
   assert.throws(() => lookup(grant), /DENIED/);
+  assert.throws(() => lookup(grant, {}, 'list_external_sources'), /DENIED/);
+});
+
+test('Main sees only its own changes after approval, without duplicating a source or subscription', (t) => {
+  const p = { id: randomUUID(), trusted: true, revision: 1 };
+  const db = openJournal(':memory:', p.id);
+  t.after(() => db.close());
+  const session = db.atomic(() => createConversation(db, 1, 'Super').id);
+  db.atomic(() => db.put('session-family', session, { trust: 1, family: 'super' }));
+  const snapshot = approvedExternal(db, 1, session, false);
+  const run = { id: randomUUID(), project: p.id, session };
+  let changes = 0;
+  let valid = true;
+  const { external, manageExternal: manage } = externalCapabilities(
+    db,
+    p,
+    run,
+    snapshot,
+    false,
+    true,
+    () => valid,
+    undefined,
+    () => {
+      changes++;
+    },
+  );
+  const list = () => queryRecords([], 'list_external_sources', '{}', [], external).records;
+  const other = changeExternal(db, p, source('custom'));
+  const create = { operation: 'create', name: '活动留言板', adapter: 'hmac' };
+  const saved = manage(create);
+  assert.deepEqual(manage({ ...create, description: '', kind: 'website' }), saved);
+  assert.equal(changes, 1);
+  assert.equal(db.list('external-source').length, 2);
+  assert.deepEqual(
+    list().map((s) => s.id),
+    [saved.id],
+  );
+  assert(!JSON.stringify(list()).includes(other.id));
+  assert.throws(() => manage({ operation: 'pause', source: other.id, revision: 1 }), /DENIED/);
+  const add = { operation: 'subscribe', source: saved.id };
+  const subscribed = manage(add);
+  assert.deepEqual(manage({ ...add, session, revision: 0 }), subscribed);
+  assert.equal(changes, 2);
+  assert.deepEqual(list()[0].subscriptions, [{ session, revision: subscribed.revision }]);
+  const paused = manage({ operation: 'pause', source: saved.id, revision: saved.revision });
+  assert.equal(list()[0].state, 'paused');
+  assert.equal(list()[0].revision, paused.revision);
+  assert.equal(list()[0].subscriptions.length, 1);
+  manage({ operation: 'unsubscribe', source: saved.id, revision: subscribed.revision });
+  assert.deepEqual(list()[0].subscriptions, []);
+  const again = manage(add);
+  assert(again.revision > subscribed.revision);
+  assert.equal(list()[0].subscriptions.length, 1);
+  const reporter = manage({ operation: 'create', adapter: 'agent', name: '报告', task: '汇总' });
+  manage({ ...add, session: reporter.producer });
+  assert.equal(list()[0].subscriptions.length, 2);
+  manage({ operation: 'delete', source: reporter.id, revision: reporter.revision });
+  assert.equal(list()[0].subscriptions.length, 1);
+  manage({ operation: 'delete', source: saved.id, revision: paused.revision });
+  assert.deepEqual(list(), []);
+  assert.deepEqual(snapshot.sources, []);
+  assert.equal(snapshot.archive.head, 0);
+  valid = false;
+  assert.throws(() => manage(create), /DENIED/);
 });
