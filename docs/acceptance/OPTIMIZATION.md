@@ -1943,3 +1943,12 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - **组合**　`check:web`、`test:web-main`（89 项及浏览器）、`test:web-external`（41 项及浏览器）、`web:smoke`、`test:web-arcs`（选中 1 项，另 4 项未选）、`app:journey --background` 和 `test:web-modules` 通过。同一 Super 经 61 次回环请求累计 122 万模拟 Token，三次保存，原 Worker 续改，HTTP、DOM 与 SVG 由 12 变为 76。工程执行端、桌面焦点和剪贴板使用测试替身。
 - **全仓**　`pnpm run verify` 通过，Vitest 174 份测试文件、1,865 项通过，另 42 项跳过，涉及专用容器、平台和故障环境。`check:docs` 与 `audit:scope` 通过，覆盖清单为 82 层、81 包、775 份源码、163 份 Schema、78 份锁。
 - **未测**　未修改个人安装或历史档案，未使用付费模型、第三方账号、真实专用客机或原生 Windows、Linux 桌面，未进行整日运行、远端 CI、公证或发布。
+
+## O10-BW 空项目的讨论与开发分流
+
+2026-12-31，基于 `c174925550e45981b2b1a0a7ed138469ebf25e88`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。使用独立临时档案，回环模型不接触用户凭证。
+
+- **复现**　原讨论测试 31 项通过。Chromium 空项目输入“请讨论第 1 轮订单图表方案。”，出现配置构建环境提示，触发 `turnPreview`，模型收到 0 次请求。“先讨论架构再修改订单接口”却被当作讨论。两组新用例修复前失败，修改后 33 项通过。相同浏览器探针复测前一句只提交一次 `super / ask`，未进行构建预检。
+- **同包**　`app:package --dir` 最终 kit `2dcb620cc75e9b2f13fdb3f635fb71267b582f94c77252bebe6f3934ac6ef08a`，Web `09fc3e6240a89ec0a487cf6e6bc86a1ff54c6dfb1778674246a447824e73cbdc`，Electron 45.8.2，严格本机验签通过。新装和模拟升级在桌面包、另在 Chromium 运行 `web-budget-ui.test.mjs`。首轮发复现原句，第 40 轮刷新，第 41 轮用“我们聊聊”继续。46 条讨论均未启动构建，最后合计 1,050,768 个模拟 Token。混合指令触发 `build` 预检，未提交修改。另用 `app-budget-upgrade.mjs` 复跑 O10-BV 自动迁移和手动保存的真实跨包路径，分别为 41 次与 2 次，累计 1,012,500 和 37,500，无重复、未确认或预留。证据位于忽略目录 `temp/o10-bw/`。
+- **回归**　Web 构建后运行 `pnpm exec vitest run tests/web` 通过 439 项，跳过 Windows 1 项。`check:web`、`test:web-main`（89 项及浏览器）、`test:web-external`（41 项及浏览器）、`web:smoke`、`test:web-arcs`（1 项，另 4 项未选）、`app:journey --background`、`test:web-modules` 均通过。原 Super 三次保存后 HTTP、DOM、SVG 由 12 变为 76，原 Worker 收到外部事件一次。格式、静态、架构和类型检查通过。
+- **未测**　沿用 O10-BV 的全仓结果，本次共用输入框改动只复跑受影响范围。工程测试使用合成执行端，桌面焦点和剪贴板使用测试替身。未测 Windows/Linux 原生桌面、真实隔离、实网供应商、真实外部账号或整日运行。包为本机临时签名，未公证、未发布。

@@ -987,6 +987,45 @@ test('external event management is distinct from implementing project callbacks'
     assert(!eventRequest(input), input);
 });
 
+test('an explicit discussion topic needs no build environment, including a question about implementation', () => {
+  for (const text of [
+    '请讨论第 1 轮订单图表方案。',
+    '讨论订单图表方案。',
+    '请讨论一下如何优化订单图表。',
+    '我们聊聊缓存策略',
+    '讨论一下如何修复这个问题',
+    '请先讨论 API 的分页设计',
+    '聊一聊重构方案',
+    '请讨论怎么修改 index.js',
+    '我们讨论一下登录接口',
+    '请讨论为什么运行测试失败',
+    '请讨论订单图表方案，说明利弊',
+    '只讨论修改这个文件',
+    '只回答修改记录',
+  ])
+    assert(discussion(text), text);
+});
+
+test('a request for work following a discussion still needs the normal development flow', () => {
+  for (const text of [
+    '先讨论架构再修改订单接口',
+    '先讨论方案，接着推送到仓库',
+    '请讨论接口，然后写一个示例',
+    '讨论一下如何优化并修改代码',
+    '我们聊聊缓存策略再帮我实现',
+    '请讨论第 1 轮订单图表方案。修改 index.js。',
+    '请讨论如何开发然后实现这个方案',
+    '请讨论重构方案\n运行测试',
+    '讨论区添加新的消息提醒',
+    '先讨论再跑一次测试',
+    '先讨论方案，然后写代码',
+    '先讨论，再开发',
+    '讨论完请做个购物网站',
+    '讨论一下再启动服务',
+  ])
+    assert(!discussion(text), text);
+});
+
 test('Super keeps short questions and mixed edit requests in separate lanes', () => {
   for (const ask of [
     '你好！',

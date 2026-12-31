@@ -233,7 +233,13 @@ try {
       .locator('.response-actions')
       .waitFor();
   for (let i = 1; i <= 42; i++) {
-    await page.locator('main .composer textarea').fill('请问第 ' + i + ' 轮可以继续讨论订单图表方案吗？');
+    const question =
+      i === 1
+        ? '请讨论第 1 轮订单图表方案。'
+        : i === 41
+          ? '我们聊聊第 41 轮订单图表的配色策略。'
+          : `请问第 ${i} 轮可以继续讨论订单图表方案吗？`;
+    await page.locator('main .composer textarea').fill(question);
     await page.locator('main .composer .send').click();
     // The text can arrive as an SSE delta before the charge is settled.
     await completed(i);
@@ -399,6 +405,16 @@ try {
   await capture('budget-restored');
   assert.equal((await call({ action: 'readiness' })).state, environment.state);
   assert.deepEqual(builds, []);
+  // Check routing without executing or approving an edit.
+  const mixed = '先讨论架构再修改订单接口';
+  const preview = page.waitForRequest((req) => {
+    if (!req.url().endsWith('/workbench/v1')) return false;
+    const body = req.postDataJSON()?.body;
+    return body?.action === 'turnPreview' && body.text === mixed;
+  });
+  await page.locator('main .composer textarea').fill(mixed);
+  assert.equal((await preview).postDataJSON().body.mode, 'build');
+  assert.equal(submits.length, 46);
   assert.deepEqual(errors, []);
   console.log(
     packaged ? (upgrade ? 'Packaged upgrade.' : 'Packaged first run.') : 'Chromium.',

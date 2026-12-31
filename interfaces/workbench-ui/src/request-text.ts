@@ -40,18 +40,30 @@ export function discussion(text: string) {
     )
   )
     return true;
-  // A single discussion topic can itself contain an implementation verb.
-  // Do not make the same inference across a second clause or a file command.
-  const topic =
-    /^(?:请问[，,]?)?(?:我们|你)?(?:可以|能否|能|要不要)?(?:请|先|再)?继续(?:讨论|聊)(?:一下)?([^，,、。？！；;!?\n\r]+)[?？。!！]*$/.exec(
+  // A topic can name a change. Look for a separate instruction before
+  // treating an explicit invitation to discuss it as a question.
+  const invitation =
+    /^(?:请问[，,]?)?(?:我们|你|我)?(?:可以|能否|能|要不要|想)?请?(?:只|先|再)?(?:继续(?:讨论|聊)|讨论(?!区|组)|聊一?聊)(?:一下|下)?/.exec(
       question,
-    )?.[1];
-  if (
-    topic &&
-    !/(?:之后|然后|接着|顺便|并且|再帮|请把|完再|执行命令|继续)/.test(topic) &&
-    (/^(?:如何|怎么|怎样)/.test(topic) || /(?:方案|策略|原理|思路|架构|计划)(?:吗|吧|呢)?$/.test(topic))
-  )
-    return true;
+    )?.[0];
+  if (invitation) {
+    const topic = question.slice(invitation.length);
+    if (
+      /(?:[，,、。？！；;!?]|然后|之后|接着|顺便|并且?|完|再|后)(?:再|直接|请|帮我|开始|把|继续){0,3}(?:改|修改|修复|重构|优化|开发|编码|运行|启动|安装|测试一下|跑|做|写|提交|推送|实现|执行|更新|部署|创建|新增|删除)/.test(
+        topic,
+      )
+    )
+      return false;
+    const single = /^[^，,、。？！；;!?\n\r]*[?？。!！]*$/.test(topic);
+    if (
+      single &&
+      !/顺便|请把|继续/.test(topic) &&
+      (invitation.includes('只讨论') ||
+        /^(?:如何|怎么|怎样|为什么|为何)/.test(topic) ||
+        /(?:方案|策略|原理|思路|架构|计划)(?:吗|吧|呢)?[?？。!！]*$/.test(topic))
+    )
+      return true;
+  }
   if (
     !ask ||
     /[\n\r]|(?:继续(?![ \t]*(?:讨论|聊))|顺便|请把|帮我|需要你|改成|改为|更换|新增|增加|添加|修复|重做|调整|重试|重构|合并|优化|实现|创建|删除|运行|执行命令|部署|更新|写入|取消|停止)|\b(?:change|fix|edit|run|add|remove|update|implement|deploy|retry|stop|cancel)\b/i.test(
@@ -61,14 +73,11 @@ export function discussion(text: string) {
     return false;
   if (/^(?:你好|您好|嗨|在吗|早上好|谢谢|测试消息\s*\d*|hello|hi|hey|thanks)[！!。.？?]*$/i.test(ask))
     return true;
+  if (/^(?:只回答|只问一下|先不改|先别改|just discuss|question only)/i.test(ask)) return true;
   if (
-    /^(?:只讨论|先讨论|讨论一下|我想聊|聊一聊|只回答|只问一下|先不改|先别改|just discuss|question only)/i.test(
+    /修改|改一下|改下|改代码|执行一下|开发一下|做一个|做一下|写一个|写一下|补充|加上|替换|保存|提交|推送|再跑/.test(
       ask,
     )
-  )
-    return true;
-  if (
-    /修改|改一下|改下|执行一下|开发一下|做一个|做一下|写一个|写一下|补充|加上|替换|保存|提交|推送/.test(ask)
   )
     return false;
   // Resume a conversation without treating a bare “继续” or a mixed
@@ -81,6 +90,7 @@ export function discussion(text: string) {
       )
     );
   }
+  if (invitation || ask.startsWith('我想聊')) return true;
   return (
     /^(?:请问|为什么|为何|情况怎么样|进展|目前情况|现在怎么样|完成了没|你是谁|解释一下|能否解释|现在进度|进度|目前进度|做到哪|现在做到哪|还要多久|还需多久|当前进度|怎么样了|你觉得|你认为|what(?:'s|\s)|how\s|why\s|explain\s|status\b)/i.test(
       ask,
