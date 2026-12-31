@@ -194,14 +194,16 @@ export function developmentEngine(directory: string, d: Declaration, trust: numb
   // Readiness only authenticates the non-secret registration and checks
   // that this declaration identifies a bridge. projectPins verifies the
   // original credential binding separately at execution admission.
-  const bridge =
-    !!engine &&
-    engine.kind === undefined &&
-    typeof d.cfg['bridge'] === 'string' &&
-    /^[a-f0-9]{64}$/.test(d.cfg['bridge']);
-  const execution = executionKind(process.platform, engine, bridge);
+  const bridge = d.cfg['bridge'];
+  if (engine && bridge !== undefined)
+    requireThat(typeof bridge === 'string' && /^[a-f0-9]{64}$/.test(bridge), 'DENIED');
+  const execution = executionKind(process.platform, engine, bridge !== undefined);
+  // External declarations are resolved at admission only. Observations
+  // must never load a project-local bridge secret.
+  if (engine) requireThat(execution !== 'unavailable', 'DENIED');
   const eligible =
     terminal &&
+    execution !== 'unavailable' &&
     !d.term &&
     !d.extensions.length &&
     d.cfg['language'] !== 'clangd' &&
@@ -211,7 +213,6 @@ export function developmentEngine(directory: string, d: Declaration, trust: numb
     diagnostic,
     terminal: eligible,
     execution,
-    language: supportsLanguageService(execution),
   };
 }
 export function projectPins(directory: string, d: Declaration, trust: number) {

@@ -21,6 +21,7 @@ import {
   pendingDirectory,
   directories,
   chooseEngine,
+  engineRegistration,
 } from '../services/web/src/directory.ts';
 
 for (const platform of ['win32', 'darwin', 'linux']) {
@@ -72,6 +73,18 @@ assert.equal(decodeSelection('\r\n', true), '');
 assert.throws(() => decodeSelection('relative\n'));
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'oc-pick-')));
 try {
+  const unknownEngine = join(root, 'unknown-engine');
+  mkdirSync(unknownEngine, { mode: 0o700 });
+  writeFileSync(
+    join(unknownEngine, 'fixture.json'),
+    JSON.stringify({
+      kind: 'unknown-v2',
+      image: 'sha256:' + 'a'.repeat(64),
+      executableDigest: 'b'.repeat(64),
+    }),
+    { mode: 0o600 },
+  );
+  assert.throws(() => engineRegistration(unknownEngine), /INVALID/);
   // A Windows filesystem timestamp can lead the process clock by a tick.
   // Move only the test clock. Exercise the real marker and response paths.
   for (const scenario of ['tick', 'future', 'expired', 'replaced', 'changed', 'revoked', 'late']) {

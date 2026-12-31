@@ -313,6 +313,7 @@ if (process.argv[2] === 'cancel') {
         JSON.stringify({
           scripts: {
             check: 'node check.cjs',
+            shell: 'powershell.exe -NoLogo -NoProfile -NonInteractive -Command "Write-Output (6 * 7)"',
             typecheck: 'tsc --ignoreConfig --noEmit --skipLibCheck main.ts',
             test: 'node --test test/app.test.cjs',
             precheck: 'exit /b 8',
@@ -455,6 +456,8 @@ if (process.argv[2] === 'cancel') {
   assert(report.includes('node ' + process.versions.node));
   assert.match(report, /cmd[.]exe 10[.]/);
   assert.match(report, /PowerShell 5[.]/);
+  assert.match(report, /(?:　|、)yarn(?: |、|$)/m);
+  assert.equal(rows.length, 23);
   assert.match(report, /tsc 6[.]0[.]3/);
   assert.match(report, /已运行.*Get-Command/);
   assert.match(report, /curl[.]exe/);
@@ -602,6 +605,16 @@ Write-Output 'archive-rejections-ok'`);
   const packageRun = await shell('node --run check');
   assert.equal(packageRun.exit, 0, packageRun.output);
   assert.equal(packageRun.output.trim(), 'package-check 42');
+  const powershell = await shell(String.raw`
+$command = Get-Command powershell.exe -CommandType Application -ErrorAction Stop
+if ($command.Path -ne ($PSHOME+'\powershell.exe')) { exit 8 }
+& cmd.exe /d /c powershell.exe -NoLogo -NoProfile -NonInteractive -Command "Write-Output shell-ok"`);
+  assert.equal(powershell.exit, 0, errors(powershell));
+  assert.equal(powershell.output.trim(), 'shell-ok');
+  const scriptShell = await shell('node --run shell');
+  assert.equal(scriptShell.exit, 0, errors(scriptShell));
+  assert.equal(scriptShell.output.trim(), '42');
+  console.log('Windows: system PowerShell discovered and invoked by cmd.exe and a package script.');
   const batch = await shell('cmd.exe /d /c verify.cmd');
   assert.equal(batch.exit, 0, batch.output);
   assert.equal(batch.output.trim(), 'package-check 42');

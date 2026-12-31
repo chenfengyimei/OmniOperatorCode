@@ -330,6 +330,7 @@ export function engineRegistration(path: string) {
     executableDigest?: unknown;
   };
   if (
+    (kind !== undefined && kind !== 'windows-powershell-v1') ||
     typeof image !== 'string' ||
     typeof executableDigest !== 'string' ||
     !/^sha256:[a-f0-9]{64}$/.test(image) ||

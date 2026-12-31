@@ -405,6 +405,19 @@ test('build setup binds a private installation, current index, file scope and a 
       files: 2,
       writable: 1,
     });
+    // A damaged bridge cannot expose the registered shell in a readiness projection.
+    for (const bridge of ['bad', process.platform === 'linux' ? 'b'.repeat(64) : undefined]) {
+      write(file, JSON.stringify({ ...cfg, bridge }));
+      expect(await call({ action: 'readiness' })).toEqual({ state: 'invalid' });
+    }
+    const unsupported = JSON.stringify({ ...JSON.parse(manifest), kind: 'unknown-v2' });
+    const registration = join(root, 'build-engine.json');
+    const original = readFileSync(registration, 'utf8');
+    write(join(guest, 'fixture.json'), unsupported);
+    write(registration, JSON.stringify({ ...JSON.parse(original), manifest: sha(unsupported) }));
+    expect((await options()).engine).toBe('invalid');
+    write(join(guest, 'fixture.json'), manifest);
+    write(registration, original);
     write(file, JSON.stringify({ ...cfg, independentReview: true }));
     const preview = { action: 'turnPreview', text: 'Repair a local edit' } as const;
     expect(await call({ ...preview, mode: 'work' })).toMatchObject({

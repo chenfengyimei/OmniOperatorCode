@@ -152,6 +152,7 @@ export function registeredEngine(directory: string) {
       /^[a-f0-9]{64}$/.test(executableDigest),
     'INVALID',
   );
+  requireThat(kind === undefined || kind === 'windows-powershell-v1', 'INVALID');
   if (kind === 'windows-powershell-v1') {
     requireThat(process.platform === 'win32' && process.arch === 'x64', 'UNAVAILABLE');
     const node = join(path, 'bin', 'node.exe');

@@ -201,7 +201,7 @@ public static class OmniWindowsIsolation {
         // Node normally stats every ancestor of the entry point. The token
         // has access only to the checked, link-free job and runtime trees.
         "NODE_OPTIONS=--preserve-symlinks-main --preserve-symlinks",
-        "PATH=" + nodeDir + ";" + Path.Combine(systemRoot, "System32"),
+        "PATH=" + (nodeDir.Contains(";") ? "" : nodeDir + ";") + Path.Combine(systemRoot, "System32"),
         "TEMP=" + tempPath, "TMP=" + tempPath, "USERPROFILE=" + tempPath, "HOME=" + tempPath
       };
       foreach (var key in args[10].Split(',')) {

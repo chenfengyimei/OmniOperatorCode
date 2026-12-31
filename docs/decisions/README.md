@@ -2352,3 +2352,11 @@ ADR-403 已修订 ADR-401 的独立 65 秒恢复窗口实现。旧记录保留�
 - **决定**　CP 的 `omni-tools/v4` 保持 Bash 的 48 行，在 PowerShell 末尾增加 Yarn，合计 22 行。产品宿主按声明逐行核对。固定版本请求只允许完整匹配的命令，在空副本中核对唯一的工具版本行。专用 Ubuntu 制备增加 Yarn、pytest、Maven 和 Gradle，详见[工具链](../development/TOOLCHAIN.md#专用-ubuntu-镜像中的命令工具)。
 - **兼容与回退**　保留无首行的 v1 和原顺序的 v2、v3。旧宿主遇到新格式可能拒收，先升级宿主再升级执行端。回退时一起恢复两端与原配对，原有授权、历史记录和 CP12、SB06、RT、PD、WB Schema 无需迁移。命令仍只在已授权的离线副本执行。
 - **验证**　见 [O10-Z](../acceptance/OPTIMIZATION.md#o10-z-隔离工具链与版本查询)。
+
+## ADR-424 执行端识别和 Windows 子命令
+
+2026-12-31。单看宿主平台无法区分本机 PowerShell 和 Linux 客机。Windows 的批处理和包脚本也无法继承外层 PowerShell 函数。
+
+- **决定**　产品宿主按登记类型、系统和桥接声明识别执行端，未知类型和不匹配组合拒绝准入。就绪查询不读密钥，VZ 与 WSL2 在执行前核对实际配对。Windows 的私有 PATH 包含系统 PowerShell 目录，入口及子进程均不继承用户 PATH，不展开含分号的目录。
+- **兼容与回退**　现有无 kind 的 Linux 镜像和 windows-powershell-v1 保持原义。外部声明在准入时按已校验的配对确定执行端。CP、SB、PD、WB 无格式变化，无存量迁移。回退时一并恢复宿主、登记检查和执行端。
+- **验证**　见 [O10-AA](../acceptance/OPTIMIZATION.md#o10-aa-执行端识别和-windows-子命令)。

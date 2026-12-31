@@ -1497,3 +1497,11 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 - **本机**　新增固定查询用例先复现 DENIED。修正后 `web-terminal-calls` 和 `web-project-check` 24 项通过，工具、Worker、参数、角色和提示词 41 项通过。构建、工程检查、lint 和三个脚本逐一 `bash -n` 通过。下载并核对 Yarn、Maven 的 SHA-512 和 Gradle 的 SHA-256。Bash 合成横幅中 JVM 版本不会覆盖工具版本。
 - **待单列**　新制备的 Ubuntu x64 应单独运行脚本、pytest 正反例、离线 Maven validate、Gradle verify 和目录归档。Windows 原生与 WSL2、macOS VZ 的旧镜像分别计证。未覆盖任意依赖安装、持续交互终端或原生 macOS SDK。
 - **旧配对**　同步客机运行时后用 Chromium 和回环脚本模型运行 `web-execution.test.mjs --dedicated-guest`，29 个 Super/Work 请求均核对通过，包括非零、超时、项目未写入与重开。保留原 VZ 镜像，Yarn、pytest、Maven 和 Gradle 均返回缺失。制备脚本 SHA-256 为 `f5fd5298d00c4ad8d2f01263b50c5afc32fdc0c50862ccb47024e04936becef3`。
+
+## O10-AA 执行端识别和 Windows 子命令
+
+2026-12-31，起点 `083d6f42`，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-424](../decisions/README.md#adr-424-执行端识别和-windows-子命令)。
+
+- **基线**　复现 macOS 未登记时误报 Bash、未知类型误识别和桥接声明损坏未拒绝。修正后平台能力与 Web 设置 37 项通过、1 项 Windows 专项跳过。目录选择、check:web、web:smoke、test:web-main、test:web-modules 通过，test:web-arcs 1 项通过、4 项跳过。这里的浏览器使用合成执行端。
+- **Windows**　原生冒烟增加系统 PowerShell 路径、cmd 嵌套调用、Node 包脚本及清单行数检查。托管 Windows、WSL2 和消费版桌面需要分别验证。
+- **回归**　修正一处格式后重新执行 verify 通过，Vitest 1831 项通过、42 项跳过。test:web 421 项通过、1 项跳过。test:integration 52 项通过、4 项跳过。audit:scope 通过。专用 VZ Linux ARM64 同步运行时后，Chromium 与本地脚本模型的 web-execution 29 个请求通过。包含中文目录、UTF-8 输入、包脚本、Rust 实际编译、非零退出、一次性终端、超时与重开。未重建旧镜像。

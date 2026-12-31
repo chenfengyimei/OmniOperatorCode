@@ -84,11 +84,14 @@ export function executionKind(
   engine?: Engine,
   bridge = false,
 ): AgentExecutionKind {
-  if (platform === 'linux' || platform === 'darwin') return 'linux-bash';
-  if (platform === 'win32' && engine?.kind === 'windows-powershell-v1') return 'windows-powershell';
-  // A Windows host with a registered WSL bridge executes inside the pinned
-  // Linux guest. registeredEngine intentionally leaves its kind undefined.
-  if (platform === 'win32' && engine && engine.kind === undefined && bridge) return 'linux-bash';
+  if (engine?.kind !== undefined)
+    return platform === 'win32' && engine.kind === 'windows-powershell-v1' && !bridge
+      ? 'windows-powershell'
+      : 'unavailable';
+  // A desktop OS alone cannot identify an execution peer. Both VZ and
+  // WSL2 use the Linux guest. A local Linux container needs no bridge.
+  if (platform === 'linux' && !bridge) return 'linux-bash';
+  if ((platform === 'darwin' || platform === 'win32') && engine && bridge) return 'linux-bash';
   return 'unavailable';
 }
 

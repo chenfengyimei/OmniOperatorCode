@@ -17,8 +17,29 @@ test('execution projection distinguishes native Windows, WSL2 and Linux guests',
   expect(executionKind('win32', { kind: 'windows-powershell-v1' })).toBe('windows-powershell');
   expect(executionKind('win32', { kind: undefined }, true)).toBe('linux-bash');
   expect(executionKind('linux')).toBe('linux-bash');
-  expect(executionKind('darwin')).toBe('linux-bash');
+  expect(executionKind('darwin', { kind: undefined }, true)).toBe('linux-bash');
   expect(executionKind('win32')).toBe('unavailable');
+});
+
+test('a desktop bridge and a native engine cannot be mistaken for one another', () => {
+  const native = { kind: 'windows-powershell-v1' };
+  const guest = { kind: undefined };
+  for (const platform of ['darwin', 'win32'] as const) {
+    expect(executionKind(platform)).toBe('unavailable');
+    expect(executionKind(platform, guest)).toBe('unavailable');
+    expect(executionKind(platform, undefined, true)).toBe('unavailable');
+    expect(executionKind(platform, native, true)).toBe('unavailable');
+  }
+  for (const platform of ['darwin', 'win32', 'linux', 'freebsd'] as const) {
+    for (const bridge of [true, false]) {
+      expect(executionKind(platform, { kind: 'unrecognized' }, bridge)).toBe('unavailable');
+    }
+  }
+  expect(executionKind('linux', native)).toBe('unavailable');
+  expect(executionKind('darwin', native)).toBe('unavailable');
+  expect(executionKind('linux', guest, true)).toBe('unavailable');
+  expect(executionKind('linux', guest)).toBe('linux-bash');
+  expect(executionKind('freebsd', guest, true)).toBe('unavailable');
 });
 
 test('the capability projection is shared by prompts and platform admission', () => {

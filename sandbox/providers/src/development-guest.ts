@@ -34,7 +34,11 @@ const outputRoot = join(workRoot, 'out');
 const systemRoot = process.env['SystemRoot'] ?? 'C:\\Windows';
 const systemPowerShell = join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const nodeDirectory = dirname(process.execPath);
-const windowsPath = [nodeDirectory, join(systemRoot, 'System32')].join(';');
+// cmd.exe and package scripts resolve the same inbox interpreter as the
+// outer shell. Do not copy the interactive user's PATH or module folders.
+const windowsPath = [nodeDirectory, join(systemRoot, 'System32'), dirname(systemPowerShell)]
+  .filter((path) => !path.includes(';'))
+  .join(';');
 const compiler = windows
   ? join(nodeDirectory, '..', 'compiler', 'lib', 'tsc.js')
   : '/usr/share/typescript/lib/tsc.js';
@@ -545,10 +549,13 @@ async function runWindowsCheck(
     // node --test. Use the same in-process runner as the fixed check.
     // cmd.exe package scripts cannot inherit PowerShell functions.
     if (shell) {
-      env = { ...env, NODE_OPTIONS: env['NODE_OPTIONS'] + ' --test-isolation=none' };
+      env = {
+        ...env,
+        OMNI_NODE: process.execPath,
+        NODE_OPTIONS: env['NODE_OPTIONS'] + ' --test-isolation=none',
+      };
       if (hasCompiler && !dir.includes(';')) {
         writeFileSync(join(dir, 'tsc.cmd'), '@"%OMNI_NODE%" "%OMNI_TSC%" %*\r\n', { flag: 'wx' });
-        env['OMNI_NODE'] = process.execPath;
         env['PATH'] = env['PATH'] + ';' + dir;
       }
     }
@@ -570,6 +577,9 @@ async function runWindowsCheck(
         "[IO.File]::WriteAllText($env:OMNI_START,'1') } catch { [Console]::Error.WriteLine('Shell initialization failed: '+$_.Exception.GetType().Name); exit 1 };\n" +
         // PowerShell -Command otherwise collapses nonzero native exit codes to 1.
         "$ErrorActionPreference='Stop'; $global:LASTEXITCODE=0; $OutputEncoding=[Console]::OutputEncoding;\n" +
+        // Semicolons are legal in a profile name but split a PATH entry.
+        // Bind the verified executable directly in that case.
+        (nodeDirectory.includes(';') ? 'Set-Alias -Name node -Value $env:OMNI_NODE\n' : '') +
         windowsArchives +
         (hasCompiler
           ? "function tsc { & node $env:OMNI_TSC @args; if ($LASTEXITCODE -ne 0) { throw 'TypeScript check failed' } }\n"

@@ -11,7 +11,11 @@ import {
   manifestDigest,
 } from '@omnioperator/protocols/isolation-v4';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
-import { executionRequestKind, supportsDevelopmentProgram } from './agent-capabilities.js';
+import {
+  executionRequestKind,
+  supportsDevelopmentProgram,
+  supportsLanguageService,
+} from './agent-capabilities.js';
 import { fitsInstruction } from './build-budget.js';
 import {
   additionalChecks,
@@ -112,13 +116,12 @@ export function prepareBuild(
   const { expires, admission, startBefore } = developmentWindow(config.expires, config.duration, continuing);
   requireThat(validForModel(config, model) && validity(admission, now) === 'declared', 'DENIED');
   const configDigest = checksum(raw);
-  const { automatic, diagnostic, terminal, execution, language } = developmentEngine(
-    directory,
-    config,
-    p.revision,
-    journal,
-  );
-  if (cfg['language'] === 'clangd') requireThat(language, 'UNAVAILABLE');
+  const {
+    automatic,
+    diagnostic,
+    terminal,
+    execution: declared,
+  } = developmentEngine(directory, config, p.revision, journal);
   if (link) {
     requireThat(
       journal &&
@@ -138,6 +141,11 @@ export function prepareBuild(
     process.platform === 'linux' || diagnostic === 'powershell-v1'
       ? undefined
       : projectPins(directory, config, p.revision).environment;
+  // External VZ/WSL declarations have no launcher registration. Only a
+  // checked project binding establishes their Linux execution environment.
+  const execution = bridge ? 'linux-bash' : declared;
+  requireThat(execution !== 'unavailable', 'UNAVAILABLE');
+  if (cfg['language'] === 'clangd') requireThat(supportsLanguageService(execution), 'UNAVAILABLE');
   const diagnosticEligible = terminal && !recheck && !namedText && !mandate;
   // An explicit shell request must never silently become a writable job when
   // the user has not granted the terminal. Fixed unit checks are read-only and
