@@ -1463,3 +1463,7 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 ### 外部事件回执与同轮查询
 
 [O10-AX](../acceptance/OPTIMIZATION.md#o10-ax-外部事件回执与同轮查询) 尚未验证付费模型、第三方真实账号、断电、整日运行和三平台安装。外部正文与工具回执不授予执行或发布权限。
+
+### 大目录检索与收件位置恢复
+
+[O10-AY](../acceptance/OPTIMIZATION.md#o10-ay-大目录检索与收件位置恢复) 滚动位置仅在本次事件页面查阅期间保留。未测第三方账号、实网模型、Windows 与 Linux 原生桌面和数万来源压力。

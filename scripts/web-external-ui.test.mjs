@@ -153,11 +153,14 @@ try {
   page.setDefaultTimeout(12000);
   const button = (name, parent = page) => parent.getByRole('button', { name, exact: true });
   const events = page.getByTestId('external-events');
+  const scrollTop = () => events.evaluate((el) => el.closest('.body').scrollTop);
+  let olderPageReads = 0;
   let dropped,
     lookups = 0,
     creations = 0;
   await page.route('**/workbench/v1', async (route) => {
     const { body } = route.request().postDataJSON();
+    if (body.action === 'externalEvents' && body.after) olderPageReads++;
     if (body.action === 'externalSourceSave' && !body.id) {
       creations++;
       dropped = body.key;
@@ -177,7 +180,7 @@ try {
   const reportCard = events
     .locator('article')
     .filter({ has: page.getByRole('heading', { name: '社区日报' }) });
-  assert.equal(await reportCard.locator('.external-recipients>button').count(), 1);
+  assert.equal(await reportCard.locator('.external-recipient>button:first-child').count(), 1);
   await reportCard.getByText('待启用').waitFor();
   await button('启用', reportCard).click();
   await button('暂停', reportCard).waitFor();
@@ -206,7 +209,13 @@ try {
   assert.equal((await deliver('订阅之前的留言')).matched, 0);
   await card.getByLabel('选择会话').selectOption(producer);
   await button('订阅', card).click();
-  await card.locator('.external-recipients>button').waitFor();
+  await card.locator('.external-recipient>button:first-child').waitFor();
+  await events.getByLabel('信息源状态').selectOption('mine');
+  assert.equal(await events.locator('.external-source-card').count(), 1);
+  await reportCard.locator('.external-recipient>button:first-child').click();
+  await page.getByText(answer, { exact: true }).first().waitFor();
+  await button('外部委托事件', page.locator('.rail')).click();
+  await reportCard.locator('.external-recipient>button:first-child').waitFor();
   assert.equal((await deliver(feedback)).submissions[0].session, producer);
   await reportCard.getByText('日报来源 · 产品留言板').waitFor();
   await button('立即运行', reportCard).click();
@@ -230,6 +239,14 @@ try {
   await events.getByText(feedback, { exact: true }).waitFor();
   assert.equal(await events.locator('article').count(), 1);
   await capture('events-recipient');
+  await button('信息源', events).click();
+  await events.getByLabel('搜索信息源').fill('日报 留言板');
+  await card.waitFor();
+  assert.equal(await events.locator('.external-source-card').count(), 1);
+  await button('清空筛选', events).click();
+  await button('接收记录', events).click();
+  assert.equal(await events.getByLabel('接收会话', { exact: true }).inputValue(), producer);
+  assert.equal(await events.getByLabel('处理进度').inputValue(), 'completed');
   await button('清空筛选', events).click();
   await reply.click();
   await page.getByText(summary, { exact: true }).first().waitFor();
@@ -252,7 +269,7 @@ try {
   await card.waitFor();
   await capture('events-narrow');
   assert(await events.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
-  await card.locator('.external-recipients>button').click();
+  await card.getByRole('button', { name: /^取消订阅 / }).click();
   await button('订阅', card).waitFor();
   await button('删除', card).click();
   await page.locator('dialog footer .primary').click();
@@ -298,13 +315,48 @@ try {
   await events.getByRole('heading', { name: '反馈站点 200' }).waitFor();
   assert.equal(await events.locator('article').count(), 1);
   await events.getByLabel('搜索信息源').clear();
+  await events.getByLabel('信息源排序').selectOption('subscribers');
+  assert.equal(await events.locator('.external-source-card h3').first().textContent(), '社区日报');
+  await events.getByLabel('信息源状态').selectOption('subscribed');
+  assert.equal(await events.locator('.external-source-card').count(), 1);
+  await button('清空筛选', events).click();
+  await events.getByLabel('信息源排序').selectOption('name');
   await button('聊天渠道', events).click();
+  assert.equal(await events.locator('.external-source-card h3').nth(1).textContent(), '反馈站点 3');
   await capture('events-many-sources');
   await button('接收记录', events).click();
+  await events.getByText('反馈条目 149', { exact: true }).waitFor();
+  const sourcePicker = button('事件来源', events);
+  await sourcePicker.click();
+  const chooser = page.getByRole('dialog', { name: '事件来源' });
+  const findSource = chooser.getByLabel('搜索名称或 ID');
+  assert.equal(await chooser.locator('.external-options button').count(), 33);
+  await findSource.fill('反馈 site-200');
+  await capture('events-large-picker');
+  await findSource.press('Enter');
+  await events.getByText('没有符合筛选条件的事件。').waitFor();
+  assert.match(await sourcePicker.textContent(), /反馈站点 200/);
+  await sourcePicker.click();
+  await findSource.fill('反馈 site-1');
+  await findSource.press('ArrowDown');
+  await page.keyboard.press('Enter');
   await events.getByText('反馈条目 149', { exact: true }).waitFor();
   await events.getByRole('button', { name: /加载更早事件/ }).click();
   await events.getByText('反馈条目 118', { exact: true }).waitFor();
   assert.equal(await events.locator('article').count(), 32);
+  const reads = olderPageReads;
+  const position = await scrollTop();
+  assert(position > 500);
+  await button('信息源', events).click();
+  assert.equal(await scrollTop(), 0);
+  await button('接收记录', events).click();
+  await events.getByText('反馈条目 118', { exact: true }).waitFor();
+  assert(Math.abs((await scrollTop()) - position) < 10);
+  assert.equal(await events.locator('.external-event-card').count(), 32);
+  await button('接收记录', events).click();
+  assert.equal(await scrollTop(), 0);
+  assert.equal(olderPageReads, reads);
+  await button('清空筛选', events).click();
   const search = events.getByLabel('搜索事件', { exact: true });
   await search.fill('no-such-record');
   await events.getByText('没有符合筛选条件的事件。').waitFor();

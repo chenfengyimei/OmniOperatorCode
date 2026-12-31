@@ -1,5 +1,5 @@
 import type { ExternalHistory, WebCommand } from '@omnioperator/wb-contracts';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import type { Project, Request } from './channel.js';
 import type { Source } from './external-source-editor.js';
 import {
@@ -10,6 +10,7 @@ import {
   SearchInput,
   status,
 } from './external-filters.js';
+import { ExternalPicker } from './external-picker.js';
 import { describe, Icon } from './ui.js';
 
 type Filter = NonNullable<Extract<WebCommand, { action: 'externalEvents' }>['filter']>;
@@ -32,6 +33,10 @@ type Props = {
 
 export function EventInbox(props: Props) {
   const { en, expanded, sources, targets, focus, onFocusChange } = props;
+  const choices = useMemo(
+    () => sources.map((s) => ({ id: s.id, label: s.name, detail: s.source })),
+    [sources],
+  );
   const [filter, setFilter] = useState<Filter>({});
   const [more, showMore] = useState(false);
   const [range, setRange] = useState('');
@@ -60,22 +65,15 @@ export function EventInbox(props: Props) {
               label={en ? 'Search events' : '搜索事件'}
               placeholder={en ? 'Search all events, sources or delivery IDs' : '搜索全部事件、来源或投递 ID'}
             />
-            <select
-              autoComplete="off"
+            <ExternalPicker
+              en={en}
+              label={en ? 'Event source' : '事件来源'}
+              options={choices}
+              all={en ? 'All sources' : '全部来源'}
+              missing={en ? 'Removed source' : '已移除的来源'}
               value={focus}
-              onChange={(e) => onFocusChange(e.target.value)}
-              aria-label={en ? 'Event source' : '事件来源'}
-            >
-              <option value="">{en ? 'All sources' : '全部来源'}</option>
-              {focus && !sources.some((s) => s.id === focus) && (
-                <option value={focus}>{en ? 'Removed source' : '已移除的来源'}</option>
-              )}
-              {sources.map((s) => (
-                <option value={s.id} key={s.id}>
-                  {s.name} · {s.source}
-                </option>
-              ))}
-            </select>
+              change={onFocusChange}
+            />
             <select
               autoComplete="off"
               value={filter.state ?? ''}
@@ -97,19 +95,14 @@ export function EventInbox(props: Props) {
           </section>
           {more && (
             <div className="external-filter-bar external-advanced">
-              <select
-                autoComplete="off"
-                aria-label={en ? 'Recipient' : '接收会话'}
+              <ExternalPicker
+                en={en}
+                label={en ? 'Recipient' : '接收会话'}
+                options={targets}
                 value={filter.recipient ?? ''}
-                onChange={(e) => set('recipient', e.target.value)}
-              >
-                <option value="">{en ? 'Any recipient' : '全部接收会话'}</option>
-                {targets.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.label} · {t.id.slice(0, 6)}
-                  </option>
-                ))}
-              </select>
+                all={en ? 'Any recipient' : '全部接收会话'}
+                change={(id) => set('recipient', id)}
+              />
               <select
                 autoComplete="off"
                 aria-label={en ? 'Run status' : '处理进度'}
@@ -192,6 +185,7 @@ function Results({
   label,
   openChat,
 }: Props & { search: string }) {
+  const byId = useMemo(() => new Map(sources.map((s) => [s.id, s])), [sources]);
   const [rows, setRows] = useState<ExternalHistory['items']>([]);
   const [after, seek] = useState(0);
   const [next, setNext] = useState<number | null>(null);
@@ -199,10 +193,14 @@ function Results({
   const [busy, wait] = useState(true);
   const [retry, reload] = useState(0);
   const [loadedAt, mark] = useState(0);
+  const loaded = useRef('');
   // An automatic update must not replace older pages while someone is reading them.
   const version = after ? 0 : cursor;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh live head, explicit retries and reconnected host
   useEffect(() => {
+    // Activity reconnects effects when a tab becomes visible. Reuse a
+    // completed page until a refresh, reconnect or new head invalidates it.
+    const key = JSON.stringify([id, trust, generation, epoch, version, after, search, retry]);
+    if (loaded.current === key) return;
     const ctrl = new AbortController();
     wait(true);
     warn('');
@@ -223,6 +221,7 @@ function Results({
         )
           throw Error('CONFLICT');
         if (page.items.length || !page.next) {
+          loaded.current = key;
           if (!after) mark(page.cursor);
           setRows((previous) => {
             if (!after) return page.items;
@@ -284,7 +283,7 @@ function Results({
       )}
       <div className="external-stream" aria-busy={busy}>
         {rows.map((row) => {
-          const source = sources.find((s) => s.id === row.source);
+          const source = byId.get(row.source);
           const category = row.category ?? (row.producer ? 'agent' : source ? categoryOf(source) : undefined);
           const accepted = row.targets.filter((t) => t.run).length;
           return (
@@ -320,8 +319,8 @@ function Results({
                       onClick={() => openChat(t.session, t.worker)}
                     >
                       <span>{label(t.worker ?? t.session)}</span>
-                      <b className={'external-result ' + (t.state ?? 'failed')}>
-                        {status(t.state ?? t.reason ?? 'failed', en)}
+                      <b className={'external-result ' + (t.state ?? (t.run ? 'delivered' : 'failed'))}>
+                        {status(t.state ?? t.reason ?? (t.run ? 'delivered' : 'failed'), en)}
                       </b>
                       {t.state && t.reason ? ' · ' + t.reason : ''}
                     </button>

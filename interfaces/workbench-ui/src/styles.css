@@ -1,5 +1,6 @@
 @import './tokens.css';
 @import './workbench.css';
+@import './external.css';
 @import './board/board.css';
 @import './conversation.css';
 @import './changes.css';

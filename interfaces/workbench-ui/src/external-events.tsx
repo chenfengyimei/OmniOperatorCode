@@ -1,5 +1,5 @@
 import type { ExternalRegistry, ExternalReceipt, SessionDirectory } from '@omnioperator/wb-contracts';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NotSent, type Project, type Request } from './channel.js';
 import { useHost } from './host.js';
 import { bindWrite, recoverIntent } from './intent.js';
@@ -12,6 +12,8 @@ import {
   SearchInput,
   status,
 } from './external-filters.js';
+import { eventDirectory } from './external-directory.js';
+import { ExternalPicker } from './external-picker.js';
 import { EventInbox } from './external-inbox.js';
 import { Confirm, describe, Icon } from './ui.js';
 
@@ -49,7 +51,21 @@ export function ExternalEvents({
   const [error, setError] = useState('');
   const [readError, setReadError] = useState('');
   const [editing, edit] = useState<Source | null>();
-  const [tab, select] = useState<'sources' | 'inbox'>('sources');
+  const [tab, setTab] = useState<'sources' | 'inbox'>('sources');
+  const [inboxKey, resetInbox] = useState(0);
+  const [sort, order] = useState('default');
+  const root = useRef<HTMLDivElement>(null);
+  const positions = useRef({ sources: 0, inbox: 0 });
+  function select(next: typeof tab, reset = false) {
+    const body = root.current?.closest<HTMLElement>('.body');
+    positions.current[tab] = body?.scrollTop ?? 0;
+    if (reset || next === tab) positions.current[next] = 0;
+    if (next === tab) body?.scrollTo(0, 0);
+    setTab(next);
+  }
+  useLayoutEffect(() => {
+    root.current?.closest<HTMLElement>('.body')?.scrollTo(0, positions.current[tab]);
+  }, [tab]);
   const [sourceQuery, searchSources] = useState('');
   const [sourceCategory, filterSourceCategory] = useState<'all' | Category>('all');
   const [sourceState, filterSourceState] = useState('all');
@@ -58,7 +74,12 @@ export function ExternalEvents({
   const [revision, reload] = useState(0);
   const [selected, choose] = useState<Record<string, string>>({});
   const busy = useRef(false);
-  const [unknown, hold] = useState<{ action: string; key: string; binding: ReturnType<typeof bindWrite> }>();
+  const [unknown, hold] = useState<{
+    creating: boolean;
+    action: string;
+    key: string;
+    binding: ReturnType<typeof bindWrite>;
+  }>();
   const { id, trust } = project;
   const update = () => {
     reload((n) => n + 1);
@@ -80,11 +101,20 @@ export function ExternalEvents({
       });
     return () => ctrl.abort();
   }, [request, id, trust, generation, epoch, revision, cursor, en]);
+  function revealSource(saved: string) {
+    expand(saved);
+    filterSourceCategory('all');
+    filterSourceState('all');
+    searchSources((registry?.sources.length ?? 0) >= 16 ? saved : '');
+    showSources(16);
+    select('sources', true);
+  }
   async function recover(item: NonNullable<typeof unknown>) {
     const receipt = await recoverIntent(request, item, item.binding).catch(() => undefined);
     if (receipt?.state === 'accepted') {
       hold(undefined);
       setError('');
+      if (item.creating && receipt.reference) revealSource(receipt.reference);
       update();
       return true;
     }
@@ -102,18 +132,16 @@ export function ExternalEvents({
     busy.current = true;
     setPending(true);
     setError('');
-    const receipt = { key: command.key, action: command.action, binding: bindWrite(project, command) };
+    const receipt = {
+      creating: command.action === 'externalSourceSave' && !command.id,
+      key: command.key,
+      action: command.action,
+      binding: bindWrite(project, command),
+    };
     try {
       const result = await request<ExternalReceipt>(command);
       if (!result.id || !result.revision) throw Error('REVIEW');
-      if (command.action === 'externalSourceSave' && !command.id) {
-        expand(result.id);
-        filterSourceCategory('all');
-        filterSourceState('all');
-        searchSources((registry?.sources.length ?? 0) >= 16 ? command.source : '');
-        showSources(16);
-        select('sources');
-      }
+      if (receipt.creating) revealSource(result.id);
       update();
       return true;
     } catch (e) {
@@ -129,65 +157,16 @@ export function ExternalEvents({
   }
   const blocked = pending || !!unknown;
   const sources = useMemo(() => registry?.sources ?? [], [registry]);
-  const { visibleSources, counts } = useMemo(() => {
-    const query = sourceQuery.trim().toLowerCase();
-    const subscribed = new Set(registry?.subscriptions.map((s) => s.source));
-    const counts = new Map<string, number>();
-    const visibleSources = sources.filter((s) => {
-      if (
-        query &&
-        ![s.name, s.source, s.description, s.task, s.kind, s.adapter, s.id, ...channelName(s)].some((v) =>
-          v?.toLowerCase().includes(query),
-        )
-      )
-        return false;
-      if (
-        sourceState === 'subscribed'
-          ? !subscribed.has(s.id)
-          : sourceState === 'none'
-            ? subscribed.has(s.id)
-            : sourceState === 'attention'
-              ? !s.issue
-              : sourceState !== 'all' && s.state !== sourceState
-      )
-        return false;
-      const category = categoryOf(s);
-      for (const key of [category, 'all']) counts.set(key, (counts.get(key) ?? 0) + 1);
-      return sourceCategory === 'all' || category === sourceCategory;
-    });
-    return { visibleSources, counts };
-  }, [sourceQuery, sourceCategory, sourceState, registry, sources]);
-  const targets = [
-    ...(directory?.sessions ?? [])
-      .filter((c) => c.state === 'open' && c.family !== 'direct')
-      .map((c) => ({ id: c.id, label: 'Super · ' + c.title })),
-    ...(directory?.workers ?? [])
-      .filter((w) => !w.recycled)
-      .map((w) => ({ id: w.id, label: 'Worker · ' + w.title })),
-    ...sources.flatMap((s) =>
-      s.producer && !s.worker
-        ? [{ id: s.producer, label: (en ? 'Report Worker · ' : '日报 Worker · ') + s.name }]
-        : [],
-    ),
-  ];
-  const labels = new Map(targets.map((t) => [t.id, t.label]));
-  const title = (id: string) => labels.get(id) ?? id.slice(0, 8);
-  const subscribers = new Map<string, ExternalRegistry['subscriptions']>();
-  const names = new Map(sources.map((s) => [s.id, s.name]));
-  const reportFeeds = new Map<string, string[]>();
-  for (const row of registry?.subscriptions ?? []) {
-    const group = subscribers.get(row.source) ?? [];
-    group.push(row);
-    subscribers.set(row.source, group);
-    const name = names.get(row.source);
-    if (row.session === row.worker && name) {
-      const inputs = reportFeeds.get(row.session) ?? [];
-      inputs.push(name);
-      reportFeeds.set(row.session, inputs);
-    }
-  }
+  const { targets, title, subscribers, reportFeeds, filter } = useMemo(
+    () => eventDirectory(sources, registry, directory, en),
+    [sources, registry, directory, en],
+  );
+  const { visibleSources, counts } = useMemo(
+    () => filter(sourceQuery, sourceState, sourceCategory, sort, session),
+    [filter, sourceQuery, sourceState, sourceCategory, sort, session],
+  );
   return (
-    <div className="external-events" data-testid="external-events">
+    <div ref={root} className="external-events" data-testid="external-events">
       <header className="external-events-head">
         <div>
           <h1>{en ? 'External delegation events' : '外部委托事件'}</h1>
@@ -265,7 +244,9 @@ export function ExternalEvents({
               <section className="external-filter-bar" aria-label={en ? 'Filter sources' : '筛选信息源'}>
                 <SearchInput
                   label={en ? 'Search sources' : '搜索信息源'}
-                  placeholder={en ? 'Search names, channels or tasks' : '搜索名称、渠道、标识或任务'}
+                  placeholder={
+                    en ? 'Search names, channels, subscribers or IDs' : '搜索名称、渠道、订阅会话或 ID'
+                  }
                   value={sourceQuery}
                   change={(v) => {
                     searchSources(v);
@@ -285,19 +266,48 @@ export function ExternalEvents({
                   <option value="active">{status('active', en)}</option>
                   <option value="paused">{status('paused', en)}</option>
                   <option value="attention">{en ? 'Needs attention' : '需处理'}</option>
+                  {session && <option value="mine">{en ? 'Current chat' : '当前会话订阅'}</option>}
                   <option value="subscribed">{en ? 'With subscribers' : '有订阅'}</option>
                   <option value="none">{en ? 'No subscribers' : '无人订阅'}</option>
                 </select>
+                <select
+                  autoComplete="off"
+                  value={sort}
+                  aria-label={en ? 'Sort sources' : '信息源排序'}
+                  onChange={(e) => {
+                    order(e.target.value);
+                    showSources(16);
+                  }}
+                >
+                  <option value="default">{en ? 'Default order' : '默认排序'}</option>
+                  <option value="name">{en ? 'Name' : '按名称排序'}</option>
+                  <option value="subscribers">{en ? 'Most subscribers' : '订阅最多优先'}</option>
+                </select>
               </section>
-              <CategoryTabs
-                value={sourceCategory}
-                onChange={(v) => {
-                  filterSourceCategory(v);
-                  showSources(16);
-                }}
-                en={en}
-                counts={counts}
-              />
+              <div className="external-selectors">
+                <CategoryTabs
+                  value={sourceCategory}
+                  onChange={(v) => {
+                    filterSourceCategory(v);
+                    showSources(16);
+                  }}
+                  en={en}
+                  counts={counts}
+                />
+                {(sourceQuery || sourceCategory !== 'all' || sourceState !== 'all') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      searchSources('');
+                      filterSourceCategory('all');
+                      filterSourceState('all');
+                      showSources(16);
+                    }}
+                  >
+                    {en ? 'Reset filters' : '清空筛选'}
+                  </button>
+                )}
+              </div>
             </>
           )}
           {!sources.length && (
@@ -358,7 +368,8 @@ export function ExternalEvents({
                       type="button"
                       onClick={() => {
                         setFocus(s.id);
-                        select('inbox');
+                        resetInbox((key) => key + 1);
+                        select('inbox', true);
                       }}
                     >
                       <Icon name="history" size={14} />
@@ -501,40 +512,46 @@ export function ExternalEvents({
                       <b>
                         {en ? 'Subscribers' : '订阅会话'} · {subs.length}
                       </b>
-                      {subs.map((row) => (
-                        <button
-                          type="button"
-                          disabled={blocked}
-                          key={row.id}
-                          title={en ? 'Unsubscribe' : '取消订阅'}
-                          onClick={() =>
-                            void write({
-                              action: 'externalUnsubscribe',
-                              key: crypto.randomUUID(),
-                              source: s.id,
-                              session: row.session,
-                              revision: row.revision,
-                            })
-                          }
-                        >
-                          <span>{title(row.worker ?? row.session)}</span>
-                          <span aria-hidden>×</span>
-                        </button>
-                      ))}
+                      {subs.map((row) => {
+                        const recipient = title(row.worker ?? row.session);
+                        return (
+                          <span key={row.id} className="external-recipient">
+                            <button
+                              type="button"
+                              title={recipient + ' · ' + row.session}
+                              onClick={() => openChat(row.session, row.worker)}
+                            >
+                              <span>{recipient}</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={blocked}
+                              aria-label={(en ? 'Unsubscribe ' : '取消订阅 ') + recipient}
+                              title={en ? 'Unsubscribe' : '取消订阅'}
+                              onClick={() =>
+                                void write({
+                                  action: 'externalUnsubscribe',
+                                  key: crypto.randomUUID(),
+                                  source: s.id,
+                                  session: row.session,
+                                  revision: row.revision,
+                                })
+                              }
+                            >
+                              <Icon name="close" size={13} />
+                            </button>
+                          </span>
+                        );
+                      })}
                       {target ? (
                         <div className="external-pair">
-                          <select
-                            autoComplete="off"
-                            aria-label={en ? 'Recipient' : '选择会话'}
+                          <ExternalPicker
+                            en={en}
+                            options={options}
+                            label={en ? 'Recipient' : '选择会话'}
                             value={target.id}
-                            onChange={(e) => choose({ ...selected, [s.id]: e.target.value })}
-                          >
-                            {options.map((t) => (
-                              <option key={t.id} value={t.id}>
-                                {t.label} · {t.id.slice(0, 6)}
-                              </option>
-                            ))}
-                          </select>
+                            change={(id) => choose({ ...selected, [s.id]: id })}
+                          />
                           <button
                             className="outline"
                             disabled={blocked}
@@ -576,8 +593,9 @@ export function ExternalEvents({
           )}
         </div>
       )}
-      {tab === 'inbox' && (
+      <Activity mode={tab === 'inbox' ? 'visible' : 'hidden'}>
         <EventInbox
+          key={inboxKey}
           request={request}
           project={project}
           epoch={epoch}
@@ -593,7 +611,7 @@ export function ExternalEvents({
           focus={focus}
           onFocusChange={setFocus}
         />
-      )}
+      </Activity>
     </div>
   );
 }
