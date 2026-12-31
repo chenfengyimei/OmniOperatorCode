@@ -21,6 +21,7 @@ export type PromptContext = {
   tuning: TurnTuning;
   history: string[];
   measure: (request: Request, removed: number, input?: number) => void;
+  queryRoom?: () => number;
   remaining: () => number;
 };
 

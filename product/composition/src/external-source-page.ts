@@ -1,7 +1,7 @@
 import { requireThat } from '@omnioperator/product-core';
 import { digest } from '@omnioperator/product-store';
-import { largest, type FitsPage } from './external-page.js';
 import type { ExternalAccess } from './external-records.js';
+import { largest, type FitsPage } from './query-page.js';
 
 type SourceView = ExternalAccess['sources'][number];
 export const sourceCursor = { type: 'string', maxLength: 96 };

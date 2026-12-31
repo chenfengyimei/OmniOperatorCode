@@ -28,13 +28,8 @@ import { diagnosticView } from '../coding/host/dist/diagnostics.js';
 import { diagnosticOutput, diagnostics } from '../product/composition/dist/diagnostics.js';
 import { investigationSearch } from '../product/composition/dist/investigation-search.js';
 import { workerCapabilityContext } from '../product/composition/dist/main-consultation.js';
-import {
-  mainRecords,
-  queryEvent,
-  queryRecords,
-  offeredQueries,
-  superRecords,
-} from '../product/composition/dist/main-queries.js';
+import { queryEvent, queryRecords, offeredQueries } from '../product/composition/dist/main-queries.js';
+import { mainRecords, superRecords } from '../product/composition/dist/main-records.js';
 import { existingModules, independentUnits } from '../product/composition/dist/module-progress.js';
 import { moduleTools } from '../product/composition/dist/module-tools.js';
 import {

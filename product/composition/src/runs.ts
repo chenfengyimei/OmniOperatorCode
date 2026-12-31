@@ -40,7 +40,7 @@ import { nodeTestAnswer, nodeTestRequest } from './fixed-probes.js';
 import { conversationHistory, localHistory } from './history.js';
 import { type Inspection, inspectionReply, investigation, isInvestigation } from './investigation.js';
 import { checksum, restricted } from './link.js';
-import { mainRecords, superRecords } from './main-queries.js';
+import { mainRecords, superRecords } from './main-records.js';
 import { explanation, reportInput } from './main-report.js';
 import {
   historyLimit,
@@ -806,6 +806,7 @@ export function coordinator(
         tuning,
         history: projection.history,
         remaining,
+        ...(records && { queryRoom: account.queryRoom }),
         measure: (request, removed, input) => {
           const clipped = Math.max(0, removed - projection.excerpts);
           const report: Measurement = {

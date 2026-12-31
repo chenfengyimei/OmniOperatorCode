@@ -24,6 +24,58 @@ const path = join(base, packaged ? 'workspace' : 'project'),
 const errors = [],
   received = [];
 
+// The next message checks the actual run history of the same Super after
+// crossing the old cap. Keep the tool requests separate from user sends.
+const historyQuestion = '请问本会话前 42 轮讨论都完成了吗？只查历史状态。';
+const historyAnswer = '已经核对，本会话前 42 轮讨论全部完成。';
+const observed = new Set();
+let session,
+  historyCalls = 0;
+function historyReply(request) {
+  historyCalls++;
+  assert(historyCalls <= 45);
+  assert(request.tools?.some((t) => t.function.name === 'get_super_records'));
+  const invoke = (name, args) => ({
+    tool_calls: [
+      {
+        index: 0,
+        id: 'history-' + historyCalls,
+        type: 'function',
+        function: { name, arguments: JSON.stringify(args) },
+      },
+    ],
+  });
+  const last = request.messages.at(-1);
+  if (historyCalls === 1) {
+    assert.equal(last.role, 'user');
+    return invoke('list_super_sessions', {});
+  }
+  assert.equal(last.role, 'tool');
+  const page = JSON.parse(last.content);
+  assert(!page.omitted && page.records?.length);
+  if (historyCalls === 2) {
+    assert.equal(page.records[0].session, session);
+    assert.equal(page.total, 1);
+    assert.equal(page.next, null);
+  } else {
+    assert.equal(page.total, 42);
+    for (const row of page.records) {
+      assert.equal(row.session, session);
+      assert(!row.text && !row.answer);
+      assert.equal(row.state, 'completed');
+      assert.equal(row.mode, 'ask');
+      assert(!observed.has(row.run) && row.run);
+      observed.add(row.run);
+    }
+    if (page.next === null) {
+      assert.equal(observed.size, 42);
+      return { content: historyAnswer };
+    }
+    assert.equal(page.next, observed.size);
+  }
+  return invoke('get_super_records', { session, offset: observed.size });
+}
+
 const model = createServer(async (req, res) => {
   let raw = '';
   req.setEncoding('utf8');
@@ -33,6 +85,24 @@ const model = createServer(async (req, res) => {
   assert(req.url === '/v1/chat/completions');
   const current = received.length + 1;
   assert.match(message.messages[0].content, /Main in Super mode/);
+  if (message.messages.findLast((m) => m.role === 'user')?.content.includes(historyQuestion)) {
+    let delta;
+    try {
+      delta = historyReply(message);
+    } catch (error) {
+      errors.push(error);
+      delta = { content: 'history fixture failed' };
+    }
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    for (const frame of [
+      { choices: [{ index: 0, delta, finish_reason: null }] },
+      { choices: [{ index: 0, delta: {}, finish_reason: delta.tool_calls ? 'tool_calls' : 'stop' }] },
+      { choices: [], usage: { prompt_tokens: 64, completion_tokens: 32, total_tokens: 96 } },
+    ])
+      res.write('data: ' + JSON.stringify(frame) + '\n\n');
+    res.end('data: [DONE]\n\n');
+    return;
+  }
   assert(message.messages.at(-1).content.includes('第 ' + current + ' 轮'));
   received.push(current);
   res.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -113,7 +183,6 @@ try {
   page.on('pageerror', (e) => errors.push(e));
   page.setDefaultTimeout(12000);
 
-  let session;
   const submits = [];
   const builds = [];
   page.on('request', (r) => {
@@ -249,12 +318,49 @@ try {
     await scope.textContent(),
     /Estimated cost \$1\.05 · Cost limit Unlimited · Rate \$1 per million tokens/,
   );
+  await dialog.getByRole('button', { name: '中文', exact: true }).click();
+  await dialog.locator('[data-section="chat"]').click();
+  const custom = dialog.getByLabel('自定义 Token 数');
+  await custom.fill('8192');
+  await custom.press('Enter');
+  await dialog.getByRole('button', { name: '关闭设置' }).click();
+  const posted = page.waitForRequest(
+    (req) => req.url().endsWith('/workbench/v1') && req.postDataJSON()?.body?.action === 'submit',
+  );
+  await page.locator('main .composer textarea').fill(historyQuestion);
+  await page.locator('main .composer .send').click();
+  assert.equal((await posted).postDataJSON().body.binding.contextWindow, 8192);
+  await page
+    .locator('main .chat [data-turn]')
+    .filter({ has: page.getByText(historyAnswer, { exact: true }) })
+    .locator('.response-actions')
+    .waitFor();
+  assert.equal(submits.length, 43);
+  assert.deepEqual(submits.at(-1), { family: 'super', session, mode: 'ask' });
+  assert.equal(observed.size, 42);
+  assert(historyCalls < 9, '42 short rows should need fewer calls than fixed six-row pages');
+  const final = await call({ action: 'modelScope' });
+  assert.equal(final.model.tokens, 0);
+  assert.equal(final.model.cost, 0);
+  assert.equal(final.usage.requests, 42 + historyCalls);
+  assert.equal(final.usage.tokens, 1050000 + 96 * historyCalls);
+  assert.equal(final.usage.cost, final.usage.tokens);
+  assert.equal(final.usage.reserved, 0);
+  assert.equal(final.usage.unknown, 0);
+  await capture('budget-history');
+  await page.reload();
+  await page.getByText(historyAnswer, { exact: true }).first().waitFor();
+  assert.deepEqual((await call({ action: 'modelScope' })).usage, final.usage);
   assert.equal((await call({ action: 'readiness' })).state, environment.state);
   assert.deepEqual(builds, []);
   assert.deepEqual(errors, []);
   console.log(
     packaged ? (upgrade ? 'Packaged upgrade.' : 'Packaged first run.') : 'Chromium.',
     'Same Super session. 42 composer sends, 42 loopback replies, reload after 1M, no lost or duplicate requests.',
+    '43rd message read all 42 states in',
+    historyCalls,
+    'loopback requests at 8192. Total:',
+    final.usage.tokens,
   );
 } catch (error) {
   if (page) {

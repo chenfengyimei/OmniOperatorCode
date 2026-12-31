@@ -66,6 +66,17 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
     grow(increment);
     return balance();
   }
+  // Model requests for a page can be smaller than the window when the
+  // project has an explicit limit. Quote the largest usable continuation
+  // without taking space away from other conversations during pagination.
+  function queryRoom() {
+    if (kind !== 'query' || exhausted || !valid()) return 0;
+    const free = balance();
+    if (uncapped || free >= window) return window;
+    if (!requests) return free;
+    const quote = extendHold(model, projectUsage(db), charge, window - free);
+    return (quote?.tokens ?? charge.tokens) - spent - outstanding;
+  }
   function admit() {
     const next = { ...charge, requests: charge.requests + 1 };
     db.atomic(() => db.put('charge', id, next));
@@ -135,6 +146,7 @@ export function turnMeter(db: Journal, id: string, model: ModelBinding, options:
   return {
     begin: () => db.put('charge', id, charge),
     remaining,
+    queryRoom,
     reserve,
     available() {
       // A quote must never extend the persistent reservation.

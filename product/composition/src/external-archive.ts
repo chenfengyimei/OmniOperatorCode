@@ -3,8 +3,8 @@ import { requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import { eventRecord } from './external-event-page.js';
 import { historicalRow, matchesEvent, matchesTargets, searchTerms } from './external-history.js';
-import type { FitsPage } from './external-page.js';
 import { receivedBy, type ExternalRecords, type EventSearch } from './external-records.js';
+import type { FitsPage } from './query-page.js';
 
 // Only the immutable delivery chain up to the approved head is in scope.
 // Do not re-read a changed directory, subscription, or run to enrich an old

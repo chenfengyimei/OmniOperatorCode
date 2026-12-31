@@ -265,6 +265,9 @@ test('queries recheck project capacity, recovery retains the hold and verificati
       state: 'unknown',
     }),
   );
+  const previous = usage();
+  assert.equal(meter.queryRoom(), 10100);
+  assert.deepEqual(usage(), previous);
   assert.equal(meter.remaining(32768), 10100);
   meter.started();
   assert.equal(usage().reserved, 110000);
@@ -276,6 +279,40 @@ test('queries recheck project capacity, recovery retains the hold and verificati
   assert.throws(check.meter.started, /BUDGET/);
   assert.equal(check.meter.reserve('worker'), undefined);
   assert.equal(check.finish(), undefined);
+});
+
+test('page quotes respect independent token and cost limits without changing active holds', (t) => {
+  for (const [tokens, cost, expected] of [
+    [0, 0, 32768],
+    [27000, 0, 17000],
+    [0, 24, 14000],
+    [21000, 24, 11000],
+  ]) {
+    const db = openJournal(':memory:', randomUUID());
+    t.after(() => db.close());
+    let active = true;
+    const meter = turnMeter(
+      db,
+      randomUUID(),
+      { ...model, tokens, cost },
+      {
+        kind: 'query',
+        window: 32768,
+        tokens: 16000,
+        cost: 16,
+        valid: () => active,
+      },
+    );
+    db.atomic(meter.begin);
+    meter.started();
+    meter.usage(10000);
+    const before = projectUsage(db);
+    assert.equal(meter.queryRoom(), expected);
+    assert.deepEqual(projectUsage(db), before);
+    assert.equal(meter.remaining(32768), expected);
+    active = false;
+    assert.equal(meter.queryRoom(), 0);
+  }
 });
 
 test('the engineering provider distinguishes pre-stream 429 from unavailable or interrupted transport', async (t) => {

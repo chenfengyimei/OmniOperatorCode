@@ -32,6 +32,7 @@ import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
 import { observeMessages, readWorkerThread } from '../product/composition/dist/worker-thread.js';
 import { fileTools, fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
 import { api, areas, companion, seedModules, verifyModules } from './web-module-orders.mjs';
+import { moduleHistory } from './web-module-history.mjs';
 import { scriptScenario } from './web-module-script.mjs';
 import { loseSetupReply } from './web-setup-receipt.mjs';
 
@@ -444,7 +445,9 @@ async function browserTrial() {
   const screenshots =
     dedicated && process.env.OMNI_MODULE_SCREENSHOTS === '1'
       ? mkdtempSync(join(resolve('dist'), 'super-test-'))
-      : undefined;
+      : dedicated
+        ? undefined
+        : process.env.OMNI_WEB_SCREENSHOTS;
   if (screenshots) console.log('Screenshots', screenshots);
   const capture = async (tab, name) => {
     if (screenshots) await tab.screenshot({ path: join(screenshots, name + '.png'), animations: 'disabled' });
@@ -531,7 +534,9 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       },
     ],
   });
+  let historyQuery;
   const decision = async (body) => {
+    if (historyQuery) return historyQuery.decide(body);
     const instruction = body.messages[0].content;
     const content = JSON.stringify(body.messages);
     if (routing) {
@@ -1294,9 +1299,9 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     return { summary: '已完成订单模块。', risks: [], requests: [], remaining: [], artifacts: [] };
   };
   let requests = 0;
-  // Cross the old project caps during the parallel follow-up. Only the
-  // loopback fixture reports synthetic usage, never the inference proxy.
-  const reportedTokens = parallel ? 16000 : 40;
+  // Cross the former project cap in the offline browser journey as well
+  // as the separate parallel guest trial. Never alter inference proxy usage.
+  const reportedTokens = dedicated ? (parallel ? 16000 : 40) : 20000;
   const server = createServer(async (req, res) => {
     requests++;
     try {
@@ -1454,6 +1459,17 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     const opened = await client.projects.open({ path });
     const { generation } = await workbench({ project, trust, generation: 0, body: { action: 'open' } }, root);
     const call = (body) => workbench({ project, trust, generation, body }, root);
+    const checkUsage = async () => {
+      const { model, usage } = await call({ action: 'modelScope' });
+      assert.equal(model.tokens, 0);
+      assert.equal(model.cost, 0);
+      assert.equal(usage.requests, requests);
+      assert.equal(usage.tokens, reportedTokens * requests);
+      assert.equal(usage.cost, usage.tokens);
+      assert.equal(usage.reserved, 0);
+      assert.equal(usage.unknown, 0);
+      return usage;
+    };
     // The desktop is already open and can prepare the project as soon as
     // modelConfigure publishes its event, before the browser even starts.
     const loseSetup = dedicated && process.env.OMNI_MODULE_LOST_SETUP === '1';
@@ -2152,15 +2168,8 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       assert.equal(info.bridges.length, parallel ? 10 : 8);
       assert(info.bridges.every((b) => b.verified));
       if (parallel) {
-        const { model, usage } = await call({ action: 'modelScope' });
-        assert.equal(model.tokens, 0);
-        assert.equal(model.cost, 0);
-        assert.equal(usage.requests, requests);
-        assert.equal(usage.tokens, reportedTokens * requests);
-        assert.equal(usage.cost, usage.tokens);
+        const usage = await checkUsage();
         assert(usage.tokens > 1000000);
-        assert.equal(usage.reserved, 0);
-        assert.equal(usage.unknown, 0);
         console.log('Settled loopback usage', requests, 'requests,', usage.tokens, 'tokens');
       }
       if (installed) {
@@ -2247,6 +2256,9 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
       headCursor,
     );
     assert.equal(views.length, 3, JSON.stringify(views));
+    // The next cross-module user request must start after the old caps.
+    const initialUsage = await checkUsage();
+    assert(initialUsage.tokens < 1000000);
     assert.equal(routed, 1);
     assert.equal(summaries, 1);
     assert.equal(views.filter((row) => row.input === initial).length, 1);
@@ -2309,6 +2321,22 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     assert.equal(await steps.filter({ hasText: back }).count(), 0);
     await worker.getByRole('button', { name: '返回主会话' }).click();
     await launch(first, 12);
+    historyQuery = moduleHistory(motion, {
+      session: views[0].session,
+      run,
+      frontend,
+      calls: [...head.calls, ...tail.calls],
+    });
+    progressJob = await submit(historyQuery.question);
+    assert.equal(progressJob.mode, 'ask');
+    assert.equal(progressJob.session, views[0].session);
+    const checked = page.locator('main .chat [data-turn="' + progressJob.id + '"]');
+    await checked.getByText(historyQuery.answer, { exact: true }).waitFor();
+    await checked.locator('.response-actions').waitFor();
+    await capture(page, 'orders-history');
+    historyQuery = undefined;
+    const queried = await checkUsage();
+    assert(queried.tokens > 1000000);
     // An external editor preserved the text but saved Windows line endings.
     // The following turn must keep the on-disk BOM and CRLF byte for byte.
     const windowsTheme = (text) => '\uFEFF' + text.replaceAll('\n', '\r\n');
@@ -2373,11 +2401,33 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     for (const member of current)
       assert.equal(member.workerId, owners.find((m) => m.module === member.module).workerId);
     await launch({ ...second, [theme]: windowsTheme(second[theme]) }, 76);
+    const settled = await checkUsage();
+    assert(settled.tokens > queried.tokens);
+    console.log(
+      'Cross-module loopback usage',
+      initialUsage.tokens,
+      '→',
+      queried.tokens,
+      '→',
+      settled.tokens,
+      'in',
+      requests,
+      'requests',
+    );
     await page
       .locator('main .chat [data-turn="' + updated[0].id + '"]')
       .getByText(summary, { exact: false })
       .waitFor();
-    assert.equal(await page.locator('main .question').count(), 2);
+    await page
+      .locator('main .chat [data-turn="' + updated[0].id + '"] .change-summary')
+      .getByText('已编辑 · 4 个文件', { exact: true })
+      .waitFor();
+    await capture(page, 'orders-follow-up');
+    // Three deliveries, one discussion and one follow-up span two WB pages.
+    if (!(await originalTurn.isVisible())) await page.getByRole('button', { name: /加载更早记录/ }).click();
+    await originalTurn.locator('.question').waitFor();
+    assert.equal(await page.locator('main .question').count(), 3);
+    assert.deepEqual(await checkUsage(), settled);
 
     // Restoring a different permission must never silently upgrade a send.
     directory = Promise.withResolvers();
@@ -2431,7 +2481,8 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
     try {
       const usage = db.need('charge', updated[0].id);
       assert.equal(usage.state, 'settled');
-      assert.equal(usage.tokens, usage.requests * 40);
+      assert.equal(usage.tokens, usage.requests * reportedTokens);
+      assert.deepEqual(db.chargeTotals(), { project, ...settled });
       assert(usage.requests >= 5);
       const job = db.need('run', run);
       const read = (journal) => readWorkerThread(journal, job, trust, session, 256);

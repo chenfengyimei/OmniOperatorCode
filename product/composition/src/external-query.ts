@@ -2,9 +2,9 @@ import { requireThat } from '@omnioperator/product-core';
 import { externalEventFilter, externalSearchFields } from '@omnioperator/wb-contracts';
 import { eventParts, isEventPart } from './external-event-page.js';
 import { matchesEvent, matchesTargets, matchesTerms, searchTerms } from './external-history.js';
-import type { FitsPage } from './external-page.js';
 import { type ExternalAccess, sourceAdapters } from './external-records.js';
 import { sourcePage, sourceCursor } from './external-source-page.js';
+import type { FitsPage } from './query-page.js';
 
 const { events, sourceState } = externalSearchFields();
 const shared = {

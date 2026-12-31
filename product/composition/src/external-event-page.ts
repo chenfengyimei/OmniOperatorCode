@@ -1,6 +1,6 @@
 import { requireThat } from '@omnioperator/product-core';
 import type { ExternalHistory } from '@omnioperator/wb-contracts';
-import { largest, type FitsPage } from './external-page.js';
+import { largest, type FitsPage } from './query-page.js';
 
 type Row = ExternalHistory['items'][number];
 export const eventParts = ['targets', 'actions', 'metadata'] as const;

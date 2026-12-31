@@ -13,6 +13,10 @@
 
 ### 连续查询与用量
 
+用 `list_super_sessions` 查找会话，再用 `get_super_records` 核对请求状态和分工。要追查某次失败，用 `get_worker_records` 查找任务，再用 `get_worker_activity`、`get_worker_checks` 和 `list_worker_attention` 分别查看个人调用、检查结果与待处理问题。共享检查归属于本次任务。
+
+单独查询时，每页条数会根据窗口和项目剩余额度变化。保持查询条件不变，把 `next` 原样传给下一次的 `offset`，直到 `next` 为 `null`。不要按固定条数跳页。`available=false` 表示审批时没有可用记录。`omitted` 表示有内容未能返回，这时无法确认全部结果。估算页长不会发送请求或新增预留。
+
 Main 可用 `list_external_sources` 查询当前订阅，用 `list_external_events` 查实际收件。按接收人和进度联合筛选时，两项必须属于同一个处理请求。接收时无人订阅的记录也能查到。详见[外部事件查询](WEBHOOKS.md#工作台管理的信息源)。
 
 Main 和获准查询的 Worker 翻页时，可以把已读的完整批次移出本轮上下文。回执中的 `earlierBatchesOmitted` 表示早先的内容已省略。继续查询时保留原问题、最新一批完整回执以及来源管理和派工回执。最新一页本身过大时可能只返回部分记录并结束查询，不能据此声称已读完。项目 Token 和费用默认均为 `0`，表示不限。每个模型请求仍按实际用量记账，详见[预算中心](WEB.md#预算中心)。

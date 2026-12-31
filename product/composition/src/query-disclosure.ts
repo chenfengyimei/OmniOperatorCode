@@ -1,6 +1,6 @@
 import { requireThat } from '@omnioperator/product-core';
 import type { ExternalRecords } from './external-records.js';
-import type { MainRecords, SuperRecords } from './main-queries.js';
+import type { MainRecords, SuperRecords } from './main-records.js';
 import { restoreProjection } from './model-context.js';
 import type { QueryScope } from './turn-approval.js';
 

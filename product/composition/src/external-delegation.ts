@@ -8,7 +8,7 @@ import { workerSession } from './external-events.js';
 import { type Source, sensitiveJson, sourceAdapters } from './external-records.js';
 import type { externalCapabilities } from './external-tools.js';
 import { createConversation } from './history.js';
-import type { MainRecords } from './main-queries.js';
+import type { MainRecords } from './main-records.js';
 import { promptBytes, promptParts } from './model-context.js';
 import { changeRun, saveRun } from './run-lifecycle.js';
 import { bindFamily, sessionFamily } from './session-mode.js';

@@ -1,5 +1,3 @@
-// The real Main gateway and provider adapter with an in-process SSE response.
-// No network, credentials, workspace changes or Worker runtime.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -8,11 +6,11 @@ import { externalQuery } from '../product/composition/dist/external-query.js';
 import { archiveReader } from '../product/composition/dist/external-archive.js';
 import { externalEventFilter, externalSearchFields } from '../product/web/dist/index.js';
 import { mainQueryToolNames } from '../product/composition/dist/agent-capabilities.js';
-import { consult } from '../product/composition/dist/main.js';
-import { offeredQueries, queryEvent } from '../product/composition/dist/main-queries.js';
+import { workerCapabilityContext } from '../product/composition/dist/main.js';
+import { offeredQueries, queryEvent, queryRecords } from '../product/composition/dist/main-queries.js';
 import { nextQueryBatch, queryReceipts, querySize } from '../product/composition/dist/main-query-context.js';
 import { queryCatalogues } from '../product/composition/dist/main-query-tools.js';
-import { promptParts } from '../product/composition/dist/model-context.js';
+import { ask, query } from './web-query-fixture.mjs';
 
 test('Main inventory agrees with actual descriptions, events and role filters', () => {
   const tools = offeredQueries(true, false, true, true);
@@ -71,11 +69,6 @@ test('compact profiles preserve every argument constraint and stay within each r
   }
 });
 
-const query = (id, name, args) => ({
-  id,
-  type: 'function',
-  function: { name, arguments: JSON.stringify(args) },
-});
 const owner = { workerId: 'frontend', run: 'work' };
 const peer = { workerId: 'backend', run: 'work' };
 const records = [owner, peer].map((row) => ({ ...row, checkLog: [], activityLog: [] }));
@@ -123,87 +116,6 @@ test('evicted read bodies leave a replay marker while management receipts remain
   assert.equal(cache.get('b'), '📈');
   assert.equal(cache.get('c'), '📈');
 });
-
-async function ask(snapshot, batches, firstUsage = 96, failure = () => {}, access = {}, window = 32768) {
-  const sent = [],
-    events = [],
-    charged = [],
-    replies = [],
-    requests = [];
-  let available = 16384;
-  const original = globalThis.fetch;
-  globalThis.fetch = async (_url, init) => {
-    const request = JSON.parse(init.body);
-    let calls;
-    try {
-      calls = typeof batches === 'function' ? batches(request, sent.length) : batches[sent.length];
-    } catch (error) {
-      console.error('Failed script assertion at query', sent.length, 'remaining:', available, error);
-      throw error;
-    }
-    const used = sent.length ? 96 : firstUsage;
-    sent.push(request);
-    const delta = calls
-      ? { tool_calls: calls.map((call, index) => ({ index, ...call })) }
-      : { content: '已核对记录' };
-    const frames = [
-      { choices: [{ index: 0, delta, finish_reason: null }] },
-      { choices: [{ index: 0, delta: {}, finish_reason: calls ? 'tool_calls' : 'stop' }] },
-      { choices: [], usage: { prompt_tokens: used - 32, completion_tokens: 32, total_tokens: used } },
-    ];
-    return new Response(
-      frames.map((frame) => 'data: ' + JSON.stringify(frame) + '\n\n').join('') + 'data: [DONE]\n\n',
-      { headers: { 'content-type': 'text/event-stream' } },
-    );
-  };
-  const tuning = { window };
-  try {
-    const reply = await consult(randomUUID(), randomUUID(), '检查各模块是否仍有问题', {
-      settings: { provider: 'local', endpoint: 'http://127.0.0.1:1/v1', model: 'fixture', rate: 1 },
-      tuning,
-      session: randomUUID(),
-      workerContext: '',
-      discussion: true,
-      records: snapshot,
-      ...access,
-      credential: () => {
-        throw Error('local only');
-      },
-      signal: new AbortController().signal,
-      queried: (event) => events.push(event),
-      started() {},
-      usage(n) {
-        charged.push(n);
-        available -= n;
-      },
-      delta: (text) => replies.push(text),
-      failure(...args) {
-        failure(...args);
-        assert.equal(sent.length, 1);
-        assert.deepEqual(charged, [firstUsage]);
-      },
-      reserveQuery: () => available,
-      context: {
-        tuning,
-        history: [],
-        remaining: () => available,
-        measure(request, _removed, input) {
-          if (input !== undefined) return;
-          const size = Object.values(promptParts(request)).reduce((a, b) => a + b);
-          requests.push({ size, available });
-        },
-      },
-    });
-    assert.equal(reply, '已核对记录');
-    assert.deepEqual(replies, [reply]);
-    assert.equal(charged.length, sent.length);
-    assert.equal(requests.length, sent.length);
-    assert(requests.every((r) => r.size <= r.available && r.size <= window));
-    return { sent, events };
-  } finally {
-    globalThis.fetch = original;
-  }
-}
 
 test('8192 window keeps approved event tools, repeated reads, source receipts and one final answer', async () => {
   const external = { session: 'main', sources: [], events: [], older: false };
@@ -373,6 +285,37 @@ test('identical empty pages of different Workers still allow further investigati
     sent[3].messages.filter((m) => m.role === 'tool').map((m) => m.tool_call_id),
     ['same', 'second', 'same', 'again'],
   );
+});
+
+test('a large Super directory adapts to an explicit remaining budget below the model window', async () => {
+  const supers = Array.from({ length: 205 }, (_, i) => ({
+    session: randomUUID(),
+    run: randomUUID(),
+    state: 'completed',
+    mode: 'ask',
+    at: 400 - i,
+  }));
+  const found = [];
+  const { sent } = await ask(
+    [],
+    (request, index) => {
+      assert(index < 30);
+      assert.equal(request.tools?.length, 7);
+      if (index) {
+        const page = JSON.parse(request.messages.at(-1).content);
+        assert(!page.omitted && page.records.length);
+        found.push(...page.records);
+        if (page.next === null) return;
+        assert.equal(page.next, found.length);
+      }
+      return [query('page-' + index, 'list_super_sessions', { offset: found.length })];
+    },
+    6400,
+    undefined,
+    { supers },
+  );
+  assert.deepEqual(found, supers);
+  assert(sent.length > 2);
 });
 
 test('Main can answer from an abbreviated query when its remaining project hold is smaller than its window', async () => {
@@ -751,244 +694,179 @@ test('a long repository description can be read without mixing in content or rec
   assert.equal(full.more, undefined);
 });
 
-function sourceDirectory() {
-  const session = randomUUID();
-  const sources = Array.from({ length: 9 }, (_, n) => ({
-    id: randomUUID(),
-    revision: n + 1,
-    name: '每日摘要 ' + n,
-    description: '汇总近期活动',
-    category: 'agent',
-    adapter: 'agent',
-    provider: 'daily-' + n,
-    kind: 'agent',
-    state: 'active',
-    secretConfigured: false,
-    path: '/digest-' + n,
-    task: n ? '整理变更' : '🌟项目进度\n'.repeat(200) + '只汇总本周',
-    subscriptions: Array.from({ length: n ? 1 : 47 }, (_, i) => ({
-      session: i ? randomUUID() : session,
-      revision: i + 1,
-    })),
+test('Super pages use spare room and preserve approved order, links and the first unseen row', () => {
+  const sessions = Array.from({ length: 205 }, () => randomUUID());
+  const supers = Array.from({ length: 270 }, (_, i) => ({
+    session: sessions[i % sessions.length],
+    run: randomUUID(),
+    mode: 'ask',
+    state: 'completed',
+    at: 300 - i,
   }));
-  return { session, sources, events: [], older: false };
-}
-
-test('8192 reads every approved source, long report and subscriber before managing the last source', async () => {
-  const external = sourceDirectory();
-  const first = external.sources[0];
-  const filter = { subscription: 'mine', category: 'agent' };
-  const pending = [filter];
-  const entries = [],
-    subscribers = [],
-    writes = [];
-  let metadata = '';
-  const { sent } = await ask(
-    [],
-    (request, index) => {
-      assert(index < 70, 'directory did not advance');
-      if (index) {
-        const page = JSON.parse(request.messages.at(-1).content);
-        if (page.id === 'receipt') return;
-        assert(page.records?.length && !page.omitted && !page.error, 'missing source page');
-        assert.equal(request.tools?.length, 4);
-        for (const row of page.records) {
-          if (row.name !== undefined) entries.push(row.id);
-          if (row.id === first.id) {
-            if (row.name) {
-              assert.equal(row.subscriptionCount, first.subscriptions.length);
-              assert.equal(row.revision, first.revision);
-            }
-            if (row.metadataJSON) {
-              assert.equal(row.start, Array.from(metadata).length);
-              assert(row.metadataJSON.isWellFormed());
-              metadata += row.metadataJSON;
-            }
-            if (row.subscriptions) subscribers.push(...row.subscriptions);
-          }
-          if (row.more) pending.push(...row.more);
-        }
-        if (page.next !== null) {
-          assert.equal(page.next, entries.length);
-          assert.equal(page.total, external.sources.length);
-          pending.push({ ...filter, offset: page.next });
-        }
-      }
-      if (pending.length) return [query(String(index), 'list_external_sources', pending.shift())];
-      const last = external.sources.at(-1);
-      return [
-        query(String(index), 'manage_external_source', {
-          operation: 'pause',
-          source: entries.at(-1),
-          revision: last.revision,
-        }),
-      ];
-    },
-    96,
-    undefined,
-    {
-      external,
-      manageExternal(input) {
-        writes.push(input);
-        return { id: 'receipt', revision: 10 };
-      },
-      delegateExternal() {
-        assert.fail('Unexpected delegation');
-      },
-    },
-    8192,
-  );
-  const { subscriptions, ...expected } = first;
-  assert.deepEqual(JSON.parse(metadata), expected);
-  assert.deepEqual(subscribers, subscriptions);
-  assert.deepEqual(
-    entries,
-    external.sources.map((s) => s.id),
-  );
-  assert.deepEqual(writes, [{ operation: 'pause', source: entries.at(-1), revision: 9 }]);
-  assert(sent.length > 5);
-});
-
-test('source cursors cannot outlive a grant or combine different subscribers, filters or source revisions', () => {
-  const external = sourceDirectory();
-  const [first, second] = external.sources;
-  const lookup = (input, view = external, bytes = 730) =>
-    externalQuery(
-      view,
-      'list_external_sources',
-      input,
-      (page) => Buffer.byteLength(JSON.stringify(page)) <= bytes,
+  const focus = sessions[1];
+  const jobs = supers.filter((s) => s.session === focus);
+  const workers = [
+    { run: jobs[1].run, workerId: 'api' },
+    { run: supers[2].run, workerId: 'other' },
+    { run: jobs[1].run, workerId: 'ui' },
+  ];
+  const read = (name, args, limit) =>
+    queryRecords(
+      workers,
+      name,
+      JSON.stringify(args),
+      supers,
+      undefined,
+      undefined,
+      limit === undefined ? undefined : (page) => page.records.length <= limit,
     );
-  const [full] = lookup({ source: first.id }, external, 65536).records;
-  assert.deepEqual(full, first);
-  const {
-    records: [summary],
-    next,
-  } = lookup({});
-  assert.equal(next, 1);
-  const [cursor] = summary.more;
-  assert.equal(cursor.source, first.id);
-  const partial = lookup(cursor).records[0];
-  assert.equal(partial.start, 0);
-  assert.deepEqual(partial.subscriptions, first.subscriptions.slice(0, partial.subscriptions.length));
-  assert(partial.more.length);
-  assert.deepEqual(
-    lookup(partial.more[0]).records[0].subscriptions[0],
-    first.subscriptions[partial.subscriptions.length],
-  );
-  for (const input of [
-    { cursor: cursor.cursor },
-    { ...cursor, source: second.id },
-    { ...cursor, query: 'no-match' },
-    { ...cursor, subscription: 'none' },
-    { ...cursor, offset: 1 },
-    { ...cursor, cursor: null },
-    { ...cursor, cursor: cursor.cursor + 'x' },
-    { ...cursor, cursor: cursor.cursor.replace(':0:', ':9999:') },
-    { ...cursor, cursor: cursor.cursor.replace(':0:', ':-1:') },
-  ])
-    assert.throws(() => lookup(input));
-  assert.throws(() => lookup(cursor, { ...external, session: randomUUID() }), /DENIED/);
-  assert.throws(
-    () =>
-      lookup(cursor, {
-        ...external,
-        check() {
-          throw Error('DENIED');
-        },
-      }),
-    /DENIED/,
-  );
-  for (const row of [
-    { ...first, revision: first.revision + 1 },
-    { ...first, subscriptions: first.subscriptions.slice(0, 1) },
-  ])
-    assert.throws(() => lookup(cursor, { ...external, sources: [row] }), /DENIED/);
-  const worker = { ...external, sources: [{ ...first, subscriptions: first.subscriptions.slice(0, 1) }] };
-  const [own] = lookup({}, worker).records;
-  assert.equal(own.subscriptionCount, 1);
-  assert.deepEqual(lookup(own.more[0], worker).records[0].subscriptions, first.subscriptions.slice(0, 1));
-  assert.deepEqual(lookup({ recipient: first.subscriptions[2].session }, worker).records, []);
-});
-
-test('source overviews fit hundreds of rows, reveal no report bodies and resume at the first unread match', async () => {
-  const external = sourceDirectory();
-  const template = external.sources[0];
-  external.sources = Array.from({ length: 205 }, (_, i) => ({
-    ...template,
-    name: '日报 ' + i,
-    id: randomUUID(),
-    subscriptions: i % 2 ? template.subscriptions : [],
-  }));
-  const lookup = (args, bytes) =>
-    externalQuery(
-      external,
-      'list_external_sources',
-      { summary: true, ...args },
-      (page) => Buffer.byteLength(JSON.stringify(page)) <= bytes,
-    );
-  const large = lookup({}, 64000);
-  assert.equal(large.records.length, 205);
-  assert.equal(large.next, null);
-  assert(!JSON.stringify(large).includes('只汇总本周'));
-  assert(!JSON.stringify(large).includes(template.subscriptions[1].session));
-  assert.equal(large.records[0].subscriptionCount, 0);
-  assert.equal(large.records[1].subscriptionCount, template.subscriptions.length);
-  assert.equal(large.records[1].mine, true);
-  const seen = [];
-  let offset = 0;
+  const list = 'list_super_sessions',
+    history = 'get_super_records';
+  assert.equal(read(list, {}).next, 6);
+  const found = [];
+  let next = 0;
   do {
-    const page = lookup({ subscription: 'none', offset }, 1950);
-    assert(page.records.length > 0);
-    assert.equal(page.total, 103);
-    for (const row of page.records) {
-      assert.equal(row.subscriptionCount, 0);
-      assert.equal(row.mine, false);
-      seen.push(row.id);
-    }
-    offset = page.next;
-    assert.equal(offset, seen.length < 103 ? seen.length : null);
-  } while (offset);
-  assert.deepEqual(
-    seen,
-    external.sources.filter((s) => !s.subscriptions.length).map((s) => s.id),
-  );
-  const actual = [];
-  const { sent } = await ask(
-    [],
-    (request, index) => {
-      assert(index < 70);
-      if (index) {
-        const page = JSON.parse(request.messages.at(-1).content);
-        assert(page.records.length && !page.omitted);
-        assert.equal(page.total, 205);
-        for (const row of page.records) {
-          assert(!row.task && !row.subscriptions);
-          actual.push(row.id);
-        }
-        if (page.next === null) return;
-        assert.equal(page.next, actual.length);
-      }
-      return [query(String(index), 'list_external_sources', { summary: true, offset: actual.length })];
-    },
-    96,
-    undefined,
-    {
-      external,
-      manageExternal() {
-        assert.fail('Read only');
-      },
-      delegateExternal() {
-        assert.fail('Read only');
-      },
-    },
-    8192,
-  );
-  assert.deepEqual(
-    actual,
-    external.sources.map((row) => row.id),
-  );
-  assert(sent.length < 1 + Math.ceil(205 / 4));
-  assert.throws(() => lookup({ summary: 'false' }, 1000));
-  assert.throws(() => lookup({ source: template.id, cursor: 'invalid' }, 1000));
+    const page = read(list, { offset: next }, 31);
+    assert.equal(page.total, sessions.length);
+    assert.equal(page.records.length, Math.min(31, sessions.length - next));
+    assert(!page.records.some((r) => 'workerIds' in r));
+    found.push(...page.records.map((r) => r.session));
+    next = page.next;
+    assert.equal(next, found.length < sessions.length ? found.length : null);
+  } while (next !== null);
+  assert.deepEqual(found, sessions);
+  assert.deepEqual(read(list, { offset: 500 }, 31), { records: [], total: 205, next: null });
+  const first = read(history, { session: focus }, 1);
+  assert.equal(first.next, 1);
+  assert.deepEqual(first.records, [{ ...jobs[0], workerIds: [] }]);
+  const last = read(history, { session: focus, offset: first.next }, 1);
+  assert.deepEqual(last.records, [{ ...jobs[1], workerIds: ['api', 'ui'] }]);
+  assert.equal(last.next, null);
+  assert.equal(read(history, { session: 'not-approved' }, 31).total, 0);
+  for (const offset of [null, 0.1, -1, '1']) assert.throws(() => read(list, { offset }, 31), /DENIED/);
+  assert.throws(() => read(history, { session: focus, path: 'x' }, 1), /DENIED/);
 });
+
+for (const [execution, diagnostic, label] of [
+  ['linux-bash', 'bash-v1', 'Bash'],
+  ['windows-powershell', 'powershell-v1', 'Windows PowerShell'],
+]) {
+  test('8192 keeps Main investigating a reused Worker with ' + label + ' capabilities', async () => {
+    const workerId = 'a'.repeat(64);
+    const session = randomUUID();
+    const workerContext = workerCapabilityContext({
+      view: { state: 'declared', model: 'matched', suite: 'node' },
+      execution,
+      diagnostic,
+    });
+    assert(workerContext.includes('offline ' + label));
+    const logs = Array.from({ length: 17 }, (_, i) => [i + 1, 'bash', true, i === 0 ? 1 : 0]);
+    const rows = Array.from({ length: 10 }, (_, i) => ({
+      workerId,
+      session,
+      run: randomUUID(),
+      module: '服务端支付模块',
+      files: 9,
+      state: 'completed',
+      delivery: 'saved',
+      workerState: 'completed',
+      subagents: 2,
+      activeSubagents: 0,
+      runCalls: 17,
+      lastTool: 'bash',
+      lastToolReturned: true,
+      lastExit: 0,
+      activity: logs.slice(-6).map(([ordinal, name, returned, exit]) => ({ ordinal, name, returned, exit })),
+      activityLog: logs,
+      checkLog: [
+        [2, 'bash', 0],
+        [1, 'bash', 1, 2],
+      ],
+      recovered: true,
+      sharedLog: [[3, 'test', 0]],
+      ...(i === 0 && { needsIntervention: true, needsMainIntervention: true, delivery: 'conflict' }),
+    }));
+    const supers = rows.map(({ session, run, state }, i) => ({
+      session,
+      run,
+      state,
+      mode: 'build',
+      at: Date.now() - i,
+    }));
+    const job = { workerId, run: rows[0].run };
+    const plan = [
+      ['list_super_sessions', {}],
+      ['get_super_records', { session }],
+      ['list_worker_sessions', {}],
+      ['get_worker_records', { workerId }],
+      ['get_worker_activity', job],
+      ['get_worker_checks', job],
+      ['list_worker_attention', {}],
+    ];
+    const results = new Map(plan.map(([name]) => [name, []]));
+    let step = 0,
+      offset = 0;
+    const { events } = await ask(
+      rows,
+      (request, index) => {
+        assert(index < 45);
+        assert.equal(request.tools?.length, 7, 'lost Main tools at ' + plan[step]?.[0]);
+        if (index) {
+          const [name] = plan[step];
+          const page = JSON.parse(request.messages.at(-1).content);
+          assert(!page.omitted && page.records.length);
+          const found = results.get(name);
+          found.push(...page.records);
+          if (page.next !== null) {
+            assert.equal(page.next, found.length);
+            offset = page.next;
+          } else {
+            assert.equal(found.length, page.total);
+            offset = 0;
+            step++;
+          }
+        }
+        if (step === plan.length) return;
+        const [name, args] = plan[step];
+        return [query('q' + index, name, { ...args, offset })];
+      },
+      96,
+      undefined,
+      { workerContext, supers },
+      8192,
+    );
+    assert.deepEqual(
+      results.get('list_super_sessions').map((r) => r.session),
+      [session],
+    );
+    assert.deepEqual(
+      results.get('get_super_records').map((r) => r.run),
+      rows.map((r) => r.run),
+    );
+    assert.deepEqual(
+      results.get('list_worker_sessions').map((r) => r.workerId),
+      [workerId],
+    );
+    assert.deepEqual(
+      results.get('get_worker_records').map((r) => r.run),
+      rows.map((r) => r.run),
+    );
+    assert.deepEqual(
+      results.get('get_worker_activity').map((r) => r.ordinal),
+      logs.map((r) => r[0]),
+    );
+    assert.deepEqual(
+      results.get('get_worker_checks').map((r) => [r.scope, r.ordinal, r.resolvedBy]),
+      [
+        ['shared', 3, undefined],
+        ['worker', 2, undefined],
+        ['worker', 1, 2],
+      ],
+    );
+    assert.deepEqual(
+      results.get('list_worker_attention').map((r) => r.run),
+      [job.run],
+    );
+    assert(events.filter((name) => name === 'main.records').length > 2);
+  });
+}
