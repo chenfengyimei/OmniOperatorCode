@@ -14,7 +14,7 @@ import {
   type SuperRecords,
 } from './main-queries.js';
 
-import { fitQueryBatch, querySize } from './main-query-context.js';
+import { fitQueryBatch, nextQueryBatch, queryReceipts, querySize } from './main-query-context.js';
 import { attachHistory, type PromptContext, PromptOverflow, promptParts } from './model-context.js';
 import { consultationFloor } from './turn-budget.js';
 
@@ -178,7 +178,7 @@ export async function queryDiscussion(
   context: PromptContext,
   access: QueryAccess,
 ) {
-  const replies = new Map<string, string>();
+  const replies = queryReceipts(context.tuning.window);
   let directoryVersion = 0;
   const unsubscribed = new Map<string, number>();
   // Fit each tool batch at the minimum useful reply size. Only spend
@@ -269,7 +269,7 @@ export async function queryDiscussion(
                 access.manageExternal,
               ),
             );
-          replies.set(key, content);
+          replies.remember(key, content, !manage && !delegate);
           if (manage || delegate) {
             directoryVersion++;
             if (args.operation === 'unsubscribe') unsubscribed.set(args.source, directoryVersion);
@@ -294,6 +294,24 @@ export async function queryDiscussion(
       access.queried?.(kind);
       contents.push(content);
     }
+    // A full transcript can exceed the window even on an unlimited project.
+    // Try rolling past earlier reads before closing the tool lane. Refit the
+    // same receipts against a smaller project balance, never replay a call.
+    if (available) {
+      const fitNext = (room: number) =>
+        nextQueryBatch({ ...request, tools }, result.message, calls, contents, room);
+      let next = fitNext(context.tuning.window);
+      if (next) {
+        const size = querySize(next);
+        const balance = reserve(size);
+        if (balance < size) next = fitNext(balance);
+        if (next) {
+          request = { ...next, tools: [] };
+          continue;
+        }
+      }
+      available = false;
+    }
     // Quote the actual next tool-free request. If the project can only
     // grant part of it, fit the same receipts again without repeating a read.
     const fit = (room: number) => fitQueryBatch(request, result.message, calls, contents, room);
@@ -304,6 +322,5 @@ export async function queryDiscussion(
     if (balance < size) fitted = fit(balance);
     requireThat(fitted.fits, 'BUDGET');
     request = fitted.request;
-    if (request.messages.length >= 1024 || fitted.omitted) available = false;
   }
 }

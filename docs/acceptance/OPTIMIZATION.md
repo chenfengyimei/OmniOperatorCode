@@ -1806,3 +1806,11 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - **检索**　`test:web-external` 31 项及浏览器通过。301 条投递中跨三页搜索已删除来源，Agent 与工作台可用多个关键词分别匹配名称、内容和路由。浏览器用 203 个来源，定位无人订阅时的历史记录。验证未给 Worker 增加读取其他会话的权限。
 - **回归**　首次架构检查检出审批和查询的类型循环，拆出 query-disclosure 后 `check:web` 通过。类型、格式、静态检查、产品 API 通过。产品集成、API、恢复、Webhook 和项目预算共 29 项通过。`test:web` 432 项通过，1 项 NTFS 专用跳过。`test:web-main` 54 项及浏览器、`web:smoke`、`test:web-arcs` 指定浏览器场景和 `test:web-modules` 通过。其余 4 项 ARCS 未选。同一 Super 三次保存、Worker 续改、失败恢复和 HTTP、DOM、SVG 数值 12 → 76 通过。
 - **未测**　模型为本机脚本或拦截传输，模块测试使用合成客机。未联测真实外部账号、付费模型、其他原生平台或物理断电。
+
+## O10-BI 不限额项目的连续查询与桌面预算
+
+2026-12-31，基于 `e22457e7` 的 `optimize` 工作树，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。见 [ADR-458](../decisions/README.md#adr-458-不限额项目的连续查询与桌面预算)。
+
+- **查询**　改前计量、查询、事件 61 项和项目预算、上下文 11 项通过。新增反例在第 7 次请求时关闭工具。改后通过真实 OWA、Runtime 网关、内存 SQLite 和进程内 SSE，在同一轮中完成 43 页读取、一次来源管理回调和最终答复，45 次模拟计费共 1,125,000 Token。检查每轮请求均在 32,768 窗口内。补测 1,024 消息边界、乱序并行回执、保留混合批次和已回收页防重。合并回归 64 项及 11 项通过。
+- **桌面**　旧本地目录包的 `global-models.js` 中两项默认值均为 1000000。执行 `pnpm run app:package --dir`，新 macOS ARM64 包的 kit 为 `923495beba3b368fabcc4a40850a8c2416d4b6c24e14aa564c9f8965d8aa310c`，Web 为 `73c1b8a5b1d10b757f458c1626d0caa96e06c2793f84c574f21de3022a662e21`。用 `node scripts/web-budget-ui.test.mjs --packaged <可执行文件>`，另加 `--upgrade` 复现旧自动值。Electron 45.8.2 自启随包服务和默认工作区。两种临时档案均完成同一个 Super 输入框 42 轮，第 40 轮刷新后续聊至 1,050,000 Token。预算中心双零，显式改为 1,050,001 和 1.050001 美元后余额正确，恢复不限不清账。旧值由停机后的临时库构造，未修改用户档案。
+- **回归**　构建、类型、格式、静态、`check:web`、`test:web-main` 和 `test:web-modules` 通过。Chromium 同样通过 42 轮。合成执行端完成同一个 Super 三次交付、原 Worker 续改、恢复、一次总结和 HTTP、DOM、SVG 12 → 76。没有调用付费模型、测试实际账单、重新验证 Windows 或 Linux 安装，也未发布。

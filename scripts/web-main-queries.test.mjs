@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { mainQueryToolNames } from '../product/composition/dist/agent-capabilities.js';
 import { consult } from '../product/composition/dist/main.js';
 import { offeredQueries, queryEvent } from '../product/composition/dist/main-queries.js';
+import { nextQueryBatch, queryReceipts, querySize } from '../product/composition/dist/main-query-context.js';
 import { promptParts } from '../product/composition/dist/model-context.js';
 
 test('Main inventory agrees with actual descriptions, events and role filters', () => {
@@ -33,6 +34,51 @@ const query = (id, name, args) => ({
 const owner = { workerId: 'frontend', run: 'work' };
 const peer = { workerId: 'backend', run: 'work' };
 const records = [owner, peer].map((row) => ({ ...row, checkLog: [], activityLog: [] }));
+
+test('rolling query context keeps mixed batches and evicts only complete read batches', () => {
+  const calls = ['get_worker_records', 'list_worker_sessions'].map((name, i) => ({
+    id: String(i),
+    name,
+    arguments: '{}',
+  }));
+  const latest = { role: 'assistant', calls, content: '' };
+  const replies = calls
+    .toReversed()
+    .map(({ id }) => ({ role: 'tool', callId: id, content: '{"records":[]}' }));
+  const write = { ...latest, calls: [calls[0], { ...calls[1], name: 'delegate_external_source' }] };
+  const pinned = [{ role: 'user', content: 'original' }, write, ...replies];
+  const request = {
+    model: 'fixture',
+    messages: [...pinned, ...Array.from({ length: 340 }, () => [latest, ...replies]).flat()],
+    tools: offeredQueries(true, false, true, true),
+    maxTokens: 2048,
+  };
+  const page = JSON.stringify({ records: ['📈'.repeat(600)], next: 20 });
+  const result = nextQueryBatch(request, latest, calls, [page, page], 1000000);
+  assert.equal(result.messages.length, 1024);
+  assert.deepEqual(result.messages.slice(0, 4), pinned);
+  assert.equal(JSON.parse(result.messages.at(-2).content).earlierBatchesOmitted, true);
+  assert.equal(result.messages.at(-1).content, page);
+  assert.equal(request.messages.length, 1024);
+  const small = { ...request, messages: pinned };
+  const fit = nextQueryBatch(small, latest, calls, [page, page], 1000000);
+  assert.equal(nextQueryBatch(small, latest, calls, [page, page], querySize(fit) - 1), undefined);
+  assert.equal(nextQueryBatch(small, latest, calls, [page, 'x'.repeat(65537)], 1000000), undefined);
+});
+
+test('evicted read bodies leave a replay marker while management receipts remain available', () => {
+  const cache = queryReceipts(12);
+  cache.remember('manage', 'receipt', false);
+  cache.remember('a', '📈📈', true);
+  cache.remember('b', '📈', true);
+  assert.equal(cache.get('a'), '📈📈');
+  cache.remember('c', '📈', true);
+  assert.deepEqual(JSON.parse(cache.get('a')), { omitted: true, omissionReason: 'context_window' });
+  assert.equal(cache.get('manage'), 'receipt');
+  assert.equal(cache.get('b'), '📈');
+  assert.equal(cache.get('c'), '📈');
+});
+
 async function ask(snapshot, batches, firstUsage = 96, failure = () => {}, access = {}) {
   const sent = [],
     events = [],

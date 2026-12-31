@@ -10,6 +10,31 @@ const names: Set<string> = new Set(mainQueryToolNames);
 const omissionReason = 'context_window';
 const marker = JSON.stringify({ omitted: true, omissionReason });
 
+// A digest stays for the whole discussion so even an evicted lookup stops a
+// loop without a new scan. Only read bodies age out. Write receipts remain
+// available for idempotent replies and are pinned in the active transcript.
+export function queryReceipts(window: number) {
+  const replies = new Map<string, string>();
+  const reads = new Map<string, number>();
+  let bytes = 0;
+  return {
+    get: (key: string) => replies.get(key),
+    remember(key: string, content: string, read: boolean) {
+      replies.set(key, content);
+      if (!read) return;
+      const size = Buffer.byteLength(content);
+      reads.set(key, size);
+      bytes += size;
+      for (const [id, length] of reads) {
+        if (bytes <= window || id === key) break;
+        bytes -= length;
+        reads.delete(id);
+        replies.set(id, marker);
+      }
+    },
+  };
+}
+
 export function querySize(request: QueryRequest) {
   const parts = promptParts(request);
   return parts.messages + parts.system + parts.tools + parts.output;
@@ -29,7 +54,8 @@ function* priorBatches(request: QueryRequest) {
     const replies = messages.slice(i + 1, end);
     if (!replies.every((r) => r.role === 'tool' && r.callId && pending.delete(r.callId))) continue;
     const bytes = promptParts({ ...request, tools: [], messages: [assistant, ...replies] }).tools;
-    yield { start: i, end, bytes };
+    const readOnly = calls.every((c) => c.name.startsWith('get_') || c.name.startsWith('list_'));
+    yield { start: i, end, bytes, readOnly };
     i = end - 1;
   }
 }
@@ -79,6 +105,31 @@ export function fitQueryBatch(
   contents: readonly string[],
   window: number,
 ) {
+  return packBatch(request, assistant, calls, contents, window, false);
+}
+
+// Keep the catalogue in the quote. Continuing with an abbreviated page
+// could skip records at the next cursor. Never discard a write or a mixed
+// batch and then let the model act again without its receipt.
+export function nextQueryBatch(
+  request: QueryRequest,
+  assistant: Message,
+  calls: readonly QueryCall[],
+  contents: readonly string[],
+  window: number,
+) {
+  const next = packBatch(request, assistant, calls, contents, window, true);
+  return next.fits ? next.request : undefined;
+}
+
+function packBatch(
+  request: QueryRequest,
+  assistant: Message,
+  calls: readonly QueryCall[],
+  contents: readonly string[],
+  window: number,
+  continuing: boolean,
+) {
   requireThat(calls.length === contents.length && calls.length > 0, 'INVALID');
   const replies = calls.map((call, i) => ({
     role: 'tool' as const,
@@ -94,14 +145,30 @@ export function fitQueryBatch(
   // Remove only complete older batches, oldest first. The latest assistant
   // and every one of its receipts (or explicit markers) are mandatory.
   const remove = new Set<number>();
-  for (const { start, end, bytes } of priorBatches(request)) {
+  const first = replies[0];
+  if (continuing && first) {
+    if (!contents.every(validSize)) return { request: full, omitted: false, fits: false };
+    const page = JSON.parse(first.content);
+    if (!page || typeof page !== 'object' || Array.isArray(page))
+      return { request: full, omitted: false, fits: false };
+    const marked = JSON.stringify({ ...page, earlierBatchesOmitted: true, omissionReason });
+    if (!validSize(marked)) return { request: full, omitted: false, fits: false };
+    room -= wireSize(marked) - wireSize(first.content);
+    first.content = marked;
+  }
+  for (const { start, end, bytes, readOnly } of priorBatches(request)) {
     if (room >= 0 && count <= 1024) break;
+    if (continuing && !readOnly) continue;
     for (let i = start; i < end; i++) remove.add(i);
     room += bytes;
     count -= end - start;
   }
   const messages = request.messages.filter((_, i) => !remove.has(i));
   messages.push(assistant);
+  if (continuing) {
+    messages.push(...replies);
+    return { request: { ...request, messages }, omitted: true, fits: room >= 0 && count <= 1024 };
+  }
   // Reserve a reply for every call before spending space on individual
   // rows. A short result can cost less than an omission marker.
   const minimum = replies.map(({ content }, i) =>

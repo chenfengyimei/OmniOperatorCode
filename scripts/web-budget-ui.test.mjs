@@ -3,19 +3,23 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
+import { openJournal } from '@omnioperator/product-store';
 import { startWeb } from '@omnioperator/web-gateway';
 import { chromium } from 'playwright-core';
 import { launchDocument } from '../services/web/dist/desktop.js';
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), 'web-budget-')));
-const path = join(base, 'project'),
+const packaged = process.argv[2] === '--packaged';
+const upgrade = process.argv[4] === '--upgrade';
+if (packaged) assert(process.argv[3]);
+const base = realpathSync(mkdtempSync(join(tmpdir(), packaged ? 'omni-app-budget-' : 'web-budget-')));
+const path = join(base, packaged ? 'workspace' : 'project'),
   root = join(base, 'state');
 const errors = [],
   received = [];
@@ -41,19 +45,32 @@ const model = createServer(async (req, res) => {
     res.write('data: ' + JSON.stringify(row) + '\n\n');
   res.end('data: [DONE]\n\n');
 });
-let daemon, web, browser, page;
+let daemon, web, browser, page, desktop;
 const capture = async (name) => {
   if (process.env.OMNI_WEB_SCREENSHOTS)
     await page.screenshot({ path: join(process.env.OMNI_WEB_SCREENSHOTS, name + '.png') });
 };
 try {
-  mkdirSync(path);
   model.listen(0, '127.0.0.1');
   await once(model, 'listening');
-  daemon = await startDaemon(root);
-  web = await startWeb({ root, assets: resolve('interfaces/cli/dist/web') });
-  const { id: project, trust } = await web.register(path, true);
-  const { generation } = await workbench({ project, trust, generation: 0, body: { action: 'open' } }, root);
+  let project, trust;
+  async function launch() {
+    const { openModuleDesktop } = await import('./app-module-fixture.mjs');
+    desktop = await openModuleDesktop(root, process.argv[3], path);
+    ({ page, project, trust } = desktop);
+    await page.setViewportSize({ width: 1280, height: 830 });
+  }
+  if (packaged) {
+    mkdirSync(root, { mode: 0o700 });
+    await launch();
+  } else {
+    mkdirSync(path);
+    daemon = await startDaemon(root);
+    web = await startWeb({ root, assets: resolve('interfaces/cli/dist/web') });
+    ({ id: project, trust } = await web.register(path, true));
+  }
+  const open = () => workbench({ project, trust, generation: 0, body: { action: 'open' } }, root);
+  let { generation } = await open();
   const call = (body) => workbench({ project, trust, generation, body }, root);
   await call({
     action: 'modelConfigure',
@@ -65,14 +82,34 @@ try {
     key: randomUUID(),
   });
   const start = join(root, 'launch.html');
-  const grant = web.prepareLaunch(project, () => rmSync(start, { force: true }));
-  writeFileSync(start, launchDocument(web.origin, grant.token), { flag: 'wx', mode: 0o600 });
-  browser = await chromium.launch();
-  page = await browser.newPage({
-    viewport: { width: 1280, height: 830 },
-    locale: 'zh-CN',
-    colorScheme: 'light',
-  });
+  if (packaged && upgrade) {
+    // Reproduce only the old automatic projection, never a user budget write.
+    await desktop.close();
+    desktop = page = undefined;
+    const original = project;
+    const db = openJournal(join(root, 'projects', project, 'product.sqlite'), project);
+    try {
+      const saved = db.need('settings', 'model');
+      assert.equal(saved.tokens, 0);
+      assert.equal(saved.cost, 0);
+      db.atomic(() => db.put('settings', 'model', { ...saved, tokens: 1000000, cost: 1000000 }));
+    } finally {
+      db.close();
+    }
+    await launch();
+    assert.equal(project, original);
+    ({ generation } = await open());
+  }
+  if (!packaged) {
+    const grant = web.prepareLaunch(project, () => rmSync(start, { force: true }));
+    writeFileSync(start, launchDocument(web.origin, grant.token), { flag: 'wx', mode: 0o600 });
+    browser = await chromium.launch();
+    page = await browser.newPage({
+      viewport: { width: 1280, height: 830 },
+      locale: 'zh-CN',
+      colorScheme: 'light',
+    });
+  }
   page.on('pageerror', (e) => errors.push(e));
   page.setDefaultTimeout(12000);
 
@@ -85,7 +122,8 @@ try {
     if (b.action === 'turnPreview' || b.action === 'configureBuild') builds.push(b.action);
     if (b.action === 'submit') submits.push({ family: b.family, session: b.session, mode: b.mode });
   });
-  await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
+  if (packaged) await page.reload();
+  else await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
   const check = async (i) => {
     const data = await call({ action: 'modelScope' });
     assert.equal(data.model.tokens, 0);
@@ -207,6 +245,7 @@ try {
   assert.deepEqual(builds, []);
   assert.deepEqual(errors, []);
   console.log(
+    packaged ? (upgrade ? 'Packaged upgrade.' : 'Packaged first run.') : 'Chromium.',
     'Same Super session. 42 composer sends, 42 loopback replies, reload after 1M, no lost or duplicate requests.',
   );
 } catch (error) {
@@ -217,6 +256,7 @@ try {
   throw error;
 } finally {
   await browser?.close();
+  await desktop?.close();
   await web?.close();
   await daemon?.close();
   model.close();

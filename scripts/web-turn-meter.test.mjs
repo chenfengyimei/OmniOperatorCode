@@ -1,29 +1,29 @@
 // Exercise the host's real journal and provider decoding without any network I/O.
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { DatabaseSync, StatementSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { validate as validateOW } from '@omnioperator/ow-contracts';
 import { openJournal } from '@omnioperator/product-store';
 import { defaults } from '@omnioperator/rt-budget';
+import { validate as validateRT } from '@omnioperator/rt-contracts';
 import { gateway } from '@omnioperator/rt-gateway';
+import { engineeringLimits } from '../product/composition/dist/build-budget.js';
+import { connections } from '../product/composition/dist/connections.js';
 import { consult, engineeringSource } from '../product/composition/dist/main.js';
-import { interruptCharge, projectUsage, turnMeter } from '../product/composition/dist/turn-meter.js';
-import { projectReply } from '../services/web/dist/projection.js';
+import { developerContext } from '../product/composition/dist/team-tasks.js';
 import {
-  turnBudget,
   availableInput,
   diagnosticWallMs,
   engineeringTimeouts,
+  turnBudget,
 } from '../product/composition/dist/turn-budget.js';
-import { developerContext } from '../product/composition/dist/team-tasks.js';
-import { engineeringLimits } from '../product/composition/dist/build-budget.js';
-import { connections } from '../product/composition/dist/connections.js';
-import { validate as validateOW } from '@omnioperator/ow-contracts';
-import { validate as validateRT } from '@omnioperator/rt-contracts';
+import { interruptCharge, projectUsage, turnMeter } from '../product/composition/dist/turn-meter.js';
 import { finishTurn } from '../product/composition/dist/turn-outcome.js';
+import { projectReply } from '../services/web/dist/projection.js';
 
 const model = {
   provider: 'local',
@@ -708,6 +708,111 @@ test('Main can finish with a real gateway receipt larger than the first project 
   assert.equal(fetch.mock.callCount(), 1);
   db.atomic(meter.finish);
   assert.equal(projectUsage(db).tokens, 16520);
+});
+
+test('uncapped Main pages past a million tokens in one turn without losing the latest page or replaying a write', async (t) => {
+  const db = openJournal(':memory:', randomUUID());
+  t.after(() => db.close());
+  const id = randomUUID();
+  const settings = { ...model, tokens: 0, cost: 0, rate: 1000000 };
+  const tuning = { window: 32768 };
+  const meter = turnMeter(db, id, settings, {
+    kind: 'query',
+    window: tuning.window,
+    ...turnBudget(settings, projectUsage(db), 'inspect', 6000, tuning.window),
+    valid: () => true,
+  });
+  db.atomic(meter.begin);
+  const pages = 43;
+  const seen = [];
+  const reads = [];
+  let writes = 0;
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const body = JSON.parse(options.body);
+    const n = seen.length;
+    seen.push(body);
+    const name = n === 0 ? 'manage_external_source' : 'list_external_events';
+    const input = n === 0 ? { operation: 'pause', source: 'site', revision: 1 } : { offset: n - 1 };
+    const more = n <= pages && body.tools?.some((tool) => tool.function.name === name);
+    const delta = more
+      ? {
+          tool_calls: [
+            { id: 'same', index: 0, type: 'function', function: { name, arguments: JSON.stringify(input) } },
+          ],
+        }
+      : { content: '查询结束' };
+    const frames = [
+      { choices: [{ index: 0, delta, finish_reason: null }] },
+      { choices: [{ index: 0, delta: {}, finish_reason: more ? 'tool_calls' : 'stop' }] },
+      { choices: [], usage: { prompt_tokens: 24980, completion_tokens: 20, total_tokens: 25000 } },
+    ];
+    return new Response(
+      frames.map((f) => 'data: ' + JSON.stringify(f) + '\n\n').join('') + 'data: [DONE]\n\n',
+      {
+        headers: { 'content-type': 'text/event-stream' },
+      },
+    );
+  });
+  const answer = await consult(db.project, id, '暂停来源并核对所有历史页', {
+    settings,
+    tuning,
+    session: randomUUID(),
+    discussion: true,
+    workerContext: '',
+    records: [],
+    external: {
+      session: 'main',
+      sources: [],
+      events: [],
+      older: true,
+      readPage({ offset }) {
+        reads.push(offset);
+        return {
+          records: [{ offset, content: '📈记录'.repeat(500) }],
+          next: offset + 1 < pages ? offset + 1 : null,
+        };
+      },
+    },
+    manageExternal() {
+      writes++;
+      return { id: 'site', revision: 2 };
+    },
+    signal: new AbortController().signal,
+    credential: assert.fail,
+    failure: assert.fail,
+    delta() {},
+    started: meter.started,
+    usage: meter.usage,
+    reserveQuery: meter.remaining,
+    context: { tuning, history: [], remaining: meter.remaining, measure() {} },
+  });
+  db.atomic(meter.finish);
+  assert.equal(answer, '查询结束');
+  assert.equal(writes, 1);
+  assert.equal(seen.length, pages + 2);
+  assert.deepEqual(
+    reads,
+    Array.from({ length: pages }, (_, i) => i),
+  );
+  for (const [i, request] of seen.entries()) {
+    assert(Buffer.byteLength(JSON.stringify(request)) + request.max_tokens <= tuning.window);
+    assert(request.messages.some((m) => m.role === 'user' && m.content.includes('暂停来源并核对所有历史页')));
+    if (!i) continue;
+    const results = request.messages.filter((m) => m.role === 'tool').map((m) => JSON.parse(m.content));
+    assert.equal(results[0].id, 'site');
+    if (i < 2) continue;
+    assert.equal(results.at(-1).records[0].offset, i - 2);
+    assert.equal(results.at(-1).records[0].content, '📈记录'.repeat(500));
+    if (results.length < i) assert(results.some((row) => row.earlierBatchesOmitted));
+  }
+  assert.deepEqual(projectUsage(db), {
+    project: db.project,
+    tokens: 1125000,
+    cost: 1125000,
+    requests: 45,
+    unknown: 0,
+    reserved: 0,
+  });
 });
 
 test('automatic budget upgrade waits for in-flight work and never rewrites a turn snapshot', (t) => {
