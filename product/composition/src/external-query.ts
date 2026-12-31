@@ -1,5 +1,6 @@
 import { requireThat } from '@omnioperator/product-core';
 import { externalEventFilter, externalSearchFields } from '@omnioperator/wb-contracts';
+import { eventParts, type FitsPage, isEventPart } from './external-event-page.js';
 import { matchesEvent, matchesTargets, matchesTerms, searchTerms } from './external-history.js';
 import { type ExternalAccess, sourceAdapters } from './external-records.js';
 
@@ -16,6 +17,7 @@ const eventFields = {
   ...shared,
   sequence: { type: 'integer', minimum: 1 },
   start: { type: 'integer', minimum: 0 },
+  part: { type: 'string', enum: eventParts },
 };
 const sourceFields = {
   ...shared,
@@ -88,6 +90,7 @@ export function externalQuery(
   external: ExternalAccess | undefined,
   name: 'list_external_sources' | 'list_external_events',
   input: Record<string, unknown>,
+  fits?: FitsPage,
 ) {
   requireThat(external, 'DENIED');
   external.check?.();
@@ -108,22 +111,27 @@ export function externalQuery(
     olderEvents: external.older,
   });
   if (name === 'list_external_sources') return page(searchSources(external, args));
-  const { sequence, start, ...raw } = args;
+  const { sequence, start, part, ...raw } = args;
   requireThat(
     (sequence === undefined ||
       (typeof sequence === 'number' && Number.isSafeInteger(sequence) && sequence > 0 && !offset)) &&
+      (part === undefined || (sequence && isEventPart(part))) &&
       (start === undefined ||
         (sequence && typeof start === 'number' && Number.isSafeInteger(start) && start >= 0)),
     'DENIED',
   );
   const filter = checkedFilter(raw);
   if (external.readPage)
-    return external.readPage({
-      offset,
-      ...filter,
-      ...(sequence && { sequence }),
-      ...(start !== undefined && { start }),
-    });
+    return external.readPage(
+      {
+        offset,
+        ...filter,
+        ...(sequence && { sequence }),
+        ...(start !== undefined && { start }),
+        ...(part !== undefined && { part }),
+      },
+      fits,
+    );
   requireThat(!sequence, 'DENIED');
   const terms = searchTerms(filter.query);
   let unknownProgress = 0;

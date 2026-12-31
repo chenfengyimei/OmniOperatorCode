@@ -3,6 +3,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { openJournal } from '@omnioperator/product-store';
+import { externalQuery } from '../product/composition/dist/external-query.js';
+import { archiveReader } from '../product/composition/dist/external-archive.js';
 import { externalEventFilter, externalSearchFields } from '../product/web/dist/index.js';
 import { mainQueryToolNames } from '../product/composition/dist/agent-capabilities.js';
 import { consult } from '../product/composition/dist/main.js';
@@ -130,9 +133,10 @@ async function ask(snapshot, batches, firstUsage = 96, failure = () => {}, acces
   let available = 16384;
   const original = globalThis.fetch;
   globalThis.fetch = async (_url, init) => {
-    const calls = batches[sent.length];
+    const request = JSON.parse(init.body);
+    const calls = typeof batches === 'function' ? batches(request, sent.length) : batches[sent.length];
     const used = sent.length ? 96 : firstUsage;
-    sent.push(JSON.parse(init.body));
+    sent.push(request);
     const delta = calls
       ? { tool_calls: calls.map((call, index) => ({ index, ...call })) }
       : { content: '已核对记录' };
@@ -515,4 +519,228 @@ test('reading the same event page twice does not repeat an archive scan or bypas
   const replies = sent[1].messages.filter((m) => m.role === 'tool');
   assert.equal(replies[0].content, replies[1].content);
   assert.match(replies[2].content, /DENIED/);
+});
+
+function busyEvent(t) {
+  const project = { id: randomUUID(), revision: 4, trusted: true };
+  const db = openJournal(':memory:', project.id);
+  t.after(() => db.close());
+  const session = randomUUID();
+  const worker = 'a'.repeat(64);
+  const target = { worker, session: randomUUID(), run: randomUUID(), state: 'completed' };
+  const item = {
+    id: 'f'.repeat(64),
+    source: randomUUID(),
+    kind: 'github',
+    name: '仓库',
+    provider: 'repo',
+    category: 'community',
+    description: '仓库通知',
+    state: 'delivered',
+    deliveryId: randomUUID(),
+    community: {
+      type: 'pull_request',
+      repository: 'team/widget',
+      number: '123',
+      sha: 'a'.repeat(40),
+      baseSha: 'b'.repeat(40),
+    },
+    receivedAt: Date.now(),
+    content: '中🚀'.repeat(1100),
+    truncated: false,
+    targets: [
+      target,
+      ...Array.from({ length: 23 }, () => ({ session: randomUUID(), run: randomUUID(), state: 'completed' })),
+    ],
+  };
+  const actions = Array.from({ length: 256 }, (_, i) => ({
+    session: target.session,
+    worker,
+    operation: 'review',
+    requestedAt: i,
+    state: 'completed',
+    id: randomUUID(),
+  }));
+  const snapshot = {
+    session,
+    sources: [],
+    events: [],
+    older: true,
+    archive: { project: project.id, trust: 4, workerOnly: false, head: 2, tasks: { [item.id]: actions } },
+  };
+  const run = { id: randomUUID(), project: project.id, session };
+  db.atomic(() => {
+    db.put('external-page:4', '2', { item, previous: 1 });
+    db.put('external-page:4', '1', { item: { ...item, id: 'e'.repeat(64), content: '上一条' }, previous: 0 });
+  });
+  const external = { ...snapshot, readPage: archiveReader(db, project, run, snapshot, false, () => {}) };
+  return { db, item, target, actions, external, project };
+}
+
+test('8192 keeps a busy PR addressable through every detail, recipient and content page before a single write', async (t) => {
+  const { item, target, actions, external } = busyEvent(t);
+  const name = 'list_external_events';
+  const pending = [{ topic: 'pull_request' }];
+  const history = [],
+    recipients = [],
+    writes = [],
+    seen = [];
+  let content = '';
+  let next;
+  const task = { operation: 'task', event: item.id, taskOperation: 'test', worker: target.worker };
+  const { sent } = await ask(
+    [],
+    (request, index) => {
+      assert(index < 130, 'cursor did not advance');
+      if (index) {
+        const page = JSON.parse(request.messages.at(-1).content);
+        if (page.id === 'receipt') return;
+        const [row] = page.records;
+        assert.equal(request.tools?.length, 4);
+        assert(row && !page.omitted && !page.error);
+        if (index === 1) {
+          assert.equal(row.id, item.id);
+          assert.equal(row.actionCount, actions.length);
+          assert.equal(row.targetCount, item.targets.length);
+          assert.equal(row.targets[0].worker, target.worker);
+          assert.equal(page.next, 1);
+          next = page.next;
+          pending.push(...row.more);
+        }
+        if (row.id === item.id) {
+          if (row.content !== undefined) {
+            assert(row.content.isWellFormed());
+            content += row.content;
+            if (index === 1) recipients.push(...row.targets);
+            if (row.nextContent !== null) pending.push({ sequence: row.sequence, start: row.nextContent });
+          } else {
+            if (row.actions) {
+              assert(row.newestFirst);
+              history.push(...row.actions);
+            }
+            if (row.targets) recipients.push(...row.targets);
+            if (row.more) pending.push(...row.more);
+          }
+        } else {
+          assert.equal(row.content, '上一条');
+          seen.push(row.id);
+        }
+      }
+      if (pending.length) return [query(String(index), name, pending.shift())];
+      if (next) {
+        const offset = next;
+        next = undefined;
+        return [query(String(index), name, { topic: 'pull_request', offset })];
+      }
+      return [query(String(index), 'manage_external_source', task)];
+    },
+    96,
+    undefined,
+    {
+      external,
+      manageExternal(input) {
+        writes.push(input);
+        return { id: 'receipt', revision: 1 };
+      },
+      delegateExternal() {
+        assert.fail('Unexpected source creation');
+      },
+    },
+    8192,
+  );
+  assert.deepEqual(history, actions.toReversed());
+  assert.deepEqual(recipients, item.targets);
+  assert.deepEqual(seen, ['e'.repeat(64)]);
+  assert.equal(content, item.content);
+  assert.deepEqual(writes, [task]);
+  assert(sent.length > 10);
+});
+
+test('event detail cursors stay inside the approved recipient, filters and grant', (t) => {
+  const { db, item, target, external, project, actions } = busyEvent(t);
+  const other = item.targets[1];
+  const snapshot = {
+    session: target.session,
+    sources: [{ id: item.source, subscriptions: [target] }],
+    events: [],
+    older: true,
+    archive: {
+      ...external.archive,
+      workerOnly: true,
+      tasks: { [item.id]: [actions[0], { ...actions[1], session: other.session, id: 'hidden' }] },
+    },
+  };
+  let active = true;
+  const worker = {
+    ...snapshot,
+    readPage: archiveReader(
+      db,
+      project,
+      { project: project.id, session: target.session },
+      snapshot,
+      true,
+      () => assert(active),
+    ),
+  };
+  const lookup = (args, view = worker) => externalQuery(view, 'list_external_events', args);
+  const args = { sequence: 2, part: 'actions' };
+  assert.deepEqual(lookup(args).records[0].actions, [actions[0]]);
+  assert.deepEqual(lookup({ ...args, part: 'targets' }).records[0].targets, [target]);
+  assert.equal(lookup({ ...args, recipient: other.session }).records.length, 0);
+  assert.equal(lookup({ ...args, query: 'missing' }).records.length, 0);
+  assert.equal(lookup({ ...args, sequence: 2 }, external).records[0].actions.length, 256);
+  for (const input of [
+    { ...args, sequence: 3 },
+    { ...args, offset: 1 },
+    { ...args, start: 1 },
+    { ...args, start: -1 },
+    { ...args, start: 0.5 },
+    { ...args, part: 'other' },
+    { ...args, part: null },
+    { part: 'targets' },
+  ])
+    assert.throws(() => lookup(input));
+  assert.throws(() => lookup(args, { ...worker, readPage: undefined }), /DENIED/);
+  active = false;
+  assert.throws(() => lookup(args));
+});
+
+test('a long repository description can be read without mixing in content or recipient fields', (t) => {
+  const { db, item, external } = busyEvent(t);
+  const description = '社区🌍'.repeat(160);
+  db.atomic(() => db.put('external-page:4', '2', { item: { ...item, description }, previous: 1 }));
+  const lookup = (input, bytes) =>
+    externalQuery(
+      external,
+      'list_external_events',
+      input,
+      (page) => Buffer.byteLength(JSON.stringify(page)) <= bytes,
+    );
+  const page = lookup({}, 950);
+  assert.equal(page.next, 1);
+  const [row] = page.records;
+  assert.equal(row.id, item.id);
+  assert.equal(row.description, undefined);
+  let cursor = row.more.find((part) => part.part === 'metadata');
+  let metadata = '';
+  let chunks = 0;
+  while (cursor) {
+    assert(++chunks < 20);
+    const [entry] = lookup(cursor, 590).records;
+    assert(entry.metadataJSON.isWellFormed());
+    assert.equal(Array.from(metadata).length, entry.start);
+    metadata += entry.metadataJSON;
+    cursor = entry.more?.[0];
+  }
+  assert(chunks > 1);
+  const result = JSON.parse(metadata);
+  assert.equal(result.description, description);
+  assert.deepEqual(result.community, item.community);
+  for (const key of ['actions', 'targets', 'content']) assert(!Object.hasOwn(result, key));
+  const [full] = lookup({ sequence: 2 }, 130000).records;
+  assert.equal(full.description, description);
+  assert.equal(full.actions.length, 256);
+  assert.equal(full.targets.length, 24);
+  assert.equal(full.content, item.content);
+  assert.equal(full.more, undefined);
 });

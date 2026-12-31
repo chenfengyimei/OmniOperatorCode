@@ -34,6 +34,11 @@ const answer = '已创建日报并订阅当前会话。';
 const feedback = '登录后页面没有刷新';
 const report = '今天收到一条留言，建议优先解决登录问题。';
 const summary = '已收到社区日报。';
+const longMessage = '多页反馈\n' + '🚀登录页面'.repeat(420) + '最后一条建议是增加短信登录。';
+const readLongMessage = '请查完整的多页反馈，告诉我最后一条建议。';
+const longAnswer = '已读完这条反馈。最后一条建议是增加短信登录。';
+let longCalls = 0,
+  savedText = '';
 let archiveRequests = 0;
 const model = createServer(async (req, res) => {
   let raw = '';
@@ -53,7 +58,27 @@ const model = createServer(async (req, res) => {
       assert(!payload.tools);
       delta = { content: '已收到新的合并请求。' };
     } else if (assignment) delta = assignment;
-    else if (raw.includes('查找存档里最早的留言')) {
+    else if (raw.includes(readLongMessage)) {
+      longCalls++;
+      assert(longCalls < 32);
+      assert(payload.tools?.some((t) => t.function.name === 'list_external_events'));
+      if (!steps.length) delta = tool('list_external_events', { query: '多页反馈', state: 'received' }, 0);
+      else {
+        const latest = steps.at(-1);
+        assert(!latest.omitted && latest.records.length === 1);
+        const row = latest.records[0];
+        assert(row.content.isWellFormed());
+        savedText += row.content;
+        assert(longMessage.startsWith(savedText));
+        if (row.nextContent !== null) {
+          assert.equal(row.nextContent, Array.from(savedText).length);
+          delta = tool('list_external_events', { sequence: row.sequence, start: row.nextContent }, longCalls);
+        } else {
+          assert.equal(savedText, longMessage);
+          delta = { content: longAnswer };
+        }
+      }
+    } else if (raw.includes('查找存档里最早的留言')) {
       const filter = { query: '订阅之前  产品留言板', category: 'website', state: 'received', since: 0 };
       archiveRequests++;
       if (archiveRequests < 3) {
@@ -224,7 +249,10 @@ try {
       return route.abort();
     }
     if (body.action === 'externalEvents' && body.after) olderPageReads++;
-    if (body.action === 'submit' && body.text.includes('查找存档里最早的留言'))
+    if (
+      body.action === 'submit' &&
+      (body.text.includes('查找存档里最早的留言') || body.text.includes(readLongMessage))
+    )
       historySubmits.push(body.binding.contextWindow);
     if (body.action === 'externalSourceSave' && !body.id) {
       creations++;
@@ -458,6 +486,31 @@ try {
   await capture('events-archive-agent');
   assert.deepEqual(historySubmits, [8192]);
   assert.equal(received.length, 11);
+  const before = await call({ action: 'modelScope' });
+  const unclaimed = await dispatchWebhook(root, {
+    project,
+    delivery: {
+      source: 'site-1',
+      kind: 'wecom',
+      deliveryId: 'long-feedback',
+      receivedAt: Date.now(),
+      event: { text: longMessage },
+    },
+  });
+  assert.equal(unclaimed.matched, 0);
+  await page.locator('main .composer textarea').fill('/events ' + readLongMessage);
+  await page.locator('main .composer .send').click();
+  await page.getByText(longAnswer, { exact: true }).first().waitFor();
+  assert.deepEqual(historySubmits, [8192, 8192]);
+  const after = await call({ action: 'modelScope' });
+  assert(longCalls > 2);
+  assert.equal(after.model.tokens, 0);
+  assert.equal(after.model.cost, 0);
+  assert.equal(after.usage.requests - before.usage.requests, longCalls);
+  assert.equal(after.usage.tokens - before.usage.tokens, 80 * longCalls);
+  assert.equal(after.usage.reserved, 0);
+  assert.equal(after.usage.unknown, 0);
+  await capture('events-full-message');
   await call({
     action: 'externalSourceSave',
     key: randomUUID(),
@@ -553,7 +606,7 @@ try {
   assert.equal(await topic.count(), 0);
   await button('社区协作', events).click();
   assert.equal(await topic.inputValue(), '');
-  assert.equal(received.length, 11);
+  assert.equal(received.length, 11 + longCalls);
   await exerciseDelegation(page, call, button, capture);
   const { sha: local, baseSha } = reviewFixture(path);
   const session = (await call({ action: 'create', title: '订单仓库审查', key: randomUUID() })).id;
@@ -613,10 +666,13 @@ try {
   await answerView.waitFor();
   assert.equal(prTasks.length, 1);
   await exerciseApproval(page, call, button, capture);
-  assert.equal(received.length, 19);
+  assert.equal(received.length, 19 + longCalls);
   assert.deepEqual(errors, []);
   console.log(
     packaged ? 'Packaged desktop.' : 'Chromium.',
+    'Read a long message in',
+    longCalls,
+    'model requests.',
     'External events: Super tools, subscription, dedicated Worker, inbox, chat, manual CRUD, reload, 8192 context archive search, repository events, narrow layout. Local SSE only.',
   );
 } catch (error) {

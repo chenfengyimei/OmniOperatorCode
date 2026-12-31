@@ -4,6 +4,7 @@ import type { Journal } from '@omnioperator/product-store';
 import type { MainQueryToolName } from './agent-capabilities.js';
 import { buildReviewRequiresInspection } from './build-recovery.js';
 import { pendingBudget } from './dispatch-budget.js';
+import type { FitsPage } from './external-event-page.js';
 import { externalQuery } from './external-query.js';
 import type { ExternalAccess } from './external-records.js';
 import { sessionFamily } from './session-mode.js';
@@ -339,6 +340,7 @@ export function queryRecords(
   supers: SuperRecords = [],
   external?: ExternalAccess,
   manage?: Manage,
+  fits?: FitsPage,
 ) {
   requireThat(name !== 'delegate_external_source', 'DENIED');
   const args = JSON.parse(raw);
@@ -375,7 +377,7 @@ export function queryRecords(
   }
   if (name === 'list_external_events' || name === 'list_external_sources') {
     requireThat(args && typeof args === 'object' && !Array.isArray(args), 'DENIED');
-    return externalQuery(external, name, args);
+    return externalQuery(external, name, args, fits);
   }
   const activity = name === 'get_worker_activity';
   const assignment = activity || name === 'get_worker_checks';

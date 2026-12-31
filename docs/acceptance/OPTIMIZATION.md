@@ -1846,3 +1846,13 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - **链路**　首次 `test:web-main` 暴露 8,192 上下文的后续查询丢失工具。缩短重复说明后保留原审批范围，增加查找 PR 后派给实际 Worker 的回归。`test:web-main` 的 Node 组 62 项及浏览器通过。`test:web-external` 的 Node 组 37 项及浏览器通过。`test:web-modules` 的同一 Super 三次保存、复用 Worker、丢回执和恢复、HTTP、DOM 和 SVG 12 → 76 通过，执行端为替身。`web:smoke` 通过，`test:web-arcs` 选中 1 项通过，4 项未选。
 - **全仓检查**　`pnpm run audit:scope` 统计 82 层、81 包、767 个源码文件、163 份 Schema、76 份锁。`pnpm run verify` 通过，其中 Vitest 174 个文件共 1,860 项通过，7 个文件、42 项跳过。`check:web`、`check:product-api` 和 `test:contracts` 通过，契约专项 253 项。安全、集成与恢复专项 88 项通过，4 项跳过。补齐说明后 `check:docs` 通过。
 - **未测**　专用 VZ 临时目录缺少原配对文件 `bridge.json`，`product-pair.mjs --resume --sync-runtime` 在配对前返回 ENOENT。未重置客机、替换密钥或改用用户容器。未实跑本轮 PR 的专用客机测试、实网模型、原生 Windows 和 Linux 桌面。未公证、安装或发布。全范围验收仍在进行。
+
+## O10-BM 小窗口续读外部事件
+
+2026-12-31，基于 `8933da9e` 的 `optimize` 工作树，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。见 [ADR-462](../decisions/README.md#adr-462-小窗口续读外部事件)。
+
+- **复现**　改前运行 `node --test scripts/web-main-queries.test.mjs`，新增用例在 8,192 窗口查带 256 条处理记录的 PR，事件 ID 缺失。15 项通过，1 项失败。改后再扩大到 24 个接收者和 2,200 个 Unicode 码点，发现重复发送元数据会过快占用测试用的有限余额。正文续读改为按需只带事件标识、正文和续读位置。
+- **复验**　Main 查询 18 项通过。使用 SQLite 测试数据、真实查询和模型网关、进程内 SSE 脚本，逐页重组每一条任务、接收人和正文，再读到前一条事件。只向测试回调提交一次跟进操作。另核对 Worker 访问范围、授信失效、超出批准位置、无效参数、长中文元数据和能容纳完整记录时不拆页。
+- **界面**　Chromium 和 Electron 45.8.2 目录包的 `web-external-ui.test.mjs` 均通过。临时项目从设置选 8,192，经真实输入框在同一 Super 连续查询订阅前的历史和无人接收的长留言。在长留言场景核对 8 次本机脚本模型请求的每个正文片段、最后一条建议及项目账本。两项累计上限均为 0。已结算 640 个模拟 Token，剩余预留和未确认用量均为 0。未使用真实供应商。
+- **回归**　`test:web-external` 的 Node 组 37 项和 `test:web-main` 的 Node 组 65 项及两组浏览器通过。模型、提示、Web 契约和直连 Vitest 专项 221 项通过。`typecheck`、`lint`、`format:check`、`check:web`、`check:product-api`、`web:smoke` 和 `test:web-modules` 通过。多模块使用合成执行端。`test:web-arcs` 通过 1 项，另 4 项未选。沿用上一节点全仓检查，按影响复跑上述项目。未复验 VZ、实网、Windows 和 Linux 桌面，未发布。
+- **同包预算**　`pnpm run app:package --dir` 的 kit 为 `6c5094aa03d6bb8d3e300551e494e18f9a03a3ce14b683ecfa33bac6b21276ec`，Web 为 `1f5e5c63a0cc2edb2b870dacc38e1d050750cbdfed02ce04a24346548383f36a`。分别运行 `web-budget-ui.test.mjs --packaged` 的新装和模拟旧配置升级场景，各发送 42 次、收到 42 次回复，在 100 万 Token 处刷新后继续到 105 万。未改动用户已有应用和资料。

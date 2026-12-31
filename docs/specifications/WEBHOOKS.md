@@ -29,6 +29,16 @@ OWA 已具备 Super Agent 所需的核心链路。目标和约束进入 OWA，Ma
 
 在 `list_external_events` 中查的是当时的实际投递。筛选使用 WB 1.50 的 `externalEvents.filter`。时间 `since` 是含起点的 Unix 毫秒数。`state` 为整次投递结果，`progress` 为处理请求的运行状态。指定接收者后只匹配同一目标的进度。Worker 只能查看授权内实际投给自己的消息及结果。没有订阅的历史仍可由 Main 用 `state=received` 检索。先前批准的状态不会被后来的运行覆盖。指定进度时，`unknownProgress` 计入本次扫描中因缺少运行状态而未能判定的事件数，不代表执行失败。
 
+### 事件详情分页
+
+单独调用 `list_external_events` 时，工具按模型窗口调整本页大小。列表的 `next` 是下一条未读记录的位置，沿用原筛选条件作为 `offset` 继续查询。正文的 `nextContent` 是本条事件内的 Unicode 码点位置，与原 `sequence` 一起作为 `start` 续读。正文分页结束时仍要区分传输结束与来源已截断。
+
+当一条事件容纳不下，`more` 中的每个对象都可以原样传给同一个工具，包含 `sequence`、`part` 和 `start`。每次查询均受原审批与实际接收者限制。以下各项独立续读。
+
+- `targets` 沿原顺序补齐接收者。摘要的 `targetCount` 是可见接收者数。
+- `actions` 按最新在前返回处理记录，标注 `newestFirst`。摘要的 `actionCount` 只统计当前获准的记录。工作台的历史范围仍为每条事件最近 256 个任务。
+- `metadata` 按 `start` 顺序拼接 `metadataJSON` 后解析来源和仓库字段。片段只含元数据，不含正文、接收者和操作列表。
+
 ### 仓库回调
 
 [WB 1.50](../roadmap/phase7/CONTRACTS.md#wb-150--社区事件与提交查询) 支持用 `topic` 和提交号查找单次投递。Main 和有读取权限的 Worker 在 `list_external_events` 中使用相同主题和搜索规则，授权快照、订阅与实际收件范围不变。日报把远端报告的结论和提交号放进对应消息的摘录。

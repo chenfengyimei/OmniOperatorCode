@@ -1,3 +1,4 @@
+import type { EventPart, FitsPage } from './external-event-page.js';
 import type { ExternalHistory, ExternalRegistry, WebCommand } from '@omnioperator/wb-contracts';
 export type Save = Extract<WebCommand, { action: 'externalSourceSave' }>;
 export type ExternalWrite = Extract<
@@ -215,8 +216,9 @@ export type EventSearch = NonNullable<Extract<WebCommand, { action: 'externalEve
   offset: number;
   sequence?: number;
   start?: number;
+  part?: EventPart;
 };
 export type ExternalAccess = ExternalRecords & {
-  readPage?: (input: EventSearch) => unknown;
+  readPage?: (input: EventSearch, fits?: FitsPage) => unknown;
   check?: () => void;
 };
