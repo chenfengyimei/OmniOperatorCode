@@ -1344,6 +1344,8 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 
 [O10-AG](../acceptance/OPTIMIZATION.md#o10-ag-项目脚本参数和子终端探测) Windows 仅代理独立命令的字面参数。cmd.exe 自身存在长度限制。实际依赖与终端程序须按执行端回执核对。
 
+[O10-AH](../acceptance/OPTIMIZATION.md#o10-ah-jsx-和-tsx-组件检查) JSX 与 TSX 的固定检查只证明语法。没有已安装的依赖、项目类型声明或渲染环境时，不能推断 React 项目构建或交互成功。
+
 [O10-AA](../acceptance/OPTIMIZATION.md#o10-aa-执行端识别和-windows-子命令) 只用登记和桥接摘要判断受管工程声明。启动时仍可能遇到凭据失效、客机断开或系统模块不可用。路径含分号时私有 PATH 会略过有歧义的目录，PowerShell 的 node 仍指向随包解释器，cmd 子脚本应使用带引号的 %OMNI_NODE%。
 
 [O10-Z](../acceptance/OPTIMIZATION.md#o10-z-隔离工具链与版本查询) 区分工具版本、项目验证和依赖可用性。新镜像制备需要连通发行站点，下载或校验失败会中止制备。旧配对不会自动安装附加工具。离线 Maven validate 不证明依赖、插件或完整构建可用。Windows 的探测清单也包含可能缺失的工具。

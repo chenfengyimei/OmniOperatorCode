@@ -15,7 +15,14 @@ import {
   wholeEditRoom,
   withinRoots,
 } from './build-files.js';
-import { type BuildTarget, pageRequest, plainName, requestBody, targetFiles } from './build-target.js';
+import {
+  type BuildTarget,
+  componentSource,
+  pageRequest,
+  plainName,
+  requestBody,
+  targetFiles,
+} from './build-target.js';
 import { commandDirectory } from './command-request.js';
 import type { TeamDriver } from './development-team.js';
 import { type DiagnosticShell, workerToolNames } from './diagnostics.js';
@@ -425,6 +432,9 @@ export function workerModel({
           !approved.has(file) && withinRoots(file, scope.createRoots) && touched.has(file);
         const created = [...touched].filter(insideCreateRoots);
         const readable = [...scope.files, ...created];
+        if (readable.some((file) => componentSource.test(file)))
+          system.content +=
+            '\nThe built-in JSX/TSX check parses syntax only. Verify project types and rendering separately when supported.';
         if (scope.createRoots?.length && view.tools.some((t) => t.name === 'create'))
           system.content +=
             '\nUse create for new supporting files only. Directory roots: ' +

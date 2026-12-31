@@ -51,6 +51,8 @@ try {
   save(join(first, 'main.js'), 'export const a = 2;\n' + '// 功能模块🌲\n'.repeat(1250));
   if (!empty) save(join(second, 'index.js'), 'export const b = 3;');
   save(join(first, 'check.mjs'), 'import "./main.js";');
+  save(join(first, 'widget.tsx'), 'export const Widget = () => <div/>;');
+  save(join(first, 'widget.spec.jsx'), 'export const sample = <div/>;');
   save(
     join(first, 'preview.html'),
     [
@@ -203,6 +205,15 @@ try {
   await dialog.getByLabel('可写 main.js').waitFor();
   assert(await dialog.getByLabel('可写 main.js').isChecked());
   assert(await dialog.getByLabel('可写 check.mjs').isDisabled());
+  assert(await dialog.getByLabel('可写 widget.spec.jsx').isDisabled());
+  await dialog.getByLabel('读取 widget.spec.jsx').check();
+  await dialog.getByLabel('可写 widget.tsx').check();
+  const verification = dialog.getByRole('combobox', { name: /验证入口/ });
+  await verification.selectOption({ label: '检查语法 · widget.tsx' });
+  assert.equal(await verification.locator('option').filter({ hasText: 'widget.spec.jsx' }).count(), 0);
+  await verification.selectOption({ label: '运行测试 · check.mjs' });
+  await dialog.getByLabel('读取 widget.tsx').uncheck();
+  await dialog.getByLabel('读取 widget.spec.jsx').uncheck();
   await button(windows ? 'WSL2 · Bash' : '选择环境目录').click();
   if (windows) {
     await dialog.getByText('Windows · WSL2 / Bash', { exact: true }).waitFor();

@@ -23,6 +23,7 @@ import {
   extendedRegression,
   fitsEditArguments,
   groupSuite,
+  hasComponents,
   maxBuildFileBytes,
   nodeTest,
   nodeTestSuite,
@@ -313,7 +314,8 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
 // Custom suites can contain sensitive arguments and are never echoed.
 function commandFor(spec: Scope, tests?: string[]) {
   const primary = spec.checkBase ?? spec.files;
-  const group = primary.every(publicPath) ? groupSuite(primary) : undefined;
+  const jsx = hasComponents(spec.files);
+  const group = primary.every(publicPath) ? groupSuite(primary, jsx) : undefined;
   for (const file of spec.files) {
     if (!publicPath(file)) continue;
     try {
@@ -322,7 +324,7 @@ function commandFor(spec: Scope, tests?: string[]) {
           ? group
           : spec.regression && nodeTest(file) && !primary.length
             ? nodeTestSyntax(file)
-            : checkSuite(file, spec.writable.includes(file), spec.target?.lines);
+            : checkSuite(file, spec.writable.includes(file), spec.target?.lines, jsx);
       if (digest(timedSuite(cmd, spec.regression)) !== digest(spec.suite)) continue;
       if (extendedRegression(spec.regression) && tests?.length && !tests.every(nodeTest)) {
         const labels = tests.map(testLabel);

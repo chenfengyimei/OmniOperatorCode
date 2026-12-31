@@ -1,7 +1,7 @@
 import type { ProductInput, ProductRun, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { cleanText, publicPath, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { requestBody } from './build-target.js';
+import { componentSource, requestBody } from './build-target.js';
 import { changeSummary } from './change-summary.js';
 import { deliveryReceipt } from './control.js';
 import { checksum } from './link.js';
@@ -104,6 +104,10 @@ export function reportInput(
         lines: facts.lines,
         failedChecks: proof.operations.filter((op) => op.kind === 'test' && op.test?.status === 'failed')
           .length,
+        ...([facts, ...earlier].some((f) => f.changed.some((name) => componentSource.test(name))) && {
+          componentCheck:
+            'The built-in JSX/TSX check parses syntax only. Do not infer project type checking or rendering.',
+        }),
         finalIsolatedCheck: 'passed',
         delivery: 'not applied',
       },
@@ -378,7 +382,14 @@ function describeBuild(
             ? '\n\n**Verification**  Project checks passed.'
             : '\n\n**验证结果**　项目检查已通过。'
           : '';
-      const answer = title + (summary ? summary + '\n\n' : '') + lead + fileNames + count + end + verified;
+      const detail =
+        verified && changed.some((file) => componentSource.test(file))
+          ? en
+            ? ' The built-in JSX/TSX check covers syntax only.'
+            : '内置 JSX/TSX 检查仅验证组件语法。'
+          : '';
+      const answer =
+        title + (summary ? summary + '\n\n' : '') + lead + fileNames + count + end + verified + detail;
       return { answer, ...(webPage && { webPage }) };
     }
     return (

@@ -1557,3 +1557,15 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 2026-12-31，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-430](../decisions/README.md#adr-430-项目脚本参数和子终端探测)。
 
 bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a595391921169d350b005bf00f15c6f5bf67c97649`。先复现脚本输入预览缺失锁文件。修复后 build、Windows 传输、工具清单和终端命令 19 项通过。Web 设置、沙盒、工程提示和能力共 105 通过、1 跳过。架构、工程、沙盒、格式、lint 通过。纯参数解析不代表 Windows 真机转发成功，系统级结果另列。
+
+## O10-AH JSX 和 TSX 组件检查
+
+2026-12-31，macOS ARM64、Node 24.16.0、pnpm 11.25.0。见 [ADR-431](../decisions/README.md#adr-431-jsx-和-tsx-组件检查)。
+
+基于 fa6d0e27，源码和测试差异 SHA-256 为 `6854ec49607639a92403f4139e2c9c9af1040536ccfdf13feda887b54787cc48`。先复现工作台拒绝修改 backend/count.tsx，单独复现 TS 导入 TSX 的 TS6142。修复后验证普通 TS 导入、逆序分组、错误类型 TS2322，以及拒绝将组件测试用作可写入口。Chromium 149 的 web:setup 切换组件和原有测试入口、保存手动设置并核对落盘范围。设置页更新后单独复跑类型检查、构建、格式、lint 和 check:web。
+
+- 专用 VZ Linux ARM64 与 Chromium 的脚本模型分别修改 JSX、TSX，错误标签触发 TS17002，修正后复验和保存。配套 Node 测试只断言源码。另以同一 Super 从空目录创建项目、复用三个 Worker、Main 六次查询及介入、实时更正 CSS、Node 失败后通过、Bash 7 → 0、62 秒命令、子代理命令、八次桥接、写回和 HTTP、DOM、SVG 12 → 76 通过。另测 4,608 文件、3 MiB 中文单文件、总填充 7.52 MiB，修改一处并逐份核对其余文件。总览读请求三次返回 CONFLICT，页面刷新读进度后完成，未重复提交。
+- 本机 Qwen3-4B-Instruct-2507 Q4_K_M 驱动专用 VZ 和 Chromium。组件用例读取源码与测试后自行修改 TSX、测试并保存。独立项目脚本用例编辑后运行 node --run check，经过 Bash 辅助脚本，退出 0，再经单测和写回。此前 fa6d0e27 的 Python 用例在 backend 查询解释器，改动后单测失败再读、再改、复测通过。另一次三个 Worker 的跨模块任务复验并保存。均未请求外部付费模型。
+- 补记 [b8de8db1 Windows 专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52881597924) 成功。裸子进程模块发现仍返回 1，受管入口、子目录、项目脚本及失败码 7 通过。源码与目录包 Edge、NSIS 临时安装的 Electron 均通过默认环境、PowerShell、cmd.exe、Node、真实 AppContainer 写回和 Main 答复。卸载移除程序及快捷方式、保留工作区。
+- 补记 [8f63879c Linux x64 专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52881773534) 成功。重新构建后 Maven 和 Gradle 离线检查通过，Yarn、pytest 正反例、Super 和 Work 命令、九个产品平台用例通过，专用容器已释放。
+- 本机 verify 1,831 通过、42 跳过，web-team、web-worker-provider、test:web-modules、web:smoke 通过。第一次 test:web 与本地模型并行时 WB09 在等待审批条目时超时。保持断言不变，单独三次通过，串行重跑 test:web 421 通过、1 跳过。未证明审批丢失，也未确定超时原因。test:integration 52 通过、4 跳过，test:web-arcs 只选浏览器，1 通过、4 跳过。Windows 组件正反例已接入专项，结果另列。没有测试 WSL2 真机、React 渲染或整日运行。

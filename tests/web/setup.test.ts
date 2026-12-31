@@ -955,6 +955,8 @@ test.each(['fresh', 'indexed', 'README'])(
         ['用 Rust 写一个小程序', 'main.rs', 'python'],
         ['用 Go 写一个小程序', 'main.go', 'python'],
         ['使用 TypeScript 做一个倒计时', 'index.ts', 'node'],
+        ['用 TSX 写一个计数组件', 'index.tsx', 'node'],
+        ['用 JSX 写一个计数组件', 'index.jsx', 'node'],
       ] as const) {
         const run = await submit(text);
         expect((await run.result(AbortSignal.timeout(5000))).state).toBe('approval');
@@ -1016,6 +1018,7 @@ test.each(['fresh', 'indexed', 'README'])(
       await refused('写入 ../../nested/app.js', 'TARGET_SCOPE');
       await refused('创建 ../qwq.txt 文件', 'TARGET_SCOPE');
       await refused('创建 qwq.txt 和 note.txt', 'TARGET_AMBIGUOUS');
+      await refused('创建 src/Widget.test.tsx', 'TARGET_SCOPE');
       const longText = await submit('创建 qwq.txt 写 10000 行');
       expect((await longText.result(AbortSignal.timeout(5000))).state).toBe('approval');
       const longApproval = (await p.approvals()).find((a) => a.id === longText.id);

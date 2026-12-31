@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { digest, openJournal } from '@omnioperator/product-store';
@@ -243,6 +243,51 @@ try {
   assert.notEqual(check(), 0);
   assert.equal(groupSuite(['auth.js', 'payment.test.js']), undefined);
   assert.equal(groupSuite(['auth.js', 'payment.py']), undefined);
+  // JSX is parsed as component source. Do not load React, execute module
+  // initializers or relax semantic checks for a mixed plain TS program.
+  const componentFiles = ['Summary.tsx', 'Card.jsx'];
+  const components = groupSuite(componentFiles);
+  assert.deepEqual(moduleChecks(componentFiles).suite, components);
+  assert.equal(groupSuite(['Summary.tsx', 'index.ts']), undefined);
+  assert(!checkSuite('index.ts', true).args.includes('--noCheck'));
+  assert.equal(moduleChecks(['Card.spec.jsx']), undefined);
+  assert.equal(moduleChecks(['Card.test.tsx']), undefined);
+  assert.throws(() => checkSuite('Card.test.tsx', true));
+  for (const file of componentFiles) {
+    assert(!checkSuite(file, true).shell);
+    writeFileSync(
+      join(root, file),
+      'import React from "react"; throw Error("must not execute"); export const App=()=> <div/>;',
+    );
+  }
+  const compile = (suite) =>
+    spawnSync(
+      process.execPath,
+      [realpathSync('node_modules/typescript/lib/tsc.js'), ...suite.args.slice(1)],
+      { cwd: root, timeout: 20000, windowsHide: true, encoding: 'utf8' },
+    );
+  assert.equal(components.args[0], '/usr/share/typescript/lib/tsc.js');
+  assert.equal(compile(components).status, 0);
+  writeFileSync(join(root, 'Card.jsx'), 'export const App=()=> <div></span>;');
+  const invalid = compile(components);
+  assert.equal(invalid.status, 2);
+  assert.match(invalid.stdout, /TS17002/);
+  assert(!checkSuite('index.ts', true).args.includes('--jsx'));
+  writeFileSync(join(root, 'Summary.tsx'), 'export const count: number = 42;');
+  writeFileSync(
+    join(root, 'index.ts'),
+    'import {count} from "./Summary.js"; export const total: number = count;',
+  );
+  const mixedTS = moduleChecks(['index.ts', 'Summary.tsx']);
+  const reversed = additionalChecks(['Summary.tsx', 'index.ts'], ['Summary.tsx'], 'behavior-v3');
+  assert.deepEqual(reversed.commands[0].args, mixedTS.suite.args);
+  assert(!mixedTS.suite.args.includes('--noCheck'));
+  const validMixed = compile(mixedTS.suite);
+  assert.equal(validMixed.status, 0, validMixed.stdout);
+  writeFileSync(join(root, 'Summary.tsx'), 'export const count: string = "42";');
+  const invalidMixed = compile(mixedTS.suite);
+  assert.equal(invalidMixed.status, 2);
+  assert.match(invalidMixed.stdout, /TS2322/);
   const groups = [
     ['frontend/index.html', 'frontend/src/app.js', 'frontend/theme.css'],
     ['backend/server.js', 'backend/routes/users.js', 'backend/db.js'],

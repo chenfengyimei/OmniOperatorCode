@@ -9,6 +9,7 @@ import {
   checkable,
   creationTargets,
   groupSuite,
+  hasComponents,
   testEntry,
   timedSuite,
   type Regression,
@@ -66,13 +67,15 @@ export function buildCapacity(
 ) {
   const segment = engineeringLimits(model, spec.context?.window);
   const unit = spec.suite;
+  const jsx = hasComponents(spec.files);
   const selected = spec.checkBase
     ? undefined
     : spec.files.find((file) => {
         if (!checkable.test(file) || testEntry.test(file)) return false;
         try {
           return (
-            hash(timedSuite(checkSuite(file, true, spec.target?.lines), spec.regression)) === hash(unit) ||
+            hash(timedSuite(checkSuite(file, true, spec.target?.lines, jsx), spec.regression)) ===
+              hash(unit) ||
             (unit.program === 'node' &&
               ['--check', '-c'].includes(unit.args[0] ?? '') &&
               unit.args.length === 2 &&
@@ -140,7 +143,7 @@ export function buildCapacity(
   const initial = forecast(segment);
   const reservation = initial.fits ? segment : engineeringLimits(model, spec.context?.window, initial.need);
   const assessment = initial.fits ? initial : forecast(reservation);
-  const groupCheck = commandOnly === 'command' ? undefined : groupSuite(spec.files);
+  const groupCheck = commandOnly === 'command' ? undefined : groupSuite(spec.files, jsx);
   const covered =
     commandOnly === 'command'
       ? []

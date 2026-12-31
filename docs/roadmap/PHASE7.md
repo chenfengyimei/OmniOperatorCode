@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N177、N182、N189 补验 [O10-AH JSX 和 TSX 组件检查](../acceptance/OPTIMIZATION.md#o10-ah-jsx-和-tsx-组件检查)。打通自动选取、手动配置、编辑、语法检查、混合类型检查和工作台说明。补记 Windows、Linux 专项和本地推理。
+
 N177、N182、N189 补验 [O10-AG 项目脚本参数和子终端探测](../acceptance/OPTIMIZATION.md#o10-ag-项目脚本参数和子终端探测)。复核包管理器的锁文件输入、Windows 参数透传和嵌套命令清单。
 
 N177、N182、N189 补验 [O10-AF VZ 升级空间和原子校验](../acceptance/OPTIMIZATION.md#o10-af-vz-升级空间和原子校验)。核对磁盘耗尽、失败暂存清理、版本间共享只读程序及重连后的开发路径。

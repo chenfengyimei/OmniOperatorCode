@@ -5,7 +5,7 @@ import { developmentLimits, isFixedProgram, type FileEntry, pathMatcher } from '
 import type { WorkspaceItem } from '@omnioperator/pd-contracts';
 import { publicPath, requireThat } from '@omnioperator/product-core';
 import { candidateFileLimit, candidateLimits } from '@omnioperator/wb-contracts';
-import { type BuildTarget, checkable, newTargets, plainName } from './build-target.js';
+import { type BuildTarget, checkable, componentSource, newTargets, plainName } from './build-target.js';
 import type { PathClaims } from './workspace-paths.js';
 import { supportsDevelopmentProgram, type AgentExecutionKind } from './agent-capabilities.js';
 
@@ -60,9 +60,9 @@ export function fixedSuite(input: unknown, regression?: Regression) {
 
 // Only a host-defined check can be derived from an observed file name.
 // Explicit test entries are read-only and cannot be replaced by the Worker.
-export const jsEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
+export const jsEntry = /(?:^|[/.])(?:check|test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/i;
 const legacyTestEntry =
-  /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$|(?:^|\/)test_[^/]+\.py$|[^/]_test\.(?:py|go)$/i;
+  /(?:^|[/.])(?:check|test|spec)\.(?:[cm]?[jt]s|[jt]sx)$|(?:^|\/)test_[^/]+\.py$|[^/]_test\.(?:py|go)$/i;
 const nativeTest = /(?:_test\.(?:rs|cc|cpp|cxx|c)|[^/]Test\.java)$/;
 export const testEntry = { test: (file: string) => legacyTestEntry.test(file) || nativeTest.test(file) };
 export type Regression = 'node-test-v1' | 'behavior-v2' | 'behavior-v3';
@@ -104,7 +104,8 @@ export function regressionHint(files: readonly string[], tools: readonly { name:
   if (!tools.some((t) => t.name === 'create')) return base;
   const formats = new Set<string>();
   for (const file of files) {
-    if (/\.[cm]?[jt]s$/i.test(file)) formats.add('<name>.test.cjs with node:test');
+    if (/\.[cm]?[jt]s$/i.test(file) || componentSource.test(file))
+      formats.add('<name>.test.cjs with node:test');
     if (file.endsWith('.py')) formats.add('test_<name>.py with unittest');
     if (file.endsWith('.go')) formats.add('<name>_test.go with testing');
     if (file.endsWith('.rs')) formats.add('<name>_test.rs with #[test]');
@@ -364,7 +365,26 @@ const textCheck = [
   "const a=s.replace(/\\r\\n/g,'\\n').replace(/\\n$/,'').split('\\n');",
   `if(b.length>${maxBuildFileBytes}||s.includes('[New text file]')||s.includes('\\0')||a.some(x=>!x.trim()||x.includes('\\r'))||(Number(process.argv[2])&&a.length!==Number(process.argv[2])))process.exit(1);`,
 ].join('');
-export function checkSuite(file: string, writable: boolean, lines?: number) {
+// Parse components with the bundled compiler, without executing their
+// imports or loading a project plugin. Keep normal TS type checks separate.
+const tsc = ['/usr/share/typescript/lib/tsc.js', '--ignoreConfig'];
+const preserveJsx = ['--jsx', 'preserve'];
+const componentSyntax = [...tsc, '--noEmit', '--allowJs', '--noResolve', '--noCheck', ...preserveJsx];
+export const hasComponents = (files: readonly string[]) => files.some((file) => componentSource.test(file));
+// Keep existing non-component command identities stable. When a TS entry
+// imports a TSX module the compiler must also type-check its dependencies.
+function typescriptCheck(group: boolean, jsx: boolean) {
+  return [
+    ...tsc,
+    ...(group ? ['--allowJs'] : []),
+    '--noEmit',
+    '--skipLibCheck',
+    '--module',
+    'nodenext',
+    ...(jsx ? preserveJsx : []),
+  ];
+}
+export function checkSuite(file: string, writable: boolean, lines?: number, jsx = false) {
   const target = './' + file;
   function suite(program: string, ...args: string[]) {
     return fixedSuite({ program, args, cwd: '.', shell: false, environmentRefs: [], timeoutMs: 3200 });
@@ -379,22 +399,16 @@ export function checkSuite(file: string, writable: boolean, lines?: number) {
   }
   if (/\.html$/i.test(file)) return suite('node', '--experimental-vm-modules', '-e', webCheck, target);
   if (/\.css$/i.test(file)) return suite('node', '-e', webCheck, target);
+  if (componentSource.test(file)) {
+    requireThat(publicPath(file) && !testEntry.test(file), 'DENIED');
+    return suite('node', ...componentSyntax, target);
+  }
   if (/\.[cm]?[jt]s$/i.test(file)) {
     if (testEntry.test(file)) {
       requireThat(!writable, 'DENIED');
       return suite('node', target);
     }
-    if (/\.[cm]?ts$/i.test(file))
-      return suite(
-        'node',
-        '/usr/share/typescript/lib/tsc.js',
-        '--ignoreConfig',
-        '--noEmit',
-        '--skipLibCheck',
-        '--module',
-        'nodenext',
-        target,
-      );
+    if (/\.[cm]?ts$/i.test(file)) return suite('node', ...typescriptCheck(false, jsx), target);
     return suite('node', '--check', target);
   }
   if (/\.java$/i.test(file)) return suite('python', '-I', '-c', javaCompile, target);
@@ -409,7 +423,7 @@ export function checkSuite(file: string, writable: boolean, lines?: number) {
 
 // Paths stay separate argv entries. This fixed checker runs solely in the
 // candidate guest, with the same offline compiler and time limit as one file.
-export function groupSuite(files: string[]) {
+export function groupSuite(files: string[], jsx = false) {
   if (
     files.length < 2 ||
     files.length > 128 ||
@@ -437,17 +451,8 @@ export function groupSuite(files: string[]) {
       '-e',
       "for(const f of process.argv.slice(1))require('node:child_process').execFileSync(process.execPath,['--check',f],{stdio:'inherit',timeout:30000,windowsHide:true})",
     );
-  if (files.every((f) => /\.[cm]?[jt]s$/i.test(f)))
-    return suite(
-      'node',
-      '/usr/share/typescript/lib/tsc.js',
-      '--ignoreConfig',
-      '--allowJs',
-      '--noEmit',
-      '--skipLibCheck',
-      '--module',
-      'nodenext',
-    );
+  if (files.every((f) => componentSource.test(f))) return suite('node', ...componentSyntax);
+  if (files.every((f) => /\.[cm]?[jt]s$/i.test(f))) return suite('node', ...typescriptCheck(true, jsx));
   if (files.every((f) => /\.py$/i.test(f)))
     return suite('python', '-X', 'pycache_prefix=/tmp/cache', '-m', 'py_compile');
   if (files.every((f) => /\.(?:c|cc|cpp|cxx)$/i.test(f))) return suite('gcc', '-fsyntax-only');
@@ -469,6 +474,8 @@ const templates = {
   'server.js': '// New file',
   'index.ts': '// New file',
   'main.ts': '// New file',
+  'index.tsx': '// New file',
+  'index.jsx': '// New file',
   'index.html': '<!-- New file -->',
   'index.css': '/* New file */',
   'style.css': '/* New file */',
@@ -513,7 +520,7 @@ export function starterContent(file: string) {
   if (/\.java$/i.test(file)) return templates['main.js'];
   if (/\.go$/i.test(file)) return templates['main.go'];
   if (/\.rs$/i.test(file)) return templates['main.rs'];
-  if (/\.(?:[cm]?[jt]s|c|cc|cpp|cxx)$/i.test(file)) return templates['main.js'];
+  if (/\.(?:[cm]?[jt]s|c|cc|cpp|cxx)$/i.test(file) || componentSource.test(file)) return templates['main.js'];
   throw Error('DENIED');
 }
 
@@ -596,6 +603,7 @@ export function additionalChecks(
   const programNames = new Set(programs);
   const assets = sources.filter((f) => !programNames.has(f));
   const commands = covers.filter((file) => scripts.has(file)).map(nodeSyntax);
+  const jsx = hasComponents(files);
   // CP12 argv and the fixed checker remain bounded per invocation.
   // Route mixed modules by compiler so a second language never forces
   // one invocation per source file.
@@ -618,12 +626,14 @@ export function additionalChecks(
           ? 'c'
           : /\.([cm]?js|css|html)$/i.test(f)
             ? 'web'
-            : 'other',
+            : componentSource.test(f)
+              ? 'component'
+              : 'other',
     ),
   )) {
     for (const batch of batches(group ?? [])) {
-      const combined = groupSuite(batch);
-      commands.push(...(combined ? [combined] : batch.map((f) => checkSuite(f, true))));
+      const combined = groupSuite(batch, jsx);
+      commands.push(...(combined ? [combined] : batch.map((f) => checkSuite(f, true, undefined, jsx))));
     }
   }
   for (const batch of batches(assets))
@@ -695,10 +705,11 @@ export function moduleChecks(files: string[], newTests: string[] = []) {
     };
   }
   const batch = sources.slice(0, 128);
-  const combined = groupSuite(batch);
+  const jsx = hasComponents(sources);
+  const combined = groupSuite(batch, jsx);
   return combined
     ? { suite: combined, primary: batch }
-    : { suite: checkSuite(first, true), primary: [first] };
+    : { suite: checkSuite(first, true, undefined, jsx), primary: [first] };
 }
 export function starterModules(text: string, fallback: string) {
   const full =
@@ -719,6 +730,8 @@ export function starterFile(message: string): keyof typeof templates {
   if (name && Object.hasOwn(templates, name)) return name as keyof typeof templates;
   if (/\bjava\b|\.java\b/i.test(message)) return 'Main.java';
   if (/python|\bpy\b|\.py\b|flask|django|fastapi/i.test(message)) return 'main.py';
+  if (/\btsx\b/i.test(message)) return 'index.tsx';
+  if (/\bjsx\b/i.test(message)) return 'index.jsx';
   if (/typescript|\bts\b/i.test(message)) return 'index.ts';
   // A web-page request is a complete HTML starter. Keep a style-only request
   // on the CSS template when the user did not ask for a page or site.

@@ -34,11 +34,21 @@ const platforms = {
   other: '—',
 } as const;
 const testEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
+const componentTest = /(?:^|[/.])(?:check|test|spec)\.[jt]sx$/i;
 const readOnlyTest = (file: string) =>
   testEntry.test(file) ||
+  componentTest.test(file) ||
   /(?:^|\/)test_[^/]+\.py$|[^/]_test\.(?:py|go|rs|c|cc|cpp|cxx)$|[^/]Test\.java$/.test(file);
-const checkable =
-  /\.(?:[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs|java|html|css)$|^[a-z0-9\p{Script=Han}][a-z0-9_\p{Script=Han}.-]{0,62}\.txt$/iu;
+const checkable = (file: string) =>
+  !componentTest.test(file) &&
+  /\.(?:[cm]?[jt]s|[jt]sx|py|c|cc|cpp|cxx|go|rs|java|html|css)$|^[a-z0-9\p{Script=Han}][a-z0-9_\p{Script=Han}.-]{0,62}\.txt$/iu.test(
+    file,
+  );
+function verificationLabel(file: string, en: boolean) {
+  if (testEntry.test(file)) return en ? 'Run test' : '运行测试';
+  if (/\.[jt]sx$/i.test(file)) return en ? 'Check syntax' : '检查语法';
+  return en ? 'Check' : '检查';
+}
 declare const __CANDIDATE__: { files: number; fileBytes: number; bytes: number };
 const maxFileMiB = __CANDIDATE__.fileBytes / 1048576;
 const maxTotalMiB = __CANDIDATE__.bytes / 1048576;
@@ -58,7 +68,7 @@ async function files(request: Request, index: number, after: number) {
   };
 }
 function recommend(entries: Entry[]) {
-  const source = entries.filter((item) => usable(item) && checkable.test(item.file));
+  const source = entries.filter((item) => usable(item) && checkable(item.file));
   const test = source.find((item) => testEntry.test(item.file));
   const code = source
     .filter((item) => !readOnlyTest(item.file))
@@ -178,7 +188,7 @@ export function EnvironmentSettings({
   const blocked = options?.source === 'invalid' || external;
   const entries = data?.entries ?? [];
   const selected = entries.filter((item) => selection.files.includes(item.id));
-  const checks = selected.filter((item) => checkable.test(item.file));
+  const checks = selected.filter((item) => checkable(item.file));
   const check = checks.find((item) => item.id === selection.check);
   const chosen = entries.filter((item) => item.file.toLowerCase().includes(query.toLowerCase()));
   const missing = preparingDefaults
@@ -223,8 +233,7 @@ export function EnvironmentSettings({
     if (write && !keep && !next.files.includes(id)) next.files = [...next.files, id];
     if (!write && keep) next.writable = next.writable.filter((i) => i !== id);
     if (!next.files.includes(next.check))
-      next.check =
-        entries.find((item) => next.files.includes(item.id) && checkable.test(item.file))?.id ?? -1;
+      next.check = entries.find((item) => next.files.includes(item.id) && checkable(item.file))?.id ?? -1;
     select(next);
     report('');
   }
@@ -556,8 +565,8 @@ export function EnvironmentSettings({
                 <>
                   <p>
                     {en
-                      ? 'In Super or Work, describe a webpage or specify JavaScript, TypeScript, Python, C, C++, Rust or Go. You can also name one root-level .txt file and specify its line count.'
-                      : '在 Super 或 Work 里描述要做的网页，或指定 JavaScript、TypeScript、Python、C、C++、Rust、Go。也可指定根目录下的一个 .txt 文件和行数。'}
+                      ? 'In Super or Work, describe a webpage or name a language such as JavaScript, TypeScript, JSX or TSX. Other languages depend on the active environment. You can also name a root-level .txt file and specify its line count.'
+                      : '在 Super 或 Work 里描述需要的网页，或指定 JavaScript、TypeScript、JSX、TSX 等。其他语言取决于当前构建环境。也可指定根目录下的一个 .txt 文件和行数。'}
                   </p>
                   <small>
                     {en
@@ -651,15 +660,7 @@ export function EnvironmentSettings({
                         <option value={-1}>{en ? 'Select a source or test' : '选择源文件或测试'}</option>
                         {checks.map((item) => (
                           <option key={item.id} value={item.id}>
-                            {(testEntry.test(item.file)
-                              ? en
-                                ? 'Run test'
-                                : '运行测试'
-                              : en
-                                ? 'Check'
-                                : '检查') +
-                              ' · ' +
-                              item.file}
+                            {verificationLabel(item.file, en) + ' · ' + item.file}
                           </option>
                         ))}
                       </select>

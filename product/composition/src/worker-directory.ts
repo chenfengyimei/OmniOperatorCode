@@ -2,7 +2,7 @@ import type { Conversation, ProductRun } from '@omnioperator/pd-contracts';
 import { requireThat, pending } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { creationRoots, behaviorTest, type Regression, testEntry, withinRoots } from './build-files.js';
-import { requestBody } from './build-target.js';
+import { componentSource, requestBody } from './build-target.js';
 
 export type Member = { workerId: string; module: string; files: string[] };
 export type Roster = { project: string; trust: number; session: string; run: string; members: Member[] };
@@ -151,7 +151,7 @@ export function moduleName(file: string, text = '', pages?: ReadonlySet<string>)
     path ||
     topics.find(([, regex]) => regex.test(parts.at(-1) ?? ''))?.[0] ||
     topics.find(([, regex]) => regex.test(text))?.[0] ||
-    ((pageScript || /\.(html|css)$/i.test(file)) && 'frontend') ||
+    ((pageScript || componentSource.test(file) || /\.(html|css)$/i.test(file)) && 'frontend') ||
     (pages && dir.slice(0, -1)) ||
     file ||
     'project';

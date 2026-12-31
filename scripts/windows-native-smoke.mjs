@@ -331,6 +331,7 @@ if (process.argv[2] === 'cancel') {
       ['verify.cmd', '@call scripts\\check.cmd\r\n'],
       ['scripts/check.cmd', '@node check.cjs\r\n'],
       ['main.ts', 'export const ok: number = 42;'],
+      ['src/前端 App/Count.tsx', 'export const Count = () => <div></span>;'],
       ['src/前端 App/value.js', 'module.exports = 76;'],
     ],
   });
@@ -393,6 +394,22 @@ if (process.argv[2] === 'cancel') {
   const errors = (r) =>
     (r.output ?? '').match(/\b(?:E[A-Z_]+|TS\d+|[a-z]+Error|lstat|scandir|readlink|spawn)\b/g)?.slice(0, 5);
   if (checked.status !== 'passed') console.log('Windows test errors', errors(checked));
+  const { checkSuite } = await import('../product/composition/dist/build-files.js');
+  const component = 'src/前端 App/Count.tsx';
+  const checkComponent = () =>
+    step({
+      kind: 'test',
+      testWindowMs: 30 * 60000,
+      failureOutput: true,
+      command: { ...checkSuite(component, true), timeoutMs: command.timeoutMs },
+      checks: [],
+    });
+  const broken = await checkComponent();
+  assert.equal(broken.status, 'failed');
+  assert.match(broken.output, /TS17002/);
+  await step({ kind: 'edit', file: component, before: '</span>', after: '</div>' });
+  assert.equal((await checkComponent()).status, 'passed');
+  console.log('Windows AppContainer: bundled TSX compiler rejected TS17002 and accepted the repair.');
   const shell = (text, { cwd = '.', stdin, timeoutMs = 55 * 60000, excerptBytes } = {}) =>
     step({
       kind: 'command',

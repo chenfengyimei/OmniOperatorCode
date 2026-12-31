@@ -20,7 +20,7 @@ const nativeBuild = /(?:^|\/)(?:GNUmakefile|CMakePresets\.json|[^/]+\.(?:ninja|m
 const nativeHeader = /\.(?:h|hh|hpp|hxx|inc|inl)$/i;
 const nodeManifest =
   /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-(?:workspace|lock)\.yaml|[jt]sconfig(?:\.[\w.-]+)?\.json)$/i;
-const supportFile = /(?:^|\/)(?:README\.md|[^/]+\.(?:jsx|tsx|vue|svelte|scss))$/i;
+const supportFile = /(?:^|\/)(?:README\.md|[^/]+\.(?:vue|svelte|scss))$/i;
 function commandFile(name: string) {
   return (
     !excludedCommandPath.test(name) &&

@@ -283,6 +283,21 @@ async function browserTrial() {
   // to the helper instead of the requested source.
   const goHelper = 'package count\nvar offset=0\n';
   const cases = {
+    ...Object.fromEntries(
+      ['tsx', 'jsx'].map((ext) => [
+        ext,
+        [
+          'count.' + ext,
+          'count.test.cjs',
+          'import React from "react";\nfunction total()' +
+            (ext === 'tsx' ? ': number' : '') +
+            ' { return 12; }\nexport function Count() { return <strong>{total()}</strong>; }\n',
+          "const {test}=require('node:test'); test('count component',()=>{const s=require('node:fs').readFileSync(__dirname+'/count." +
+            ext +
+            "','utf8'); require('node:assert/strict').match(s,/return 76;/);});\n",
+        ],
+      ]),
+    ),
     node: [
       'count.js',
       'count.test.cjs',
@@ -658,6 +673,7 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         }
         if (step === 4) {
           assert(content.includes('failed'));
+          if (language === 'tsx' || language === 'jsx') assert.match(content, /TS17002/);
           if (language === 'go') {
             const result = body.messages.findLast(
               (m) =>
@@ -672,6 +688,13 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
           }
         }
         if (step === 1 || step === 4) return motion('read', { file: code });
+        if ((step === 2 || step === 5) && (language === 'tsx' || language === 'jsx'))
+          return motion('edit', {
+            file: code,
+            expected: 'observed',
+            before: step === 2 ? 'return 12' : 'return <main></aside>',
+            after: step === 2 ? 'return <main></aside>' : 'return 76',
+          });
         if (step === 2 || step === 5)
           return motion('edit', {
             file: code,
@@ -1805,11 +1828,14 @@ test('order title',()=>assert.match(require('node:fs').readFileSync('frontend/in
         return;
       }
       assert.deepEqual(checks, ['failed', 'passed']);
+      if (language === 'tsx' || language === 'jsx') assert.match(job.answer, /JSX|组件语法/);
       await capture(page, language);
       console.log(
         'Chromium Super, dedicated Linux guest, loopback model:',
         language,
-        'behavior failed, repaired, rechecked and saved. Companion unchanged.',
+        language === 'tsx' || language === 'jsx'
+          ? 'syntax failed with TS17002, repaired, rechecked and saved. Source assertion unchanged.'
+          : 'behavior failed, repaired, rechecked and saved. Companion unchanged.',
       );
       return;
     }

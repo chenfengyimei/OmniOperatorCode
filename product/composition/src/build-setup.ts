@@ -15,6 +15,7 @@ import {
   checkable,
   checkSuite,
   fitsCandidate,
+  hasComponents,
   maxBuildFileBytes,
   starterProject,
   testEntry,
@@ -163,6 +164,7 @@ export function configureBuild(
   });
   requireThat(fitsCandidate(entries), 'BUDGET');
   const checkFile = file(b.check);
+  const files = b.files.map(file);
   return saveScope(
     db,
     p,
@@ -173,9 +175,9 @@ export function configureBuild(
     b.duration,
     {
       checkFile,
-      files: b.files.map(file),
+      files,
       writable: b.writable.map(file),
-      suite: checkSuite(checkFile, b.writable.includes(b.check)),
+      suite: checkSuite(checkFile, b.writable.includes(b.check), undefined, hasComponents(files)),
     },
     b.terminal,
   );
