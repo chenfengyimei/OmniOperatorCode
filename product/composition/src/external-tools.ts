@@ -2,24 +2,40 @@ import type { Conversation, ProductApproval, ProductRun, ProductProject } from '
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { workbenchRequest } from '@omnioperator/wb-contracts';
+import { archiveReader } from './external-archive.js';
 import { readExternalEvents } from './external-history.js';
 import { sources, subscriptions, changeExternal } from './external-events.js';
 import {
   externalSnapshot,
   InvalidExternalArguments,
+  type ExternalAccess,
+  type ExternalRecords,
   type ExternalWrite,
   type Source,
 } from './external-records.js';
 import type { Vault } from './connections.js';
 
-export function approvedExternal(db: Journal, trust: number, session: string, workerOnly: boolean) {
-  return externalSnapshot(
-    session,
-    workerOnly,
-    sources(db, trust),
-    subscriptions(db, trust),
-    readExternalEvents(db, trust),
-  );
+export function approvedExternal(
+  db: Journal,
+  trust: number,
+  session: string,
+  workerOnly: boolean,
+): ExternalRecords {
+  return {
+    ...externalSnapshot(
+      session,
+      workerOnly,
+      sources(db, trust),
+      subscriptions(db, trust),
+      readExternalEvents(db, trust),
+    ),
+    archive: {
+      project: db.project,
+      trust,
+      workerOnly,
+      head: db.get<number>('external-head', String(trust)) ?? 0,
+    },
+  };
 }
 
 export function producerFor(db: Journal, run: ProductRun, trust: number) {
@@ -40,21 +56,29 @@ export function producerFor(db: Journal, run: ProductRun, trust: number) {
   return { attached: producer.attached };
 }
 
-export function sourceManager(
+export function externalCapabilities(
   db: Journal,
   p: ProductProject,
   run: ProductRun,
+  snapshot: ExternalRecords,
+  workerOnly: boolean,
   local: boolean,
   valid: () => boolean,
   vault?: Vault,
   changed?: () => void,
 ) {
-  return (raw: Record<string, unknown>) => {
+  function check() {
     requireThat(valid() && db.need<Conversation>('conversation', run.session).state === 'open', 'DENIED');
     if (!local) {
       const a = db.need<ProductApproval>('approval', run.id);
       requireThat(a.state === 'approved' && a.expires > db.now(), 'DENIED');
     }
+  }
+  const readPage = archiveReader(db, p, run, snapshot, workerOnly, check);
+  const external: ExternalAccess = readPage ? { ...snapshot, readPage } : snapshot;
+  if (workerOnly) return { external };
+  function manageExternal(raw: Record<string, unknown>) {
+    check();
     let command: ExternalWrite;
     try {
       command = agentCommand(db, p, run.session, raw);
@@ -77,7 +101,8 @@ export function sourceManager(
       secretConfigured: !!saved.slot,
       requiresActivation: !!db.get('external-activation', result.id),
     };
-  };
+  }
+  return { external, manageExternal };
 }
 
 export function agentCommand(

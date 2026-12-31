@@ -3,7 +3,7 @@ import { defaults } from '@omnioperator/rt-budget';
 import type { Gateway } from '@omnioperator/rt-gateway';
 import { agentCapabilities, agentToolSurface, developmentProgramDescription } from './agent-capabilities.js';
 import type { EnvironmentSnapshot } from './environment.js';
-import { type ExternalRecords, InvalidExternalArguments } from './external-records.js';
+import { type ExternalAccess, InvalidExternalArguments } from './external-records.js';
 import { mainReportPrompt, markdownReply } from './harness-prompts.js';
 import {
   type MainRecords,
@@ -32,7 +32,7 @@ export type Consultation = {
   supers?: SuperRecords;
   incoming?: true;
   reportSource?: { attached: boolean };
-  external?: ExternalRecords;
+  external?: ExternalAccess;
   /** Host-owned, journaled source management. Never expose the journal or vault to Main. */
   manageExternal?: (input: Record<string, unknown>) => unknown;
   reserveQuery?: (room: number) => number;
@@ -206,11 +206,20 @@ export async function queryDiscussion(
         kind = queryEvent(call.name);
         // Equal responses from distinct Workers (often empty checks) are
         // distinct lookups. Compare the validated page address, not the data.
-        const { session, workerId, run, offset = 0 } = JSON.parse(call.arguments);
+        const {
+          session,
+          workerId,
+          run,
+          offset = 0,
+          query,
+          source,
+          sequence,
+          start,
+        } = JSON.parse(call.arguments);
         const key =
           call.name === 'manage_external_source'
             ? call.arguments
-            : JSON.stringify([call.name, session, workerId, run, offset]);
+            : JSON.stringify([call.name, session, workerId, run, offset, query, source, sequence, start]);
         if (seen.has(key)) available = false;
         seen.add(key);
       } catch (error) {

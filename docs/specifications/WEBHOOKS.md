@@ -23,6 +23,8 @@ OWA 已具备 Super Agent 所需的核心链路。目标和约束进入 OWA，Ma
 
 [WB 1.48](../roadmap/phase7/CONTRACTS.md#wb-148--外部事件检索) 将收件查询和分类放在项目宿主。Gitee 的 `createGiteeWebhookAdapter` 使用密码模式，检查 `X-Gitee-Token`，不支持签名密钥模式。GitHub 与 Gitee 均从原始正文生成稳定投递标识。自定义 HMAC 中继可以用 `wechat`、`wecom`、`bilibili.reply`、`bilibili.message` 等类型标明来源，或用 `chat.*` 和 `community.*` 声明分类。类型不改变校验方式或授信。
 
+[ADR-439](../decisions/README.md#adr-439-agent-的外部事件历史读取) 的 `list_external_events` 允许传入 query 和来源 ID source。使用返回的 next 作为 offset，即使该页为空也要继续至 next 为 null。单条消息可传 sequence 与 nextContent 对应的 start，按 Unicode 码点读取余下的已保存内容。宿主在批准的收件序列范围内查找，不读取授权之后的消息。旧审批只读原有摘录。
+
 ## 入口分层
 
 1. **Provider Adapter** 在 `@omnioperator/product-daemon/webhook-v1` 中验证来源签名、读取有限 JSON，并生成 `WebhookDelivery`。GitHub 使用专用归一化适配器。用户网站、飞书、QQ 或自建系统可以实现 `WebhookAdapter`，或者使用通用 HMAC JSON 适配器。

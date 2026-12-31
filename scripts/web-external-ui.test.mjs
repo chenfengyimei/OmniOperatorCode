@@ -37,7 +37,22 @@ const model = createServer(async (req, res) => {
   let delta;
   try {
     const steps = payload.messages.filter((m) => m.role === 'tool').map((m) => JSON.parse(m.content));
-    if (raw.includes('Recurring Worker assignment')) {
+    if (raw.includes('查找存档里最早的留言')) {
+      const query = '订阅之前';
+      assert(payload.tools.some((t) => t.function.name === 'list_external_events'));
+      if (!steps.length) delta = tool('list_external_events', { query }, 0);
+      else if (steps.length === 1) {
+        assert.deepEqual(steps[0].records, []);
+        assert(steps[0].next);
+        delta = tool('list_external_events', { query, offset: steps[0].next }, 1);
+      } else {
+        assert.equal(steps.length, 2);
+        assert.equal(steps[1].records.length, 1);
+        assert.equal(steps[1].records[0].content, '订阅之前的留言');
+        assert.equal(steps[1].records[0].targets.length, 0);
+        delta = { content: '已找到订阅前的历史记录，触发时没有接收会话。' };
+      }
+    } else if (raw.includes('Recurring Worker assignment')) {
       assert.match(payload.messages[0].content, /developer/);
       assert(!payload.tools);
       assert(raw.includes(feedback) && raw.includes('产品留言板'));
@@ -298,6 +313,12 @@ try {
   assert.equal(creations, 1);
   assert.equal(lookups, 1);
   assert.equal(received.length, 7);
+  await button('新建会话', page.locator('.rail')).first().click();
+  await page.locator('main .composer textarea').fill('/events 查找存档里最早的留言');
+  await page.locator('main .composer .send').click();
+  await page.getByText('已找到订阅前的历史记录，触发时没有接收会话。', { exact: true }).first().waitFor();
+  await capture('events-archive-agent');
+  assert.equal(received.length, 10);
   assert.deepEqual(errors, []);
   console.log(
     'External events browser: Super tools, subscription, dedicated Worker, inbox, chat, manual CRUD, reload, narrow layout. Local SSE only.',

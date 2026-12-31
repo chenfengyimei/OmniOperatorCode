@@ -18,7 +18,7 @@ import {
 } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
-import { approvedExternal, producerFor, sourceManager } from './external-tools.js';
+import { approvedExternal, producerFor, externalCapabilities } from './external-tools.js';
 import type { ExternalRecords } from './external-records.js';
 import { blocksNewBuild } from './build-recovery.js';
 import { hasTurnReference, requestedTarget, TargetError, targetFiles } from './build-target.js';
@@ -879,20 +879,19 @@ export function coordinator(
           ...(records && {
             records,
             ...(supers && { supers }),
-            ...(external && { external }),
             ...(external &&
-              directoryRead &&
-              eventAccess && {
-                manageExternal: sourceManager(
-                  db,
-                  p,
-                  run,
-                  s.provider === 'local',
-                  valid,
-                  vault,
-                  externalChanged,
-                ),
-              }),
+              eventAccess &&
+              externalCapabilities(
+                db,
+                p,
+                run,
+                external,
+                !directoryRead,
+                s.provider === 'local',
+                valid,
+                vault,
+                externalChanged,
+              )),
             reserveQuery: remaining,
             queried: (kind: string) =>
               db.atomic(() =>

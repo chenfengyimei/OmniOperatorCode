@@ -123,4 +123,15 @@ export function externalSnapshot(
     older: !!recent.next,
   };
 }
-export type ExternalRecords = ReturnType<typeof externalSnapshot>;
+// An old approval contains neither this descriptor nor access to the archive.
+export type ExternalRecords = ReturnType<typeof externalSnapshot> & {
+  archive?: { project: string; trust: number; workerOnly: boolean; head: number };
+};
+export type EventSearch = {
+  offset: number;
+  query?: string;
+  source?: string;
+  sequence?: number;
+  start?: number;
+};
+export type ExternalAccess = ExternalRecords & { readPage?: (input: EventSearch) => unknown };

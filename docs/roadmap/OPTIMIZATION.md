@@ -56,6 +56,8 @@ O10 延续现有协议和安全边界，不新增平行状态机。代码重构�
 
 ### 本轮接续节点
 
+N177、N182、N189 补验 [O10-AP Agent 外部事件历史读取](../acceptance/OPTIMIZATION.md#o10-ap-agent-外部事件历史读取)。在批准的历史范围查询已删除来源、无人订阅消息和跨页正文。
+
 N177、N182、N189 补验 [O10-AO 外部事件分类和历史检索](../acceptance/OPTIMIZATION.md#o10-ao-外部事件分类和历史检索)。按来源和接收会话查询历史，核对 Gitee 密码回调、转接类型、稀疏分页和无人订阅时的留存。
 
 N177、N189 补验 [O10-AN Windows 首次扫描](../acceptance/OPTIMIZATION.md#o10-an-windows-首次扫描)。区分冷启动、已运行的辅助进程与原键查询。

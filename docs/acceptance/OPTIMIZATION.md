@@ -1626,3 +1626,11 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - 10 项宿主回归通过。301 条历史检索分三次完成，核对订阅前事件、部分投递、同一接收者状态、重启去重、Gitee 密码拒绝与 Issue、PR、评论正文。旧版投影不返回新字段。复跑项目计量 12 项和离线 Worker 48 步，两种费率分别累计 1,152,960 Token。
 - 首轮架构检查发现分类函数和收件类型相互导入，已移至记录定义。并行构建期间入口测试判定构建过旧，单独重建后再跑 Web 和产品 Webhook 22 个测试文件，434 通过、1 个 Windows 专项跳过。generate、check:protocols、契约 253 项、check:web、web:smoke、test:web-arcs（1 通过、4 未选）、架构、格式、lint、范围清单、文档和 Wiki 检查通过。
 - 未连接真实平台、外部模型或公开回调，没有执行远端 PR 操作。自定义 HMAC 转接仍需平台授权及对应服务。尚未核验三端安装包。
+
+## O10-AP Agent 外部事件历史读取
+
+2026-12-31，macOS ARM64、Node 24.16.0、pnpm 11.25.0、Chromium 149。基于 10a687ec，暂存源码和测试差异 SHA-256 为 `050867fe421051e1dc7da73f768dc5e337fed15fa7ad6bb7b963ce297005707f`。见 [ADR-439](../decisions/README.md#adr-439-agent-的外部事件历史读取)。
+
+- web:build 后 test:web-external 通过 11 项宿主测试和浏览器用例。实际在 Super 输入框发送 `/events 查找存档里最早的留言`，回环脚本模型先读到空页，再用返回的游标找到订阅前的留言，核对了空投递名单和最终回答。宿主用例覆盖删除来源、旧审批、撤权、未知状态、审批后到达的新消息、Unicode 跨段读取和 Worker 接收人隔离。
+- test:web-main 通过，包含 42 项专项和浏览器派工、并发、引导、断线恢复、交付及总结。Web 与产品 Webhook 的 22 个 Vitest 文件共 434 通过、1 个 Windows 专项跳过。check:web、check:arch、lint、format:check 和 web:smoke 通过。test:web-arcs 选中 1 项通过、4 项未选。
+- [三平台 Verify](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52895697496) 的目标为 79dd5cdd，三项通过，两项 Recheck 和一项 AppContainer 诊断未运行。该次 CI 早于 O10-AO 和本次改动。未连接真实平台、付费模型或执行远端写入，未复验安装包。

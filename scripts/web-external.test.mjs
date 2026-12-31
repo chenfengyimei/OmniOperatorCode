@@ -11,7 +11,14 @@ import { parseLocal } from '@omnioperator/product-core';
 import { projectHost, identify } from '@omnioperator/product-host';
 import { projectReply } from '../services/web/dist/projection.js';
 import { externalHttp } from '../services/daemon/dist/external-http.js';
-import { agentCommand } from '../product/composition/dist/external-tools.js';
+import { queryRecords } from '../product/composition/dist/main-queries.js';
+import { deliverEvent } from '../product/composition/dist/external-delivery.js';
+import { createConversation } from '../product/composition/dist/history.js';
+import {
+  agentCommand,
+  approvedExternal,
+  externalCapabilities,
+} from '../product/composition/dist/external-tools.js';
 import { changeExternal, nextTime } from '../product/composition/dist/external-events.js';
 import { openJournal } from '@omnioperator/product-store';
 
@@ -529,4 +536,115 @@ test('search walks past empty intervals and deleted sources without losing histo
     assert.equal((await web({ ...inbox, filter: { category: 'website' } })).items.length, 0);
     assert.equal((await request('runs.list', {})).length, 0);
   });
+});
+
+test('Agent archive queries are bound to the approved generation and actual Worker recipients', (t) => {
+  const project = { id: randomUUID(), trusted: true, revision: 3 };
+  const db = openJournal(':memory:', project.id);
+  t.after(() => db.close());
+  const chat = (name) => db.atomic(() => createConversation(db, 3, name).id);
+  const main = chat('Main');
+  db.atomic(() => db.put('session-family', main, { trust: 3, family: 'super' }));
+  const report = changeExternal(
+    db,
+    project,
+    source('agent', { source: 'digest', task: 'Summarize updates' }),
+  );
+  const worker = db.need('external-source', report.id).producer;
+  const site = changeExternal(db, project, source('custom'));
+  const row = db.need('external-source', site.id);
+  const add = (text) =>
+    deliverEvent(
+      db,
+      project,
+      row,
+      {
+        kind: row.kind,
+        source: row.source,
+        deliveryId: randomUUID(),
+        receivedAt: Date.now(),
+        event: { text },
+      },
+      ({ session }) => {
+        const id = randomUUID();
+        db.put('run', id, { id, project: project.id, session, state: 'completed' });
+        db.put('binding', id, { trust: 3 });
+        return id;
+      },
+    );
+  add('Unsubscribed history');
+  const hidden = db.need('external-head', '3');
+  const old = db.need('external-page:3', String(hidden));
+  delete old.item.category;
+  db.atomic(() => db.put('external-page:3', String(hidden), old));
+  const a = changeExternal(db, project, subscribe(site, worker));
+  changeExternal(db, project, subscribe(site, main));
+  add('界'.repeat(1599) + '🚀' + 'detail in the tail');
+  changeExternal(db, project, {
+    ...subscribe(site, worker),
+    action: 'externalUnsubscribe',
+    revision: a.revision,
+  });
+  for (let i = 0; i < 140; i++) add('Private ' + i);
+  changeExternal(db, project, subscribe(site, worker));
+  let valid = true;
+  const approve = (session) =>
+    JSON.parse(JSON.stringify(approvedExternal(db, 3, session, session === worker)));
+  const access = (session, snapshot = approve(session), local = true) =>
+    externalCapabilities(
+      db,
+      project,
+      { project: project.id, session, id: 'review-1' },
+      snapshot,
+      session === worker,
+      local,
+      () => valid,
+    );
+  const lookup = ({ external }, args = {}, name = 'list_external_events') =>
+    queryRecords([], name, JSON.stringify(args), [], external);
+  const head = approve(main),
+    grant = access(main, head),
+    limited = access(worker);
+  assert(!limited.manageExternal);
+  const history = lookup(grant, { query: 'unsubscribed' });
+  assert.equal(history.records.length, 0);
+  assert(history.next);
+  const prior = lookup(grant, { offset: history.next, query: 'UNSUBSCRIBED', source: site.id });
+  assert.equal(prior.records[0].category, 'website');
+  assert.equal(prior.records[0].content, 'Unsubscribed history');
+  assert.equal(prior.records[0].targets.length, 0);
+  const page = lookup(limited, { offset: history.next, query: 'detail' });
+  const [entry] = page.records;
+  assert.equal(entry.targets.length, 1);
+  assert.equal(entry.targets[0].session, worker);
+  assert(entry.content.endsWith('🚀'));
+  assert.equal(
+    lookup(limited, { sequence: entry.sequence, start: entry.nextContent }).records[0].content,
+    'detail in the tail',
+  );
+  assert.equal(lookup(limited, { sequence: hidden }).records.length, 0);
+  assert(!JSON.stringify(lookup(limited, { query: 'private' })).includes('Private'));
+  assert.equal(lookup(grant, { query: '留言', source: site.id }, 'list_external_sources').records.length, 1);
+  add('after approval');
+  assert.equal(lookup(grant, { query: 'after approval' }).records.length, 0);
+  assert.equal(lookup(access(main), { query: 'after approval' }).records.length, 1);
+  for (const args of [
+    { sequence: db.need('external-head', '3') },
+    { start: 1 },
+    { sequence: entry.sequence, start: 90000 },
+    { offset: 1, sequence: 1 },
+    { query: 'x'.repeat(257) },
+    { source: null },
+    { session: main },
+  ])
+    assert.throws(() => lookup(grant, args));
+  const oldApproval = { ...head };
+  delete oldApproval.archive;
+  assert(!access(main, oldApproval).external.readPage);
+  assert.throws(() => lookup(access(worker, head)), /DENIED/);
+  assert.throws(() => lookup(access(main, head, false)));
+  changeExternal(db, project, change(site, 'delete'));
+  assert.equal(lookup(grant, { sequence: hidden }).records[0].content, 'Unsubscribed history');
+  valid = false;
+  assert.throws(() => lookup(grant), /DENIED/);
 });

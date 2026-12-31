@@ -8,7 +8,7 @@ type Row = ExternalHistory['items'][number];
 type Filter = NonNullable<Extract<WebCommand, { action: 'externalEvents' }>['filter']>;
 export type Stored = { item: Row; previous: number };
 
-function matches(row: Row, filter: Filter, query: string) {
+export function matchesEvent(row: Row, filter: Filter, query: string) {
   return (
     (!filter.source || row.source === filter.source) &&
     (!filter.category || row.category === filter.category) &&
@@ -80,7 +80,7 @@ export function readExternalEvents(db: Journal, trust: number, after = 0, filter
   // The next cursor always points at the first unexamined record.
   for (let n = 0; next && items.length < 16 && n < 128; n++) {
     const { item, previous } = historicalRow(db, trust, next);
-    if (matches(item, filter, query) && resolveTargets(db, trust, item, filter)) {
+    if (matchesEvent(item, filter, query) && resolveTargets(db, trust, item, filter)) {
       bytes += Buffer.byteLength(JSON.stringify(item));
       if (items.length && bytes > 1024 * 1024) break;
       items.push(item);
