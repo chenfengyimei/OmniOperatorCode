@@ -1,3 +1,4 @@
+import { publicPath } from '@omnioperator/product-core';
 import type { WorkspaceItem } from '@omnioperator/pd-contracts';
 import {
   commandDirectory,
@@ -45,15 +46,60 @@ function invokesScript(text: string) {
   );
 }
 
+// Treat a compiler plus source argument as a build, not a bare mention
+// of the compiler in a message or a version-only call.
+function compilerInputs(text: string) {
+  const invocation =
+    /(?:^|运行|执行|调用|跑|\b(?:run|execute|invoke|shell|bash|powershell)\b)[ \t]*(g\+\+|gcc|c\+\+|cc|clang(?:\+\+)?|rustc)[ \t]+([^\r\n;&|]+)/i.exec(
+      text,
+    );
+  const args = invocation?.[2];
+  if (!args) return;
+  if (invocation[1]?.toLowerCase() === 'rustc')
+    return /\.rs(?:$|[\s"'，。；、])/i.test(args) ? 'rust' : undefined;
+  if (/\.(?:c|cc|cpp|cxx)(?:$|[\s"'，。；、])/i.test(args)) return 'native';
+  return;
+}
+
+// Only a literal, single source operand can select a subtree. No shell
+// interpretation, glob expansion or filesystem access occurs here.
+function archiveSource(text: string) {
+  const line = text.replace(/^(?:\/(?:run|shell|bash|powershell)|运行|执行|run|execute)[ \t]+/i, '');
+  const args = /^(omni-pack|tar(?:\.exe)?[ \t]+-?c[zjvJ]*f|zip[ \t]+-[qr]*r[q]*)[ \t]+(.+)$/i.exec(line);
+  if (!args) return;
+  const words = /^("[^"]+"|'[^']+'|[^\s'"]+)[ \t]+("[^"]+"|'[^']+'|[^\s'"]+)$/.exec(args[2] ?? '');
+  if (!words) return;
+  const paths = words.slice(1).map((word) =>
+    word
+      .replace(/^(["'])(.*)\1$/, '$2')
+      .replaceAll('\\', '/')
+      .replace(/^\.\//, '')
+      .replace(/\/$/, ''),
+  );
+  if (args[1]?.toLowerCase() !== 'omni-pack') paths.reverse();
+  const [src, dest] = paths;
+  if (!src || !dest || !/\.(?:zip|tar|tgz|tar\.gz)$/i.test(dest)) return;
+  if (
+    paths.some(
+      (path) =>
+        !/^[\p{L}\p{M}\p{N} _.\-/]+$/u.test(path) ||
+        (path !== '.' && (!publicPath(path) || excludedCommandPath.test(path + '/'))),
+    )
+  )
+    return;
+  return src;
+}
+
 // Development jobs keep their original targets and test selection. Only
 // the read-only launchers and manifests join the approved snapshot. Do not
 // turn unrelated sources or test suites into mandatory unit checks.
 export function scriptInputs(message: string, index: WorkspaceItem[], readable: (name: string) => boolean) {
   const text = requestBody(message);
+  const compiler = compilerInputs(text);
   if (
     !/(?:运行|执行|调用|跑|验证|测试|\b(?:run|execute|invoke|test|verify)\b)/i.test(text) ||
     executionDeclined(text) ||
-    !invokesScript(text)
+    (!compiler && !invokesScript(text))
   )
     return [];
   const normalized = text.replaceAll('\\', '/');
@@ -64,6 +110,8 @@ export function scriptInputs(message: string, index: WorkspaceItem[], readable: 
   return index
     .filter(({ file }) => {
       if (excludedCommandPath.test(file) || !readable(file)) return false;
+      if (compiler === 'native' && nativeHeader.test(file)) return true;
+      if (compiler === 'rust' && /[.]rs$/i.test(file)) return true;
       if (scriptFile.test(file)) return true;
       if (jvm && jvmBuild.test(file)) return true;
       if (native && (nativeBuild.test(file) || nativeHeader.test(file))) return true;
@@ -102,11 +150,13 @@ export function commandInputs(
   // A binary version probe doesn't need to disclose the project's
   // default entry point or any inferred sources to an execution peer.
   const probe =
-    /^(?:(?:请|帮我|只|运行|执行|查询|查看|显示|\/run|\/shell|\/bash|\/powershell|run|please|check)\s*)*(?:node|tsc|python3?|pip3?|go|rustc|cargo|cmake|ctest|make|ninja|gcc|g\+\+|javac?|javap|jar|mvn|gradle|curl|zip|unzip|npx|npm|pnpm|yarn|git|bash|zsh|pwsh|powershell|rg|jq|tree)\s+(?:--?version|-v|版本|version)[。？！?!]?$/i.test(
+    /^(?:(?:请|帮我|只|运行|执行|查询|查看|显示|\/run|\/shell|\/bash|\/powershell|run|please|check)\s*)*(?:node|tsc|python3?|pip3?|go|rustc|cargo|cmake|ctest|make|ninja|gcc|g\+\+|cc|c\+\+|clang(?:\+\+)?|javac?|javap|jar|mvn|gradle|curl|zip|unzip|npx|npm|pnpm|yarn|git|bash|zsh|pwsh|powershell|rg|jq|tree)\s+(?:--?version|-v|版本|version)[。？！?!]?$/i.test(
       text,
     );
   const normalized = text.replaceAll('\\', '/');
-  const selected = new Set(probe ? [] : files);
+  const archive = archiveSource(text);
+  const compiler = compilerInputs(text);
+  const selected = new Set(probe || archive ? [] : files);
   const directory = !probe && commandDirectory(text);
   // Public indexed sources only. A shell never gets a workspace mount,
   // local packages, Git data, user profiles or an inferred write scope.
@@ -119,8 +169,14 @@ export function commandInputs(
   for (const item of probe ? [] : index) {
     const name = item.file;
     if (selected.has(name) || !readable(name) || !commandFile(name)) continue;
+    if (archive) {
+      if (archive === '.' || name === archive || name.startsWith(archive + '/')) selected.add(name);
+      continue;
+    }
     if (
       project ||
+      (compiler === 'native' && (nativeHeader.test(name) || /\.(?:c|cc|cpp|cxx)$/i.test(name))) ||
+      (compiler === 'rust' && /\.rs$/i.test(name)) ||
       (directory && name.startsWith(directory + '/')) ||
       normalized.includes(name) ||
       text.includes(name.split('/').at(-1) ?? name)

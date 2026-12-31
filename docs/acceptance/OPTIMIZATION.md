@@ -1479,3 +1479,12 @@ Windows 主矩阵也通过 AppContainer、Edge 首条 Super 请求和两次缺�
 
 - **原生定位**　[Windows 2025 x64 专项 52868662093](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52868662093) 在 `bb46e427` 的两个独立 AppContainer 均记录 tar.exe 创建时 `GetDiskFreeSpace failed: 5`、程序退出 1。通过 PowerShell 系统 ZIP 库创建、解包、读取已修改的 app.js，另由原生 tar.exe 转换 ZIP 为 TAR 并读回相同字节。两项退出 0。原生直接创建未通过，未扩大 ACL。
 - **本机**　macOS ARM64、Node 24.16.0、pnpm 11.25.0。归档命令和 v3 探测接入后，终端与工程命令 25 项、工具和角色 11 项通过。工程、架构、静态检查与构建通过，`test:integration` 52 项通过、4 项跳过。Windows 新增单文件、目录、压缩、越界、同名和 Super 受管归档回归，须在 Windows 另验。
+
+## O10-Y 多文件编译和按目录打包
+
+2026-12-31，起点 `d8139704`，macOS ARM64、Node 24.16.0、pnpm 11.25.0。沿用 [ADR-419](../decisions/README.md#adr-419-子目录命令与构建输入) 和 [ADR-422](../decisions/README.md#adr-422-windows-隔离归档和命令能力探测)。
+
+- **基线与修复**　带源文件的 g++ 调用只选择了被点名的源文件，漏掉头文件。单目录打包也可能只带默认入口。新增两组定向测试，在前一轮全仓检查末尾复现两处失败。修正只读输入推断，按公共索引、目录边界、编译器和用户授权筛选。引号不完整、越界、变量、多条指令和手动范围不能触发自动目录扩展。
+- **回归**　10 项工程输入与任务台账测试通过。重新完整执行 `pnpm run verify` 通过，Vitest 1830 项通过、42 项跳过。另通过 test:web-main、test:web-modules、check:web、test:web-arcs（1 项通过、4 项跳过）、audit:scope（82 层、81 包、741 份源码、163 份 Schema、70 个锁）。专用 VZ Linux ARM64、Chromium 和脚本模型运行 29 个 Super/Work 场景，核对选中的头文件，G++ 编译后执行真实程序返回 header-42，退出 0，原项目未写入。该旧镜像没有 tar，按目录打包的真实运行在新镜像另验。
+- **前版 Ubuntu**　[52867363388](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52867363388) 在 `3f487cef` 新制备的专用 x64 环境验证 48 项清单。42 项得到版本，sh 和 omni-tty 实际运行。Yarn、pytest、Maven、Gradle 缺失。工程与扩展测试通过，独立容器和镜像已释放。
+- **打包复验**　同一工作树的 Electron 45.8.2 目录包，kit `d4b61bb03221b2cdac4c27b27fa5cd47b4608c3b1ca38b16c40c98ad454a0d48`，Web `cde30c79c8e8f5657cb8c57a7dfb4e6ce67905fb26ee1f3a1c9fcf943a0cd301`。专用 VZ 与回环 Qwen3-4B-Instruct-2507 真实推理。Worker 首先在 backend 执行 Python 版本命令，编辑后单测失败，重新读取并修复，单测通过并保存。Web 和重新打开的 Electron 恢复相同回执及回复，没有再次执行。

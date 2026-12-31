@@ -12,6 +12,88 @@ const changed = 'b'.repeat(64);
 const files = ['package.json', 'api/src/count.js', 'ui/package.json', 'ui/src/count.js'];
 const tracker = (shell = 'bash-v1') => packageCheckProgress(command, files, shell);
 
+test('direct compiler commands include related sources and headers without adding write targets', () => {
+  const index = [
+    'src/app.cpp',
+    'include/app.hpp',
+    'src/add.cc',
+    'other.js',
+    'vendor/ignored.h',
+    'src/denied.h',
+    'src/sub/index.rs',
+    'src/main.rs',
+  ].map((file) => ({ file }));
+  const pick = (text, auto = true) => commandInputs(text, [], auto, index, (name) => name !== 'src/denied.h');
+  for (const compiler of ['gcc', 'g++', 'c++', 'cc', 'clang++']) {
+    const message = '/run ' + compiler + ' -Iinclude src/app.cpp';
+    assert.deepEqual(pick(message), ['src/app.cpp', 'include/app.hpp', 'src/add.cc']);
+    assert.deepEqual(pick(message, false), []);
+    assert.deepEqual(pick('/run ' + compiler + ' --version'), []);
+    assert.deepEqual(
+      scriptInputs(
+        '修改 src/app.cpp 后执行 ' + compiler + ' src/app.cpp',
+        index,
+        (name) => name !== 'src/denied.h',
+      ),
+      ['include/app.hpp'],
+    );
+  }
+  assert.deepEqual(pick('/run rustc src/main.rs'), ['src/sub/index.rs', 'src/main.rs']);
+  assert.deepEqual(pick('/run echo gcc'), []);
+  assert.deepEqual(pick('/run echo gcc lib.c'), []);
+});
+
+test('archive source operands select only public inputs below the named directory', () => {
+  const files = [
+    'src/前端 App/value.js',
+    'src/前端 App/lib/view.tsx',
+    'src/前端 App/.env',
+    'src/前端 App/denied.c',
+    'src/前端 App/dist/app.js',
+    'src/前端 App2/index.js',
+    'other.js',
+  ];
+  const index = files.map((file) => ({ file }));
+  const pick = (text, auto = true) => commandInputs(text, [], auto, index, (name) => name !== files[3]);
+  for (const line of [
+    "omni-pack 'src/前端 App' out.zip",
+    'omni-pack "src\\前端 App" out.tar.gz',
+    'tar -czf out.tar.gz "./src/前端 App/"',
+    "zip -qr out.zip 'src/前端 App'",
+  ]) {
+    assert.equal(executionRequestKind(line), 'command', line);
+    assert.deepEqual(pick('/run ' + line), files.slice(0, 2), line);
+    assert.deepEqual(pick('/shell ' + line, false), []);
+  }
+  assert.deepEqual(
+    commandInputs(
+      '/run omni-pack "src/前端 App" out.zip',
+      ['other.js'],
+      true,
+      index,
+      (name) => name !== files[3],
+    ),
+    files.slice(0, 2),
+  );
+  assert.deepEqual(
+    commandInputs('/run omni-pack src out.zip', ['other.js'], false, index, () => true),
+    ['other.js'],
+  );
+  assert.deepEqual(pick('/run omni-pack . out.zip'), [files[0], files[1], files[5], files[6]]);
+  for (const line of [
+    "omni-pack 'src out.zip",
+    'omni-pack "src"out.zip',
+    'omni-pack ../src out.zip',
+    'omni-pack /src out.zip',
+    'omni-pack src; echo out.zip',
+    'echo omni-pack src out.zip',
+    'omni-pack src/$var out.zip',
+    'omni-pack src out.zip && echo ok',
+    '说明\n\n[Source reference {}]\nomni-pack src out.zip',
+  ])
+    assert.deepEqual(pick('/run ' + line), []);
+});
+
 test('JVM and native command inputs include manifests, helpers and headers without user configuration', () => {
   const jvm = ['pom.xml', 'build.gradle', 'settings.gradle.kts', 'gradle/libs.versions.toml'];
   const native = ['build.ninja', 'lib/rules.mk', 'CMakePresets.json', 'src/value.hh', 'src/helper.inl'];

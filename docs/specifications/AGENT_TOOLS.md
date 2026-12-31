@@ -109,6 +109,8 @@ java -jar demo.jar
 
 自动范围能识别常见的 `pom.xml`、Gradle 构建脚本、`CMakePresets.json`、Make 片段、Ninja 文件和头文件。它们可作为项目输入，仍需核对运行所需的命令和依赖。缺少 Maven、Gradle 或包缓存时，单有清单无法构建项目。手动范围使用已选文件。临时生成的归档不会自动保存到用户目录。
 
+在自动范围下，直接调用 GCC 或 G++ 编译文件时会加入允许读取的 C/C++ 源文件和头文件。直接使用 rustc 时可读取项目中的其他 Rust 模块。手动范围仍使用已选文件。明确单个源目录的 `/run tar -czf app.tar.gz src`、`/run zip -r app.zip src` 和 `/run omni-pack src app.zip` 只选择该目录下可见且支持的项目输入。命令执行的是获准的源码副本，未包含所有二进制资源、隐藏文件或依赖目录。请勿将其用作完整备份。
+
 ### 在 Windows 内置 PowerShell 中打包
 
 先发送 `/tools` 核对功能。即使能启动 `tar.exe`，直接打包也可能被系统拒绝。新版清单会测试创建和读回。需要打包时，可让 Worker 在一次命令内使用以下方法。

@@ -147,6 +147,21 @@ const rust = {
   output: /^ok\s*$/,
   exit: 0,
 };
+const compileWithHeader = {
+  text: '/run g++ -Isrc src/main.cpp 编译并运行',
+  args: {
+    command: 'g++ -Isrc src/main.cpp -o "$OMNI_BUILD_DIR/demo" && "$OMNI_BUILD_DIR/demo"',
+    timeoutMs: 30000,
+  },
+  output: /^header-42\s*$/,
+  exit: 0,
+};
+const archiveTree = {
+  text: '/run tar -czf src.tar.gz src',
+  args: { command: 'tar -czf src.tar.gz src && tar -xzOf src.tar.gz src/app.h' },
+  output: /^#define ANSWER 42\s*$/,
+  exit: 0,
+};
 const nativeBuild = {
   text: '/run cargo 和 cmake 检查当前项目，然后运行 zsh',
   args: {
@@ -355,6 +370,8 @@ async function exercise(label, items) {
             'cmake_minimum_required(VERSION 3.16)\nproject(demo C)\nadd_library(demo STATIC src/app.c)\n',
           'src/app.c': '#include "app.h"\nint read_answer(void) { return ANSWER; }\n',
           'src/app.h': '#define ANSWER 42\n',
+          'src/main.cpp':
+            '#include "app.h"\n#include <cstdio>\nint main() { std::printf("header-%d",ANSWER); }\n',
           ...(hosted && {
             'pom.xml': '<project><modelVersion>4.0.0</modelVersion></project>',
             'build.gradle.kts': 'plugins { java }\n',
@@ -557,6 +574,14 @@ async function exercise(label, items) {
         assert(spec.files.includes('src/index.js'));
         assert.deepEqual(spec.writable, []);
       }
+      if (item === compileWithHeader || item === archiveTree) {
+        const { spec } = db.need('disclosure', run);
+        assert(spec.files.includes('src/app.h'));
+        assert(spec.files.includes('src/main.cpp'));
+        if (item === archiveTree) assert(spec.files.every((f) => f.startsWith('src/')));
+        assert.deepEqual(spec.writable, []);
+        assert.deepEqual(spec.createRoots, []);
+      }
       if (item === quotedDirectory) {
         const { spec } = db.need('disclosure', run);
         assert(spec.files.includes('src/前端 App/value.js'));
@@ -660,7 +685,8 @@ try {
     nodeTests,
     packageScript,
     rust,
-    ...(hosted ? [packages, nativeBuild, javaArchive, ninja] : []),
+    compileWithHeader,
+    ...(hosted ? [packages, nativeBuild, javaArchive, ninja, archiveTree] : []),
   ]);
   await exercise('work', [
     { ...inventory, text: '/toolchain' },
