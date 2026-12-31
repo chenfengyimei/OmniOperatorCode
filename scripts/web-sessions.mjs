@@ -1,19 +1,20 @@
 // Real WB requests, an isolated product journal and disposable Chromium or Electron profiles.
-import { createServer } from 'node:http';
-import { once } from 'node:events';
+
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { connect } from '@omnioperator/product-sdk';
-import { openJournal, digest } from '@omnioperator/product-store';
+import { digest, openJournal } from '@omnioperator/product-store';
 import { startWeb } from '@omnioperator/web-gateway';
 import { chromium } from 'playwright-core';
-import { launchDesktop, closeDesktop } from './app-fixture.mjs';
 import { launchDocument } from '../services/web/dist/desktop.js';
+import { closeDesktop, launchDesktop } from './app-fixture.mjs';
 
 for (const key of [
   'OMNICODE_HOME',
@@ -198,8 +199,10 @@ try {
   };
   if (!app) await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' });
   await row('frontend').waitFor();
-  assert.equal(await page.locator('.rail .links button').count(), 1);
-  assert.equal(await page.locator('.rail .links').textContent(), '工作台');
+  const links = page.locator('.rail .links');
+  assert.equal(await links.getByRole('button').count(), 2);
+  await button('工作台', links).waitFor();
+  await button('外部委托事件', links).waitFor();
   await button('收起 Worker · 开发数据看板').click();
   await row('backend').waitFor({ state: 'detached' });
   await page.reload();

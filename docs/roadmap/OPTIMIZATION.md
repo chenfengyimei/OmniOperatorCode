@@ -1,18 +1,20 @@
 # 全链路优化与重构
 
-2026-12-31 追加 O10-Q：安装形态的 macOS VZ 客机运行时按包摘要自动同步。离线拒绝、重复同步保护和 Windows 默认路径已覆盖，真实 ARM64 客机重连仍需单独取证。O10-AU 进一步让模型回复按上下文和剩余额度动态适配，避免固定短输出空间阻断复杂任务。O10-AV 对齐只读分析和当前候选容量，移除过时的 8 文件/8 MiB 提示。O10-AW 将命令行与工作台的预算默认值对齐，见 [ADR-446](../decisions/README.md#adr-446-本机模型配置与预算默认值)。
+**当前进度 · 2026-12-31（UTC）**　验证基线为 `optimize` 的 `25e91b48`。本轮核对同一个 Super 的多模块开发与续改、外部事件、预算迁移、桌面首启及断线恢复。实测结果和未覆盖的组合见 [O10-BX](../acceptance/OPTIMIZATION.md#o10-bx-本轮全链路收尾复验)。[按组件查看](#组件与组合用例) · [接续检查](#如何续接) · [长期子节点](#o10-长期推进子节点)
 
 起点为 `snapshot/pre-optimize-81acf23`，工作分支为 `optimize`。范围依据[架构依赖表](../architecture/DEPENDENCIES.md)、[第八阶段](PHASE8.md)和 [ADR-319](../decisions/README.md#adr-319-全链路优化分支与证据)。[逐项验证记录](../acceptance/OPTIMIZATION.md)区分当前实测、历史结果和待测项。各阶段原验收结论保持原样。
 
 ## 范围与进度
 
+[O10-BX](../acceptance/OPTIMIZATION.md#o10-bx-本轮全链路收尾复验) 本轮全链路收尾复验。同一 Super 从空目录开发、跨模块续改及失联恢复通过本地回环测试。当前 App 与源码共用工作台验收。Windows 安装专项通过，首轮 Linux 存储测试超时已在本机修正，远端复验另记。
+
 [O10-BW](../acceptance/OPTIMIZATION.md#o10-bw-空项目的讨论与开发分流) 空项目的讨论与开发分流。Super 可直接讨论方案、聊实现策略，无需准备构建环境。有后续编辑或执行要求的消息继续进入开发预检。
 
 [O10-BV](../acceptance/OPTIMIZATION.md#o10-bv-按项目余额结算会话用量) 按项目余额结算会话用量。修复手动限额下还有余额却提示模型连接中断的问题。原 Super 跨桌面版本续发，自动默认和手动上限两组均复验。
 
-[O10-BT](../acceptance/OPTIMIZATION.md#o10-bt-会话通知与接收记录定位) 会话通知与接收记录定位。Super 与 Worker 可从通知打开对应的原始收件。长正文预览检索命中段落，按需展开和收起。
-
 [O10-BU](../acceptance/OPTIMIZATION.md#o10-bu-桌面预算跨版本迁移回归) 桌面预算跨版本迁移回归。用独立临时档案把旧桌面包交给新包接续，确认旧版自动写入的 100 万 Token 和 1 美元在无在途任务时升级为 `0/0`，主动保存过的上限和同一 Super 历史保持不变。
+
+[O10-BT](../acceptance/OPTIMIZATION.md#o10-bt-会话通知与接收记录定位) 会话通知与接收记录定位。Super 与 Worker 可从通知打开对应的原始收件。长正文预览检索命中段落，按需展开和收起。
 
 [O10-BS](../acceptance/OPTIMIZATION.md#o10-bs-订阅通知和日报的窗口适配) 订阅通知和日报的窗口适配。同一投递按接收者实际窗口分发，保留已保存正文。日报共享网页和订阅摘要空间，标注缺失数量。
 
@@ -58,6 +60,8 @@
 
 [O10-AX](../acceptance/OPTIMIZATION.md#o10-ax-外部事件回执与同轮查询) 外部事件回执与同轮查询。同一轮只把 Main 自己成功修改的来源和订阅叠加到原目录，等价参数复用同一回执。
 
+### 组件与组合用例
+
 每个组件有一个主审节点。组合用例跨节点复验同一份事实。发现阻断时先复现并修复，再回到未完成项。记录中的“基线”仅说明该提交当时的结果。
 
 | 编号 | 边界 | 组件 | 必须验证的组合与反例 | 进度 |
@@ -72,7 +76,7 @@
 | O07 | 产品宿主与渠道 | pd-contracts, product-core, product-delivery, product-store, product-host, product-transport, product-api, product-daemon, product-sdk, omnicode | PD、Webhook、IPC、守护进程、Main 派工到 Worker 和子代理、批次交付、去重、续聊与总结 | [Webhook 与 Main 查询边界已修复](../acceptance/OPTIMIZATION.md#o07-webhook-与-main-查询边界)，[守护进程生命周期与迟到回包已修复](../acceptance/OPTIMIZATION.md#o07-守护进程生命周期与迟到回包)，[Worker 模型失败分类已回传](../acceptance/OPTIMIZATION.md#o07-worker-模型失败分类回传)，[派工、续聊和总结已做本机组合复验](../acceptance/OPTIMIZATION.md#o07-mainworkersubagent-组合复验)，[终端协作已复验](../acceptance/OPTIMIZATION.md#o07-与-o09-终端协作复验)，[并行查询与答复已复验](../acceptance/OPTIMIZATION.md#o07-main-并行查询与答复)，[Worker 进度和候选版本已复验](../acceptance/OPTIMIZATION.md#o07-worker-进度与候选版本)，[路径冲突和写回已复验](../acceptance/OPTIMIZATION.md#o06-与-o07-工程路径和写回)，[跨窗口准入已复验](../acceptance/OPTIMIZATION.md#o05-与-o07-跨窗口派工)，[工程输入复验已拆分](../acceptance/OPTIMIZATION.md#o06-与-o07-工程输入复验)，[同目录分工已复验](../acceptance/OPTIMIZATION.md#o05-与-o07-同目录分工)，[256 个文件写回和撤销已复验](../acceptance/OPTIMIZATION.md#o07-批量写回与撤销)，[带引用的消息已复验](../acceptance/OPTIMIZATION.md#o07-队列引用与实时引导)，[Main 总结与并发计量已复验](../acceptance/OPTIMIZATION.md#o04-与-o07-供应商拒绝和整轮计量)，[模型终态与交付证据已复验](../acceptance/OPTIMIZATION.md#o07-并发事件与模型终态)，[长历史调度已复验](../acceptance/OPTIMIZATION.md#o07-长历史与调度读取)，[会话搜索与工作台读取已复验](../acceptance/OPTIMIZATION.md#o07-会话搜索与工作台读取)，[工程装配与异常释放已复验](../acceptance/OPTIMIZATION.md#o07-工程装配和异常释放)，[工程回执归属与停止证据已复验](../acceptance/OPTIMIZATION.md#o07-工程回执归属与停止证据)，[终端和真实模型纠错已复验](../acceptance/OPTIMIZATION.md#o07-终端和真实模型纠错)，更大规模与实网渠道仍需取证 |
 | O08 | 网关与桌面 | wb-contracts, web-gateway, app-shell | WB、App Host、配对、重连、外壳重启与离线，跨项目和过期游标拒绝 | [App 恢复冒烟已修正并通过](../acceptance/OPTIMIZATION.md#o08-app-恢复冒烟选择器)，[网关与桌面组合复验](../acceptance/OPTIMIZATION.md#o08-网关与桌面组合复验) 已通过，[默认工作区登记中断与安装后续聊](../acceptance/OPTIMIZATION.md#o08-默认工作区登记中断与安装后续聊)已复验，[开窗与本机握手已复验](../acceptance/OPTIMIZATION.md#o07-与-o08-窗口与连接故障注入)，[Windows 后台启动](../acceptance/OPTIMIZATION.md#o08-windows-后台进程与控制台)已修正，[Windows 原生首次启动与隔离](../acceptance/OPTIMIZATION.md#o08-windows-原生首次启动与隔离)已接入 CI，[首次配置和原生选择](../acceptance/OPTIMIZATION.md#o08-首次配置和原生选择)已完成本机回归，[Windows 原生专项](../acceptance/OPTIMIZATION.md#o08-与-o09-windows-原生工作台复验)已通过，[三端矩阵与 macOS 成品目录](../acceptance/OPTIMIZATION.md#o08-三端矩阵与-macos-成品目录)已复验，[默认工作区撤权](../acceptance/OPTIMIZATION.md#o08-默认工作区与主动撤权)已修复，[一次性入口路径](../acceptance/OPTIMIZATION.md#o08-桌面一次性入口路径)已修复并在本机回归，[原生环境自动修复](../acceptance/OPTIMIZATION.md#o08-windows-自动修复)、[首次配置的安装包复验](../acceptance/OPTIMIZATION.md#首次配置的安装包复验)和[Windows 安装、重启及修复](../acceptance/OPTIMIZATION.md#windows-安装与修复实测)已通过，三平台安装向导的逐屏交互仍待取证，[WB 1.45 终端切换与手动授权](../acceptance/OPTIMIZATION.md#o07-与-o08-终端切换与手动授权) |
 | O09 | 同一个 Super 的完整旅程 | — | 空目录到可运行的前后端与可视化，原会话跨模块续改，故障、复验、写回、撤销、总结与重启 | [同一个 Super 完整旅程](../acceptance/OPTIMIZATION.md#o09-同一个-super-的完整旅程复验) 已通过本机合成链路，[专用客机续改及故障复验](../acceptance/OPTIMIZATION.md#o09-与-o10-c-原生路径调整后复验)已通过，[Windows 原生专项](../acceptance/OPTIMIZATION.md#o08-与-o09-windows-原生工作台复验)已验证首条消息至写回，[macOS 成品多模块开发与恢复](../acceptance/OPTIMIZATION.md#o09-成品桌面多模块开发与恢复)已通过，[桌面恢复和本地推理](../acceptance/OPTIMIZATION.md#o09-与-o10-c-桌面恢复与本地推理)已分项复验，外部模型、整日长测和三平台完整旅程仍待取证 |
-| O10 | 全链路模块化与长程复核 | — | 在不改变公开协议的前提下拆分高耦合生产模块，绑定跨窗口观察、失败原因、候选版本和发行清单，继续复核长程接续、真实模型、真实隔离和三平台 | O10-A Worker 模块观察与连续编辑已实现并记录。O10-B 已实现受管分段接续、Runtime 批次拆分、基础 Worker 失败重试/释放、Agent 关闭再接入以及结案状态门禁和有序关闭。工程计划职责已从 product-host 执行入口拆分并完成受信边界复验，见 [ADR-396](../decisions/README.md#adr-396-工程计划职责拆分与受信入口复验)。工程验证器已继续从执行装配中拆出并完成回执回归，见 [ADR-397](../decisions/README.md#adr-397-工程验证器职责拆分与回执完整性)。运行状态持久化与转换已提取为受信生命周期适配器，见 [ADR-398](../decisions/README.md#adr-398-运行状态生命周期适配器)。Worker 观察和批次准入的纯计算已提取并完成单元回归，见 [ADR-399](../decisions/README.md#adr-399-worker-团队观察与准入适配器)。共享设置中的供应商目录纯投影已提取并完成 Web 回归，见 [ADR-400](../decisions/README.md#adr-400-共享设置供应商目录职责拆分)。O10-AQ 已将项目累计 Token/费用默认改为不限，并完成旧默认迁移、跨窗口扩展结算和 Web 回归，见 [ADR-440](../decisions/README.md#adr-440-项目预算默认不限与跨窗口结算)。O10-AR 已将无显式配置的通用 Runtime 默认提高到协议上界，见 [ADR-441](../decisions/README.md#adr-441-通用运行时默认开放)。O10-AS 已在 WB 1.49 验证 1,024 条待处理运行、整队排序和满队列草稿保留，见 [ADR-442](../decisions/README.md#adr-442-长消息队列容量)。O10-AU 已完成模型输出按上下文和剩余额度适配，见 [ADR-444](../decisions/README.md#adr-444-模型输出按上下文和剩余额度适配)。O10-AV 已移除只读分析的旧 8 文件/8 MiB 提示并以候选容量为准，见 [ADR-445](../decisions/README.md#adr-445-只读分析容量对齐)。首次构建回执恢复已覆盖完整工作台请求周期，见 [ADR-401](../decisions/README.md#adr-401-首次构建回执的完整请求周期恢复) 与 [ADR-403](../decisions/README.md#adr-403-回执读取信号配置未决分类与大模块工具投影)。自动配置待决记录已按授信代次隔离，见 [ADR-402](../decisions/README.md#adr-402-自动配置待决记录按授信代次隔离)。O10-C 已完成本机工作台、ARCS、模块恢复和 App 短链复验，见 [O10-C 组合短链复验](../acceptance/OPTIMIZATION.md#o10-c-组合短链复验)。真实供应商、消费版 Windows、原生 Linux 图形桌面、整日运行、物理断电和 O10-D 文档归档仍未完成 |
+| O10 | 全链路模块化与长程复核 | — | 在不改变公开协议的前提下拆分高耦合生产模块，绑定跨窗口观察、失败原因、候选版本和发行清单，继续复核长程接续、真实模型、真实隔离和三平台 | O10-A Worker 模块观察与连续编辑已实现并记录。O10-B 已实现受管分段接续、Runtime 批次拆分、基础 Worker 失败重试/释放、Agent 关闭再接入以及结案状态门禁和有序关闭。工程计划职责已从 product-host 执行入口拆分并完成受信边界复验，见 [ADR-396](../decisions/README.md#adr-396-工程计划职责拆分与受信入口复验)。工程验证器已继续从执行装配中拆出并完成回执回归，见 [ADR-397](../decisions/README.md#adr-397-工程验证器职责拆分与回执完整性)。运行状态持久化与转换已提取为受信生命周期适配器，见 [ADR-398](../decisions/README.md#adr-398-运行状态生命周期适配器)。Worker 观察和批次准入的纯计算已提取并完成单元回归，见 [ADR-399](../decisions/README.md#adr-399-worker-团队观察与准入适配器)。共享设置中的供应商目录纯投影已提取并完成 Web 回归，见 [ADR-400](../decisions/README.md#adr-400-共享设置供应商目录职责拆分)。O10-AQ 已将项目累计 Token/费用默认改为不限，并完成旧默认迁移、跨窗口扩展结算和 Web 回归，见 [ADR-440](../decisions/README.md#adr-440-项目预算默认不限与跨窗口结算)。O10-AR 已将无显式配置的通用 Runtime 默认提高到协议上界，见 [ADR-441](../decisions/README.md#adr-441-通用运行时默认开放)。O10-AS 已在 WB 1.49 验证 1,024 条待处理运行、整队排序和满队列草稿保留，见 [ADR-442](../decisions/README.md#adr-442-长消息队列容量)。O10-AU 已完成模型输出按上下文和剩余额度适配，见 [ADR-444](../decisions/README.md#adr-444-模型输出按上下文和剩余额度适配)。O10-AV 已移除只读分析的旧 8 文件/8 MiB 提示并以候选容量为准，见 [ADR-445](../decisions/README.md#adr-445-只读分析容量对齐)。首次构建回执恢复已覆盖完整工作台请求周期，见 [ADR-401](../decisions/README.md#adr-401-首次构建回执的完整请求周期恢复) 与 [ADR-403](../decisions/README.md#adr-403-回执读取信号配置未决分类与大模块工具投影)。自动配置待决记录已按授信代次隔离，见 [ADR-402](../decisions/README.md#adr-402-自动配置待决记录按授信代次隔离)。O10-C 已完成本机工作台、ARCS、模块恢复和 App 短链复验，见 [O10-C 组合短链复验](../acceptance/OPTIMIZATION.md#o10-c-组合短链复验)。[本轮复验](../acceptance/OPTIMIZATION.md#o10-bx-本轮全链路收尾复验)核对了 259 份 Markdown，未发现需要归档的失效入口。真实供应商、消费版 Windows、原生 Linux 图形桌面、整日运行和物理断电仍待取证 |
 
 ## 如何续接
 
@@ -93,7 +97,7 @@ Orca 报告只作为交互参考，现有 WB、PD、OWA、Runtime 和结算协�
 | O01-D Diff 与反馈 | 统一文件树、总增删、基准、行级反馈和批量回 Worker | `change-tree`、`changes`、approval、writeback、undo | 大文件、未跟踪文件、图片、冲突、未知效果不伪造成功 |
 | O01-E 工作区恢复 | 统一 Tab/Pane/焦点/选中会话的项目级恢复，区分界面恢复与执行结果 | `workspace-layout`、`pane-layout`、项目设置 | 刷新、重启、切项目和离线恢复，不能把布局恢复当任务成功 |
 
-每个子节点单独提交和双仓推送。先实现 O01-A，再按 A→E 顺序推进。只有跨协议缺口才修改 WB 契约，并同步 ADR、兼容迁移和允许/拒绝测试。
+每个子节点单独提交和双仓推送。O01-A 至 O01-E 的实测见上方组件表。只有跨协议缺口才修改 WB 契约，并同步 ADR、兼容迁移和允许/拒绝测试。
 
 ## O10 长期推进子节点
 
@@ -101,14 +105,20 @@ O10 延续现有协议和安全边界，不新增平行状态机。代码重构�
 
 | 子节点 | 目标 | 当前状态 |
 | --- | --- | --- |
-| O10-A Worker 模块观察与连续编辑 | 将读取回执、候选提案、工具参数、模型视图和进度判定拆成独立模块。每次读取绑定调用 ID、路径、UTF-8 字节页、摘要和当前版本。支持 CRLF、BOM、跨页和连续精确编辑 | 本节点已实现，见 [ADR-369](../decisions/README.md#adr-369-worker-模块观察与连续编辑)，本机回归通过。工程计划与验证器职责拆分分别见 [ADR-396](../decisions/README.md#adr-396-工程计划职责拆分与受信入口复验) 和 [ADR-397](../decisions/README.md#adr-397-工程验证器职责拆分与回执完整性) |
-| O10-B 长程运行与跨窗口恢复 | 继续核对分段预算、模型中断、队列、续租、未知用量和重启后的原始事实。长程继续必须由已结算证据触发，不能凭展示状态重放 | 分段接续、Runtime 批次职责拆分和 [Worker 取消与原会话恢复](../acceptance/OPTIMIZATION.md#o10-b-worker-取消与原会话恢复)已实现。[迟到回执与并发名额](../acceptance/OPTIMIZATION.md#o10-b-迟到回执与并发名额)已复验。[跨段本地时限与批次事实](../acceptance/OPTIMIZATION.md#o10-b-跨段本地时限与批次事实)已修复并复验。[受管任务总额度](../acceptance/OPTIMIZATION.md#o10-b-受管任务总额度)和[整轮计价与超支恢复](../acceptance/OPTIMIZATION.md#o07-与-o10-b-整轮计价和超支恢复)已完成本机复验。`continueOnLimit` 同时识别步数和工具窗口，已结算的受管任务可以在本地段时限到期后沿用分配租期续接。[三平台离线复验](../acceptance/OPTIMIZATION.md#o03-与-o10-c-windows-修复后的跨平台复验)已覆盖受管分配与计价。整日实机和真实供应商仍待取证 |
+| O10-A Worker 模块观察与连续编辑 | 将读取回执、候选提案、工具参数、模型视图和进度判定拆成独立模块。每次读取绑定调用 ID、路径、UTF-8 字节页、摘要和当前版本。支持 CRLF、BOM、跨页和连续精确编辑 | 已验证[跨页读取与编辑](../acceptance/OPTIMIZATION.md#o10-a-worker-模块观察与连续编辑)，见 [ADR-369](../decisions/README.md#adr-369-worker-模块观察与连续编辑)，本机回归通过。工程计划与验证器职责拆分分别见 [ADR-396](../decisions/README.md#adr-396-工程计划职责拆分与受信入口复验) 和 [ADR-397](../decisions/README.md#adr-397-工程验证器职责拆分与回执完整性) |
+| O10-B 长程运行与跨窗口恢复 | 继续核对分段预算、模型中断、队列、续租、未知用量和重启后的原始事实。长程继续必须由已结算证据触发，不能凭展示状态重放 | [分段接续](../acceptance/OPTIMIZATION.md#o10-b-受管-worker-分段续接)、Runtime 批次职责拆分和 [Worker 取消与原会话恢复](../acceptance/OPTIMIZATION.md#o10-b-worker-取消与原会话恢复)已实现。[迟到回执与并发名额](../acceptance/OPTIMIZATION.md#o10-b-迟到回执与并发名额)已复验。[跨段本地时限与批次事实](../acceptance/OPTIMIZATION.md#o10-b-跨段本地时限与批次事实)已修复并复验。[受管任务总额度](../acceptance/OPTIMIZATION.md#o10-b-受管任务总额度)和[整轮计价与超支恢复](../acceptance/OPTIMIZATION.md#o07-与-o10-b-整轮计价和超支恢复)已完成本机复验。`continueOnLimit` 同时识别步数和工具窗口，已结算的受管任务可以在本地段时限到期后沿用分配租期续接。[三平台离线复验](../acceptance/OPTIMIZATION.md#o03-与-o10-c-windows-修复后的跨平台复验)已覆盖受管分配与计价。整日实机和真实供应商仍待取证 |
 | O10-C 真实执行与平台组合 | 在专用 Linux 隔离、macOS、Windows、Linux 桌面和真实供应商上复验同一 Super 的空目录开发、跨模块续改、失败恢复和交付 | [专用 Linux ARM64 和本机前台已复验](../acceptance/OPTIMIZATION.md#o09-与-o10-c-专用客机和桌面复验)，[客机同步与构建清单](../acceptance/OPTIMIZATION.md#o10-c-客机同步与构建清单)已复验，[4,608 文件长路径复验通过](../acceptance/OPTIMIZATION.md#o07-大型工程工具说明)，[Windows 原生首次启动与隔离](../acceptance/OPTIMIZATION.md#o08-windows-原生首次启动与隔离)已接入 Windows runner，[Windows 原生专项](../acceptance/OPTIMIZATION.md#o08-与-o09-windows-原生工作台复验)已通过并核对本地测试包。[本轮复验](../acceptance/OPTIMIZATION.md#o09-与-o10-c-原生路径调整后复验)覆盖大工程、提前报完工和七种语言。[Ubuntu x64 隔离与扩展](../acceptance/OPTIMIZATION.md#o03-专用-linux-x64-产品与扩展)已通过。[Windows 安装后运行与卸载](../acceptance/OPTIMIZATION.md#windows-安装与修复实测)和[macOS 应用重开、本地模型七种语言](../acceptance/OPTIMIZATION.md#o09-与-o10-c-桌面恢复与本地推理)均有记录。外部供应商、原生 Linux 图形桌面和整日运行仍待验 |
-| O10-D 文档与仓库减负 | 仅把确认无引用、无历史证据的旧文档移到被忽略的 `temp/`，保留协议、验收、快照和决策记录。每次移动先跑链接和范围检查 | [258 份文档入链复查](../acceptance/OPTIMIZATION.md#o10-d-文档入链复查)未发现可安全归档项，新增或变更文档继续按节点审计 |
+| O10-D 文档与仓库减负 | 仅把确认无引用、无历史证据的旧文档移到被忽略的 `temp/`，保留协议、验收、快照和决策记录。每次移动先跑链接和范围检查 | [258 份文档入链复查](../acceptance/OPTIMIZATION.md#o10-d-文档入链复查)和[本轮 259 份复查](../acceptance/OPTIMIZATION.md#o10-bx-本轮全链路收尾复验)均未发现可安全归档项。保留 Wiki 入口和侧栏 |
 
-### 本轮接续节点
+### 工具、预算与调度补验
+
+[O10-AW 本机模型配置](../acceptance/OPTIMIZATION.md#o10-aw-本机模型配置与预算默认值)核对命令行和工作台的预算默认值。[O10-AV 只读分析](../acceptance/OPTIMIZATION.md#o10-av-只读分析容量对齐)按工程候选容量读取，[O10-AU 模型输出](../acceptance/OPTIMIZATION.md#o10-au-模型输出按上下文和剩余额度适配)按上下文和可用余额调整。
 
 N177、N182、N189 补验 [O10-AT Main 咨询与工程步骤时限](../acceptance/OPTIMIZATION.md#o10-at-main-咨询与工程步骤时限)。核对 OWA 咨询、工具等待、短时限和原键重放。
+
+[O10-AS 长消息队列](../acceptance/OPTIMIZATION.md#o10-as-长消息队列容量)复验 1,024 条运行和排队记录、整队排序及满队列草稿。[O10-AR 运行时默认值](../acceptance/OPTIMIZATION.md#o10-ar-通用运行时默认开放)只对未指定额度的通用运行时生效。
+
+N177、N182、N189 补验 [O10-AQ 项目预算默认不限与跨窗口结算](../acceptance/OPTIMIZATION.md#o10-aq-项目预算默认不限与跨窗口结算)。项目累计 Token 与费用各自默认 `0`，已保存的正数上限继续生效。
 
 N177、N182、N189 补验 [O10-AP Agent 外部事件历史读取](../acceptance/OPTIMIZATION.md#o10-ap-agent-外部事件历史读取)。在批准的历史范围查询已删除来源、无人订阅消息和跨页正文。
 
@@ -118,7 +128,7 @@ N177、N189 补验 [O10-AN Windows 首次扫描](../acceptance/OPTIMIZATION.md#o
 
 N177、N182、N189 补验 [O10-AM 项目累计预算](../acceptance/OPTIMIZATION.md#o10-am-项目累计预算)。新项目 Token 和费用默认不限，核对显式上限、跨窗口接续、并发预留、重启和版本协商。
 
-N177、N182、N189 补验 [O10-AL 项目脚本请求、回执与失败恢复](../acceptance/OPTIMIZATION.md#o10-al-项目脚本请求、回执与失败恢复)。把单独脚本、包任务和混合开发请求绑定到同一候选与执行端，核对失败、修复、复测和写回。
+N177、N182、N189 补验 [O10-AL 项目脚本请求、回执与失败恢复](../acceptance/OPTIMIZATION.md#o10-al-项目脚本请求回执与失败恢复)。把单独脚本、包任务和混合开发请求绑定到同一候选与执行端，核对失败、修复、复测和写回。
 
 N177、N182、N189 补验 [O10-AK 终端请求和脚本参数](../acceptance/OPTIMIZATION.md#o10-ak-终端请求和脚本参数)。核对脚本名、包任务、选项、混合开发指令和独立副本的写入范围。
 
@@ -158,7 +168,7 @@ N177、N182、N189 补验 [O10-T 终端清单与实测](../acceptance/OPTIMIZATI
 
 N177、N182、N189 补验 [O10-S 子目录命令与构建输入](../acceptance/OPTIMIZATION.md#o10-s-子目录命令与构建输入)。核对前置目录的只读请求、构建清单、编译和归档工具，区分旧配对与新镜像。
 
-N177、N182、N189 补验 [O10-R Agent 工具链清单与平台投影统一](../acceptance/OPTIMIZATION.md#o10-r-agent-工具链清单与平台投影统一)。覆盖长命令、回执压缩、子目录和本机模型。追加 O10-Q 在专用 VZ 的随包同步与幂等检查。
+N177、N182、N189 补验 [O10-R Agent 工具链清单与平台投影统一](../acceptance/OPTIMIZATION.md#o10-r-agent-工具链清单与平台投影统一)。覆盖长命令、回执压缩、子目录和本机模型。补验 [O10-Q 已安装 App 的客机运行时同步](../acceptance/OPTIMIZATION.md#o10-q-已安装-app-的客机运行时同步)，在当时的专用 VZ 上检查重复启动。
 
 N177、N182、N189 补验[项目脚本与终端回执](../acceptance/OPTIMIZATION.md#o10-p-项目脚本与终端回执)。分别记录脚本模型失败恢复和真实本地模型打包桌面实测。
 
@@ -176,7 +186,11 @@ N177、N182、N189 复验[固定命令和测试计数](../acceptance/OPTIMIZATIO
 
 N177、N182、N189 补验[只读命令的完整结果](../acceptance/OPTIMIZATION.md#o10-i-只读命令的完整结果)及 Windows、Ubuntu 专项。
 
+N177、N189 补验 [O10-H Windows 项目脚本查找](../acceptance/OPTIMIZATION.md#o10-h-windows-项目脚本查找)。
+
 N177、N182、N189 补验[终端日志与原生构建](../acceptance/OPTIMIZATION.md#o10-g-终端日志与原生构建)。分开记录工具发现、编译、执行和测试结果。
+
+工具核对分为 [O10-D 角色工具清单](../acceptance/OPTIMIZATION.md#o10-d-角色工具清单)、[O10-E 隔离工具链实测](../acceptance/OPTIMIZATION.md#o10-e-隔离工具链实测)和 [O10-F 项目脚本与镜像工具](../acceptance/OPTIMIZATION.md#o10-f-项目脚本与镜像工具)。同编号的文档复查单独列在长期子节点中。
 
 N177、N182、N189 的[只读命令与平台工具复验](../acceptance/OPTIMIZATION.md#o10-c-agent-工具能力平台投影与只读命令复验)已覆盖本机 Super 和 Work 真实隔离执行、失败显示与重开校验。
 

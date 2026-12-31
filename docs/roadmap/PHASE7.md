@@ -8,9 +8,13 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N177、N182、N189 补验 [O10-BX](../acceptance/OPTIMIZATION.md#o10-bx-本轮全链路收尾复验) 本轮全链路收尾复验。同一 Super 从空目录开发、跨模块续改及失联恢复通过本地回环测试。当前 App 与源码共用工作台验收。Windows 安装专项通过，首轮 Linux 存储测试超时已在本机修正，远端复验另记。
+
 N177、N182、N189 补验 [O10-BW](../acceptance/OPTIMIZATION.md#o10-bw-空项目的讨论与开发分流) 空项目的讨论与开发分流。Super 可直接讨论方案、聊实现策略，无需准备构建环境。有后续编辑或执行要求的消息继续进入开发预检。
 
 N177、N182、N189 补验 [O10-BV](../acceptance/OPTIMIZATION.md#o10-bv-按项目余额结算会话用量) 按项目余额结算会话用量。修复手动限额下还有余额却提示模型连接中断的问题。原 Super 跨桌面版本续发，自动默认和手动上限两组均复验。
+
+N177、N182、N189 补验 [O10-BU 桌面预算跨版本迁移](../acceptance/OPTIMIZATION.md#o10-bu-桌面预算跨版本迁移回归)。旧自动值升级后取消上限，手动上限和历史记录保留。手动设置后续发的修复与实测见上方 O10-BV。
 
 N177、N182、N189 补验 [O10-BT](../acceptance/OPTIMIZATION.md#o10-bt-会话通知与接收记录定位) 会话通知与接收记录定位。Super 与 Worker 可从通知打开对应的原始收件。长正文预览检索命中段落，按需展开和收起。
 
@@ -66,6 +70,8 @@ O10-AV [只读分析容量对齐](../acceptance/OPTIMIZATION.md#o10-av-只读分
 
 N177、N182、N189 补验 [O10-AT Main 咨询与工程步骤时限](../acceptance/OPTIMIZATION.md#o10-at-main-咨询与工程步骤时限)。核对 OWA 咨询、工具等待、短时限和原键重放。
 
+N177、N182、N189 补验 [O10-AQ 项目预算默认不限与跨窗口结算](../acceptance/OPTIMIZATION.md#o10-aq-项目预算默认不限与跨窗口结算)。项目累计 Token 与费用各自默认 `0`，已保存的正数上限继续生效。
+
 N177、N182、N189 补验 [O10-AP Agent 外部事件历史读取](../acceptance/OPTIMIZATION.md#o10-ap-agent-外部事件历史读取)。在批准的历史范围查询已删除来源、无人订阅消息和跨页正文。
 
 N177、N182、N189 补验 [O10-AO 外部事件分类和历史检索](../acceptance/OPTIMIZATION.md#o10-ao-外部事件分类和历史检索)。按来源和接收会话查询历史，核对 Gitee 密码回调、转接类型、稀疏分页和无人订阅时的留存。
@@ -78,7 +84,7 @@ O10-AR [通用运行时默认开放](../acceptance/OPTIMIZATION.md#o10-ar-通用
 
 O10-AS [长消息队列容量](../acceptance/OPTIMIZATION.md#o10-as-长消息队列容量) 已在 WB 1.49 打通项目准入、长队列显示、全文读取、排序和满队列草稿保留。
 
-N177、N182、N189 补验 [O10-AL 项目脚本请求、回执与失败恢复](../acceptance/OPTIMIZATION.md#o10-al-项目脚本请求、回执与失败恢复)。把单独脚本、包任务和混合开发请求绑定到同一候选与执行端，核对失败、修复、复测和写回。
+N177、N182、N189 补验 [O10-AL 项目脚本请求、回执与失败恢复](../acceptance/OPTIMIZATION.md#o10-al-项目脚本请求回执与失败恢复)。把单独脚本、包任务和混合开发请求绑定到同一候选与执行端，核对失败、修复、复测和写回。
 
 N177、N182、N189 补验 [O10-AK 终端请求和脚本参数](../acceptance/OPTIMIZATION.md#o10-ak-终端请求和脚本参数)。核对脚本名、包任务、选项、混合开发指令和独立副本的写入范围。
 
@@ -118,7 +124,7 @@ N177、N182、N189 补验 [O10-T 终端清单与实测](../acceptance/OPTIMIZATI
 
 N177、N182、N189 补验 [O10-S 子目录命令与构建输入](../acceptance/OPTIMIZATION.md#o10-s-子目录命令与构建输入)。核对前置目录的只读请求、构建清单、编译和归档工具，区分旧配对与新镜像。
 
-2026-12-31 追加 O10-Q 的已安装 App 客机运行时同步。macOS ARM64 包会固定携带执行端清单，自动管理的 VZ 重连只在摘要、架构和随包 Node 全部匹配时更新版本化客机，Windows 默认 PowerShell 和手工 WSL2 登记不受影响。离线拒绝和包完整性已通过，真实 VZ 重连仍待专用 ARM64 客机取证。该专项不会改变第七阶段基本验收、N222 阻断或发行状态。
+2026-12-31 追加 [O10-Q 已安装 App 的客机运行时同步](../acceptance/OPTIMIZATION.md#o10-q-已安装-app-的客机运行时同步)。macOS ARM64 包会固定携带执行端清单，自动管理的 VZ 重连只在摘要、架构和随包 Node 全部匹配时更新版本化客机，Windows 默认 PowerShell 和手工 WSL2 登记不受影响。该节点完成了离线拒绝和包完整性检查，专用 VZ 重连结果见下方 O10-R。该专项不会改变第七阶段基本验收、N222 阻断或发行状态。
 
 2026-12-31 追加 [O10-R Agent 工具链与终端复验](../acceptance/OPTIMIZATION.md#o10-r-agent-工具链清单与平台投影统一)。核对 Windows 原生 PowerShell、专用 WSL2 与 macOS VZ 的 Linux Bash 工具声明。修复长命令传输和压缩回执，复测真实本机模型的子目录执行与三模块写回。O10-Q 在专用 ARM64 客机补验随包同步和重复启动。N222 与发行状态不变。
 
@@ -145,6 +151,8 @@ N177、N182、N189 补验[终端日志与原生构建](../acceptance/OPTIMIZATIO
 N177、N182、N189 补充[项目脚本和镜像工具](../acceptance/OPTIMIZATION.md#o10-f-项目脚本与镜像工具)。
 
 N177、N182、N189 已复验 [Super 和 Work 的工具链实测](../acceptance/OPTIMIZATION.md#o10-e-隔离工具链实测)。
+
+N177、N182、N189 的工程任务基线见 [O10-A Worker 模块观察与连续编辑](../acceptance/OPTIMIZATION.md#o10-a-worker-模块观察与连续编辑)和 [O10-B 受管 Worker 分段续接](../acceptance/OPTIMIZATION.md#o10-b-受管-worker-分段续接)。
 
 N177、N182、N189 已补验 [Main 与 Worker 工具清单](../acceptance/OPTIMIZATION.md#o10-d-角色工具清单)。声明、授权与执行结果分别核对。
 

@@ -2,13 +2,14 @@
 // No credentials, guest, test hooks in the product, or non-loopback services.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
+import { trialBuild } from './web-trial-build.mjs';
 
 for (const name of [
   'OPENCODE_GO_API_KEY',
@@ -21,6 +22,7 @@ for (const name of [
 const kit = process.argv[2] ? realpathSync(process.argv[2]) : undefined;
 const prefix = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const assets = join(prefix, kit ? 'omnicode' : 'cli', 'dist/web');
+const { manifest, archived } = trialBuild(assets, kit);
 const pkg = (name) =>
   import(kit ? pathToFileURL(join(prefix, name, 'dist/index.js')).href : '@omnioperator/' + name);
 const { startDaemon } = await pkg('product-daemon');
@@ -108,7 +110,7 @@ async function bind() {
   await digits.waitFor();
   assert.equal(await digits.textContent(), code);
   web.allow(code, 'work', [project]);
-  if (!kit) await button('新建会话').click();
+  if (!archived) await button('新建会话').click();
   await tab.locator('.composer').waitFor();
 }
 async function stop() {
@@ -141,7 +143,8 @@ async function start() {
   await bind();
 }
 async function submit(n) {
-  if (!kit) await tab.locator('.composer .seg').getByRole('button', { name: 'Chat', exact: true }).click();
+  if (!archived)
+    await tab.locator('.composer .seg').getByRole('button', { name: 'Chat', exact: true }).click();
   await tab.locator('.composer textarea').fill('probe-' + n);
   await button('发送').click();
   const row = tab
@@ -196,7 +199,7 @@ try {
     const row = await submit(n);
     if (n < 3) {
       await row
-        .locator(n === 1 ? '[data-state=review]' : kit ? '[data-state=completed]' : '.response-actions')
+        .locator(n === 1 ? '[data-state=review]' : archived ? '[data-state=completed]' : '.response-actions')
         .waitFor();
     } else {
       await row.locator('[data-state=running]').waitFor();
@@ -233,12 +236,28 @@ try {
     await stop();
     await start();
     assert.deepEqual(await check(5), locked);
-    if (kit) await button('环境与用量').click();
-    else {
+    if (archived) {
+      await button('环境与用量').click();
+      await tab.getByText('未知用量仍占额度，请按原请求核查。').waitFor();
+    } else {
       await button('打开设置').click();
-      await button('当前项目').click();
+      const dialog = tab.locator('.settings-dialog');
+      await dialog.getByRole('button', { name: '用量与费用', exact: true }).click();
+      const usage = await meter();
+      for (const [label, value] of [
+        ['请求次数', usage.requests],
+        ['已结算 Token', usage.tokens],
+        ['已预留 Token', usage.reserved],
+        ['未确认 Token', usage.unknown],
+      ]) {
+        const card = dialog.locator('.metric').filter({ has: tab.getByText(label, { exact: true }) });
+        await card.getByText(value.toLocaleString('zh-CN'), { exact: true }).waitFor();
+      }
+      await dialog.getByText(/合计包含预留和未确认用量/).waitFor();
+      const total = dialog.getByRole('progressbar', { name: 'Token 合计' });
+      assert.equal(await total.getAttribute('value'), String(usage.unknown));
+      assert.equal(await total.getAttribute('max'), String(unit * 4));
     }
-    await tab.getByText('未知用量仍占额度，请按原请求核查。').waitFor();
     assert(!/late-result-/.test((await tab.locator('body').textContent()) ?? ''));
   }
   assert.deepEqual(errors, []);
@@ -248,7 +267,7 @@ try {
       engine,
       browser: browser.version(),
       packaged: !!kit,
-      build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
+      build: manifest.build,
       checks: [
         'unfinished+no-tool',
         'complete+usage-missing',

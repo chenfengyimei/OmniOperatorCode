@@ -2,13 +2,15 @@
 // Only the closed synthetic history fixture uses a journal directly.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { descriptions } from '@omnioperator/wb-contracts';
 import { chromium, firefox, webkit } from 'playwright-core';
 import { clockBounds, probeRoutes, trackReads } from './web-continuity-probe.mjs';
+import { trialBuild } from './web-trial-build.mjs';
 
 delete process.env.OPENCODE_GO_API_KEY;
 const timings = process.argv.includes('--event-timings');
@@ -22,6 +24,7 @@ const { startDaemon } = await pkg('product-daemon'),
   { validate } = await pkg('pd-contracts'),
   { connect } = await pkg('product-sdk');
 const assets = join(prefix, kit ? 'omnicode' : 'cli', 'dist/web');
+const { manifest, archived } = trialBuild(assets, kit);
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'web-continuity-')));
 const root = join(base, 'profile'),
   a = join(base, 'one', 'lab'),
@@ -29,6 +32,25 @@ const root = join(base, 'profile'),
 const errors = [],
   checks = [],
   samples = {};
+// Keep the probe narrower than the full read API. Fail if a permitted
+// request ever becomes a write in the current protocol.
+const reads = new Set([
+  'pair',
+  'claim',
+  'open',
+  'snapshot',
+  'sessionDirectory',
+  'thread',
+  'draft',
+  'events',
+  'tasks',
+  'organization',
+  'overview',
+  'activity',
+  'readiness',
+]);
+const commands = descriptions();
+for (const name of reads) assert.equal(commands.find((c) => c.action === name)?.write, false, name);
 let daemon, client, web, browser, code;
 const { observe: intercept, finish, routeFor } = probeRoutes(errors);
 const action = (r) => (r.request().method() === 'POST' ? r.request().postDataJSON().body.action : '');
@@ -72,24 +94,7 @@ async function tab(ids, url = web.origin) {
         errors.push('invalid-lock');
       return;
     }
-    if (
-      req.method() === 'POST' &&
-      // Chat status, project activity and the build indicator are read-only.
-      ![
-        'pair',
-        'claim',
-        'open',
-        'snapshot',
-        'thread',
-        'draft',
-        'events',
-        'tasks',
-        'organization',
-        'overview',
-        'activity',
-        'readiness',
-      ].includes(req.postDataJSON().body.action)
-    )
+    if (req.method() === 'POST' && !reads.has(req.postDataJSON().body.action))
       errors.push({
         action: req.postDataJSON().body.action,
         completed: checks.length,
@@ -175,7 +180,7 @@ async function historyProbe(page, p, q) {
   await page.keyboard.press('Escape');
   await filter.waitFor({ state: 'hidden' });
   assert(await locator.evaluate((el) => el === document.activeElement));
-  if (kit) await click(page, '项目源码');
+  if (archived) await click(page, '项目源码');
   else {
     await locator.press('Control+k');
     await filter.fill('项目源码');
@@ -445,7 +450,9 @@ async function historyProbe(page, p, q) {
     await page.locator('.project').click();
     const choices = page.locator('dialog button');
     const destination = choices.filter({ hasText: 'lab · 同名目录 2' });
-    const projectButton = kit ? destination.or(choices.filter({ hasText: q.id.slice(0, 10) })) : destination;
+    const projectButton = archived
+      ? destination.or(choices.filter({ hasText: q.id.slice(0, 10) }))
+      : destination;
     await projectButton.click();
     // The switching probe left drafts in both chats. Verify and accept the warning.
     await page.locator('dialog .project-switch').waitFor();
@@ -736,7 +743,7 @@ try {
       platform: process.platform + '-' + process.arch,
       browser: browser.version(),
       packaged: !!kit,
-      build: JSON.parse(readFileSync(join(assets, 'manifest.json'), 'utf8')).build,
+      build: manifest.build,
       live: false,
       samples,
     }),

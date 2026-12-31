@@ -1,10 +1,11 @@
 // F-E read-only browser fixture. No daemon, execution backend, real project or external HTTP.
 import assert from 'node:assert/strict';
-import { reviewControls } from './web-review-controls.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright-core';
+import { reviewControls } from './web-review-controls.mjs';
+import { trialBuild } from './web-trial-build.mjs';
 
 delete process.env.OPENCODE_GO_API_KEY;
 const checkDelivery = process.argv[2] === '--delivery';
@@ -14,16 +15,7 @@ const kit = directory ? realpathSync(directory) : null;
 const dir = kit
   ? join(kit, 'lib/node_modules/@omnioperator/omnicode/dist/web')
   : resolve('interfaces/cli/dist/web');
-const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
-// Only the frozen, pre-overview packages use the original test locators.
-const archived =
-  !!kit &&
-  Object.entries(
-    JSON.parse(readFileSync(new URL('../docs/acceptance/web-candidate.json', import.meta.url))).builds,
-  ).some(
-    ([label, platforms]) =>
-      Number(label.slice(1)) <= 35 && Object.values(platforms).some((pin) => pin.web === manifest.build),
-  );
+const { manifest, archived } = trialBuild(dir, kit);
 const board = archived ? null : (await import('@omnioperator/wb-contracts')).boardPages;
 const files = new Map();
 for (const [name, digest] of Object.entries(manifest.files)) {
@@ -354,10 +346,17 @@ try {
       await tab.locator(changes ? '.review-files .diff-file' : '.review-files details').count(),
       changes ? 48 : 8,
     );
-    assert.equal(await tab.locator(changes ? '.patch .diff-line' : '.patch span').count(), 80);
+    // Auto layout can start in split view. Page size applies to each column.
+    const panel = tab.locator('.review-files');
+    if (changes) {
+      await click('差异布局', panel);
+      await click('统一', panel);
+      await panel.locator('.patch-one').waitFor();
+    }
+    assert.equal(await panel.locator(changes ? '.patch .diff-line' : '.patch span').count(), 80);
     assert.equal(await tab.locator('.patch button').count(), 0);
     if (i === 0) {
-      if (changes) await click('更多选项');
+      if (changes) await click('更多选项', panel);
       await click('显示空白');
       assert.match(
         await tab
@@ -376,6 +375,14 @@ try {
       if (changes) await click('差异布局');
       await click('并排');
       assert.equal(await tab.locator('.patch-pair .patch').count(), 2);
+      if (changes) {
+        for (const name of ['基准', '候选']) {
+          const column = panel.getByRole('region', { name, exact: true });
+          assert.equal(await column.locator('.diff-line').count(), 80);
+          assert.equal(await column.locator('small').first().textContent(), '9');
+          assert.equal(await column.locator('small').last().textContent(), '88');
+        }
+      }
       await shot('diff');
       await click('下一组文件');
       await tab

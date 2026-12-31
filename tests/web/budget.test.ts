@@ -241,7 +241,9 @@ test('project allowances default to unlimited, remain independent and survive mo
     }
   }));
 
-test('untouched legacy project budgets upgrade once, keeping usage and deliberate limits across clients', () =>
+// This deadline covers all six projects and two cold starts. Each IPC operation
+// keeps the same client-side deadline as an ordinary workbench request.
+test('legacy budgets migrate once, preserving usage and explicit caps', { timeout: 45_000 }, () =>
   lab(async ({ root, path, p, client, stop }) => {
     const old = { tokens: 1000000, cost: 1000000, rate: 1000000 };
     const free = { ...old, tokens: 0, cost: 0 };
@@ -329,7 +331,8 @@ test('untouched legacy project budgets upgrade once, keeping usage and deliberat
         db.close();
       }
     }
-  }));
+  }),
+);
 
 test('an explicit PD model allowance equal to the former default survives a shared model switch', () =>
   lab(async ({ root, p, client, stop }) => {

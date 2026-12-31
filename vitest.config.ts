@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 const measurements = 'tests/performance/**/*.test.ts';
 const collaboration = 'tests/product/collaboration.test.ts';
+const storageTrials = ['tests/web/budget.test.ts', 'tests/web/long-queue.test.ts'];
 // On Windows runners the archive, terminal and signed web suites compete
 // for process startup and named pipes. Limit parallel test files, not coverage.
 const hostedWindows = process.platform === 'win32' && process.env['GITHUB_ACTIONS'] === 'true';
@@ -17,15 +18,25 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'checks', include: ['tests/**/*.test.ts'], exclude: [measurements, collaboration] },
+        test: {
+          name: 'checks',
+          include: ['tests/**/*.test.ts'],
+          exclude: [measurements, collaboration, ...storageTrials],
+        },
+      },
+      {
+        // Six project journals across restarts and two full queues compete
+        // for disk syncs on hosted runners. Run both fixtures in isolation.
+        extends: true,
+        test: { name: 'web-storage', include: storageTrials, sequence: { groupOrder: 1 }, maxWorkers: 1 },
       },
       {
         extends: true,
-        test: { name: 'collaboration', include: [collaboration], sequence: { groupOrder: 1 } },
+        test: { name: 'collaboration', include: [collaboration], sequence: { groupOrder: 2 } },
       },
       {
         extends: true,
-        test: { name: 'performance', include: [measurements], sequence: { groupOrder: 2 }, maxWorkers: 1 },
+        test: { name: 'performance', include: [measurements], sequence: { groupOrder: 3 }, maxWorkers: 1 },
       },
     ],
     // The Windows suite opens several independent project hosts in one

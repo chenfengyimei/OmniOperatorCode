@@ -1,16 +1,17 @@
 // N172, N179, N182, N196, R105. Disposable journals and a loopback model.
 // The browser and both post-restart queries run on the actual supplied installation.
 import assert from 'node:assert/strict';
-import { reviewControls } from './web-review-controls.mjs';
 import { randomUUID } from 'node:crypto';
 import { channel } from 'node:diagnostics_channel';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
+import { reviewControls } from './web-review-controls.mjs';
+import { trialBuild } from './web-trial-build.mjs';
 
 for (const key of [
   'OPENCODE_GO_API_KEY',
@@ -38,6 +39,7 @@ const { startWeb } = await pkg('web-gateway');
 const { openJournal, digest } = await pkg('product-store');
 const { validate } = await pkg('pd-contracts');
 const assets = join(prefix, kit ? 'omnicode' : 'cli', 'dist/web');
+const { manifest, archived } = trialBuild(assets, kit);
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'wb-history-')));
 const root = join(base, 'state'),
   path = join(base, 'project');
@@ -132,9 +134,9 @@ async function selectChat() {
   // Chat explicitly and preserve the defaults of archived pre-mode clients.
   const modes = tab.locator('.composer .seg');
   const chat = modes.getByRole('button', { name: 'Chat', exact: true });
-  if (kit && !(await chat.count())) return;
+  if (archived && !(await chat.count())) return;
   await chat.click();
-  if (!kit) assert.equal(await chat.getAttribute('aria-pressed'), 'true');
+  if (!archived) assert.equal(await chat.getAttribute('aria-pressed'), 'true');
 }
 async function prepare() {
   const p = await reopen();
@@ -169,7 +171,7 @@ async function prepare() {
     assert.equal((await run.result(AbortSignal.timeout(9000))).state, 'completed');
   }
   await tab.getByText(/尚未绑定模型/).waitFor({ state: 'hidden' });
-  if (!kit) {
+  if (!archived) {
     assert.equal(await button('Super').getAttribute('aria-pressed'), 'true');
     await tab.locator('.build-preflight').filter({ hasText: '项目尚未准备好' }).waitFor();
     assert(await button('发送').isDisabled());
@@ -384,7 +386,7 @@ async function browse(first = false) {
   await digits.waitFor();
   assert.equal(await digits.textContent(), code);
   web.allow(code, 'work', [project]);
-  if (!kit) await button('新建会话').click();
+  if (!archived) await button('新建会话').click();
   await tab.locator('.composer').waitFor();
   if (first) return;
   assert.equal(await tab.locator('.sessions').getByText('Original', { exact: true }).count(), 0);
@@ -532,7 +534,8 @@ try {
   console.log(
     JSON.stringify({
       platform: process.platform + '-' + process.arch,
-      build: JSON.parse(readFileSync(join(assets, 'manifest.json'), 'utf8')).build,
+      packaged: !!kit,
+      build: manifest.build,
       browser: browser.version(),
       engine,
       checks,

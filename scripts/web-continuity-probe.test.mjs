@@ -1,5 +1,28 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { clockBounds, probeRoutes, trackReads } from './web-continuity-probe.mjs';
+import { trialBuild } from './web-trial-build.mjs';
+
+// An unpacked current app must run all the same UI assertions as the source.
+const dir = mkdtempSync(join(tmpdir(), 'web-trial-'));
+try {
+  const { builds } = JSON.parse(
+    readFileSync(new URL('../docs/acceptance/web-candidate.json', import.meta.url)),
+  );
+  const pin = builds.R35['darwin-arm64'].web;
+  const setBuild = (build) => writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ build }));
+  setBuild(pin);
+  assert.equal(trialBuild(dir, dir).archived, true);
+  assert.equal(trialBuild(dir).archived, false);
+  setBuild('0'.repeat(64));
+  assert.equal(trialBuild(dir, dir).archived, false);
+  setBuild(pin.slice(0, 12));
+  assert.throws(() => trialBuild(dir, dir), /Invalid Web build digest/);
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
 
 // A wall read rounded to a different tick can give disjoint point estimates.
 const samples = [

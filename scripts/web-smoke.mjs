@@ -1,19 +1,12 @@
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
+import { trialBuild } from './web-trial-build.mjs';
 
 const args = process.argv.slice(2);
 const faults = args.includes('--faults');
@@ -25,6 +18,7 @@ const path = kit ? join(kit, 'lib', 'node_modules', '@omnioperator') : resolve('
 const pkg = async (n) =>
   import(kit ? pathToFileURL(join(path, n, 'dist', 'index.js')).href : '@omnioperator/' + n);
 const assets = join(path, kit ? 'omnicode' : 'cli', 'dist', 'web');
+const { manifest, archived } = trialBuild(assets, kit);
 delete process.env.OPENCODE_GO_API_KEY;
 const { startDaemon } = await pkg('product-daemon'),
   { startWeb } = await pkg('web-gateway'),
@@ -52,7 +46,7 @@ const server = createServer(async (req, res) => {
   for await (const chunk of req) message += chunk;
   const body = JSON.parse(message);
   assert(!body.tools?.length);
-  if (!kit) assert.match(body.messages[0].content, /Chat mode/);
+  if (!archived) assert.match(body.messages[0].content, /Chat mode/);
   const n = ++calls;
   if (faults && n === 3) await held.promise;
   res.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -152,7 +146,7 @@ try {
     if (!checks.length) await shot('pair');
     web.allow(code, mode);
     await page.locator('.rail').waitFor();
-    if (!kit) {
+    if (!archived) {
       await page.locator('.wb-tabs').waitFor();
       assert.match(page.url(), /\/board\/new$/);
       assert.equal(await page.locator('.rail .links .nav').count(), 1);
@@ -161,11 +155,11 @@ try {
   };
   await ready('work');
   checks.push('pair');
-  if (!kit) await page.locator('.wb-hero').waitFor();
+  if (!archived) await page.locator('.wb-hero').waitFor();
   else await page.locator('.composer').waitFor();
   const readyMs = performance.now() - begin;
   await shot('start');
-  if (!kit && !moz) {
+  if (!archived && !moz) {
     const original = page.url();
     const endpoint = web.origin + '/workbench/v1';
     const failOverview = (route) => {
@@ -219,7 +213,7 @@ try {
       await unsupported.close();
     }
   }
-  if (kit) await click('项目源码');
+  if (archived) await click('项目源码');
   else await page.getByRole('button', { name: /^浏览项目源码/ }).click();
   await click('扫描');
   if (faults) {
@@ -263,7 +257,7 @@ try {
   await page.getByRole('button', { name: 'L1', exact: true }).click();
   assert.match(await page.locator('.chip').textContent(), /math.ts/);
   checks.push('index+quote');
-  if (!kit) {
+  if (!archived) {
     await page.locator('.composer .seg').getByRole('button', { name: 'Super', exact: true }).click();
     await page.locator('.build-preflight').filter({ hasText: '项目尚未准备好' }).waitFor();
     await page.locator('.composer textarea').fill('未配置隔离环境时保留输入');
@@ -283,10 +277,10 @@ try {
     (await client.call('conversations.get', { project: p.id, session: sessions[0].id })).history[0].input,
     /math.ts/,
   );
-  if (!kit) await page.locator('.turn .history-trigger:enabled').first().click();
+  if (!archived) await page.locator('.turn .history-trigger:enabled').first().click();
   await page.locator('.timeline').first().waitFor();
   checks.push('chat+SSE+IPC');
-  if (!kit) {
+  if (!archived) {
     await click('工作台');
     await page.locator('.wb-hero h1').filter({ hasText: '请解释这个函数应如何测试' }).waitFor();
     await page.locator('.wb-hero .wb-state').filter({ hasText: '已回复' }).waitFor();
@@ -310,14 +304,14 @@ try {
     checks.push('overview+chat-activity+source+recovery');
   }
   await click('Inspector');
-  if (kit) await click('任务');
+  if (archived) await click('任务');
   else {
     await page.locator('#inspector').getByText('任务进度', { exact: true }).first().click();
     await page.locator('#inspector .progress-panel').waitFor();
   }
   await shot('thread');
   await click('Close');
-  if (kit) {
+  if (archived) {
     await click('OWA 工作台');
     await page.getByText('OWA 执行视图').waitFor();
     await click('ARCS 协作');
@@ -352,7 +346,7 @@ try {
   await click('查询');
   await page.locator('.chain').getByText('foundation', { exact: true }).waitFor();
   checks.push('OWA+ARCS');
-  if (!kit) {
+  if (!archived) {
     await click('依赖同步');
     await click('确认消息');
     await page.getByLabel('使用之前的回执').check();
@@ -380,7 +374,7 @@ try {
     await page.keyboard.press('Escape');
     checks.push('previous-receipt-hidden+no-ack');
   }
-  if (kit) await click('Chat');
+  if (archived) await click('Chat');
   else {
     await page.locator('.rail .sessions button[data-session="' + sessions[0].id + '"]').click();
     await page.locator('.composer[data-draft-ready=true]').waitFor();
@@ -391,7 +385,7 @@ try {
   for (const width of [1280, 960, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 744 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    if (!kit) {
+    if (!archived) {
       assert(
         await page.locator('.composer-actions').evaluate((bar) => {
           const controls = [...bar.querySelectorAll('button')].map((b) => b.getBoundingClientRect());
@@ -479,7 +473,7 @@ try {
   assert.equal(calls, 1);
   if (faults) {
     await ready('work');
-    if (!kit) await click('新建会话');
+    if (!archived) await click('新建会话');
     await page.locator('.composer').waitFor();
     let tries = 0,
       droppedKey,
@@ -630,7 +624,7 @@ try {
 
     for (let cycle = 0; cycle < 2; cycle++) {
       await ready('work');
-      if (!kit) await page.locator('.wb-navigation').waitFor();
+      if (!archived) await page.locator('.wb-navigation').waitFor();
       await click('核查与恢复');
       const original = page.locator('button[data-intent="' + droppedKey + '"]');
       await original.first().waitFor();
@@ -642,7 +636,7 @@ try {
       assert.equal(lookup.result.intent.reference, previous);
       assert.equal(tries, 1);
     }
-    if (kit) await click('Chat');
+    if (archived) await click('Chat');
     await page
       .getByRole('button', { name: /解释本地加法测试/ })
       .first()
@@ -653,7 +647,7 @@ try {
     assert.equal(await page.locator('.turn li code').textContent(), 'inline');
     assert.equal(await page.locator('.turn pre code').textContent(), 'const n = 1;');
     assert.equal(await page.locator('iframe,form[action],img[src],.turn a:not(.reply-link)').count(), 0);
-    if (!kit) {
+    if (!archived) {
       const image = page.locator('.turn a.reply-link');
       assert.equal(await image.count(), 1);
       assert.equal(await image.getAttribute('href'), 'https://synthetic.invalid/space');
@@ -708,7 +702,7 @@ try {
     await page.locator('.composer button:enabled').filter({ hasText: '保存草稿' }).waitFor();
     assert.equal(await page.locator('.composer textarea').inputValue(), '本地待办');
     const independent = await submit('Independent-C');
-    await (kit
+    await (archived
       ? independent.getByText('已完成', { exact: true })
       : independent.locator('.response-actions')
     ).waitFor();
@@ -716,7 +710,10 @@ try {
     assert.equal((await rows())[1].state, 'running');
     held.resolve();
     await page.locator('.rail').getByText(session.title, { exact: true }).click();
-    await (kit ? head.getByText('已完成', { exact: true }) : head.locator('.response-actions')).waitFor();
+    await (archived
+      ? head.getByText('已完成', { exact: true })
+      : head.locator('.response-actions')
+    ).waitFor();
     assert.deepEqual(
       (await rows()).map((r) => r.state),
       ['completed', 'completed', 'cancelled'],
@@ -763,7 +760,7 @@ try {
       browser: browser.version(),
       ...(moz && { channel: 'moz-firefox' }),
       ...(bidi && { faultsAt: 'temporary gateway', transportRepeats: bidi.repeats }),
-      build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
+      build: manifest.build,
       readyMs: Math.round(readyMs),
       calls,
       packaged: !!kit,

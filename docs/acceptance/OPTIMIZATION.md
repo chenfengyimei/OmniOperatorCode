@@ -1952,3 +1952,26 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - **同包**　`app:package --dir` 最终 kit `2dcb620cc75e9b2f13fdb3f635fb71267b582f94c77252bebe6f3934ac6ef08a`，Web `09fc3e6240a89ec0a487cf6e6bc86a1ff54c6dfb1778674246a447824e73cbdc`，Electron 45.8.2，严格本机验签通过。新装和模拟升级在桌面包、另在 Chromium 运行 `web-budget-ui.test.mjs`。首轮发复现原句，第 40 轮刷新，第 41 轮用“我们聊聊”继续。46 条讨论均未启动构建，最后合计 1,050,768 个模拟 Token。混合指令触发 `build` 预检，未提交修改。另用 `app-budget-upgrade.mjs` 复跑 O10-BV 自动迁移和手动保存的真实跨包路径，分别为 41 次与 2 次，累计 1,012,500 和 37,500，无重复、未确认或预留。证据位于忽略目录 `temp/o10-bw/`。
 - **回归**　Web 构建后运行 `pnpm exec vitest run tests/web` 通过 439 项，跳过 Windows 1 项。`check:web`、`test:web-main`（89 项及浏览器）、`test:web-external`（41 项及浏览器）、`web:smoke`、`test:web-arcs`（1 项，另 4 项未选）、`app:journey --background`、`test:web-modules` 均通过。原 Super 三次保存后 HTTP、DOM、SVG 由 12 变为 76，原 Worker 收到外部事件一次。格式、静态、架构和类型检查通过。
 - **未测**　沿用 O10-BV 的全仓结果，本次共用输入框改动只复跑受影响范围。工程测试使用合成执行端，桌面焦点和剪贴板使用测试替身。未测 Windows/Linux 原生桌面、真实隔离、实网供应商、真实外部账号或整日运行。包为本机临时签名，未公证、未发布。
+
+## O10-BX 本轮全链路收尾复验
+
+2026-12-31 UTC。基于 `25e91b481b43bf6a0e4d77df9d950d0f6770e7f9`，本轮只改验证代码和文档。macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。独立临时档案，日志保存在本机忽略目录 `temp/o10-bx/`。
+
+### 用户链路
+
+- **同一 Super**　`test:web-main` 的 89 项和浏览器通过，含 46 轮讨论、模拟用量 1,050,768、并发从 5 扩到 6、原 Worker 只收到一次外部事件。`test:web-modules` 在空目录启动，提交回执丢失后查回原操作，三次保存，复用三个 Worker 续改，Main 汇总一次。61 次回环请求累计 1,220,000 模拟 Token，实际临时 HTTP 服务、DOM、SVG 数值从 12 更新到 76。另测 12 模块分属 8 个负责人、两次重启、反序撤销。67 分钟和 23 小时 53 分钟使用模拟时钟。工程执行端为测试替身。
+- **事件与队列**　`test:web-external` 的 41 项和 Chromium、`web-external-ui.test.mjs --packaged` 通过。核对 202 个来源、窄屏查找、增删改、订阅、日报 Worker、PR 事件、无订阅历史和通知定位。长正文、五个来源摘要、完整配置分别使用 7、2、16 次本机请求。未访问真实平台账号或合并 PR。`web:permissions`、`web:long-queue` 通过，一条待批加 1,023 条 Unicode 消息可重排、刷新、保留超额草稿、删除后重发。
+- **桌面与恢复**　复用 O10-BW 的 macOS ARM64 包，Electron 45.8.2，kit `2dcb620cc75e9b2f13fdb3f635fb71267b582f94c77252bebe6f3934ac6ef08a`，Web `09fc3e6240a89ec0a487cf6e6bc86a1ff54c6dfb1778674246a447824e73cbdc`。本机严格验签和包内容校验通过。`app-smoke.mjs` 两次回环请求覆盖桌面与网页续聊、重启、网关复用、不同构建、离线只读和重连。`web-connection.mjs` 检查 10 组配对丢失，冻结与恢复三次，9 个样本 P95 为 294 ms。`app:journey --background` 使用合成工程、焦点和剪贴板替身。
+
+### 修正验证路径
+
+- 原探针将当前目录包当作早期归档版，配对后等待隐藏的输入框，查找已移除的旧提示，或假定只有一个导航按钮。按实际 Web 构建识别历史样本，补测源码、已归档、当前包和截短指纹。现有导航逐项核对工作台与外部委托事件。连续性探针按 WB 权威声明核实新增的只读 `sessionDirectory`，仍拒绝任何未列入的操作。宽屏差异分别核对统一视图 80 行和并排每栏 80 行及首尾行号。
+- 修正后，`web-sessions` 在 Chromium 及打包 Electron 通过。源码和包内工作台均通过 `web-smoke` 及其 19 项故障检查、`web-history`（31 轮、12 次分支交互、192 条增量）、`web-continuity`（一万条历史、20 次切换、1,024 条连续事件、两次慢读和两次丢回包）、`web-scale`（只读合成数据，200 文件、一万行、512 个任务和一千条边）。`web-stream-faults` 五次提交只有四个请求，最后一次因显式限额拦截。两次重启后设置页面与账本均为未确认 65,536、预留和结算为零，历史一条，没有误执行。
+- **本地全仓**　修改前后 `pnpm run verify` 均通过。修正后 Vitest 174 份文件、1,865 项通过，另 7 份文件、42 项因平台或专用环境跳过。独立 Mock 运行结算一次，无残留。`check:web`、`check:product-api`、Web 439 项（另 1 项跳过）、`web:setup` 含空配置、`test:web-replies`、`test:web-arcs` 含重启通过。范围清单覆盖 82 层、81 包、775 份源码、163 份 Schema、78 份锁、259 份 Markdown。七份手写生产文件仍超过千行。Wiki 的两个无入链入口都在使用，本轮没有移动文档。
+
+### 首轮远端核查
+
+- [三平台矩阵](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/53017591051) 在上述基线的 macOS 通过 1,865 项、跳过 42 项，Windows 通过 1,836 项、跳过 71 项。Linux 通过 1,839 项、跳过 66 项，预算迁移 15,032 ms 和长队列 60,013 ms 超时。[专用 Ubuntu](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/53018122592) 中队列用时 33,314 ms，迁移 15,015 ms 超时，未进入专用容器步骤。
+- 将两份高负载用例单独串行，保留 1,024 条的真实队列和 60 秒上限。只把六个项目跨两次重启的迁移测试整例时限调整到 45 秒。两份文件独立运行 8 项通过，本地全仓中迁移用时 4,242 ms、签名队列 10,769 ms。远端修复结果单独记录。
+- [Windows 安装与原生执行](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/53018127548) 在 Windows Server 2025 x64 通过。默认 PowerShell、cmd、Node、TypeScript、12,000 码点标准输入、子目录、退出码 7、AppContainer、缺失运行组件恢复、Edge 与安装后的 Electron 均已验证。NSIS 按用户安装到中文路径，开始菜单和桌面快捷方式可用。无需选择目录，网关、守护进程和项目宿主均无控制台，实际写回后 Main 回复。卸载保留工作区。WSL2 切换使用合成元数据。
+- **边界**　本机既有 VZ 客机缺少 `_config/user`，只读连接检查未通过，未重置客机或借用其他容器。当前交付不包含真实付费模型及第三方账号、真实 WSL2、三端消费者桌面安装向导、整日运行和物理断电验证。App 为本机临时签名，未公证、未发布。保留 N222 及长期目标中尚未核实的组合。

@@ -1344,7 +1344,7 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 
 [O10-AG](../acceptance/OPTIMIZATION.md#o10-ag-项目脚本参数和子终端探测) Windows 仅代理独立命令的字面参数。cmd.exe 自身存在长度限制。实际依赖与终端程序须按执行端回执核对。
 
-[O10-AL](../acceptance/OPTIMIZATION.md#o10-al-项目脚本请求、回执与失败恢复) 扩展到 Bash、Node、Python、PowerShell 和包管理器的显式单任务。复合命令、动态参数、联网依赖、未知回执和实际 WSL2 仍需单独核验。
+[O10-AL](../acceptance/OPTIMIZATION.md#o10-al-项目脚本请求回执与失败恢复) 扩展到 Bash、Node、Python、PowerShell 和包管理器的显式单任务。复合命令、动态参数、联网依赖、未知回执和实际 WSL2 仍需单独核验。
 
 [O10-AK](../acceptance/OPTIMIZATION.md#o10-ak-终端请求和脚本参数) 自动识别覆盖明确的命令参数。混合自然语言可能存在歧义。执行前仍核对候选，命令不持有工程写回权限。
 
@@ -1563,3 +1563,7 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 ### 空项目的讨论与开发分流
 
 [O10-BW](../acceptance/OPTIMIZATION.md#o10-bw-空项目的讨论与开发分流) 自然语言分流仍采用本地规则，不能保证识别所有表达。工程预检不代表实际修改、审批或交付。未覆盖平台安装、付费模型和专用客机，纯讨论不需要这些执行能力。
+
+### 本轮全链路收尾复验
+
+[O10-BX](../acceptance/OPTIMIZATION.md#o10-bx-本轮全链路收尾复验) 两项高磁盘负载测试在 Linux 初次运行超时。分组后本地全仓通过，复验需核对两项实际用时及专用执行步骤。当前 macOS 测试包未与本机 VZ 客机联通。Windows 托管机、合成执行端及回环模型各自留证。消费版桌面、实网账号、整日运行与物理断电仍待验证。
