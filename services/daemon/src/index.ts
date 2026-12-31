@@ -145,7 +145,7 @@ function launch(root: string, project: ProductProject, onExit: () => void, secre
           },
           r.method === 'operator.v1' && ['send', 'reconcile', 'repair'].includes(r.params.action)
             ? 145000
-            : r.method === 'workbench.v1'
+            : r.method === 'workbench.v1' || r.method === 'workspace.scan'
               ? 60000
               : 12500,
         );

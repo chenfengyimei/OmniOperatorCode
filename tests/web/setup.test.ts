@@ -707,13 +707,16 @@ test.runIf(process.platform === 'win32')(
               ? { action, stamp, key }
               : { action, stamp, key, files: [0], writable: [0], check: 0, duration: 'day' };
           const original = Worker.prototype.postMessage;
+          const deadlines: number[] = [];
           const fault = vi.spyOn(Worker.prototype, 'postMessage').mockImplementation(function (
             this: Worker,
             message,
             transfer,
           ) {
-            if (message?.kind === (action === 'prepareBuild' ? 'directory' : 'file'))
+            if (message?.kind === (action === 'prepareBuild' ? 'directory' : 'file')) {
+              deadlines.push(message.timeout);
               throw Error('isolated NTFS helper unavailable');
+            }
             original.call(this, message, transfer);
           });
           try {
@@ -721,6 +724,7 @@ test.runIf(process.platform === 'win32')(
           } finally {
             fault.mockRestore();
           }
+          expect(deadlines).toEqual([action === 'prepareBuild' ? 25000 : 6000]);
           await host.close();
           host = projectHost(root, directory, p.info);
           generation = 0;

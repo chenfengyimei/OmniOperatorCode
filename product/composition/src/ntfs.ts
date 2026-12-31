@@ -40,7 +40,7 @@ function open() {
   worker.unref();
   return worker;
 }
-export function checkNtfs(path: string, kind: 'directory' | 'file') {
+export function checkNtfs(path: string, kind: 'directory' | 'file', scanRoot = false) {
   if (process.platform !== 'win32') return;
   // Local absolute, canonical paths only. Device names and network shares
   // cannot enter the native probe.
@@ -49,9 +49,9 @@ export function checkNtfs(path: string, kind: 'directory' | 'file') {
     'DENIED',
   );
   const result = new Int32Array(new SharedArrayBuffer(4));
-  // Only the first request has to pay for PowerShell startup. Bound that
-  // wait below the 12.5 s project RPC timeout. Do not replay a late read.
-  const timeout = helper ? 6000 : 10500;
+  // A cold scan starts a Worker and PowerShell within the 60 s scan RPC.
+  // Keep the short deadline for individual reads and warm directory walks.
+  const timeout = helper ? 6000 : scanRoot ? 25000 : 10500;
   try {
     helper ??= open();
     helper.postMessage({ path, kind, result, timeout });

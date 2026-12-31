@@ -178,7 +178,7 @@ function requestTimeout(request: unknown) {
   const r = fields(request);
   // Large workspace verification can delay even read-only progress
   // queries on the project host. Keep the initial handshake short.
-  if (r['method'] === 'workbench.v1') return 65000;
+  if (r['method'] === 'workbench.v1' || r['method'] === 'workspace.scan') return 65000;
   return r['method'] === 'operator.v1' &&
     ['send', 'reconcile', 'repair'].includes(String(fields(r['params'])['action']))
     ? 150000

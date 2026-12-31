@@ -1610,3 +1610,10 @@ bb380c64 上源码与测试差异 SHA-256 为 `e0e0056c280e5b7a253896a5953919211
 - 新项目首次连接、共享连接投影、单项限制、旧值冲突、切换模型和重启通过。设置可解除旧上限并保留费率。浏览器首条发送时遇到会话目录重读，点击上下文只显示浮层，已改为可查看当前长度，目录就绪后才允许编辑。
 - 计量 12 项通过，覆盖预留、并发、未知、取消、超支、重启、旧版拒绝和接管安全整数。脚本模型两种费率各 48 步，累计 1,152,960 Token，最后一次工具检查后完成。五个并发 Worker 各预留 100 万后按实际用量结算，查询可用容量没有扩大账本。
 - Web 21 个文件 423 项通过，1 个 Windows 专项跳过。随后补的旧网关输入限制与双项清零用 web:build、web:setup、web:model、web:smoke、test:web-main、test:web-modules 验证。回环模型和模拟执行端复验同一 Super 的空目录开发、原 Worker 续改、三次保存及 HTTP、DOM、SVG 12 → 76。另验 12 模块、两次重启与反向撤销。test:web-arcs 选中 1 项通过，另 4 项未选。check:web、check:protocols、check:wiki、架构、格式和 lint 通过。未调用外部模型，未测试整日运行或三平台实机。
+
+## O10-AN Windows 首次扫描
+
+2026-12-31。基于 3beffe27，暂存源码与测试差异 SHA-256 为 `2f610a228afd53bb90f9911b58cdd383488fcc4d2500c6d7cd62bae37a2e1255`。见 [ADR-437](../decisions/README.md#adr-437-windows-首次扫描)。
+
+- afd40e49 的 [三平台检查](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52889284736) 中 macOS、Linux 通过，Windows 旧授信准备测试在 14.6 秒后报 UNAVAILABLE。该测试只在首次请求中扫描临时目录。[同版 Windows 原生专项](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/52889390082) 通过，未覆盖这一故障。
+- macOS ARM64、Node 24.16.0、pnpm 11.25.0、Chromium 149。web:build 后复跑 Web setup、window 与 product api、paths、integration、recovery 共 57 通过、1 个 Windows 专属案例跳过。windows-transport.test.mjs、web:setup、架构、格式和 lint 通过。Windows 的新增断言区分根目录冷启动与现有辅助进程的文件读取。迟到回执、专用安装包和真机启动单列。

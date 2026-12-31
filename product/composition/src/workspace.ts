@@ -120,7 +120,7 @@ function sourceIO<T>(readSource: () => T) {
     throw e;
   }
 }
-function walkWorkspace(path: string, visit: (file: string, available: number) => number) {
+function walkWorkspace(path: string, visit: (file: string, available: number) => number, scan = false) {
   const occupied = new PathClaims();
   let count = 0;
   let bytes = 0,
@@ -130,7 +130,7 @@ function walkWorkspace(path: string, visit: (file: string, available: number) =>
     requireThat(depth <= inventoryDepth, 'BUDGET');
     const full = join(path, dir);
     requireThat(realpathSync(full) === full, 'CONFLICT');
-    checkNtfs(full, 'directory');
+    checkNtfs(full, 'directory', scan && depth === 0);
     for (const d of readdirSync(full, { withFileTypes: true }).sort((a, b) =>
       inventoryOrder(a.name, b.name),
     )) {
@@ -152,17 +152,21 @@ function walkWorkspace(path: string, visit: (file: string, available: number) =>
   return { occupied, visited, bytes, skipped };
 }
 
-export function inventory(path: string) {
+export function inventory(path: string, mode?: 'scan') {
   const entries: WorkspaceItem[] = [],
     identities: string[] = [],
     chunks: string[][] = [];
-  const { occupied, visited, bytes, skipped } = walkWorkspace(path, (file, available) => {
-    const { item, identity, blocks } = read(path, file, false, available);
-    entries.push(item);
-    identities.push(identity);
-    chunks.push(blocks);
-    return item.size;
-  });
+  const { occupied, visited, bytes, skipped } = walkWorkspace(
+    path,
+    (file, available) => {
+      const { item, identity, blocks } = read(path, file, false, available);
+      entries.push(item);
+      identities.push(identity);
+      chunks.push(blocks);
+      return item.size;
+    },
+    mode === 'scan',
+  );
   return {
     entries,
     identities,

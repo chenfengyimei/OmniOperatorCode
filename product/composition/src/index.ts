@@ -378,7 +378,7 @@ export function projectHost(
     if (m === 'usage.get') return runs.usage();
     if (m === 'workspace.scan') {
       requireThat(p.trusted, 'DENIED');
-      const observed = inventory(p.path);
+      const observed = inventory(p.path, 'scan');
       project();
       db.atomic(() => publishIndex(db, p, observed));
       return observed.summary;

@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N177、N189 补验 [O10-AN Windows 首次扫描](../acceptance/OPTIMIZATION.md#o10-an-windows-首次扫描)。区分冷启动、已运行的辅助进程与原键查询。
+
 N177、N182、N189 补验 [O10-AM 项目累计预算](../acceptance/OPTIMIZATION.md#o10-am-项目累计预算)。新项目 Token 和费用默认不限，核对显式上限、跨窗口接续、并发预留、重启和版本协商。
 
 N177、N182、N189 补验 [O10-AL 项目脚本请求、回执与失败恢复](../acceptance/OPTIMIZATION.md#o10-al-项目脚本请求、回执与失败恢复)。把单独脚本、包任务和混合开发请求绑定到同一候选与执行端，核对失败、修复、复测和写回。
