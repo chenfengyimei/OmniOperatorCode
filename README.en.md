@@ -23,32 +23,35 @@
 
 The Web workbench and desktop App use the same workbench protocol, client facade and UI components. OWA maintains goals, plans, assignments and continuation points. ARCS records long-lived module relationships and interface assumptions. Agent Runtime manages models, context and tools. The isolation layer owns workspaces, processes and resources. The microkernel keeps identity, authorization, leases, audit, persistence and recovery in one stable boundary. Users only need to make decisions about direction, authorization, conflicts or other genuinely ambiguous points.
 
-![The current optimize workbench shows Main summarizing two module Workers, their reports and saved file changes](docs/showcase/images/latest/multi-worker-workspace.png)
+![The current optimize workbench shows Main summarizing frontend, backend and visualization Workers with saved file changes](docs/showcase/images/latest/project-summary.png)
 
 *The screenshots below come from the current browser regression suite. They use a local loopback model, a synthetic executor and disposable projects. They show the real UI and state transitions, but are not evidence of a paid provider, a real third-party callback or a release-signing service.*
 
 ## Latest workbench screenshots
 
-The following commands generate the screenshots. Both scripts create and remove a temporary project. `OMNI_WEB_SCREENSHOTS` is the output directory. If it is omitted, the tests still run without writing images.
+The following commands generate the screenshots. The main scenario develops frontend, backend and visualization modules from an empty directory. Both scripts create and remove a temporary project. `OMNI_WEB_SCREENSHOTS` is the output directory. If it is omitted, the tests still run without writing images.
 
 ```sh
 OMNI_WEB_SCREENSHOTS="/tmp/omni-readme-shots" \
-  node --experimental-test-module-mocks scripts/web-main-ui.test.mjs
+  node --experimental-test-module-mocks scripts/web-modules.test.mjs
 OMNI_WEB_SCREENSHOTS="/tmp/omni-readme-shots/external" \
   node scripts/web-external-ui.test.mjs
 ```
 
 <p align="center">
-  <img src="docs/showcase/images/latest/super-summary.png" alt="Super conversation with Main's summary and saved file changes" width="48%">
-  <img src="docs/showcase/images/latest/worker-tools.png" alt="Worker conversation with file tools, an edit and a Subagent report" width="48%">
+  <img src="docs/showcase/images/latest/project-summary.png" alt="Super conversation with three module summaries and saved files" width="48%">
+  <img src="docs/showcase/images/latest/worker-handoff.png" alt="Main dispatching frontend, backend and visualization Workers across batches" width="48%">
 </p>
 <p align="center">
-  <img src="docs/showcase/images/latest/change-review.png" alt="Change review with per-file diffs and inline feedback" width="48%">
-  <img src="docs/showcase/images/latest/multi-worker-workspace.png" alt="A split workbench with two module Workers and their reports" width="48%">
+  <img src="docs/showcase/images/latest/worker-history.png" alt="Main querying a Worker and showing its complete execution history" width="48%">
+  <img src="docs/showcase/images/latest/orders-before.png" alt="The first generated order page showing 12 orders this week" width="48%">
 </p>
 <p align="center">
-  <img src="docs/showcase/images/latest/external-events.png" alt="External event sources and subscriptions" width="48%">
-  <img src="docs/showcase/images/latest/event-inbox.png" alt="External event history with delivery state" width="48%">
+  <img src="docs/showcase/images/latest/orders-after.png" alt="The completed order page showing 76 orders this month" width="48%">
+  <img src="docs/showcase/images/latest/external-events.png" alt="External event sources and community event history" width="48%">
+</p>
+<p align="center">
+  <img src="docs/showcase/images/latest/event-inbox.png" alt="External event inbox with source, content and delivery state" width="48%">
 </p>
 
 These views show the distinction between Main and Worker conversations, expandable tool calls, change receipts, parallel module work, source subscriptions and event delivery. The complete walkthrough is in [docs/showcase](docs/showcase/README.md).
@@ -114,7 +117,7 @@ User message
   -> Main summary and local project files
 ```
 
-![Main assigns inventory and routing to separate Workers. Their proposals are checked together before the local host saves the result.](docs/showcase/images/super-flow.svg)
+![Main assigns frontend, backend and visualization to separate Workers. Their batch reports and save state remain visible in the Super conversation.](docs/showcase/images/latest/worker-handoff.png)
 
 1. Workers start from a shared project snapshot and propose exact replacements
 2. The host applies proposals in an isolated copy and checks scope, versions, permissions and results
@@ -124,19 +127,17 @@ User message
 
 ## A complete example
 
-> Build morning dispatch for a bike-sharing system. Update `balance.js` and `routes.js`. Stations below four bikes should reach six. Donors must keep eight. Prefer the largest shortages and list any remaining gap.
+> Build an order platform from an empty directory. The frontend shows the order total, the backend exposes `GET /orders` and the visualization module renders a bar chart. Start with 12 orders for this week, then update every module to 76 orders for this month while retaining tests and checking that the API, page and chart agree.
 
-Super assigns inventory rules and route allocation to two Workers. Main summarizes both reports in the original conversation. The user can open either Worker, ask whether a station with exactly four bikes should be changed and inspect both patches.
+Super assigns the frontend page, backend API and visualization chart to three complete Workers. The first batch creates four files and runs checks. The second batch reuses the same Workers and updates all three modules to 76. Main summarizes saved files, Worker reports, test status and the follow-up query in the original conversation.
 
-| Bikes at a station | `balance.js` returns | `routes.js` response |
+| Module | Responsibility | Final result |
 | --- | --- | --- |
-| 3 | `-3` | Request three bikes to reach six |
-| 4 | `0` | Leave the station unchanged |
-| 9 | `1` | Offer one bike and keep eight |
+| frontend | Page title, style and browser preview | Shows “Orders this month” |
+| backend | `GET /orders` JSON endpoint | Returns `{ count: 76 }` |
+| visualization | SVG bar and count label | Renders the bar for 76 orders |
 
-[Read the dispatch, reply and diff walkthrough](docs/showcase/README.md) · [Open the standalone demo](docs/showcase/baycycle.html)
-
-Download `baycycle.html` and open it locally. The page needs no setup, network or model key.
+[Read the complete order-platform dispatch and continuation walkthrough](docs/showcase/README.md). The screenshots and commands come from a local Chromium regression with a disposable project, a loopback model and a synthetic executor.
 
 ## Quick start
 

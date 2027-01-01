@@ -24,32 +24,35 @@
 
 工作台运行在本机，Web 和桌面 App 使用同一套工作台协议、共享客户端和 UI 组件。OWA 负责目标、计划、分配和续接，ARCS 记录模块之间的长期协作关系，Agent Runtime 管理模型、上下文、工具和用量，隔离执行层负责工作区、进程和资源，微内核统一身份、授权、租约、审计、持久化和恢复。用户只在方向、授权、冲突、预算提升或确实需要决策的节点介入，内部核查和重复操作留在系统链路中完成。
 
-![当前 optimize 分支的 Super 工作台，Main 汇总两个模块 Worker 的回报并显示已保存的文件变更](docs/showcase/images/latest/multi-worker-workspace.png)
+![当前 optimize 分支的 Super 工作台，Main 汇总前端、后端和可视化三个 Worker 的回报并显示已保存的文件变更](docs/showcase/images/latest/project-summary.png)
 
 *以下截图来自当前工作树的浏览器回归。测试使用本地回环模型、合成执行器和临时项目，展示真实 UI、工具链和状态流转，不代表付费模型、真实第三方账号或正式平台签名验收。*
 
 ## 最新工作台截图
 
-截图由下面两套浏览器回归生成。两套脚本都会创建临时项目，跑完后清理状态，不会读取用户项目或外部密钥。`OMNI_WEB_SCREENSHOTS` 指向截图目录，未设置时脚本仍会运行但不保存图片。
+截图由下面两套浏览器回归生成。主场景会从空目录开发前端、后端和可视化模块，两套脚本都会创建临时项目，跑完后清理状态，不会读取用户项目或外部密钥。`OMNI_WEB_SCREENSHOTS` 指向截图目录，未设置时脚本仍会运行但不保存图片。
 
 ```sh
 OMNI_WEB_SCREENSHOTS="/tmp/omni-readme-shots" \
-  node --experimental-test-module-mocks scripts/web-main-ui.test.mjs
+  node --experimental-test-module-mocks scripts/web-modules.test.mjs
 OMNI_WEB_SCREENSHOTS="/tmp/omni-readme-shots/external" \
   node scripts/web-external-ui.test.mjs
 ```
 
 <p align="center">
-  <img src="docs/showcase/images/latest/super-summary.png" alt="Super 会话显示 Main 汇总和已保存的文件变更" width="48%">
-  <img src="docs/showcase/images/latest/worker-tools.png" alt="Worker 会话显示读取、编辑、测试和子代理回报" width="48%">
+  <img src="docs/showcase/images/latest/project-summary.png" alt="Super 会话显示三个模块 Worker 的汇总和已保存文件" width="48%">
+  <img src="docs/showcase/images/latest/worker-handoff.png" alt="Main 派遣前端、后端和可视化 Worker 并展示批次续接" width="48%">
 </p>
 <p align="center">
-  <img src="docs/showcase/images/latest/change-review.png" alt="变更审阅界面显示逐文件差异和增删行统计" width="48%">
-  <img src="docs/showcase/images/latest/multi-worker-workspace.png" alt="工作台并排展示两个模块 Worker 的执行结果" width="48%">
+  <img src="docs/showcase/images/latest/worker-history.png" alt="主会话追问 Worker 工具记录并确认完整执行历史" width="48%">
+  <img src="docs/showcase/images/latest/orders-before.png" alt="订单平台第一次生成的前端页面，显示本周 12 单" width="48%">
 </p>
 <p align="center">
-  <img src="docs/showcase/images/latest/external-events.png" alt="外部委托事件的信息源管理界面" width="48%">
-  <img src="docs/showcase/images/latest/event-inbox.png" alt="外部委托事件的接收记录和投递状态" width="48%">
+  <img src="docs/showcase/images/latest/orders-after.png" alt="订单平台完成跨模块修改后的页面，显示本月 76 单" width="48%">
+  <img src="docs/showcase/images/latest/external-events.png" alt="外部委托事件的信息源与社区事件记录界面" width="48%">
+</p>
+<p align="center">
+  <img src="docs/showcase/images/latest/event-inbox.png" alt="外部委托事件收件箱显示来源、内容和投递状态" width="48%">
 </p>
 
 截图重点展示 Main 与 Worker 的会话归属、工具链边界、变更回执、并行分屏、信息源订阅和接收记录。完整的逐步示例见 [docs/showcase](docs/showcase/README.md)。
@@ -109,7 +112,7 @@ OMNI_WEB_SCREENSHOTS="/tmp/omni-readme-shots/external" \
 
 ### 从并行提案到本机文件
 
-![Main 把库存和路线分别交给两名 Worker，方案合并检查后由本机服务保存。主回复呈现修改与检查结果、实际保存状态](docs/showcase/images/super-flow.svg)
+![Main 把前端、后端和可视化分别交给三个 Worker，批次回报和实际保存状态都留在主会话](docs/showcase/images/latest/worker-handoff.png)
 
 1. Worker 从同一份项目快照开始，提出带原文和新内容的候选修改
 2. 本机服务在隔离副本中合并候选，核对文件版本、范围、权限和检查结果
@@ -119,19 +122,17 @@ OMNI_WEB_SCREENSHOTS="/tmp/omni-readme-shots/external" \
 
 ## 一个完整示例
 
-> 给湾岸单车做早高峰调度。跨模块修改 `balance.js` 和 `routes.js`。少于 4 辆的站补到 6 辆，调出站至少留 8 辆。先补缺车最多的站，就近调车，车不够时列出缺口。
+> 从空目录开发一个订单平台。前端显示订单总数，后端提供 `GET /orders`，可视化模块用柱状图展示数量。先展示本周 12 单，再跨模块更新为本月 76 单，保留测试并核对接口、页面和图表一致。
 
-Super 把库存规则和路线分配交给两个 Worker，在原会话汇总回报。用户可以打开 Worker 会话追问「恰好 4 辆要补车吗」，再从变更视图核对两个文件的实际差异。
+Super 把前端页面、后端接口和可视化图表交给三个完整 Worker。第一批先创建四个文件并运行检查，第二批复用同一批 Worker，把三个模块一起改到 76。主会话最后汇总保存的文件、Worker 回报、测试状态和后续追问结果。
 
-| 站点库存 | `balance.js` 的返回值 | `routes.js` 如何处理 |
+| 模块 | 负责内容 | 最终结果 |
 | --- | --- | --- |
-| 3 辆 | `-3` | 列入缺车站，补 3 辆到 6 辆 |
-| 4 辆 | `0` | 保留现有库存 |
-| 9 辆 | `1` | 最多调出 1 辆，留足 8 辆 |
+| frontend | 页面标题、样式和浏览器预览 | 显示「本月订单」 |
+| backend | `GET /orders` JSON 接口 | 返回 `{ count: 76 }` |
+| visualization | SVG 柱状图和数量标签 | 柱宽按 76 单渲染 |
 
-[按步骤看派工、回复和代码差异](docs/showcase/README.md) · [打开演示文件](docs/showcase/baycycle.html)（下载后用浏览器打开，无需安装或密钥）
-
-![湾岸单车离线示例，地图展示八个站点，右侧清单按顺序列出四趟调度](docs/showcase/images/baycycle.png)
+[查看订单平台的完整派工、续接和回报](docs/showcase/README.md)。截图与命令均来自本机 Chromium 回归，使用临时项目、本地回环模型和合成执行器。
 
 ## 快速开始
 
