@@ -6,6 +6,10 @@
 
 ## 范围与进度
 
+[O10-CN 跨段续接组合回归](../acceptance/OPTIMIZATION.md#o10-cn-跨段续接组合回归) 已补充 513 个工具步骤的受管 Worker 长程回归，核对多段续接不会重复提交已结算工具，最终状态和用量可恢复。
+
+[O10-CO 全仓回归与 Node 版本门禁](../acceptance/OPTIMIZATION.md#o10-co-全仓回归与-node-版本门禁) 已统一 Web 启动器与产品守护进程的源码 Node 24 小版本判定，并补充两入口的门禁回归。正式桌面包继续固定 Node 24.16.0。
+
 [O10-CL 持久化大文件分页与恢复](../acceptance/OPTIMIZATION.md#o10-cl-持久化大文件分页与恢复) 候选、交付意图和撤销记录按编码字节分页，完整恢复和缺页核查通过。
 
 [O10-CM 大工程 Worker 分组安全](../acceptance/OPTIMIZATION.md#o10-cm-大工程-worker-分组安全) 以循环方式完成模块分组和所有权深度计算。65,536 文件的分组保持保序，避免展开参数造成调用栈错误。

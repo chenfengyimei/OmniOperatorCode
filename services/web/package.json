@@ -7,6 +7,10 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./node-version": {
+      "types": "./src/node-version.ts",
+      "import": "./dist/node-version.js"
     }
   },
   "scripts": {

@@ -200,7 +200,7 @@ function launch(root: string, project: ProductProject, onExit: () => void, secre
   };
 }
 
-function supportedNode(version: string) {
+export function supportedNode(version: string) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
   if (!match) return false;
   const major = Number(match[1]),

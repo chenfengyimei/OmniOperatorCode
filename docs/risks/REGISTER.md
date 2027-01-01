@@ -1589,3 +1589,11 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 [O10-CL](../acceptance/OPTIMIZATION.md#o10-cl-持久化大文件分页与恢复) 产品内部大文件分页、旧页兼容和缺页核查已通过。SQLite WAL、磁盘不足、三平台桌面和整日持续运行仍需专用环境。
 
 [O10-CM](../acceptance/OPTIMIZATION.md#o10-cm-大工程-worker-分组安全) 大文件分组的调用栈风险已消除。真实多 Worker 并发、模型动态重分组和三平台实机仍在未测范围。
+
+### O10-CN 跨段续接组合回归
+
+[O10-CN](../acceptance/OPTIMIZATION.md#o10-cn-跨段续接组合回归) 已用 513 个工具步骤复验多段连续续接，已结算工具不会重复提交。该结果基于本地模型和可控时钟，不能替代整日运行、物理断电、真实供应商或三平台资源专项。
+
+### O10-CO 全仓回归与 Node 版本门禁
+
+[O10-CO](../acceptance/OPTIMIZATION.md#o10-co-全仓回归与-node-版本门禁) 已覆盖源码入口的 Node 24.16+ 小版本范围，并确认桌面包仍固定使用 Node 24.16.0。跨平台原生安装、真实供应商和正式签名仍未测，不能据此宣称发行级完成。

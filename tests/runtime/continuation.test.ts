@@ -258,6 +258,27 @@ test('managed continuation also renews when the tool budget, before the step bud
   }
 });
 
+test('managed continuation crosses many segments without replaying settled tools', async () => {
+  const count = 513;
+  const f = managedRun(
+    { steps: 2, tools: 2 },
+    count + 100,
+    Array.from({ length: count }, (_, i) => ({ size: 1, settledAt: i + 1 })),
+  );
+  try {
+    f.runner.submit('continue');
+    await f.runner.idle();
+    const run = f.run();
+    expect(run.view.state).toBe('completed');
+    expect(run.intents).toHaveLength(count);
+    expect(new Set(run.intents.map((item) => item.key)).size).toBe(count);
+    expect(run.attempts.length).toBe(count + 1);
+    expect(run.charges.every((charge) => charge.status === 'known')).toBe(true);
+  } finally {
+    await f.close();
+  }
+}, 60000);
+
 test('a continuation never extends beyond the assignment lease', async () => {
   const f = managedRun({}, 11);
   try {

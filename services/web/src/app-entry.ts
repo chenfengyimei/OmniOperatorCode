@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { connect } from '@omnioperator/product-sdk';
 import { webProfile } from '@omnioperator/product-sdk/workbench-v1';
 import { launchWeb } from './launcher.js';
+import { supportedNode } from './node-version.js';
 
 const lifetime = new AbortController();
 const { signal } = lifetime;
@@ -69,7 +70,7 @@ async function recent() {
 }
 
 async function run() {
-  if (process.versions.node !== '24.16.0') throw Error('VERSION');
+  if (!supportedNode(process.versions.node)) throw Error('VERSION');
   const directory = process.argv[2] || (await recent());
   if (!directory || typeof directory !== 'string') throw Error('CANCELLED');
   let presented = false;
