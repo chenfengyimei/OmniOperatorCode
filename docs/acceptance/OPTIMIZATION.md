@@ -2061,3 +2061,11 @@ Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 Power
 - **默认边界**　Shell 使用项目相对 cwd、UTF-8 stdin、55 分钟上限和离线非交互管道。Linux 可以在探测到 `omni-tty` 时使用一次性 PTY，Windows 没有 PTY。命令、工具链探测和测试分别走只读观察路径，最终仍由 CP12、授信、隔离和签名回执校验。
 - **回归**　`pnpm exec vitest run tests/engineering/agent-capabilities.test.ts tests/engineering/harness-prompts.test.ts` 为 13 项通过。`node --test scripts/diagnostic-command.test.mjs scripts/web-wsl-handoff.test.mjs` 为 6 项通过，覆盖 Windows 参数字面化、Bash/PowerShell 脚本分片、损坏记录拒绝和 WSL2 交接。
 - **未测范围**　未开放交互式长期 PTY、连续联网开发、任意远端依赖安装或真实 WSL2/VZ 终端。它们是后续显式能力和授权适配，不会因为普通 Bash/PowerShell 回归通过而被暗示为已验证。
+
+## O10-CG 受管开发客体进程容量回归
+
+2027-01-01，在当前 `optimize` 工作树上，Node.js 24.16.0、pnpm 11.25.0。该节点修正产品冒烟检查仍使用旧 256 任务位的问题，生产策略不变。
+
+- **问题**　`developmentResources.linuxTasks` 已为 512，`sandboxPolicy` 和 Linux 容器参数已经使用该值，但 `scripts/product-checks.mjs` 仍把 `shell.budget.processes` 断言为 256，导致完整 `pnpm run verify` 在生产代码正确时失败。
+- **修复**　产品检查改为从 `sandbox/providers` 的共享资源常量读取任务位。普通 Sandbox 的 64 任务位、受管开发的 512 任务位和对应文件描述符上限仍分别由同一引擎计算，避免检查脚本再次产生平行常量。
+- **验证**　`pnpm run verify` 重新执行，协议、架构、类型、格式、lint、全量 Vitest、运行时/OWA/ARCS/工程/产品/Web 冒烟与桌面预检均通过。该次全量结果为 176 个测试文件通过、7 个跳过，1,875 项通过、42 项跳过。跳过项仍是专用隔离引擎或平台专项，未标成受管 Linux 客体实测。

@@ -9,7 +9,8 @@ import { PassThrough, Transform } from 'node:stream';
 import { mock } from 'node:test';
 import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
 import { openJournal as openSandboxJournal } from '@omnioperator/sb-providers';
-import { createArgs, limits, verifyBudget } from '../sandbox/providers/dist/engine.js';
+import { createArgs, fileSizeLimit, limits, verifyBudget } from '../sandbox/providers/dist/engine.js';
+import { developmentResources } from '../sandbox/providers/dist/input-limits.js';
 import { candidateDelta, receiveDelta, sendDelta } from '../product/composition/dist/candidate-transfer.js';
 import { readCases, summarizeCases } from '../product/composition/dist/cases.js';
 import { prepareJob, sandboxPolicy } from '../product/composition/dist/engineering-isolation.js';
@@ -59,7 +60,10 @@ checkWorkerStops();
   assert(linux.budget.scratchBytes > 0 && linux.requirements.features.includes('scratchBytes'));
   const shell = sandboxPolicy('linux-container', { ...spec, diagnostic: 'bash-v1' }, workspace);
   assert(shell.requirements.features.includes('processes'));
-  assert.equal(shell.budget.processes, 256);
+  // Managed development jobs use the shared resource envelope. Keep this
+  // assertion tied to the provider constant so a capacity increase cannot
+  // leave the product smoke check enforcing an obsolete value.
+  assert.equal(shell.budget.processes, developmentResources.linuxTasks);
   assert.equal(linux.budget.processes, undefined);
   assert.equal(windows.budget.processes, undefined);
   // No container started. Compare both the CLI and the independently
@@ -80,7 +84,10 @@ checkWorkerStops();
       CpuPeriod: 100000,
       CpuQuota: 100000,
       PidsLimit: tasks,
-      Ulimits: [{ Name: 'nofile', Soft: files, Hard: files }],
+      Ulimits: [
+        { Name: 'nofile', Soft: files, Hard: files },
+        { Name: 'fsize', Soft: fileSizeLimit(budget), Hard: fileSizeLimit(budget) },
+      ],
       Tmpfs: { '/tmp': 'rw,nosuid,nodev,noexec,mode=1777,size=' + budget.scratchBytes },
     };
     assert(verifyBudget(config, budget));

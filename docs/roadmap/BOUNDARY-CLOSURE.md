@@ -31,7 +31,7 @@
 - **BCL-04 已完成本地 Registry 校验层**。`ex-market-core` 新增只读、版本化 Registry 同步端口，校验快照代次、有效期、签名密钥信任、密钥轮换、撤销历史、发布记录排序、制品分块序号与总字节，并拒绝回滚和同代冲突。安装前必须重新检查已发布状态、当前密钥、制品回调和扫描门禁。38 项市场与 Registry 回归通过。没有连接公共市场、CDN、真实发布者或远程审核，远程适配器仍可在该纯逻辑端口上实现。
 - **BCL-05 已完成短时恢复收口**。增加 Feed 订阅释放、短暂睡眠后 SQLite 重开、模型流中关闭 Runner 的恢复回归，并复跑检查点恢复、分段续接、未知回报和超时接续。29 项运行时回归通过。模拟时钟和短时测试不能替代整日真实运行、物理断电或资源曲线专项。
 - **BCL-06 已完成签名预检收口**。新增只读发行预检和 `app:release-preflight` 命令，分别报告候选密钥、Apple Developer ID/公证、Windows Authenticode 和 Linux 发行签名状态。`local-test` 仍可生成，`--sign` 在正式签名条件不足时失败关闭，不会把临时签名标成正式包。Apple 公证与 Linux 发行签名仍未接入。
-- **BCL-02 已完成本地能力投影收口**。Main、Worker、Subagent 的工具面、Linux Bash、Windows PowerShell/cmd、WSL2/Linux guest 识别、UTF-8 stdin、项目相对 cwd、55 分钟命令时限、工具探测、只读测试、无 PTY 诊断和缺失执行端提示均有统一投影。13 项能力/提示测试和 6 项命令/WSL2 回归通过。联网、交互 PTY、远端依赖安装和真实平台终端仍需显式适配与单独授权，不会因本地能力收口而被伪装成已开放。
+- **BCL-02 已完成本地能力投影收口**。Main、Worker、Subagent 的工具面、Linux Bash、Windows PowerShell/cmd、WSL2/Linux guest 识别、UTF-8 stdin、项目相对 cwd、55 分钟命令时限、工具探测、只读测试、无 PTY 诊断和缺失执行端提示均有统一投影。受管 Linux 开发客体的任务位与 `developmentResources.linuxTasks`（当前 512）保持一致，普通容器仍为 64。13 项能力/提示测试和 6 项命令/WSL2 回归通过。联网、交互 PTY、远端依赖安装和真实平台终端仍需显式适配与单独授权，不会因本地能力收口而被伪装成已开放。
 
 ## 不会被取消的安全边界
 
