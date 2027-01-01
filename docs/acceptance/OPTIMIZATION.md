@@ -2019,3 +2019,11 @@ Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 Power
 - **恢复传输**　`candidate-state.json` 保持原 envelope 和 SHA-256 身份，Host 与独立 guest 改用分块扫描，避免恢复时先复制整份 JSON 字符串。跨 64 KiB 分块、中文、转义、连续编辑、状态篡改和 stale 回执场景通过。每个条目仍逐项验证路径、字符串、NUL、文件大小、文件数和总字节。
 - **实测命令**　`pnpm run check:engineering`、`pnpm run check:web`、`pnpm run format:check`、`node --experimental-test-module-mocks scripts/web-main.test.mjs` 通过。`pnpm exec vitest run tests/engineering/{jobs,actions,worker,snapshot,boundaries}.test.ts tests/web/{contracts,direct}.test.ts` 为 239 项通过、10 项平台/专用容器跳过。`tests/engineering/snapshot.test.ts` 的 65,536 文件清单和完整编译计划通过。
 - **范围与未测**　本节点没有虚构 2 GiB 实机分配或三平台大候选证据。实际资源仍受磁盘、内存、隔离后端和传输帧限制影响。单个 256 MiB 文件和整日持续运行留待 BCL-05 的专用主机专项，真实供应商、外部账号、公共插件 Registry、平台签名和 N222 阶段确认仍未完成。
+
+## O10-CB 外部渠道凭据健康与超时诊断
+
+2027-01-01，在当前 `optimize` 工作树上，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。该节点只修改外部渠道运行时和回环回归，不接触个人档案或第三方凭据。
+
+- **实现**　来源状态投影前重新读取 Vault 槽位。有效凭据才标记 `secretConfigured` 并允许监听器启动。槽位缺失或凭据被删除、损坏、不可读时返回 `SECRET_UNAVAILABLE`，不创建监听器。已有槽位但监听尚未建立时保留 `LISTENER_UNAVAILABLE`，没有槽位时保留 `SECRET_REQUIRED`。读取中止或超时返回 `TIMEOUT`，不会伪装成成功回调或触发重试。
+- **回归**　产品宿主重建后运行 `node --test scripts/web-external.test.mjs`，42 项通过。覆盖签名渠道、HTTPS 拉取、PR 审查、无订阅历史、分页、重启、暂停、删除来源和删除凭据后重启。`pnpm exec biome format .` 与 `git diff --check` 通过。
+- **未测范围**　没有真实 GitHub、Gitee、飞书、QQ 账号或公网回调，没有把回环渠道结果标成实网证据。凭据轮换、远端 API 限流与跨平台网络栈留待 BCL-03 的平台专项。真实渠道缺少凭据时，界面会显示结构化未配置状态，仍可继续使用本地 Super、Worker 和插件能力。

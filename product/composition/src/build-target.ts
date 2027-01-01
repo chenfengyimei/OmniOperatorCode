@@ -1,5 +1,4 @@
 import { caps, publicPath } from '@omnioperator/product-core';
-import { extendedCandidateFileLimit } from '@omnioperator/wb-contracts';
 
 // A text file's requested line count is an independent workload limit. It is
 // larger than the manifest file count and still bounded by the 256 MiB file

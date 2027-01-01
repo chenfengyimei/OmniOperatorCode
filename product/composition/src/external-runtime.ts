@@ -45,6 +45,19 @@ export function externalRuntime(
   const stopped = new AbortController();
   const pendingReads = new Map<string, AbortController>();
   const secrets = new Map<string, string>();
+  function readSecret(slot: string | undefined) {
+    if (!slot || !vault) return;
+    const cached = secrets.get(slot);
+    if (cached && cached.length >= 16) return cached;
+    try {
+      const value = vault.read(slot);
+      if (typeof value !== 'string' || value.length < 16 || !value.isWellFormed()) return;
+      secrets.set(slot, value);
+      return value;
+    } catch {
+      return;
+    }
+  }
   function current(s: Source) {
     const p = project();
     const row = db.get<Source>('external-source', s.id);
@@ -60,9 +73,8 @@ export function externalRuntime(
     const p = project();
     const s = sources(db, p.revision).find((s) => s.path === path && !scheduled(s));
     requireThat(s && current(s) && s.slot && vault, 'DENIED');
-    const secret = secrets.get(s.slot) ?? vault.read(s.slot);
+    const secret = readSecret(s.slot);
     requireThat(secret, 'UNAVAILABLE');
-    secrets.set(s.slot, secret);
     return {
       adapter: s.adapter,
       source: s.source,
@@ -85,7 +97,10 @@ export function externalRuntime(
     } catch {
       // Missing or moved project roots cannot keep a listener alive.
     }
-    const slots = new Set(rows.map((s) => s.slot).filter(Boolean));
+    // Do not open a listener for a slot that cannot be read. This keeps an
+    // unreachable callback from looking healthy and gives the UI a concrete
+    // secret diagnostic instead of a generic delivery failure.
+    const slots = new Set(rows.map((s) => s.slot).filter((slot): slot is string => !!readSecret(slot)));
     for (const slot of secrets.keys()) if (!slots.has(slot)) secrets.delete(slot);
     for (const [key, ctrl] of pendingReads)
       if (!rows.some((s) => key === s.id + ':' + s.revision)) ctrl.abort();
@@ -126,19 +141,22 @@ export function externalRuntime(
       const run = job?.run && job.revision === s.revision ? db.get<ProductRun>('run', job.run) : undefined;
       const endpoint =
         state === 'active' && slot && listener ? 'http://127.0.0.1:' + listener.port + s.path : undefined;
+      const secretReady = !!readSecret(slot);
       const issue =
         (state === 'paused' && db.get('external-activation', s.id) ? 'ACTIVATION_REQUIRED' : undefined) ??
         (job?.revision === s.revision ? job.issue : undefined) ??
         (state === 'active' && !scheduled(row) && !endpoint
           ? slot
-            ? 'LISTENER_UNAVAILABLE'
+            ? secretReady
+              ? 'LISTENER_UNAVAILABLE'
+              : 'SECRET_UNAVAILABLE'
             : 'SECRET_REQUIRED'
           : undefined);
       visible.push({
         ...s,
         state,
         category: sourceCategory(row),
-        secretConfigured: !!slot,
+        secretConfigured: secretReady,
         ...(endpoint && { endpoint }),
         ...(issue && { issue }),
         ...(run && { lastRun: run.id, lastState: run.state }),
@@ -282,12 +300,12 @@ export function externalRuntime(
             if (!stopped.signal.aborted) start(s, item, value);
           })
           .catch((e) => {
-            if (!stopped.signal.aborted) finish(item, fault(e));
+            if (!stopped.signal.aborted) finish(item, externalFault(e));
           })
           .finally(() => pendingReads.delete(key));
       }
     } catch (e) {
-      finish(item, fault(e));
+      finish(item, externalFault(e));
     }
   }
   function tick() {
@@ -317,4 +335,10 @@ export function externalRuntime(
       await listener?.close();
     },
   };
+}
+
+function externalFault(error: unknown) {
+  if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError'))
+    return 'TIMEOUT';
+  return fault(error);
 }

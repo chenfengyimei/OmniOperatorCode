@@ -178,6 +178,20 @@ test('active signed routes survive restart, preserve delivery identity and stop 
       assert(!readFileSync(join(root, file)).includes(Buffer.from(secret)));
   });
 });
+
+test('an unreadable secret is projected as unavailable and does not open a listener', async () => {
+  await fixture(async ({ web, restart, vault }) => {
+    await web(source('hmac', { secret }));
+    const slot = vault.keys().next().value;
+    assert.equal(typeof slot, 'string');
+    vault.delete(slot);
+    await restart();
+    const row = (await web(directory)).sources[0];
+    assert.equal(row.secretConfigured, false);
+    assert.equal(row.issue, 'SECRET_UNAVAILABLE');
+    assert.equal(row.endpoint, undefined);
+  });
+});
 test('a closed target is recorded separately and cannot block another session or duplicate a run', async () => {
   await fixture(async ({ web, request }) => {
     const item = await web(source('custom', { secret }));
