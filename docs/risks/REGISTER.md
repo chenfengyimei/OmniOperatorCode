@@ -1597,3 +1597,7 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 ### O10-CO 全仓回归与 Node 版本门禁
 
 [O10-CO](../acceptance/OPTIMIZATION.md#o10-co-全仓回归与-node-版本门禁) 已覆盖源码入口的 Node 24.16+ 小版本范围，并确认桌面包仍固定使用 Node 24.16.0。跨平台原生安装、真实供应商和正式签名仍未测，不能据此宣称发行级完成。
+
+### O10-CP 生产组合专项回归
+
+[O10-CP](../acceptance/OPTIMIZATION.md#o10-cp-生产组合专项回归) 已补跑工程、Worker、插件、运行时恢复、外部事件、产品故障、OWA 和大型 Web 工作台组合。结果来自本机离线/回环替身，真实供应商、外部账号、三平台原生环境、整日运行和正式签名仍保持未测。
