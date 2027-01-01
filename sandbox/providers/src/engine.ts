@@ -56,6 +56,7 @@ export function engine(image: string) {
       sha(readFileSync(cli)),
       sha(readFileSync(new URL(import.meta.url))),
       sha(readFileSync(new URL('./container.js', import.meta.url))),
+      sha(readFileSync(new URL('./input-digest.js', import.meta.url))),
       sha(readFileSync(new URL('./lease-v1.js', import.meta.url))),
       facts.SecurityOptions,
     ]),

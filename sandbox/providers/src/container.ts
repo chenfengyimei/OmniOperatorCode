@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { developmentResources, inputLimits } from './input-limits.js';
+import { inputDigest } from './input-digest.js';
 import { directoryIdentity } from './workspace.js';
 import { claim, type Controller } from './lease-v1.js';
 import * as E from './engine.js';
@@ -60,7 +61,7 @@ const features: S.Feature[] = [
 const backendId = 'linux-container';
 const revision = 1;
 const filename = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,119}$/;
-function snapshot(o: ContainerOptions) {
+export function snapshot(o: Pick<ContainerOptions, 'root' | 'inputs'>) {
   const ws = directoryIdentity(o.root);
   const base = lstatSync(o.root);
   if (
@@ -99,15 +100,14 @@ function snapshot(o: ContainerOptions) {
             : 16777216)
     )
       throw Error('unsafe input');
-    return file;
+    return { path: file, stat: s };
   }
+  const entry = allowed.has('start.mjs') ? check(o.root, 'start.mjs') : undefined;
+  const start = entry && inputDigest(entry.path, entry.stat);
   development =
     allowed.size === 2 &&
-    allowed.has('start.mjs') &&
     allowed.has('candidate.json') &&
-    readFileSync(check(o.root, 'start.mjs')).equals(
-      readFileSync(new URL('./development-guest.js', import.meta.url)),
-    );
+    start === E.sha(readFileSync(new URL('./development-guest.js', import.meta.url)));
   const outputs = readdirSync(out);
   const state = development && outputs.includes('candidate-state.json');
   // Development candidates may materialize the same large project envelope
@@ -123,10 +123,7 @@ function snapshot(o: ContainerOptions) {
     }
     if (
       o.inputs.length !== 1 ||
-      !allowed.has('start.mjs') ||
-      !readFileSync(check(o.root, 'start.mjs')).equals(
-        readFileSync(new URL('./repository-guest.js', import.meta.url)),
-      )
+      start !== E.sha(readFileSync(new URL('./repository-guest.js', import.meta.url)))
     )
       throw Error('wrong repository entry');
     let count = 0,
@@ -152,11 +149,12 @@ function snapshot(o: ContainerOptions) {
     verify(join(out, n), 0);
   }
   const entries = o.inputs.toSorted().map((n) => {
-    const path = check(o.root, n);
-    total += lstatSync(path).size;
-    if (total > (development ? inputLimits.total + 1048576 : inputLimits.total))
-      throw Error('manifest too large');
-    return [n, E.sha(readFileSync(path))];
+    const { path, stat } = check(o.root, n);
+    if (!development || n !== 'start.mjs') total += stat.size;
+    if (total > inputLimits.total) throw Error('manifest too large');
+    const hash = inputDigest(path, stat);
+    if (n === 'start.mjs' && hash !== start) throw Error('changed entry');
+    return [n, hash];
   });
   return { development, identity: ws, inputDigest: E.sha(JSON.stringify([ws, outId, entries])) };
 }

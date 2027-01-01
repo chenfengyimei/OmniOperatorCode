@@ -1,18 +1,10 @@
 import { createHash } from 'node:crypto';
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  lstatSync,
-  openSync,
-  readFileSync,
-  readdirSync,
-  writeFileSync,
-} from 'node:fs';
+import { lstatSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { digest, fail, ok, validate, type Result } from '@omnioperator/protocols';
+import { fail, ok, validate, type Result } from '@omnioperator/protocols';
 import * as S from '@omnioperator/sb-contracts';
 import { inputLimits } from './input-limits.js';
+import { inputDigest, manifestDigest as digestManifest } from './input-digest.js';
 import { directoryIdentity } from './workspace.js';
 import { openCandidate, type NativeOptions, type NativeCandidate, type ReadonlySession } from './native.js';
 
@@ -35,25 +27,7 @@ function sealed(root: string, name: string, dev: number) {
     (file.mode & 0o777) !== 0o400
   )
     throw Error('unsealed file');
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
-  try {
-    const s = fstatSync(fd);
-    if (s.dev !== file.dev || s.ino !== file.ino || s.size !== file.size || s.nlink !== 1)
-      throw Error('changed input');
-    return sha(readFileSync(fd));
-  } finally {
-    closeSync(fd);
-  }
-}
-
-function pagedManifest(manifest: [string, string][]) {
-  const pages = [];
-  for (let i = 0; i < manifest.length; i += 128) {
-    const page = digest('sb.files.page.v1', manifest.slice(i, i + 128));
-    if (!page.ok) return page;
-    pages.push(page.value);
-  }
-  return digest('sb.files.pages.v1', pages);
+  return inputDigest(path, file);
 }
 
 export interface SealedInputs {
@@ -100,9 +74,7 @@ export function stageInputs(
     if (!lock) return fail('INVALID');
     const lockDigest = lock;
     manifest.sort(([a], [b]) => (a < b ? -1 : 1));
-    // Preserve existing seals. Only larger input lists use a paged
-    // manifest so the canonical codec never sees an oversized array.
-    const hashed = manifest.length <= 128 ? digest('sb.files.v1', manifest) : pagedManifest(manifest);
+    const hashed = digestManifest(manifest);
     if (!hashed.ok) return hashed;
     const manifestDigest = hashed.value;
     for (const f of files) writeFileSync(join(root, f.name), f.bytes, { mode: 0o400, flag: 'wx' });

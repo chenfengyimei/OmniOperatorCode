@@ -1583,3 +1583,5 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 [O10-CI](../acceptance/OPTIMIZATION.md#o10-ci-工程容量与快照编码) 已复跑 Main，计量和快照编码按块处理。独立执行入口首次读取、恢复文件分隔符校验与平台输入摘要仍需核对。容量边界的计量结果不能证明三平台都能装载完整的 2 GiB 工程。
 
 [O10-CJ](../acceptance/OPTIMIZATION.md#o10-cj-首次载入与恢复校验) 首次读取与损坏分隔符的回归已通过。独立密封清单超过 32,768 份文件时仍可能受 P01 单数组限制，Windows 和容器检查超大输入时仍使用整文件读取。当前磁盘空间不足以安全完成 2 GiB 全流程落盘。
+
+[O10-CK](../acceptance/OPTIMIZATION.md#o10-ck-密封输入与平台校验) 已消除超过 256 页的密封中断和平台输入的整文件读取。65,536 份空文件验证数量和单项变动，完整体量、专用 Linux 容器与 Windows AppContainer 留作独立实测。

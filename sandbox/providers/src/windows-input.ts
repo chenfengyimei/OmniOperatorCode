@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { inputLimits } from './input-limits.js';
+import { inputDigest } from './input-digest.js';
 import { directoryIdentity } from './workspace.js';
 
 const validName = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,119}$/;
@@ -18,7 +19,7 @@ export function runtimeIdentity(node: string, expected: string) {
     readdirSync(bin).length !== 1 ||
     !st.isFile() ||
     st.nlink !== 1 ||
-    digest(readFileSync(node)) !== expected
+    inputDigest(node, st) !== expected
   )
     throw Error('runtime');
   return directoryIdentity(bin);
@@ -54,13 +55,14 @@ export function snapshot(root: string, inputs: readonly string[]) {
       realpathSync.native(path) !== path
     )
       throw Error('file');
-    return { path, size: stat.size };
+    return { path, stat };
   }
   const entry = regular(root, 'start.mjs', inputLimits.file);
+  const start = inputDigest(entry.path, entry.stat);
   const development =
     allowed.size === 2 &&
     allowed.has('candidate.json') &&
-    readFileSync(entry.path).equals(readFileSync(new URL('./development-guest.js', import.meta.url)));
+    start === digest(readFileSync(new URL('./development-guest.js', import.meta.url)));
   const outputs = readdirSync(out);
   const state = development && outputs.includes('candidate-state.json');
   if (outputs.length > (development ? inputLimits.count : 128) + Number(state)) throw Error('outputs');
@@ -71,9 +73,11 @@ export function snapshot(root: string, inputs: readonly string[]) {
     const envelope = development && name === 'candidate.json';
     const file = regular(root, name, envelope ? inputLimits.total : inputLimits.file);
     // The pinned entry point is host code, not part of the candidate payload.
-    if (!development || name !== 'start.mjs') total += file.size;
+    if (!development || name !== 'start.mjs') total += file.stat.size;
     if (total > inputLimits.total) throw Error('total');
-    return [name, digest(readFileSync(file.path))] as const;
+    const hash = inputDigest(file.path, file.stat);
+    if (name === 'start.mjs' && hash !== start) throw Error('changed entry');
+    return [name, hash] as const;
   });
   return { identity, development, inputDigest: digest(JSON.stringify([identity, output, files])) };
 }

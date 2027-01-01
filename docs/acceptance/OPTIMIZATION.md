@@ -2096,3 +2096,11 @@ Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 Power
 - 工程快照、边界、任务和 Worker 20 项通过、10 项跳过。架构 55 项通过。`test:integration` 52 项通过、4 项跳过，`test:sandbox` 66 项通过，`test:recovery` 17 项通过、1 项跳过。一次 `sandbox:smoke` 在本机 Seatbelt 完成，残留为零。单独编解码检查没有执行用户工程，Seatbelt 结果不代表 Windows AppContainer 或 Linux 容器。
 - 另用 32,769 份空文件调用 `stageInputs`，返回 `LIMIT` 且目录内无文件。定位到页摘要数量超出 P01 单数组限制。专用引擎、实网模型和 2 GiB 整体落盘尚未验证。
 - `pnpm run verify` 通过，Vitest 176 份文件、1,878 项通过，7 份文件、42 项跳过。保留工作台构建的分包大小提示。
+
+## O10-CK 密封输入与平台校验
+
+2027-01-01 UTC，基于 `8a0f706a`，macOS ARM64，Node.js 24.16.0、pnpm 11.25.0。实现见 [ADR-482](../decisions/README.md#adr-482-密封清单的分层摘要)。
+
+- 修复前 `stageInputs` 在第 32,769 项返回 `LIMIT`。修复后在本机 0700 临时目录实际密封 65,536 份零字节输入，首次写入和重复复核共 4,482 ms。修改 `input-65535` 后恢复 0400 权限，再次复核返回 `STALE`。已清理临时目录。
+- 默认检查新增 128、32,768 项原摘要复算和大清单增删、换序、末项内容变化与超限拒绝。Linux 容器和 Windows 输入检查在本机对同一临时目录生成相同摘要，替换文件、增加硬链接、改动末字节、替换输出目录和改写入口均被识别。未连接真实 Windows 或容器引擎。
+- 输入和快照 6 项、架构接口 3 项、`check:sandbox`、`check:engineering`、`check:arch`、格式与 lint 通过。`test:integration` 52 项通过、4 项跳过，`test:sandbox` 66 项通过，`test:recovery` 17 项通过、1 项跳过，`test:isolation` 10 项通过、6 项跳过。`sandbox:smoke` 在 macOS Seatbelt 完成一轮，残留为零。
