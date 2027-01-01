@@ -25,7 +25,7 @@
 
 ## 一个完整长程任务的结果
 
-下面的 CodePulse 是一次从空目录开始的完整演示。用户只提出“开发一个能读懂大型代码仓库的依赖地图”，Main 让三个 Worker 分别完成前端、后端和可视化，随后复用原 Worker 做影响分析、接收两条代码反馈、修复失败测试，最后交付可运行的成品。
+这组截图记录了一次从空目录开发 **CodePulse** 的离线演示。Main 把依赖地图交给前端、后端和可视化三个 Worker。用户随后提出影响分析需求，并在代码差异里留下两条反馈。原 Worker 接着修改，修复失败的测试，交付可运行的成品。演示用本地脚本提供模型回复和补丁，使用测试执行器。工作台、会话和文件写回均走项目实际流程。
 
 ![OmniOperatorCode 的 Main 将 CodePulse 拆分给三个 Worker](docs/showcase/images/latest/codepulse-dispatch.png)
 

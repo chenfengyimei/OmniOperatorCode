@@ -1575,3 +1575,7 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 ### 三平台与专用执行端复验
 
 [O10-BZ](../acceptance/OPTIMIZATION.md#o10-bz-三平台与专用执行端复验) 本机 macOS 两项隔离集成测试首次返回 UNAVAILABLE，同一提交定向复跑、全仓复跑及 macOS 26 托管机均通过。原始异常原因未定位。Windows 签名队列用时 52,935 ms，仍需关注高负载波动。三平台 CI 及独立的 Windows、Ubuntu 专项各有测试边界。保留真实供应商、实网渠道、当前 VZ、实际 WSL2、消费者桌面及整日运行等未测项。
+
+### 长程演示与本地回归覆盖
+
+[O10-CH](../acceptance/OPTIMIZATION.md#o10-ch-本地基线与演示核对) 已区分历史截图、合成回执和可重复的浏览器回归。默认全仓检查不会执行所有独立工作台流程。变更工程容量后须复核 [Main 与 Worker 组合](../showcase/README.md#如何在本机验证这些操作)及 `test:web-main`，并对照[边界风险](BOUNDARY-CLOSURE.md)单列真实平台缺口。

@@ -25,7 +25,7 @@ In the default **Super** mode you only talk to **Main**. Main understands the go
 
 ## A complete long-running project
 
-CodePulse is a full run from an empty folder. The user asked for a dependency map for large codebases. Main assigned frontend, backend and visualization Workers, reused the same Workers for impact analysis, accepted two inline code comments, recovered a failed test and delivered a runnable result.
+These screenshots follow an offline **CodePulse** demo from an empty folder. Main assigned frontend, backend and visualization Workers to build a dependency map. The user then requested impact analysis and left two inline comments. The same Workers continued, fixed a failing test and delivered a runnable project. A local script supplied model replies and patches, with a test executor. The workbench, conversations and file delivery used the actual application.
 
 ![OmniOperatorCode Main dispatching CodePulse to three Workers](docs/showcase/images/latest/codepulse-dispatch.png)
 

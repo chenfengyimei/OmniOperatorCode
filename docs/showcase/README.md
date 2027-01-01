@@ -2,9 +2,9 @@
 
 [返回项目首页](../../README.md) · [English](../../README.en.md) · [工作台用户指南](../wiki/User-Guide.md)
 
-这组截图记录了一次从空目录开始的长期复杂开发任务。用户只给 Super 一条目标，OmniOperatorCode 让 Main 拆分前端、后端和可视化三个模块，复用 Worker 继续迭代，处理失败的检查，接收代码反馈，最后交付一个可以运行的 **CodePulse** 依赖分析工具。
+这组截图记录了一次从空目录开始的长期复杂开发任务。用户先给 Super 一个目标，再补充需求和代码反馈。OmniOperatorCode 让 Main 拆分前端、后端和可视化三个模块，复用 Worker 继续迭代，处理失败的检查，接收代码反馈，最后交付一个可以运行的 **CodePulse** 依赖分析工具。
 
-CodePulse 不是预先写好的业务后台。它是这次演示中由 OmniOperatorCode 写入临时项目的成品，包含前端页面、Node.js 后端、SVG 可视化和自动化测试。最终页面扫描 OmniOperatorCode 的 81 个包和 240 条依赖关系，并提供全景依赖图与按包计算的影响路径。
+CodePulse 是这次演示中由 OmniOperatorCode 写入临时项目的成品，包含前端页面、Node.js 后端、SVG 可视化和自动化测试。最终页面扫描 OmniOperatorCode 的 81 个包和 240 条依赖关系，并提供全景依赖图与按包计算的影响路径。
 
 ## 演示边界
 
@@ -86,17 +86,26 @@ Main 在同一会话中汇总三个 Worker 的回报、修改文件、测试状�
 
 ![CodePulse 成品的 contracts 影响路径图](images/latest/codepulse-impact-map.png)
 
-## 如何复现
+## 如何在本机验证这些操作
 
-按[源码安装指南](../wiki/Getting-Started.md)安装依赖，在仓库根目录运行以下命令。首次使用 Playwright 时如缺少浏览器，先运行 `pnpm exec playwright-core install chromium`。
+上面的七张 CodePulse 截图来自同一次历史演示。仓库没有收录当时的临时项目和逐步模型回包，以下命令分别验证工作台中的关键操作，无法重新生成这七张图。
+
+按[源码安装指南](../wiki/Getting-Started.md)安装依赖，在仓库根目录执行 `pnpm run web:build`。首次使用 Playwright 时如缺少浏览器，先运行 `pnpm exec playwright-core install chromium`。使用默认测试环境即可，无需模型密钥。
+
+| 想验证的操作 | 可独立运行的命令 | 结果 |
+| --- | --- | --- |
+| 从空目录派工、同会话跨模块续改、失败接续 | `pnpm run test:web-modules` | 三个模块共用一个 Super。浏览器检查 HTTP、页面和 SVG 的数值从 12 变为 76，并核对原 Worker 身份、丢失回执和写回恢复 |
+| 添加两条代码反馈、回执丢失后找回原请求 | `node --experimental-test-module-mocks scripts/web-showcase.test.mjs` | 两个 Worker 修改 `filter.js` 和 `highlight.js`，验证落盘结果、搜索行为和反馈只提交一次。需先指定截图目录 |
+| 外部信息源、订阅、历史检索及 PR 记录 | `pnpm run test:web-external` | 本机回环事件进入工作台，检查消息、接收者及刷新后的状态 |
+
+例如，在 macOS 或 Linux 的终端中执行以下命令，可以把三组测试的截图保存到同一个新目录。
 
 ```sh
-pnpm run web:build
-shots=$(mktemp -d)
-export OMNI_WEB_SCREENSHOTS="$shots"
+export OMNI_WEB_SCREENSHOTS="$(mktemp -d)"
+pnpm run test:web-modules
 node --experimental-test-module-mocks scripts/web-showcase.test.mjs
-node scripts/web-external-ui.test.mjs
-printf 'Screenshots in %s\n' "$shots"
+pnpm run test:web-external
+printf 'Screenshots in %s\n' "$OMNI_WEB_SCREENSHOTS"
 ```
 
-CodePulse 长程演示脚本保存在本地忽略目录 `temp/codepulse-lab`，其中包含一次性模型回环、临时项目和截图辅助程序。仓库只提交经过筛选的展示截图和本页说明，不提交生成项目、模型响应、用户档案或本地路径。
+Windows PowerShell 可先执行 `$env:OMNI_WEB_SCREENSHOTS = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName`，再执行相同的三条测试命令。输出中以 `orders-` 开头的图片来自三模块测试，`code-review-feedback.png` 来自代码搜索测试，`events-` 开头的图片来自外部事件测试。

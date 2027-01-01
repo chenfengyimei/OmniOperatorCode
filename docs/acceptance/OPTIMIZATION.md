@@ -2069,3 +2069,12 @@ Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 Power
 - **问题**　`developmentResources.linuxTasks` 已为 512，`sandboxPolicy` 和 Linux 容器参数已经使用该值，但 `scripts/product-checks.mjs` 仍把 `shell.budget.processes` 断言为 256，导致完整 `pnpm run verify` 在生产代码正确时失败。
 - **修复**　产品检查改为从 `sandbox/providers` 的共享资源常量读取任务位。普通 Sandbox 的 64 任务位、受管开发的 512 任务位和对应文件描述符上限仍分别由同一引擎计算，避免检查脚本再次产生平行常量。
 - **验证**　`pnpm run verify` 重新执行，协议、架构、类型、格式、lint、全量 Vitest、运行时/OWA/ARCS/工程/产品/Web 冒烟与桌面预检均通过。该次全量结果为 176 个测试文件通过、7 个跳过，1,875 项通过、42 项跳过。跳过项仍是专用隔离引擎或平台专项，未标成受管 Linux 客体实测。
+
+## O10-CH 本地基线与演示核对
+
+2027-01-01 UTC，`b5b46e3f`，macOS ARM64，Node.js 24.16.0、pnpm 11.25.0、Chromium 149。开发分支 `optimize`，回退快照仍指向 `81acf23e`。
+
+- 架构检查曾把本机忽略目录下四个临时脚本当作未归类生产源码。修复限定根级本地目录，仍拒绝生产代码引用其中的文件。架构测试 44 项通过。`pnpm run verify` 中 Vitest 176 份文件、1,877 项通过，7 份文件、42 项跳过。范围清单为 82 个组件、81 个包、777 份源码与资源、163 份 Schema、79 份锁和基线。补上边界风险文档入口，保留两个 Wiki 入口。
+- 原演示页将代码搜索脚本列为 CodePulse 复现入口。核对历史目录中的 10 个文件和 13 个测试声明，独立统计工作区清单得到 81 个包、240 条内部依赖边。说明页已区分历史演示与可复跑用例，并纳入 `check:wiki` 的本地链接检查。本次未重放历史模型回包，未重新生成 CodePulse 图片。
+- 在独立临时目录设置 `OMNI_WEB_SCREENSHOTS`。`test:web-modules` 通过，同一 Super 在浏览器提交，三次保存、原 Worker 续改、丢回执恢复及 HTTP、DOM、SVG 的 12 → 76 都核对通过。另验证交接中断和逆序撤销。`web-showcase.test.mjs` 的两轮代码搜索修改与两条批注只提交一次。`test:web-external` 42 项和浏览器通过。`test:web-arcs` 的目标用例通过，另四项未选。`web:smoke` 通过。使用脚本模型、合成执行回执及本机回环服务，未测实网模型、真实外部账号和三平台桌面。
+- `test:web-main` 独立运行时在 `web-team.test.mjs` 对 64 MiB 加一字节的拒绝断言处失败。当前 WB 1.54 单文件上限已为 256 MiB。全仓默认验证没有运行该脚本，后续单独记录修复和复跑。

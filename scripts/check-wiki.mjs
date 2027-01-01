@@ -1,9 +1,9 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, resolve, relative } from 'node:path';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const files = [join(root, 'README.md'), join(root, 'README.en.md')];
+const files = [join(root, 'README.md'), join(root, 'README.en.md'), join(root, 'docs/showcase/README.md')];
 const wiki = join(root, 'docs/wiki');
 for (const name of readdirSync(wiki)) if (name.endsWith('.md')) files.push(join(wiki, name));
 const failures = [];
