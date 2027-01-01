@@ -1,59 +1,92 @@
-# 在 OmniOperatorCode 里跟进一次代码修改
+# CodePulse 长程项目演示
 
 [返回项目首页](../../README.md) · [English](../../README.en.md) · [工作台用户指南](../wiki/User-Guide.md)
 
-这组截图展示了如何从主会话找到具体的代码改动，给不同文件留意见，再确认原来的 Worker 接着完成了修改。示例中的 `code-search` 是临时目录，里面只有两个待修改的 JavaScript 文件。所有画面都由 Chromium 直接截取正在运行的 OmniOperatorCode 工作台。
+这组截图记录了一次从空目录开始的长期复杂开发任务。用户只给 Super 一条目标，OmniOperatorCode 让 Main 拆分前端、后端和可视化三个模块，复用 Worker 继续迭代，处理失败的检查，接收代码反馈，最后交付一个可以运行的 **CodePulse** 依赖分析工具。
 
-**演示范围**　任务消息通过工作台输入框发送。网关、会话、派工记录、批注和临时目录中的文件保存使用项目本身的实现。模型回复和补丁由本地测试脚本预设，隔离执行器由测试程序代替，图中「项目检查已通过」来自模拟回执。截图脚本还会独立核对文件内容和示例函数的行为。本次演示未连接付费模型、真实隔离环境或第三方账号。
+CodePulse 不是预先写好的业务后台。它是这次演示中由 OmniOperatorCode 写入临时项目的成品，包含前端页面、Node.js 后端、SVG 可视化和自动化测试。最终页面扫描 OmniOperatorCode 的 81 个包和 240 条依赖关系，并提供全景依赖图与按包计算的影响路径。
 
-## 1. 从主会话看任务分工
+## 演示边界
 
-> 修复代码搜索。跨模块修改 filter.js 和 highlight.js，忽略大小写和首尾空格，空查询不返回结果。高亮全部匹配，保留原文。
+- 工作台、会话、派工、Worker 续接、工具记录和文件写回使用 OmniOperatorCode 的实现。
+- 演示使用本地回环模型脚本按预设步骤返回消息和补丁，隔离执行器使用测试装配。没有连接付费模型、真实第三方账号或生产隔离环境。
+- CodePulse 的文件确实在独立临时目录中创建、修改并运行测试。截图用于展示完整交互和产物形态，不能替代真实供应商、真实隔离环境和三平台联验。
+- 截图中的项目路径、会话 ID 和时间是一次运行的本地数据，分享时不包含密钥或用户项目。
 
-在 Super 会话里展开派工记录，可以看到 Main 把筛选和高亮分别交给了谁。点「并排查看」，两个 Worker 的代码差异会同时出现在主会话旁。主会话下方显示本轮共修改 2 个文件，新增 8 行、删除 2 行。
+## 1. 从空目录开始派工
 
-![深色工作台里的 Main 调度记录和两个 Worker 的代码差异](images/latest/super-worker-split.png)
+用户的第一条消息是
 
-## 2. 查看 Worker 为什么这样改
+> 从空目录开发 CodePulse，做一个能读懂大型代码仓库的依赖地图。前端做模块导航和详情，后端用 Node.js 扫描本地包清单，可视化用 SVG 画可交互的依赖图。不依赖外部服务，补上自动化测试。
 
-打开 `filter.js` 对应的 Worker。顶部是 Main 发来的要求，下面是这个 Worker 的读取、编辑和子代理报告。展开「编辑文件」能看到空查询的处理逻辑。要继续讨论这个实现，可以直接在右下方给 Worker 发消息。
+Main 把同一个目标分成 `frontend`、`backend` 和 `visualization` 三个 Worker。每个 Worker 有自己的可继续会话和文件范围，Main 仍然负责统一协调、保存和向用户总结。
 
-![筛选 Worker 展开的编辑记录和子代理对空查询的说明](images/latest/worker-tool-trace.png)
+![Main 将一个空目录项目拆给 frontend、backend 和 visualization 三个 Worker](images/latest/codepulse-dispatch.png)
 
-## 3. 在两处代码上留下反馈
+## 2. 并行实现多个模块
 
-在主会话回复下方点「查看变更」，开启「批量反馈」。这里分别选中两个文件修改后的第 4 行，要求支持区分大小写，并让高亮和筛选遵循同一选项。
+前端 Worker 负责模块树、搜索、详情和视图切换。后端 Worker 负责读取本地 `package.json`、去重依赖边并提供 HTTP 接口。可视化 Worker 负责 SVG 依赖图、目录分区和节点交互。探索阶段还启动了临时 Subagent，分别检查入口、依赖边界和环引用风险。
 
-![跨文件查看增删内容，在高亮函数的第 4 行添加第二条批注](images/latest/code-review-feedback.png)
+![三个 Worker 并排编辑 backend、frontend 和 visualization 文件](images/latest/codepulse-workers.png)
 
-点「加入消息」，展开输入框上方的「2 条代码反馈」。发送前可以修改文字、移除某条批注或补充总体要求。每条意见都保留了目标文件、行号和 Worker ID。
+第一轮保存的产物包括
 
-![主会话输入区汇集两条批注，右侧保留对应的代码差异](images/latest/feedback-compose.png)
-
-## 4. 核对续改结果
-
-两名 Worker 沿用第一轮的 ID。修改后，两个函数都接受可选参数 `matchCase`。原来的调用方式继续忽略大小写，传入 `true` 才会开启区分大小写。
-
-| 搜索 `main` 时的选项 | 路径 `src/Main/main.js` 的高亮结果 |
+| 模块 | 交付内容 |
 | --- | --- |
-| 默认 | `src/[Main]/[main].js` |
-| `matchCase = true` | `src/Main/[main].js` |
+| `frontend` | `index.html`、`app.js`、`theme.css`，包含模块导航、搜索和全景／聚焦视图 |
+| `backend` | `server.js`、`scan.js`、`server.test.cjs`，提供本地扫描和依赖图接口 |
+| `visualization` | `chart.js`、`chart.test.cjs`，绘制带目录分区的 SVG 依赖图 |
 
-![同一主会话里的两条反馈、原 Worker 的回报和第二轮 matchCase 差异](images/latest/review-result.png)
+其中一个可视化 Worker 的初始读取步骤失败，Main 保留已完成部分，让原 Worker 继续执行。这个过程展示了分批写回和失败模块续接，而不是因为一个模块短暂失败就丢弃整个项目。
 
-这次演示还模拟了一次连接中断。网关已受理批注，但浏览器没收到确认。工作台用原请求编号找回任务，整个过程中只提交了一次反馈。两条意见都出现在同一个后续回合里。
+## 3. 同一会话继续做影响分析
 
-## 5. 从外部反馈进入会话
+用户随后继续发送
 
-下面是另一个独立的本地场景。打开「外部委托事件 → 信息源」可以查看网站留言板、日报任务和订阅会话。
+> 继续做 CodePulse 的影响分析。复用原来的前端、后端和可视化 Worker。后端计算反向依赖的最短路径，前端列出直接和间接受影响的包，图上按层展开引用链。循环引用不能死循环，共享下游只算一次。保留原来的全景和聚焦视图，补测试。
 
-![外部委托事件中显示社区日报、产品留言板和订阅关系](images/latest/external-event-sources.png)
+Main 复用了原来的 Worker ID，并把新工作分发回原模块。后端增加反向依赖和最短路径计算，前端增加影响分析入口，可视化按层绘制引用链。共享下游只保留一条最短路径，循环引用使用访问记录避免重复遍历。
 
-切到「接收记录」，可以看到网站留言进入日报 Worker，随后日报送达 Super。触发时无人订阅的留言仍保留在列表中。点接收会话可以继续追问。接入自己的仓库或网站时，请参阅[外部渠道指南](../wiki/Webhooks.md)。
+## 4. 在成品上做代码反馈
 
-![接收记录展示日报、网站留言以及每条事件的接收会话](images/latest/external-event-inbox.png)
+用户在差异界面给 `frontend/app.js` 的两处代码添加批量反馈。反馈保留文件、行号和原 Worker 身份，再由 Main 发回原来的前端 Worker。它可以直接使用上一轮已经读过的上下文继续修改，不需要重新寻找负责人。
 
-## 复现截图
+![两条批量代码反馈和原 Worker 的文件范围](images/latest/codepulse-feedback.png)
+
+## 5. 检查失败后继续修复
+
+续改阶段第一次运行前端测试时返回退出码 1。Worker 重新读取文件，修复刷新恢复和无效链接回退，然后重新执行同一组测试并以退出码 0 结束。后端和可视化测试也在独立模块中通过。
+
+![Worker 工具轨迹显示一次失败测试、再次运行和最终通过](images/latest/codepulse-tests.png)
+
+这次演示的最终合并测试结果如下
+
+```text
+node --test backend/server.test.cjs backend/scan.test.cjs \
+  frontend/app.test.cjs visualization/chart.test.cjs
+
+tests 13
+pass 13
+fail 0
+```
+
+## 6. Main 汇总交付
+
+Main 在同一会话中汇总三个 Worker 的回报、修改文件、测试状态和下一轮接续关系。用户可以从回复打开网页预览、查看 Worker 会话，或继续发送新的跨模块需求。
+
+![同一 Super 会话汇总三名 Worker 的文件写回和检查结果](images/latest/codepulse-final.png)
+
+## 7. 由 Agent 产出的 CodePulse 成品
+
+成品页面扫描了 OmniOperatorCode 的包清单。左侧可以按目录浏览模块，中心用 SVG 展示全景依赖图，右侧显示当前包的直接依赖和引用者。
+
+![CodePulse 成品的 81 包全景依赖地图](images/latest/codepulse-dependency-map.png)
+
+选择 `contracts` 后，CodePulse 会把直接引用和间接引用按层展开。图中的每条路径都来自后端计算结果，循环和共享下游已经在测试中覆盖。
+
+![CodePulse 成品的 contracts 影响路径图](images/latest/codepulse-impact-map.png)
+
+## 如何复现
 
 按[源码安装指南](../wiki/Getting-Started.md)安装依赖，在仓库根目录运行以下命令。首次使用 Playwright 时如缺少浏览器，先运行 `pnpm exec playwright-core install chromium`。
 
@@ -66,6 +99,4 @@ node scripts/web-external-ui.test.mjs
 printf 'Screenshots in %s\n' "$shots"
 ```
 
-- [代码协作脚本](../../scripts/web-showcase.test.mjs)生成前五张图，核对两轮文件内容、两名 Worker 的身份和断线后的反馈请求次数。它使用 Node.js 单独验证预设示例函数对空查询、首尾空格、大小写、重复匹配和字面量点号的处理。
-- [外部事件脚本](../../scripts/web-external-ui.test.mjs)生成信息源和接收记录等截图。这里选用 `events-sources.png` 和 `events-inbox.png`，分别存为 `external-event-sources.png` 和 `external-event-inbox.png`。
-- 每次运行都会创建独立的临时项目和用户档案，时间、会话 ID 和部分回报的先后顺序会变化。命令只向指定目录输出截图，不会覆盖本页图片。
+CodePulse 长程演示脚本保存在本地忽略目录 `temp/codepulse-lab`，其中包含一次性模型回环、临时项目和截图辅助程序。仓库只提交经过筛选的展示截图和本页说明，不提交生成项目、模型响应、用户档案或本地路径。
