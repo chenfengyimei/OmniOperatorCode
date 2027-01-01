@@ -2035,3 +2035,11 @@ Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 Power
 - **实现**　Registry 使用 `registry/1.0.0` 快照。同步校验市场记录、清单绑定、发布状态、快照摘要、代次、有效期、签名信任、密钥轮换和撤销历史。制品分块必须从索引 0 连续排列，大小之和必须等于声明的制品大小。已应用代次拒绝回滚，同代不同内容返回冲突。`preinstall` 在当前快照中再次核对有效期、发布状态、签名密钥，调用制品完整性回调和安装前扫描器后才返回安装检查结果。
 - **回归**　`pnpm run check:marketplace`、`pnpm run check:arch` 和 `pnpm exec vitest run tests/engineering/marketplace.test.ts tests/engineering/marketplace-sdk.test.ts tests/engineering/marketplace-registry.test.ts` 通过。市场与 Registry 共 38 项通过，覆盖 detached snapshot、同代幂等、回滚、过期、冲突、分块顺序和总量、密钥轮换、撤销以及扫描失败路径。
 - **未测范围**　没有公共 Registry、CDN、远程审核、真实发布者密钥、真实制品下载或三平台第三方插件安装。平台适配器必须把下载字节按分块摘要校验后再返回 `artifact` 成功，不能仅信任远程声明。Registry 不会替代项目授权、隔离或扩展宿主注册门禁。
+
+## O10-CD 短时关闭重启与资源释放
+
+2027-01-01，在当前 `optimize` 工作树上，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。运行时使用临时 SQLite 目录、内存 Feed 和回环模型，测试结束清理临时目录。
+
+- **生命周期**　Feed 停止订阅后不再接收晚到的增量，关闭后拒绝新订阅并清空监听器。SQLite 写入会话后短暂等待 10 ms，再次打开仍可读取相同的会话代次、修订和事件游标，关闭后读操作返回 `CLOSED`。Runner 在模型流等待时关闭会中止请求并结束在途任务，不重新派发未知请求。
+- **恢复组合**　同时复跑 `tests/runtime/recovery.test.ts`、`tests/runtime/continuation.test.ts` 和 `tests/runtime/attempt-recovery.test.ts`，覆盖检查点损坏拒绝、未知用量保留、分段预算接续、晚到回报、重启后的 settled segment、拒绝重发和步骤超时。运行时生命周期四份测试文件共 29 项通过。
+- **未测范围**　没有进行整日真实运行、物理断电、休眠唤醒、真实供应商长连接、专用隔离主机或三平台资源曲线测试。10 ms 睡眠仅验证重开路径，不代表系统在整日负载下没有资源泄漏。上述专项不阻塞本地普通开发，失败或缺失时仍保留原任务和未知回报保护。
