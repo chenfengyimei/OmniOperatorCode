@@ -52,17 +52,17 @@ GitHub Issues, Pull Requests, Gitee, Feishu, QQ, a user website and custom Webho
 </p>
 <p align="center">
   <img src="docs/showcase/images/latest/worker-history.png" alt="Main querying a Worker's complete execution history" width="48%">
-  <img src="docs/showcase/images/latest/orders-before.png" alt="The first generated order page showing 12 orders this week" width="48%">
+  <img src="docs/showcase/images/latest/commerce-overview.png" alt="Order operations center with KPIs, trends, channels and live collaboration" width="48%">
 </p>
 <p align="center">
-  <img src="docs/showcase/images/latest/orders-after.png" alt="The completed order page showing 76 orders this month" width="48%">
+  <img src="docs/showcase/images/latest/commerce-orchestration.png" alt="Order platform showing Main, three Workers and a verified delivery receipt" width="48%">
   <img src="docs/showcase/images/latest/external-events.png" alt="External event sources and community event history" width="48%">
 </p>
 <p align="center">
   <img src="docs/showcase/images/latest/event-inbox.png" alt="External event inbox with source, content and delivery state" width="48%">
 </p>
 
-These views show parallel module work, Worker reuse, Main follow-up queries, generated project output and external event management. See the [complete order-platform walkthrough](docs/showcase/README.md) for the full flow from an empty directory to saved module changes.
+These views show parallel module work, Worker reuse, Main follow-up queries, a complete operations console and external event management. See the [complete order-platform walkthrough](docs/showcase/README.md) for the full flow from an empty directory to a rich product result.
 
 ## Three working modes
 
@@ -93,15 +93,15 @@ The repository includes an order-platform demonstration that starts from an empt
 
 > Build an order platform from an empty directory. The frontend shows the order total, the backend exposes `GET /orders` and the visualization module renders a bar chart. Start with 12 orders for this week, then update every module to 76 orders for this month while retaining tests and checking that the API, page and chart agree.
 
-Main assigns the frontend page, backend API and visualization chart to three complete Workers. The first batch creates the project skeleton and checks it. The second batch reuses the same Workers and updates all three modules to 76. The final conversation summarizes saved files, Worker reports, test status and the follow-up query.
+Main assigns the frontend page, backend API and visualization chart to three complete Workers. The first batch creates and checks the project skeleton. The second batch reuses the same Workers, updates all three modules to 76 and produces an operations console with KPIs, trends, channels, collaboration activity and Agent orchestration. The final conversation summarizes saved files, Worker reports, test status and the follow-up query.
 
 | Module | Responsibility | Final result |
 | --- | --- | --- |
-| `frontend` | Page title, style and browser preview | Shows “Orders this month” |
+| `frontend` | Page, style, operations cards and browser preview | Produces a complete order operations console |
 | `backend` | `GET /orders` JSON endpoint | Returns `{ count: 76 }` |
-| `visualization` | SVG bar and count label | Renders the bar for 76 orders |
+| `visualization` | Trend, channel and count visualizations | Matches the 76-order API result |
 
-Read the [complete order-platform dispatch, continuation and report](docs/showcase/README.md).
+Read the [complete order-platform dispatch, continuation and report](docs/showcase/README.md), or open the [order operations center demo](docs/showcase/commerce-control-center.html).
 
 ## Quick start
 

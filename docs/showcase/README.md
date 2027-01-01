@@ -14,7 +14,7 @@ OMNI_WEB_SCREENSHOTS="/tmp/omni-large-demo-shots" \
   node --experimental-test-module-mocks scripts/web-modules.test.mjs
 ```
 
-测试输出的五张订单平台截图已经复制到 [`images/latest`](images/latest/)，外部委托事件截图由 `scripts/web-external-ui.test.mjs` 生成。
+测试输出的工作台截图已经复制到 [`images/latest`](images/latest/)。订单运营控制中心是基于这次多模块结果制作的自包含产品演示页面，截图由 `scripts/showcase-screenshots.mjs` 通过 Chromium 实际打开生成。外部委托事件截图由 `scripts/web-external-ui.test.mjs` 生成。
 
 ## 1. Main 识别跨模块目标
 
@@ -42,19 +42,23 @@ OMNI_WEB_SCREENSHOTS="/tmp/omni-large-demo-shots" \
 
 ## 5. 查看生成结果
 
-测试场景先生成本周 12 单的页面，再把前端、后端和图表一起更新到本月 76 单。下面两张图片是同一套临时项目的实际浏览器结果，不是手工绘制的产品示意图。
+测试场景先生成订单接口、前端页面和图表脚本，再把前端、后端和图表一起更新到本月 76 单。最终结果进入一个完整的订单运营控制中心。页面使用演示数据，目的是展示 Agent 完成多模块项目后可以交付的产品形态。
 
-| 第一次结果 | 第二批结果 |
-| --- | --- |
-| ![订单平台第一次生成的页面，显示本周 12 单](images/latest/orders-before.png) | ![订单平台更新后的页面，显示本月 76 单](images/latest/orders-after.png) |
+![订单运营控制中心总览，包含 KPI、订单趋势、渠道分布、AI 洞察、实时协作流和重点订单](images/latest/commerce-overview.png)
+
+点击页面中的「查看 Agent 工作流」可以打开交付编排视图。它展示 Main 的执行链路、三个 Worker 的状态、工具调用数量和写回交付回执。
+
+![订单平台的跨模块交付编排视图，展示 Main、三个 Worker、检查结果和写回回执](images/latest/commerce-orchestration.png)
 
 最终模块结果如下。
 
 | 模块 | 负责内容 | 最终结果 |
 | --- | --- | --- |
-| `frontend` | 页面标题、样式和浏览器预览 | 显示「本月订单」 |
+| `frontend` | 页面、样式、运营卡片和浏览器预览 | 生成完整订单运营控制台 |
 | `backend` | `GET /orders` JSON 接口 | 返回 `{ count: 76 }` |
-| `visualization` | SVG 柱状图和数量标签 | 柱宽按 76 单渲染 |
+| `visualization` | 趋势图、渠道图和数量标签 | 图表与 76 单接口数据一致 |
+
+可以直接打开 [订单运营控制中心](commerce-control-center.html) 查看交互页面。页面不依赖网络和模型密钥，左侧「总览」与「Agent 协作」可以切换。
 
 ## 6. 外部委托事件
 
@@ -71,6 +75,8 @@ OMNI_WEB_SCREENSHOTS="/tmp/omni-large-demo-shots" \
   node --experimental-test-module-mocks scripts/web-modules.test.mjs
 OMNI_WEB_SCREENSHOTS="/tmp/omni-large-external-shots" \
   node scripts/web-external-ui.test.mjs
+OMNI_SHOWCASE_SCREENSHOTS="/tmp/omni-commerce-shots" \
+  node scripts/showcase-screenshots.mjs
 ```
 
 两套脚本使用临时项目和本地回环模型，不读取用户项目，不提交远端，也不会把测试凭证写入仓库。

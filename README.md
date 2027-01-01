@@ -53,17 +53,17 @@ GitHub Issue、Pull Request、Gitee、飞书、QQ、自建网站和自定义 Web
 </p>
 <p align="center">
   <img src="docs/showcase/images/latest/worker-history.png" alt="主会话追问 Worker 工具记录并确认完整执行历史" width="48%">
-  <img src="docs/showcase/images/latest/orders-before.png" alt="订单平台第一次生成的前端页面，显示本周 12 单" width="48%">
+  <img src="docs/showcase/images/latest/commerce-overview.png" alt="订单运营控制中心展示 KPI、趋势、渠道和实时协作流" width="48%">
 </p>
 <p align="center">
-  <img src="docs/showcase/images/latest/orders-after.png" alt="订单平台完成跨模块修改后的页面，显示本月 76 单" width="48%">
+  <img src="docs/showcase/images/latest/commerce-orchestration.png" alt="订单平台展示 Main、三个 Worker 和写回交付回执" width="48%">
   <img src="docs/showcase/images/latest/external-events.png" alt="外部委托事件的信息源与社区事件记录界面" width="48%">
 </p>
 <p align="center">
   <img src="docs/showcase/images/latest/event-inbox.png" alt="外部委托事件收件箱显示来源、内容和投递状态" width="48%">
 </p>
 
-这些画面展示了三模块并行开发、Worker 复用、Main 追问、实际页面结果和外部事件管理。可以在 [订单平台完整演示](docs/showcase/README.md) 中查看从空目录到多模块写回的全过程。
+这些画面展示了三模块并行开发、Worker 复用、Main 追问、完整运营控制台和外部事件管理。可以在 [订单平台完整演示](docs/showcase/README.md) 中查看从空目录到多模块写回，再到丰富产品页面的全过程。
 
 ## 三种工作模式
 
@@ -94,15 +94,15 @@ GitHub Issue、Pull Request、Gitee、飞书、QQ、自建网站和自定义 Web
 
 > 从空目录开发一个订单平台。前端显示订单总数，后端提供 `GET /orders`，可视化模块用柱状图展示数量。先展示本周 12 单，再跨模块更新为本月 76 单，保留测试并核对接口、页面和图表一致。
 
-Main 把任务交给三个完整 Worker。前端 Worker 负责页面和样式，后端 Worker 负责接口，可视化 Worker 负责 SVG 图表。第一批创建项目骨架并检查，第二批复用原来的 Worker，把三个模块一起更新到 76。最终页面、接口和图表使用同一个数量，主会话还能查询 Worker 的完整工具记录。
+Main 把任务交给三个完整 Worker。前端 Worker 负责页面和样式，后端 Worker 负责接口，可视化 Worker 负责 SVG 图表。第一批创建项目骨架并检查，第二批复用原来的 Worker，把三个模块一起更新到 76，最后生成包含 KPI、趋势、渠道、协作流和 Agent 编排的运营控制台。主会话还能查询 Worker 的完整工具记录。
 
 | 模块 | 负责内容 | 最终结果 |
 | --- | --- | --- |
-| `frontend` | 页面标题、样式和浏览器预览 | 显示「本月订单」 |
+| `frontend` | 页面、样式、运营卡片和浏览器预览 | 生成完整订单运营控制台 |
 | `backend` | `GET /orders` JSON 接口 | 返回 `{ count: 76 }` |
-| `visualization` | SVG 柱状图和数量标签 | 柱宽按 76 单渲染 |
+| `visualization` | 趋势图、渠道图和数量标签 | 图表与 76 单接口数据一致 |
 
-查看 [订单平台完整派工、续接和回报](docs/showcase/README.md)。
+查看 [订单平台完整派工、续接和回报](docs/showcase/README.md)，或直接打开 [订单运营控制中心演示](docs/showcase/commerce-control-center.html)。
 
 ## 快速开始
 
