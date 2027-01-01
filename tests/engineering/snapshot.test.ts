@@ -26,7 +26,7 @@ const sha = (s: string | Buffer) => createHash('sha256').update(s).digest('hex')
 
 // Real catalog, admission, ledger, durable vault and rehydration. The private
 // executor below supplies only receipts and files, never a runnable program.
-test.skipIf(process.platform === 'win32').each(['stale', 'unapproved-output'])(
+test.skipIf(process.platform === 'win32').each(['stale', 'unapproved-output', 'malformed-edit'])(
   'paged UTF-8 reads and consecutive edits survive snapshot and vault round trips (%s)',
   async (attack) => {
     await withTempDirectory(async (directory) => {
@@ -174,7 +174,8 @@ test.skipIf(process.platform === 'win32').each(['stale', 'unapproved-output'])(
                   ? { file: packet.file, bytes: part.length, sha256: sha(part) }
                   : { file: packet.file, text: part.toString() };
             state = JSON.stringify({ files: [[file, edited], originalTree[1], ...additions] });
-            writeFileSync(join(root, 'candidate-state.json'), stale ? pinned : state);
+            const output = forged && attack === 'malformed-edit' ? state.replace('[[', '[,[') : state;
+            writeFileSync(join(root, 'candidate-state.json'), stale ? pinned : output);
             const raw = JSON.stringify({ key, result });
             writeFileSync(join(root, key), raw, { flag: 'wx' });
             return ok({
@@ -328,6 +329,15 @@ test.skipIf(process.platform === 'win32').each(['stale', 'unapproved-output'])(
         if (attack === 'stale') {
           stale = true;
           await perform('read', { file });
+        } else if (attack === 'malformed-edit') {
+          const latest = await perform('read', { file: extra });
+          const accepted = job.facts();
+          expect(accepted.findLast((fact) => fact.kind === 'test')?.test?.candidate).toBe(final.digest);
+          const before = submitted;
+          forged = true;
+          await perform('edit', { file: extra, expected: latest.digest, before: '2', after: '3' });
+          expect(submitted).toBe(before + 1);
+          expect(job.facts()).toEqual(accepted);
         } else {
           forged = true;
           await perform('test', { suite: 'unit' });

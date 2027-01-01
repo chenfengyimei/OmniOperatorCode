@@ -3,7 +3,8 @@ import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { candidateScope } from './candidate-scope.js';
 import { staging, observations, snapshots, type ObservedTarget } from './staging.js';
-import { readCandidateState, readResult } from './result.js';
+import { verifyCandidateState } from './candidate-state.js';
+import { readResult } from './result.js';
 export { prepareIsolatedAction, type IsolatedAction } from './actions.js';
 import * as P from '@omnioperator/protocols';
 import { validate } from '@omnioperator/cp-contracts';
@@ -179,28 +180,9 @@ export function createCodingHost(input: Options) {
   const stateFile = snapshot ? 'candidate-state.json' : undefined;
   let stateDigest: string | undefined;
   const fileEntries = () => tree.list().map((p) => [p, tree.read(p)] as const);
-  function sameEntries(actual: unknown, expected: readonly FileEntry[]) {
-    if (!Array.isArray(actual) || actual.length !== expected.length) return false;
-    const map = new Map<string, string>();
-    for (const item of actual) {
-      if (
-        !Array.isArray(item) ||
-        item.length !== 2 ||
-        typeof item[0] !== 'string' ||
-        typeof item[1] !== 'string' ||
-        map.has(item[0])
-      )
-        return false;
-      map.set(item[0], item[1]);
-    }
-    return expected.every(([name, text]) => map.get(name) === text) && map.size === expected.length;
-  }
   function verifyState(changed?: readonly FileEntry[]) {
     if (!snapshot) return;
-    // Only an admitted edit or creation may establish a new state digest.
-    const state = readCandidateState(outputs, id, changed ? undefined : (stateDigest ?? snapshot.digest));
-    if (changed) must(sameEntries(state.files, changed), 'CONFLICT');
-    stateDigest = state.digest;
+    stateDigest = verifyCandidateState(outputs, id, changed ?? stateDigest ?? snapshot.digest);
   }
   function build(kind: Name, key: string, raw: Readonly<Record<string, unknown>>): P.Result<P.Request> {
     try {
@@ -336,8 +318,6 @@ export function createCodingHost(input: Options) {
           info.patch = preview.digest;
           info.files = preview.files;
           plan['text'] = text;
-          info.compact = Buffer.byteLength(JSON.stringify({ key, result: { file, text } })) > 4000;
-          if (info.compact) plan['receipt'] = 'sha256-v1';
         }
       }
       if (kind !== 'test') {
@@ -349,7 +329,7 @@ export function createCodingHost(input: Options) {
             ? readWindow(fullText, info.read.offset, info.read.limit).value
             : fullText;
         must(text !== undefined);
-        if (Buffer.byteLength(JSON.stringify({ key, result: { file, text } })) > 4000) {
+        if (text.length > 4000 || Buffer.byteLength(JSON.stringify({ key, result: { file, text } })) > 4000) {
           // A compact stopped receipt must still agree with the exact authorized snapshot.
           // Large file results use the bounded digest receipt. The full text is
           // rehydrated from the immutable host tree after the guest proves that

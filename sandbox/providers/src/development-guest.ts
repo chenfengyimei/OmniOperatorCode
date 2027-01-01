@@ -4,6 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   closeSync,
+  constants,
   existsSync,
   fstatSync,
   fsyncSync,
@@ -357,31 +358,43 @@ function readWindow(bytes: Buffer, offset: number, limit: number) {
   return { start, end, bytes: bytes.subarray(start, end) };
 }
 
-// Preserve the exact canonical snapshot bytes without building a single
-// potentially half-gigabyte JS string. Publish only a fully flushed state.
-function writeState(key: string, files: [string, string][]) {
+// This entry is copied by itself into the sandbox. Its wire bytes must
+// match the host snapshot, including characters astride a chunk boundary.
+export function* stateChunks(files: [string, string][]) {
   if (files.length > inputLimits.count) throw Error();
+  yield '{"files":[';
+  for (const [index, [path, text]] of files.entries()) {
+    if (Buffer.byteLength(text) > inputLimits.file) throw Error();
+    if (index) yield ',';
+    yield '[' + JSON.stringify(path) + ',"';
+    for (let start = 0; start < text.length; ) {
+      let end = Math.min(start + 65536, text.length);
+      const last = text.charCodeAt(end - 1);
+      if (end < text.length && last >= 0xd800 && last <= 0xdbff) end++;
+      yield JSON.stringify(text.slice(start, end)).slice(1, -1);
+      start = end;
+    }
+    yield '"]';
+  }
+  yield ']}';
+}
+
+function writeState(key: string, files: [string, string][]) {
   const temp = join(outputRoot, 'candidate-state.' + key);
   rmSync(temp, { force: true });
   const fd = openSync(temp, 'wx');
   let size = 0;
   let page = '';
-  const append = (text: string) => {
-    size += Buffer.byteLength(text);
-    if (size > inputLimits.total) throw Error();
-    page += text;
-    if (page.length >= 256 * 1024) {
-      writeFileSync(fd, page);
-      page = '';
-    }
-  };
   try {
-    append('{"files":[');
-    for (const [i, entry] of files.entries()) {
-      if (i) append(',');
-      append(JSON.stringify(entry));
+    for (const part of stateChunks(files)) {
+      size += Buffer.byteLength(part);
+      if (size > inputLimits.total) throw Error();
+      page += part;
+      if (page.length >= 256 * 1024) {
+        writeFileSync(fd, page);
+        page = '';
+      }
     }
-    append(']}');
     if (page) writeFileSync(fd, page);
     fsyncSync(fd);
   } finally {
@@ -390,132 +403,104 @@ function writeState(key: string, files: [string, string][]) {
   renameSync(temp, join(outputRoot, 'candidate-state.json'));
 }
 
-// Read the state envelope incrementally. The host authenticates the complete
-// file digest, while this scanner avoids materializing the complete JSON text
-// before the guest can start its next operation.
-function readStateFile(path: string, expected: string): [string, string][] {
-  const fd = openSync(path, 'r');
+// Both pinned inputs have the same compact {"files":[[path,text],...]} wire.
+// Decode strings in bounded fragments. A quoted file can exceed the JS string
+// ceiling even when its decoded text is within the per-file limit.
+export function readStateFile(path: string, expected: string): [string, string][] {
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
-    const size = fstatSync(fd).size;
-    if (!Number.isSafeInteger(size) || size <= 0 || size > inputLimits.total) throw Error();
+    const stat = fstatSync(fd);
+    const size = stat.size;
+    if (!stat.isFile() || stat.nlink !== 1 || size <= 0 || size > inputLimits.total) throw Error();
     const digest = createHash('sha256');
-    const decoder = new TextDecoder('utf-8', { fatal: true });
-    const files: unknown[] = [];
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
     const chunk = Buffer.alloc(64 * 1024);
-    const prefix = Buffer.from('{"files":[');
     let offset = 0,
-      prefixOffset = 0,
-      mode: 'prefix' | 'entries' | 'tail' = 'prefix',
-      tailClosed = false,
-      started = false,
-      depth = 0,
-      quoted = false,
-      escaped = false,
-      parts: Buffer[] = [],
-      partBytes = 0;
-    const whitespace = (byte: number) => byte === 0x20 || byte === 0x09 || byte === 0x0a || byte === 0x0d;
-    const append = (view: Buffer, start: number, end: number) => {
-      if (end <= start) return;
-      const part = view.subarray(start, end);
-      partBytes += part.length;
-      if (partBytes > inputLimits.total) throw Error();
-      // The fixed read buffer is reused for every chunk.
-      parts.push(Buffer.from(part));
-    };
-    while (offset < size) {
+      page = '',
+      pos = 0;
+    function more() {
+      if (offset >= size) throw Error();
       const count = readSync(fd, chunk, 0, Math.min(chunk.length, size - offset), offset);
       if (count <= 0) throw Error();
+      offset += count;
       const view = chunk.subarray(0, count);
       digest.update(view);
-      let segment = started ? 0 : -1;
-      for (let i = 0; i < view.length; i++) {
-        const byte = view[i] ?? 0;
-        if (mode === 'prefix') {
-          if (byte !== prefix[prefixOffset]) throw Error();
-          prefixOffset++;
-          if (prefixOffset === prefix.length) mode = 'entries';
-          continue;
-        }
-        if (mode === 'tail') {
-          if (tailClosed) {
-            if (!whitespace(byte)) throw Error();
-          } else if (whitespace(byte)) continue;
-          else {
-            if (byte !== 0x7d) throw Error();
-            tailClosed = true;
+      page = page.slice(pos) + decoder.decode(view, { stream: offset < size });
+      pos = 0;
+    }
+    function take(token: string) {
+      while (page.length - pos < token.length) more();
+      if (!page.startsWith(token, pos)) throw Error();
+      pos += token.length;
+    }
+    function quoted(limit: number) {
+      take('"');
+      const parts: string[] = [];
+      const special = /["\\]/g;
+      let bytes = 0;
+      for (;;) {
+        // Leave a partial escape for the next page. UTF-8 continuation bytes
+        // are handled separately by the streaming TextDecoder.
+        special.lastIndex = pos;
+        let end = page.length;
+        let closed = false;
+        for (;;) {
+          const match = special.exec(page);
+          if (!match) break;
+          if (match[0] === '"') {
+            end = match.index;
+            closed = true;
+            break;
           }
-          continue;
-        }
-        if (!started) {
-          if (whitespace(byte) || byte === 0x2c) continue;
-          if (byte === 0x5d) {
-            mode = 'tail';
-            continue;
+          const next = match.index + (page[match.index + 1] === 'u' ? 6 : 2);
+          if (next > page.length) {
+            end = match.index;
+            break;
           }
-          if (byte !== 0x5b) throw Error();
-          started = true;
-          depth = 1;
-          quoted = false;
-          escaped = false;
-          parts = [];
-          partBytes = 0;
-          segment = i;
-          continue;
+          special.lastIndex = next;
         }
-        if (quoted) {
-          if (escaped) escaped = false;
-          else if (byte === 0x5c) escaped = true;
-          else if (byte === 0x22) quoted = false;
-        } else if (byte === 0x22) quoted = true;
-        else if (byte === 0x5b) depth++;
-        else if (byte === 0x5d) {
-          depth--;
-          if (depth === 0) {
-            append(view, segment, i + 1);
-            const value = JSON.parse(decoder.decode(Buffer.concat(parts))) as unknown;
-            if (!Array.isArray(value) || value.length !== 2) throw Error();
-            files.push(value);
-            started = false;
-            segment = -1;
-            parts = [];
-            partBytes = 0;
-          }
+        const part: string = JSON.parse('"' + page.slice(pos, end) + '"');
+        // The producer emits well-formed Unicode as UTF-8, never as two
+        // escaped half-surrogates. Reject malformed or binary text early.
+        bytes += Buffer.byteLength(part);
+        if (bytes > limit || !part.isWellFormed() || part.includes('\0')) throw Error();
+        parts.push(part);
+        pos = end;
+        if (closed) {
+          pos++;
+          return parts.join('');
         }
+        more();
       }
-      if (started && segment >= 0) append(view, segment, view.length);
-      offset += count;
     }
-    if (prefixOffset !== prefix.length || started || mode !== 'tail' || !tailClosed) throw Error();
-    if (digest.digest('hex') !== expected || files.length > inputLimits.count) throw Error();
-    for (const entry of files) {
-      if (
-        !Array.isArray(entry) ||
-        entry.length !== 2 ||
-        typeof entry[0] !== 'string' ||
-        typeof entry[1] !== 'string' ||
-        !entry[0].isWellFormed() ||
-        !entry[1].isWellFormed() ||
-        entry[1].includes('\0') ||
-        Buffer.byteLength(entry[1]) > inputLimits.file
-      )
-        throw Error();
+    const files: [string, string][] = [];
+    const seen = new Set<string>();
+    take('{"files":[');
+    for (;;) {
+      while (pos === page.length) more();
+      if (page[pos] === ']') break;
+      if (files.length >= inputLimits.count) throw Error();
+      if (files.length) take(',');
+      take('[');
+      const name = quoted(4096 * 4);
+      if (!name || name.length > 4096 || seen.has(name)) throw Error();
+      seen.add(name);
+      take(',');
+      files.push([name, quoted(inputLimits.file)]);
+      take(']');
     }
-    return files as [string, string][];
+    take(']}');
+    if (
+      pos !== page.length ||
+      offset !== size ||
+      fstatSync(fd).size !== size ||
+      digest.digest('hex') !== expected
+    )
+      throw Error();
+    return files;
   } finally {
     closeSync(fd);
   }
-}
-
-function candidateFiles(value: unknown): [string, string][] {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
-    Object.keys(value).length !== 1 ||
-    !Array.isArray((value as { files?: unknown }).files)
-  )
-    throw Error();
-  return (value as { files: [string, string][] }).files;
 }
 
 async function stdio(root: string, server: string, config: { schema: unknown; tool: string; args: unknown }) {
@@ -970,9 +955,7 @@ async function execute() {
   } else if (!files && plan.snapshot) {
     if (plan.snapshot.file !== 'candidate.json' || !/^[a-f0-9]{64}$/.test(plan.snapshot.digest))
       throw Error();
-    const source = readFileSync(join(workRoot, 'candidate.json'));
-    if (createHash('sha256').update(source).digest('hex') !== plan.snapshot.digest) throw Error();
-    files = candidateFiles(JSON.parse(source.toString('utf8')));
+    files = readStateFile(join(workRoot, 'candidate.json'), plan.snapshot.digest);
   }
   if (
     !Array.isArray(files) ||
