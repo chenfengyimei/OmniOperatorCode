@@ -131,6 +131,42 @@ test('public entry points work with relative imports, aliases and dynamic import
   expect(result.stdout).toContain('Architecture OK');
 });
 
+test('root audit and research directories are ignored without hiding production directories', async () => {
+  const result = await check({
+    'temp/local-audit.mjs': 'export const sample = 1;',
+    'docs/research/old-note.ts': 'export const note = 1;',
+    'xuexi/reference/index.ts': 'export const sample = 1;',
+    'misc/temp/production.ts': 'export const production = 1;',
+    'misc/xuexi/production.ts': 'export const production = 1;',
+    'misc/research/production.ts': 'export const production = 1;',
+  });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('[unclassified] misc/temp/production.ts');
+  expect(result.stderr).toContain('[unclassified] misc/xuexi/production.ts');
+  expect(result.stderr).toContain('[unclassified] misc/research/production.ts');
+  expect(result.stderr).not.toContain('[unclassified] temp/local-audit.mjs');
+  expect(result.stderr).not.toContain('[unclassified] docs/research/old-note.ts');
+  expect(result.stderr).not.toContain('[unclassified] xuexi/reference/index.ts');
+});
+
+test('imports into root audit and research directories remain reference-only', async () => {
+  const result = await check({
+    'kernel/core/src/index.ts': [
+      "import '../../../temp/local-audit.js';",
+      "import '../../../docs/research/old-note.js';",
+      "import '../../../xuexi/reference/index.js';",
+    ].join('\n'),
+    'kernel/core/src/private.ts': 'export const value = 1;',
+    'temp/local-audit.ts': 'export const sample = 1;',
+    'docs/research/old-note.ts': 'export const note = 1;',
+    'xuexi/reference/index.ts': 'export const reference = 1;',
+  });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('[reference-only] kernel/core/src/index.ts:1 -> temp/local-audit.ts');
+  expect(result.stderr).toContain('[reference-only] kernel/core/src/index.ts:2 -> docs/research/old-note.ts');
+  expect(result.stderr).toContain('[reference-only] kernel/core/src/index.ts:3 -> xuexi/reference/index.ts');
+});
+
 test('source violations are found even through type references, aliases and re-exports', async () => {
   const result = await check({
     'kernel/core/src/index.ts': [

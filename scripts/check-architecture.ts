@@ -115,12 +115,19 @@ type Manifest = { name: string } & Partial<Record<(typeof sections)[number], Rec
 const manifests = new Map<Layer, Manifest>();
 const packages = new Map<string, Layer>();
 const ignored = new Set(['.git', 'node_modules', 'dist', 'coverage', '.pnpm-store', '.vitest']);
+// These are repository-local reference or audit areas. Only the exact root paths
+// are excluded. A production component may still contain a directory named
+// `temp`, `xuexi`, or `research` and must remain part of the architecture scan.
+const ignoredRootDirectories = new Set(['xuexi', 'temp', 'docs/research']);
+const isIgnoredRootDirectory = (file: string) => ignoredRootDirectories.has(local(file));
+const isReferenceOnlyPath = (file: string) =>
+  ['xuexi/', 'temp/', 'docs/research/'].some((prefix) => local(file).startsWith(prefix));
 function collect(dir: string) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (dir === root && entry.isDirectory() && entry.name === 'xuexi') continue;
     const file = resolve(dir, entry.name);
     if (ignored.has(entry.name) || ['scripts', 'vitest.config.ts', 'package.json'].includes(local(file)))
       continue;
+    if (entry.isDirectory() && isIgnoredRootDirectory(file)) continue;
     if (entry.isSymbolicLink()) {
       failures.add(`[symlink] ${local(file)}`);
     } else if (entry.isDirectory()) {
@@ -294,7 +301,7 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       return;
     }
     const target = realpathSync(resolved.resolvedFileName);
-    if (local(target).startsWith('xuexi/')) {
+    if (isReferenceOnlyPath(target)) {
       failures.add(`[reference-only] ${location} -> ${local(target)}`);
       return;
     }
