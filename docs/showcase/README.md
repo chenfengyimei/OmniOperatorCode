@@ -1,82 +1,71 @@
-# 从空目录到订单平台
+# 在 OmniOperatorCode 里跟进一次代码修改
 
-[返回项目首页](../../README.md) · [查看当前截图目录](images/latest/)
+[返回项目首页](../../README.md) · [English](../../README.en.md) · [工作台用户指南](../wiki/User-Guide.md)
 
-这次展示使用一个比单文件示例更接近真实开发的多模块项目。目标是从空目录建立一个订单平台，前端页面、后端接口和可视化图表分别交给三个 Worker。第一批创建项目骨架并保存，第二批复用原来的 Worker，把三个模块一起更新到本月订单数据。
+这组截图展示了如何从主会话找到具体的代码改动，给不同文件留意见，再确认原来的 Worker 接着完成了修改。示例中的 `code-search` 是临时目录，里面只有两个待修改的 JavaScript 文件。所有画面都由 Chromium 直接截取正在运行的 OmniOperatorCode 工作台。
 
-## 实际运行范围
+**演示范围**　任务消息通过工作台输入框发送。网关、会话、派工记录、批注和临时目录中的文件保存使用项目本身的实现。模型回复和补丁由本地测试脚本预设，隔离执行器由测试程序代替，图中「项目检查已通过」来自模拟回执。截图脚本还会独立核对文件内容和示例函数的行为。本次演示未连接付费模型、真实隔离环境或第三方账号。
 
-本轮由 `scripts/web-modules.test.mjs` 在真实 Chromium、产品网关、项目存储和工作台协议上运行。模型是本地回环 SSE，执行器是测试装配的隔离替身，项目目录是临时目录。它验证了消息提交恢复、三模块派工、Worker 复用、批次续接、代码写回、项目检查、浏览器预览和 Main 追问。它不代表付费供应商、真实第三方账号或三平台发行包验收。
+## 1. 从主会话看任务分工
+
+> 修复代码搜索。跨模块修改 filter.js 和 highlight.js，忽略大小写和首尾空格，空查询不返回结果。高亮全部匹配，保留原文。
+
+在 Super 会话里展开派工记录，可以看到 Main 把筛选和高亮分别交给了谁。点「并排查看」，两个 Worker 的代码差异会同时出现在主会话旁。主会话下方显示本轮共修改 2 个文件，新增 8 行、删除 2 行。
+
+![深色工作台里的 Main 调度记录和两个 Worker 的代码差异](images/latest/super-worker-split.png)
+
+## 2. 查看 Worker 为什么这样改
+
+打开 `filter.js` 对应的 Worker。顶部是 Main 发来的要求，下面是这个 Worker 的读取、编辑和子代理报告。展开「编辑文件」能看到空查询的处理逻辑。要继续讨论这个实现，可以直接在右下方给 Worker 发消息。
+
+![筛选 Worker 展开的编辑记录和子代理对空查询的说明](images/latest/worker-tool-trace.png)
+
+## 3. 在两处代码上留下反馈
+
+在主会话回复下方点「查看变更」，开启「批量反馈」。这里分别选中两个文件修改后的第 4 行，要求支持区分大小写，并让高亮和筛选遵循同一选项。
+
+![跨文件查看增删内容，在高亮函数的第 4 行添加第二条批注](images/latest/code-review-feedback.png)
+
+点「加入消息」，展开输入框上方的「2 条代码反馈」。发送前可以修改文字、移除某条批注或补充总体要求。每条意见都保留了目标文件、行号和 Worker ID。
+
+![主会话输入区汇集两条批注，右侧保留对应的代码差异](images/latest/feedback-compose.png)
+
+## 4. 核对续改结果
+
+两名 Worker 沿用第一轮的 ID。修改后，两个函数都接受可选参数 `matchCase`。原来的调用方式继续忽略大小写，传入 `true` 才会开启区分大小写。
+
+| 搜索 `main` 时的选项 | 路径 `src/Main/main.js` 的高亮结果 |
+| --- | --- |
+| 默认 | `src/[Main]/[main].js` |
+| `matchCase = true` | `src/Main/[main].js` |
+
+![同一主会话里的两条反馈、原 Worker 的回报和第二轮 matchCase 差异](images/latest/review-result.png)
+
+这次演示还模拟了一次连接中断。网关已受理批注，但浏览器没收到确认。工作台用原请求编号找回任务，整个过程中只提交了一次反馈。两条意见都出现在同一个后续回合里。
+
+## 5. 从外部反馈进入会话
+
+下面是另一个独立的本地场景。打开「外部委托事件 → 信息源」可以查看网站留言板、日报任务和订阅会话。
+
+![外部委托事件中显示社区日报、产品留言板和订阅关系](images/latest/external-event-sources.png)
+
+切到「接收记录」，可以看到网站留言进入日报 Worker，随后日报送达 Super。触发时无人订阅的留言仍保留在列表中。点接收会话可以继续追问。接入自己的仓库或网站时，请参阅[外部渠道指南](../wiki/Webhooks.md)。
+
+![接收记录展示日报、网站留言以及每条事件的接收会话](images/latest/external-event-inbox.png)
+
+## 复现截图
+
+按[源码安装指南](../wiki/Getting-Started.md)安装依赖，在仓库根目录运行以下命令。首次使用 Playwright 时如缺少浏览器，先运行 `pnpm exec playwright-core install chromium`。
 
 ```sh
 pnpm run web:build
-OMNI_WEB_SCREENSHOTS="/tmp/omni-large-demo-shots" \
-  node --experimental-test-module-mocks scripts/web-modules.test.mjs
+shots=$(mktemp -d)
+export OMNI_WEB_SCREENSHOTS="$shots"
+node --experimental-test-module-mocks scripts/web-showcase.test.mjs
+node scripts/web-external-ui.test.mjs
+printf 'Screenshots in %s\n' "$shots"
 ```
 
-测试输出的工作台截图已经复制到 [`images/latest`](images/latest/)。订单运营控制中心是基于这次多模块结果制作的自包含产品演示页面，截图由 `scripts/showcase-screenshots.mjs` 通过 Chromium 实际打开生成。它是 README 的产品形态展示，不是一次真实供应商会话自动生成的业务页面。外部委托事件截图由 `scripts/web-external-ui.test.mjs` 生成。
-
-## 1. Main 识别跨模块目标
-
-用户消息要求同时修改三个模块，且明确了接口关系、初始数据、后续更新和验证要求。Main 没有把任务压成一个文件，而是建立三个可复用的 Worker 会话。
-
-> 从空目录开发一个订单平台。前端显示订单总数，后端提供 `GET /orders`，可视化模块用柱状图展示数量。先展示本周 12 单，再跨模块更新为本月 76 单，保留测试并核对接口、页面和图表一致。
-
-## 2. 派工和批次续接
-
-派工记录保留了 `frontend`、`backend` 和 `visualization` 三个 Worker。一个 Worker 报告后，其他模块可以继续执行，主会话会标出已经回报和转入下一批的模块。
-
-![Main 派遣前端、后端和可视化 Worker，并显示批次续接](images/latest/worker-handoff.png)
-
-## 3. 三个模块写回并汇总
-
-第一批创建前端页面、主题样式、后端接口和图表脚本。项目检查通过后，Main 在同一会话中列出四个已保存文件和三个 Worker 的回报。后续追问可以继续查询原 Worker 的工具记录，不会丢失开发上下文。
-
-![Main 汇总三个 Worker、四个保存文件和项目检查结果](images/latest/project-summary.png)
-
-## 4. 复用 Worker 查询历史
-
-用户追问前端 Worker 的工具调用数量和检查状态。Main 查询已经保存的执行记录，返回 262 个工具调用、退出码 0，并说明图表模块已经接续到第二批。这一步展示了 Main 与 Worker 的职责分离，以及跨批次记录可恢复。
-
-![主会话追问 Worker，并返回完整工具记录和批次状态](images/latest/worker-history.png)
-
-## 5. 查看生成结果
-
-测试场景先生成订单接口、前端页面和图表脚本，再把前端、后端和图表一起更新到本月 76 单。最终结果进入一个完整的订单运营控制中心。页面使用演示数据，目的是展示 Agent 完成多模块项目后可以交付的产品形态。
-
-![订单运营控制中心总览，包含 KPI、订单趋势、渠道分布、AI 洞察、实时协作流和重点订单](images/latest/commerce-overview.png)
-
-点击页面中的「查看 Agent 工作流」可以打开交付编排视图。它展示 Main 的执行链路、三个 Worker 的状态、工具调用数量和写回交付回执。
-
-![订单平台的跨模块交付编排视图，展示 Main、三个 Worker、检查结果和写回回执](images/latest/commerce-orchestration.png)
-
-最终模块结果如下。
-
-| 模块 | 负责内容 | 最终结果 |
-| --- | --- | --- |
-| `frontend` | 页面、样式、运营卡片和浏览器预览 | 生成完整订单运营控制台 |
-| `backend` | `GET /orders` JSON 接口 | 返回 `{ count: 76 }` |
-| `visualization` | 趋势图、渠道图和数量标签 | 图表与 76 单接口数据一致 |
-
-可以直接打开 [订单运营控制中心](commerce-control-center.html) 查看交互页面。页面不依赖网络和模型密钥，左侧「总览」与「Agent 协作」可以切换。
-
-## 6. 外部委托事件
-
-同一工作台还可以查看外部信息源和接收记录。下面的图片来自当前外部事件浏览器回归，展示来源分类、订阅关系、历史记录和投递状态。真实 GitHub、Gitee、飞书和 QQ 回调需要用户配置凭证后单独验收。
-
-![外部委托事件的信息源与社区事件记录](images/latest/external-events.png)
-
-![外部委托事件收件箱显示来源、内容和投递状态](images/latest/event-inbox.png)
-
-## 截图复现
-
-```sh
-OMNI_WEB_SCREENSHOTS="/tmp/omni-large-demo-shots" \
-  node --experimental-test-module-mocks scripts/web-modules.test.mjs
-OMNI_WEB_SCREENSHOTS="/tmp/omni-large-external-shots" \
-  node scripts/web-external-ui.test.mjs
-OMNI_SHOWCASE_SCREENSHOTS="/tmp/omni-commerce-shots" \
-  node scripts/showcase-screenshots.mjs
-```
-
-两套脚本使用临时项目和本地回环模型，不读取用户项目，不提交远端，也不会把测试凭证写入仓库。
+- [代码协作脚本](../../scripts/web-showcase.test.mjs)生成前五张图，核对两轮文件内容、两名 Worker 的身份和断线后的反馈请求次数。它使用 Node.js 单独验证预设示例函数对空查询、首尾空格、大小写、重复匹配和字面量点号的处理。
+- [外部事件脚本](../../scripts/web-external-ui.test.mjs)生成信息源和接收记录等截图。这里选用 `events-sources.png` 和 `events-inbox.png`，分别存为 `external-event-sources.png` 和 `external-event-inbox.png`。
+- 每次运行都会创建独立的临时项目和用户档案，时间、会话 ID 和部分回报的先后顺序会变化。命令只向指定目录输出截图，不会覆盖本页图片。

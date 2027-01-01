@@ -15,56 +15,43 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-it-does">What it does</a> ·
   <a href="#three-working-modes">Working modes</a> ·
+  <a href="#external-events">External events</a> ·
   <a href="docs/wiki/Home.md">User guide</a>
 </p>
 
-**OmniOperatorCode turns one Super Agent into a workbench that can complete real software tasks on your computer.** Describe the goal and Main understands it, plans the work, assigns Workers, coordinates modules, runs checks and summarizes the result. A Worker is a reusable development conversation that can read and search code, edit multiple files, create directories, run terminal commands, execute tests and iterate within its authorized scope. A Worker can also call a temporary Subagent for exploration or analysis.
+**OmniOperatorCode is a general-purpose coding agent.** Open a local project and describe a goal. Start a project in an empty folder, investigate a bug, refactor across modules or review a pull request. The desktop app and the web client share the same workbench.
 
-The workbench runs on the user's machine. The Web workbench and desktop App share the same UI, sessions, permissions, tool traces and workspace state. You can see how Main schedules work, what each Worker did, which files changed, whether checks passed and whether the result was written back to the project.
+In the default **Super** mode, you talk to **Main**. Main assigns tasks, coordinates interfaces and summarizes results. Each **Worker** is a reusable coding session that can search source code, edit multiple files, run commands and test changes within its permissions. Open the Workers side by side to compare their tool calls and patches.
 
-![The current workbench shows Main summarizing frontend, backend and visualization Workers](docs/showcase/images/latest/project-summary.png)
+![OmniOperatorCode in dark mode with Main in the center and two Workers showing their search and highlighting patches on the right](docs/showcase/images/latest/super-worker-split.png)
 
-*The screenshots below come from a repeatable browser demonstration of the current workbench. They use a local loopback model, a synthetic executor and disposable projects. They show the real UI and state transitions, but do not represent a live third-party callback or release-signing status.*
+*These screenshots show the running OmniOperatorCode workbench. The local script supplies model replies and patches, and simulates sandbox execution. The workbench saved both rounds to a temporary project. [See the walkthrough and screenshot sources](docs/showcase/README.md).*
 
 ## What it does
 
-### Give one Super Agent a complete project
+### Coordinate multiple modules in one conversation
 
-Describe a large goal that spans frontend, backend, data, tests and visualization. Main assigns complete module tasks to multiple Workers instead of reducing a module to a single file. Main coordinates interface dependencies, forwards decisions, handles conflicts and summarizes the finished work.
+Suppose code search finds the right files but highlights only the first match in each path. Give Super the requirements for both modules in one message.
 
-### Keep the work visible
+> Fix code search in filter.js and highlight.js. Ignore case and surrounding whitespace. Return no results for an empty query. Highlight every match and preserve the original text.
 
-The Main tool chain shows only Main's dispatch, coordination and summary. A Worker conversation shows its own reads, searches, edits, terminal commands, tests, Subagents and replies. Tool calls can be expanded. Replies support Markdown, file links, web links and images. The change view reports files, added lines, deleted lines and per-file diffs.
+In the screenshot above, Main assigned file filtering to one Worker and highlighting to another. Searching for `main` in `src/Main/main.js` now shows both matches as `src/[Main]/[main].js`. The reply lists the changed files, added and removed lines, and check status.
 
-### Continue long-running work
+### Inspect a tool call and the code it changed
 
-Tasks, messages, Worker assignments, tool calls, checks and delivery records are saved. If the provider disconnects, a Worker pauses, the computer restarts or a module fails, the original record provides a continuation point. Completed modules can be written first while failed modules remain resumable. An uncertain write keeps its evidence and waits for verification instead of being replayed blindly.
+Main shows assignments, queries and reports. Open a Worker to see the instructions it received, the files it read, the patch it proposed and findings from a temporary **Subagent**. Here the Subagent explains why an empty query matches every path. Expanding the edit shows the fix.
 
-### Connect the project to the outside world
+![A Worker session showing the filter.js tools, patch and Subagent finding](docs/showcase/images/latest/worker-tool-trace.png)
 
-GitHub Issues, Pull Requests, Gitee, Feishu, QQ, a user website and custom Webhooks can enter as external events. Multiple Super or Worker conversations can subscribe to the same source. Events remain in history even when nobody was subscribed at the moment they arrived.
+### Send inline feedback to the original Workers
 
-## Latest workbench screenshots
+Open the changes below a reply, enable batch feedback, select lines across multiple files and attach the comments to one message. Each comment includes the file, line and responsible Worker, so you can skip copying the code into chat.
 
-<p align="center">
-  <img src="docs/showcase/images/latest/project-summary.png" alt="Super conversation with three module Workers and saved files" width="48%">
-  <img src="docs/showcase/images/latest/worker-handoff.png" alt="Main dispatching frontend, backend and visualization Workers across batches" width="48%">
-</p>
-<p align="center">
-  <img src="docs/showcase/images/latest/worker-history.png" alt="Main querying a Worker's complete execution history" width="48%">
-  <img src="docs/showcase/images/latest/commerce-overview.png" alt="Order operations center with KPIs, trends, channels and live collaboration" width="48%">
-</p>
-<p align="center">
-  <img src="docs/showcase/images/latest/commerce-orchestration.png" alt="Order platform showing Main, three Workers and a verified delivery receipt" width="48%">
-  <img src="docs/showcase/images/latest/external-events.png" alt="External event sources and community event history" width="48%">
-</p>
-<p align="center">
-  <img src="docs/showcase/images/latest/event-inbox.png" alt="External event inbox with source, content and delivery state" width="48%">
-</p>
+![Super conversation alongside the two file diffs and the batch review editor](docs/showcase/images/latest/code-review-feedback.png)
 
-These views show parallel module work, Worker reuse, Main follow-up queries, a complete operations console and external event management. See the [complete order-platform walkthrough](docs/showcase/README.md) for the full flow from an empty directory to a rich product result.
+In the second round, both functions gain an optional `matchCase` argument. Existing calls keep their default behavior. With case sensitivity enabled, the same search highlights just the lowercase match in `src/Main/[main].js`. Both Worker IDs stay the same across rounds.
 
-Note: `project-summary`, `worker-handoff`, `worker-history`, `external-events` and `event-inbox` are real workbench UI screenshots from browser regressions. `commerce-overview` and `commerce-orchestration` come from the repository's [OmniCommerce showcase page](docs/showcase/commerce-control-center.html). They use demonstration data to show the product shape that can follow a multi-module build. They are not an external project and are not presented as a model-generated result from a live provider session.
+[See both comments in one message](docs/showcase/images/latest/feedback-compose.png) · [Inspect the second patch from the same Workers](docs/showcase/images/latest/review-result.png)
 
 ## Three working modes
 
@@ -76,34 +63,15 @@ Note: `project-summary`, `worker-handoff`, `worker-history`, `external-events` a
 
 New conversations default to Super. You can continue talking to Main while it schedules work. Messages sent to Work or Worker conversations enter a queue by default, with an option to steer the current task. Complex follow-up work can reuse the Worker that already understands the module.
 
-## How a task is completed
+## Try it in your project
 
-1. Choose a project and create a Super conversation
-2. Describe the goal, scope and acceptance criteria in natural language
-3. Main identifies modules and assigns one or more Workers
-4. Workers inspect the project, edit files, run commands and test
-5. Main coordinates follow-up work and summarizes the Worker reports
-6. Inspect tool details, change counts and per-file diffs
-7. After checks pass, the result is written to the current project
-8. Ask a follow-up question, adjust direction or reuse the original Worker
-
-You only need to intervene for authorization, direction, conflicts or a decision that truly requires your input. Routine reads, checks, retries, records and summaries stay inside the system.
-
-## A larger project example
-
-The repository includes an order-platform demonstration that starts from an empty directory.
-
-> Build an order platform from an empty directory. The frontend shows the order total, the backend exposes `GET /orders` and the visualization module renders a bar chart. Start with 12 orders for this week, then update every module to 76 orders for this month while retaining tests and checking that the API, page and chart agree.
-
-Main assigns the frontend page, backend API and visualization chart to three complete Workers. The first batch creates and checks the project skeleton. The second batch reuses the same Workers, updates all three modules to 76 and produces an operations console with KPIs, trends, channels, collaboration activity and Agent orchestration. The final conversation summarizes saved files, Worker reports, test status and the follow-up query.
-
-| Module | Responsibility | Final result |
-| --- | --- | --- |
-| `frontend` | Page, style, operations cards and browser preview | Produces a complete order operations console |
-| `backend` | `GET /orders` JSON endpoint | Returns `{ count: 76 }` |
-| `visualization` | Trend, channel and count visualizations | Matches the 76-order API result |
-
-Read the [complete order-platform dispatch, continuation and report](docs/showcase/README.md), or open the [order operations center demo](docs/showcase/commerce-control-center.html).
+| Goal | Example prompt for Super |
+| --- | --- |
+| Start from an empty directory | Build a local code search tool with a file index, a query API and a search UI. Agree on the response format, test empty folders and Unicode paths, then tell me how to start it. |
+| Investigate a regression | Reproduce stale results after switching branches. Find the cache invalidation bug, fix it and run the relevant tests. Tell me which tests went from failing to passing. |
+| Refactor across modules | Extract the search logic into a library shared by the CLI and the web app. Preserve the existing arguments and list affected callers. |
+| Adjust a task in progress | Keep the API stable. Ask the original indexing Worker to implement incremental updates while the other Workers continue. |
+| Check progress | Which Workers have reported back? Which checks are still pending? Highlight decisions you need from me. |
 
 ## Quick start
 
@@ -119,9 +87,9 @@ Download the appropriate package from [GitHub Releases v1.0.2](https://github.co
 
 The Windows installer provides a standard wizard, a custom location, Start Menu and desktop shortcuts. Drag the macOS App to Applications and launch it from Launchpad, Spotlight or Finder. Linux uses the AppImage. The first launch creates a persistent default workspace without asking for a folder or opening a terminal window.
 
-Windows uses the bundled runtime and system PowerShell by default. Standard JavaScript and TypeScript tasks do not require WSL2. WSL2, Bash or another terminal can be enabled from Settings when needed. The desktop App runs the local gateway as a child process, so users do not need to manage a visible terminal.
+Windows uses the bundled runtime and system PowerShell by default. Standard JavaScript and TypeScript tasks do not require WSL2. For Linux commands, select a paired **WSL2 · Bash** environment in Settings. The desktop App runs the local gateway as a child process, so users do not need to manage a visible terminal.
 
-The public artifacts use a local candidate build and manifest signature. Apple notarization, Windows Authenticode and a distribution-grade Linux signature still need to be completed on their respective platforms. This does not change the installation flow.
+The v1.0.2 manifest uses a local candidate signature. Apple notarization, Windows Authenticode and distribution-grade Linux signatures are still pending. Your operating system may warn that it cannot verify the publisher.
 
 ### Run from source
 
@@ -139,31 +107,34 @@ You can also clone from [Gitee](https://gitee.com/chenfengloveyuri/OmniOperatorC
 
 ### First task
 
-1. Open the workbench and confirm the project and model connection
-2. Create a conversation. Super is the default mode
-3. Send “Build a self-contained personal homepage titled Spring Bookshelf with three book recommendations”
-4. Review the file scope in the permission card and choose **Allow and save**
-5. Open the Worker conversation, tool details and change view
+1. Use the default workspace or open a project and confirm its directory.
+2. Choose **Connect model** in the composer. Select a provider and enter the model details. Start any local model service first. Remote providers may charge for usage.
+3. Start a Super conversation. In an existing project, specify an entry file, such as “Inspect src/main.js in read-only mode and tell me where to start debugging.” In an empty folder, try “Create a self-contained code search page that filters filenames and highlights each match.”
+4. With approval prompts enabled, review the files in scope. Approve a read-only request once or choose **Allow and save** for edits.
+5. Check the results and save status in the reply. Send follow-up questions in the same conversation.
 
-If a development environment is not ready, use Chat to discuss the design first. Coding tasks need a qualified isolation environment before writing files.
+Project writes require an available isolation environment. While it is being set up, use Chat to discuss the design or check the [first launch guide](docs/wiki/Getting-Started.md).
 
 ## Workbench interaction
 
-### Session list
+### Manage sessions and long tasks
 
-The left side shows projects and sessions. A Super conversation can expand to show its Workers, while each Worker remains an independent conversation. Sessions support new, pin, rename, copy Session ID, fork, archive, restore, reorder and merge for Super conversations. Dragging the list changes presentation order only and does not change scheduling relationships.
+Expand a Super session in the sidebar to find its Workers. Dragging sessions rearranges the list without changing assignments. You can merge two Super conversations into a new chronological thread. Archiving a Super session leaves its Workers available in the ungrouped section unless you moved them elsewhere.
 
-### Main and Worker conversations
+Open **Workbench** for project progress, assignments and decisions that need your attention. The workbench remembers saved tabs and panes by project. If one module fails, you can retain completed work and resume the affected module. When a write has an uncertain outcome, the workbench checks the original record to avoid duplicate edits.
 
-The Main tool chain shows Main's dispatch, queries, assignments and summaries. A Worker conversation shows its own file operations, terminal commands, tests, Subagents and replies. Main can keep talking with the user and send additional direction to a Worker that is still working.
+### Run commands and tests
 
-### Changes and feedback
+Send these commands from Super or Work. Expand the terminal step in a Worker conversation to inspect the command and its exit code.
 
-Each completed message reports files changed, added lines and deleted lines. Open the change view to inspect per-file diffs, add batch code feedback and send the next iteration to a Worker. Every write passes permission, scope, version, checks and a delivery receipt.
+| Input | Purpose |
+| --- | --- |
+| `/tools` | List the tools and versions available to the project |
+| `/run node --version` | Check the Node.js version in the execution environment |
+| `/run node --test` | Run Node.js tests and check how many tests were discovered |
+| `/test` | Run the configured project checks |
 
-### Workbench overview
-
-The workbench brings together project overview, parallel tasks, activity, Worker roles, workflow and results. It helps you see what is complete, what is running and when your decision is needed.
+Commands run in a temporary copy. To keep an edit, describe the change to a Worker. The workbench saves it to the project after approval and successful checks. See the [tools and terminal guide](docs/specifications/AGENT_TOOLS.md).
 
 ## Models, context and budget
 
@@ -184,13 +155,17 @@ External events are the unified entry point for information arriving from outsid
 | Websites and custom Webhooks | Feedback, business notifications, custom JSON or text events |
 | Agent reports | A scheduled Worker queries information and sends the result back as an event |
 
-Each source can have multiple subscribed conversations. The event view shows the source, trigger time, complete content, processing state and delivery targets. Super and Workers can read event history, create or edit sources, pause subscriptions and schedule follow-up work.
+Ask Super `/events List recent external events and their subscribers` or open the external event inbox. In the example below, a Worker receives feedback about a page that did not refresh after login. Its daily report goes to the subscribed Super session. Select a session to continue the investigation.
 
-See the [external channels guide](docs/wiki/Webhooks.md).
+![External event inbox showing website feedback, a Worker report and the delivery status for each session](docs/showcase/images/latest/external-event-inbox.png)
+
+Several sessions can subscribe to the same source. Events remain searchable even when there are no subscribers. New subscriptions receive future events. Live platforms require callback and signing configuration. For a pull request you can request a review, run isolated checks or ask for a merge recommendation. Receiving an event never merges the PR automatically.
+
+[View sources and subscriptions](docs/showcase/images/latest/external-event-sources.png) · [External channels guide](docs/wiki/Webhooks.md)
 
 ## Plugins and extensions
 
-Models, tools, external channels, desktop capabilities and plugins enter through shared extension interfaces. Users can install controlled plugins or ask an Agent to create one. Plugins declare manifests, permissions, versions and signatures. The host scans before installation and can pause, revoke, roll back or uninstall an extension.
+Use the SDK to connect models, tools and external channels. A Worker can help write a plugin and its permission manifest. The repository provides a local plugin catalog, signature verification and installation checks. The public marketplace is not available yet.
 
 - [Extensions and plugin market](docs/wiki/Extensions.md)
 - [SDK Guide](docs/wiki/SDK.md)
@@ -203,7 +178,7 @@ Models, tools, external channels, desktop capabilities and plugins enter through
 - Full permission still respects project trust, paths, isolation and protocol gates
 - File conflicts, permission changes, failed checks and uncertain writes pause saving and preserve evidence
 - Git commits, remote pushes and publication do not happen without an explicit authorized flow
-- Keys and private project contents are not written into the README, screenshots or test records
+- Remove secrets, private paths and project data before sharing screenshots, logs and test records
 
 ## Help and deeper use
 
