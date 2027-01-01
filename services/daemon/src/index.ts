@@ -201,7 +201,7 @@ function launch(root: string, project: ProductProject, onExit: () => void, secre
 }
 
 export function supportedNode(version: string) {
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(version);
   if (!match) return false;
   const major = Number(match[1]),
     minor = Number(match[2]);

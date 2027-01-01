@@ -4,7 +4,7 @@
  * must not reject a valid development/runtime patch after the engine minimum.
  */
 export function supportedNode(version: string) {
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(version);
   if (!match) return false;
   const major = Number(match[1]);
   const minor = Number(match[2]);
