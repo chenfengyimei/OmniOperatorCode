@@ -2027,3 +2027,11 @@ Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 Power
 - **实现**　来源状态投影前重新读取 Vault 槽位。有效凭据才标记 `secretConfigured` 并允许监听器启动。槽位缺失或凭据被删除、损坏、不可读时返回 `SECRET_UNAVAILABLE`，不创建监听器。已有槽位但监听尚未建立时保留 `LISTENER_UNAVAILABLE`，没有槽位时保留 `SECRET_REQUIRED`。读取中止或超时返回 `TIMEOUT`，不会伪装成成功回调或触发重试。
 - **回归**　产品宿主重建后运行 `node --test scripts/web-external.test.mjs`，42 项通过。覆盖签名渠道、HTTPS 拉取、PR 审查、无订阅历史、分页、重启、暂停、删除来源和删除凭据后重启。`pnpm exec biome format .` 与 `git diff --check` 通过。
 - **未测范围**　没有真实 GitHub、Gitee、飞书、QQ 账号或公网回调，没有把回环渠道结果标成实网证据。凭据轮换、远端 API 限流与跨平台网络栈留待 BCL-03 的平台专项。真实渠道缺少凭据时，界面会显示结构化未配置状态，仍可继续使用本地 Super、Worker 和插件能力。
+
+## O10-CC 只读 Registry 同步与安装扫描
+
+2027-01-01，在当前 `optimize` 工作树上，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。纯逻辑实现位于 `extensions/market-core/src/registry.ts`，没有使用网络、文件系统、真实密钥或第三方制品。
+
+- **实现**　Registry 使用 `registry/1.0.0` 快照。同步校验市场记录、清单绑定、发布状态、快照摘要、代次、有效期、签名信任、密钥轮换和撤销历史。制品分块必须从索引 0 连续排列，大小之和必须等于声明的制品大小。已应用代次拒绝回滚，同代不同内容返回冲突。`preinstall` 在当前快照中再次核对有效期、发布状态、签名密钥，调用制品完整性回调和安装前扫描器后才返回安装检查结果。
+- **回归**　`pnpm run check:marketplace`、`pnpm run check:arch` 和 `pnpm exec vitest run tests/engineering/marketplace.test.ts tests/engineering/marketplace-sdk.test.ts tests/engineering/marketplace-registry.test.ts` 通过。市场与 Registry 共 38 项通过，覆盖 detached snapshot、同代幂等、回滚、过期、冲突、分块顺序和总量、密钥轮换、撤销以及扫描失败路径。
+- **未测范围**　没有公共 Registry、CDN、远程审核、真实发布者密钥、真实制品下载或三平台第三方插件安装。平台适配器必须把下载字节按分块摘要校验后再返回 `artifact` 成功，不能仅信任远程声明。Registry 不会替代项目授权、隔离或扩展宿主注册门禁。

@@ -367,3 +367,4 @@ export function isTerminal(state: Release['state']) {
 
 export { signingPayload } from '@omnioperator/ex-market-contracts';
 export type { SignedReleasePayload } from '@omnioperator/ex-market-contracts';
+export * from './registry.js';
