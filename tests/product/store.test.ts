@@ -19,6 +19,118 @@ test('streaming journal seals preserve the canonical JSON representation', () =>
   expect(digest(row)).toBe(createHash('sha256').update(expected).digest('hex'));
 });
 
+test('long strings retain canonical escapes and surrogate boundaries in journal and checkpoint hashes', () => {
+  for (const marker of ['🌾', '\ud800🌾', '\n\\\u0001"']) {
+    const value = 'x'.repeat(65535) + marker + '测试'.repeat(71000);
+    expect(digest({ value })).toBe(createHash('sha256').update(JSON.stringify({ value })).digest('hex'));
+  }
+});
+
+test('pages split inside a single file by encoded bytes, retain checkpoint identity and reject a lost page', () =>
+  withTempDirectory((dir) => {
+    const path = join(dir, 'chunks.sqlite');
+    const text = 'x'.repeat(65535) + '🌳' + '\u0001"\\\r\n中文'.repeat(120000);
+    const row = {
+      files: [
+        ['empty.js', ''],
+        ['src/字段.js', text],
+        ['tail.js', '尾'],
+      ],
+    };
+    const pages = 'candidate-pages:run';
+    const db = openJournal(path, 'test');
+    let seal: string;
+    try {
+      db.atomic(() => db.put('candidate', 'run', row));
+      const stored = db.list<unknown[]>(pages);
+      expect(stored.length).toBeGreaterThan(2);
+      for (const page of stored) {
+        expect(page.length).toBeLessThanOrEqual(256);
+        expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(1024 * 1024);
+      }
+      expect(() =>
+        db.atomic(() => {
+          db.put('candidate', 'run', { files: [['replace.js', text], ['invalid']] });
+        }),
+      ).toThrow('DENIED');
+      expect(db.need('candidate', 'run')).toEqual(row);
+      seal = db.checkpoint().digest;
+    } finally {
+      db.close();
+    }
+    const stored = new DatabaseSync(path, { readOnly: true });
+    try {
+      const old = createHash('sha256');
+      for (const record of stored
+        .prepare(
+          "SELECT kind,id,body FROM records WHERE kind NOT IN ('checkpoint','system') ORDER BY kind,id",
+        )
+        .iterate())
+        old.update(JSON.stringify(record)).update('\n');
+      expect(old.digest('hex')).toBe(seal);
+    } finally {
+      stored.close();
+    }
+    const next = openJournal(path, 'test');
+    try {
+      expect(next.need('candidate', 'run')).toEqual(row);
+      expect(next.list('candidate')).toEqual([row]);
+      next.atomic(() => next.remove(pages, '1'));
+      expect(() => next.need('candidate', 'run')).toThrow('REVIEW');
+      const small = { files: [['one.js', 'small']] };
+      next.atomic(() => next.put('candidate', 'run', small));
+      expect(next.list(pages)).toEqual([]);
+      expect(next.need('candidate', 'run')).toEqual(small);
+    } finally {
+      next.close();
+    }
+  }));
+
+test('read legacy oversized pairs, reject wrong sequence even with a matching page hash', () =>
+  withTempDirectory((dir) => {
+    const path = join(dir, 'legacy.sqlite');
+    const db = openJournal(path, 'test');
+    db.close();
+    const files = [['old.txt', 'a'.repeat(1100000)]];
+    const legacy = new DatabaseSync(path);
+    try {
+      const insert = legacy.prepare('INSERT INTO records(kind,id,body) VALUES(?,?,?)');
+      const write = (id: string, page: unknown[]) => {
+        const body = JSON.stringify(page);
+        insert.run('candidate-pages:' + id, '0', body);
+        insert.run(
+          'candidate',
+          id,
+          JSON.stringify({ filePages: [createHash('sha256').update(body).digest('hex')] }),
+        );
+      };
+      write('old', files);
+      write('gap', [
+        ['a', 'head', 0, false],
+        ['a', 'tail', 2, true],
+      ]);
+      write('switch', [
+        ['a', 'head', 0, false],
+        ['b', 'tail', 1, true],
+      ]);
+      write('lost', [['a', 'head', 0, false]]);
+      write('mixed', [
+        ['a', 'head', 0, false],
+        ['a', 'tail'],
+      ]);
+    } finally {
+      legacy.close();
+    }
+    const next = openJournal(path, 'test');
+    try {
+      expect(next.need('candidate', 'old')).toEqual({ files });
+      for (const id of ['gap', 'switch', 'lost', 'mixed'])
+        expect(() => next.need('candidate', id)).toThrow('REVIEW');
+    } finally {
+      next.close();
+    }
+  }));
+
 test.each(['delivery-intent', 'undo'])(
   'paged %s retains exact originals across rollback, reopen, tampering and removal',
   (kind) =>

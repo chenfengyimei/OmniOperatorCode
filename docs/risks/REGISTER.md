@@ -1585,3 +1585,5 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 [O10-CJ](../acceptance/OPTIMIZATION.md#o10-cj-首次载入与恢复校验) 首次读取与损坏分隔符的回归已通过。独立密封清单超过 32,768 份文件时仍可能受 P01 单数组限制，Windows 和容器检查超大输入时仍使用整文件读取。当前磁盘空间不足以安全完成 2 GiB 全流程落盘。
 
 [O10-CK](../acceptance/OPTIMIZATION.md#o10-ck-密封输入与平台校验) 已消除超过 256 页的密封中断和平台输入的整文件读取。65,536 份空文件验证数量和单项变动，完整体量、专用 Linux 容器与 Windows AppContainer 留作独立实测。
+
+[O10-CL](../acceptance/OPTIMIZATION.md#o10-cl-持久化大文件分页与恢复) 产品内部大文件分页、旧页兼容和缺页核查已通过。SQLite WAL、磁盘不足、三平台桌面和整日持续运行仍需专用环境。
