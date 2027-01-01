@@ -7,7 +7,7 @@
   <a href="package.json"><img alt="Node.js 24.16.0" src="https://img.shields.io/badge/Node.js-24.16.0-38833d"></a>
   <a href="docs/roadmap/phase7/PLATFORMS.md"><img alt="Target platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0078D6"></a>
   <a href="docs/architecture/OWA.md"><img alt="Architecture: OWA + ARCS" src="https://img.shields.io/badge/architecture-OWA%20%2B%20ARCS-8250df"></a>
-  <a href="https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.1"><img alt="Release: v1.0.1" src="https://img.shields.io/badge/release-v1.0.1-brightgreen"></a>
+  <a href="https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.2"><img alt="Release: v1.0.2" src="https://img.shields.io/badge/release-v1.0.2-brightgreen"></a>
 </p>
 
 <p align="center">
@@ -58,7 +58,7 @@ Models, tools, channels, plugins and desktop capabilities enter through versione
 | Models and context | Provider reasoning levels are preferred. Context supports four presets and exact token values. `0` follows the slider |
 | [Budget center](docs/wiki/Settings.md#预算中心) | Project token and cost limits each default to `0` (unlimited). Main can run five Workers at a time by default, with five Subagents per Worker. Main can request a one-turn concurrency increase |
 | Shared workbench | Web, macOS, Windows and Linux reuse protocols, state selectors, design tokens and core UI |
-| [External events](docs/wiki/Webhooks.md) | Subscribe Super and Worker conversations to GitHub, Feishu, QQ, a website, or a public HTTPS feed. A scheduled Worker can send a digest back to the team. Available on `optimize`. |
+| [External events](docs/wiki/Webhooks.md) | Subscribe Super and Worker conversations to GitHub, Feishu, QQ, a website, or a public HTTPS feed. A scheduled Worker can send a digest back to the team. |
 | Plugin ecosystem | Versioned `market/1.0.0` contracts, author SDK, local catalog, review, yank, revoke and controlled installation |
 
 ## Architecture
@@ -109,17 +109,17 @@ Download `baycycle.html` and open it locally. The page needs no setup, network o
 
 ### Desktop packages
 
-Download [GitHub Release v1.0.1](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.1) and verify `SHA256SUMS.txt` first.
+Download [GitHub Release v1.0.2](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.2) and verify `SHA256SUMS.txt` first.
 
 | Platform | Artifact |
 | --- | --- |
-| macOS Apple Silicon | `OmniOperatorCode-1.0.1-darwin-arm64.dmg` |
-| Windows x64 | `OmniOperatorCode-1.0.1-win32-x64.exe` |
-| Linux x64 | `OmniOperatorCode-1.0.1-linux-x64.AppImage` |
+| macOS Apple Silicon | `OmniOperatorCode-1.0.2-darwin-arm64.dmg` |
+| Windows x64 | `OmniOperatorCode-1.0.2-win32-x64.exe` |
+| Linux x64 | `OmniOperatorCode-1.0.2-linux-x64.AppImage` |
 
 The Windows installer provides a standard wizard, a custom install location, Start Menu and desktop shortcuts. Drag the macOS app to Applications, then launch it from Finder, Spotlight or Launchpad. Linux uses the AppImage. The first launch creates a persistent default workspace without asking for a folder or opening a terminal.
 
-Windows test builds from `optimize` set up the bundled Node runtime and Windows PowerShell on first launch. Standard JavaScript and TypeScript tasks work without WSL2. The v1.0.1 release linked above predates this change. See [first launch and optional WSL2 setup](docs/wiki/Getting-Started.md#windows) (Chinese).
+On first launch, Windows x64 sets up the bundled Node runtime, Windows PowerShell and AppContainer. Standard JavaScript and TypeScript tasks work without WSL2. See [first launch and optional WSL2 setup](docs/wiki/Getting-Started.md#windows) (Chinese).
 
 The current artifacts use a local candidate build and a manifest signature. They do not yet carry Apple notarization, Windows Authenticode or a release-grade Linux signature. Check the Release notes for the platform status of each build.
 

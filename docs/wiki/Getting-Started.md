@@ -6,13 +6,13 @@
 
 ### 桌面版本
 
-从 [GitHub Release v1.0.1](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.1) 下载对应工件。下载后先核对 `SHA256SUMS.txt`，再运行安装程序。
+从 [GitHub Release v1.0.2](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.2) 下载对应工件。下载后先核对 `SHA256SUMS.txt`，再运行安装程序。
 
 | 平台 | 工件 |
 | --- | --- |
-| macOS Apple Silicon | `OmniOperatorCode-1.0.1-darwin-arm64.dmg` |
-| Windows x64 | `OmniOperatorCode-1.0.1-win32-x64.exe` |
-| Linux x64 | `OmniOperatorCode-1.0.1-linux-x64.AppImage` |
+| macOS Apple Silicon | `OmniOperatorCode-1.0.2-darwin-arm64.dmg` |
+| Windows x64 | `OmniOperatorCode-1.0.2-win32-x64.exe` |
+| Linux x64 | `OmniOperatorCode-1.0.2-linux-x64.AppImage` |
 
 当前版本的清单签名用于工件完整性校验。它还没有 Apple 公证、Windows Authenticode 或发行级 Linux 签名。共享电脑或生产环境请等待对应平台的正式签名版本。
 
@@ -20,7 +20,7 @@
 
 双击安装器并按向导选择当前用户安装或自定义目录。安装完成后会创建开始菜单和桌面快捷方式。以后从快捷方式、开始菜单或「已安装的应用」启动和卸载，不需要再次打开安装器。
 
-在 `optimize` 分支的 Windows x64 测试包中，首次打开时应用会在后台准备随包的 Node、系统 PowerShell 和独立的 AppContainer。可以直接在默认工作区输入需求。连接好默认模型后，使用 Super 发送消息即可。普通的 JavaScript、TypeScript 开发无需另装 Bash、WSL2 或 Docker。
+首次打开 Windows x64 版时，应用会在后台准备随包的 Node、系统 PowerShell 和独立的 AppContainer。可以直接在默认工作区输入需求。连接好默认模型后，使用 Super 发送消息即可。普通的 JavaScript、TypeScript 开发无需另装 Bash、WSL2 或 Docker。
 
 重新启动时，应用会检查自动安装的 Node 和 TypeScript 编译器。如果文件缺失或与随包版本不一致，应用会在新的私有目录中重新准备，并保留旧目录和项目文件。检查期间无需重复发送消息。手动选择的环境保持原样。
 

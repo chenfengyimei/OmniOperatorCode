@@ -27,7 +27,7 @@ OmniOperatorCode 是一个在本机运行的多智能体 AI 编程工作台。�
 
 ## 当前发行说明
 
-仓库当前公开桌面版本是 [v1.0.1](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.1)。该版本包含 macOS Apple Silicon、Windows x64 和 Linux x64 工件。发行页中的校验清单用于完整性核对，当前工件还没有 Apple 公证、Windows Authenticode 或发行级 Linux 签名。平台签名状态以对应 Release 说明为准。
+仓库当前公开桌面版本是 [v1.0.2](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.2)。该版本包含 macOS Apple Silicon、Windows x64 和 Linux x64 工件。发行页中的校验清单用于完整性核对，当前工件还没有 Apple 公证、Windows Authenticode 或发行级 Linux 签名。平台签名状态以对应 Release 说明为准。
 
 工作台和产品后台默认在本机运行。连接远端模型会把获准的消息、文件内容和上下文发送给所选供应商，并可能产生费用。请在发送前检查范围，永远不要把密钥写入对话或项目文件。
 

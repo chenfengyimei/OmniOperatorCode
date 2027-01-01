@@ -7,7 +7,7 @@
   <a href="package.json"><img alt="Node.js 24.16.0" src="https://img.shields.io/badge/Node.js-24.16.0-38833d"></a>
   <a href="docs/roadmap/phase7/PLATFORMS.md"><img alt="Target platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0078D6"></a>
   <a href="docs/architecture/OWA.md"><img alt="Architecture: OWA + ARCS" src="https://img.shields.io/badge/architecture-OWA%20%2B%20ARCS-8250df"></a>
-  <a href="https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.1"><img alt="Release: v1.0.1" src="https://img.shields.io/badge/release-v1.0.1-brightgreen"></a>
+  <a href="https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.2"><img alt="Release: v1.0.2" src="https://img.shields.io/badge/release-v1.0.2-brightgreen"></a>
 </p>
 
 <p align="center">
@@ -104,17 +104,17 @@ Super 把库存规则和路线分配交给两个 Worker，在原会话汇总回�
 
 ### 桌面安装包
 
-从 [GitHub Releases v1.0.1](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.1) 下载并核对 `SHA256SUMS.txt`。
+从 [GitHub Releases v1.0.2](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.2) 下载并核对 `SHA256SUMS.txt`。
 
 | 平台 | 工件 |
 | --- | --- |
-| macOS Apple Silicon | `OmniOperatorCode-1.0.1-darwin-arm64.dmg` |
-| Windows x64 | `OmniOperatorCode-1.0.1-win32-x64.exe` |
-| Linux x64 | `OmniOperatorCode-1.0.1-linux-x64.AppImage` |
+| macOS Apple Silicon | `OmniOperatorCode-1.0.2-darwin-arm64.dmg` |
+| Windows x64 | `OmniOperatorCode-1.0.2-win32-x64.exe` |
+| Linux x64 | `OmniOperatorCode-1.0.2-linux-x64.AppImage` |
 
 Windows 安装器提供标准向导、自定义安装路径、开始菜单和桌面快捷方式。macOS DMG 复制到「应用程序」后从启动台、聚焦或访达打开。Linux 使用 AppImage。首次启动自动创建并保留默认工作区，不需要额外选择目录，也不要求用户打开终端。
 
-在 `optimize` 分支的 Windows 测试版中，首次启动会自动准备随包 Node 和系统 PowerShell，普通 JavaScript、TypeScript 任务无需安装 WSL2。该改动尚未包含在上面的 v1.0.1 发布包中。详见[首次启动与可选的 WSL2 配置](docs/wiki/Getting-Started.md#windows)。
+Windows x64 首次启动时会自动准备随包 Node、系统 PowerShell 和 AppContainer。常规 JavaScript、TypeScript 任务无需安装 WSL2。详见[首次启动与可选的 WSL2 配置](docs/wiki/Getting-Started.md#windows)。
 
 当前工件使用本机候选构建和清单签名，尚未接入 Apple 公证、Windows Authenticode 或发行级 Linux 签名。正式平台签名状态以 Release 说明为准。
 
