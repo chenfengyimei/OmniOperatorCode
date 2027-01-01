@@ -1,6 +1,6 @@
 <h1 align="center">OmniOperatorCode</h1>
 
-<p align="center"><strong>A local multi-agent AI coding workbench</strong></p>
+<p align="center"><strong>A local-first multi-agent AI coding workbench</strong></p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2563eb"></a>
@@ -19,31 +19,57 @@
   <a href="#development">Development</a>
 </p>
 
-**OmniOperatorCode lets one Super Agent carry a project from a goal to a verified local change.** Describe the goal in a Super conversation. Main plans the work, assigns complete module tasks to reusable Workers, coordinates interfaces, recovers from failures and summarizes the evidence. A Worker can read, search, edit, create directories, run commands, test and iterate across multiple files. A temporary Subagent can handle exploration, analysis or testing inside the Worker's scope.
+**OmniOperatorCode is a local-first Super Agent workbench for multi-agent software projects.** Describe the goal in one Super conversation. Main understands the request, breaks it into complete module tasks, assigns reusable Workers, coordinates interfaces, handles failures and summarizes the evidence. A Worker is a full development conversation that can read, search, edit, create directories, run commands, test and iterate across multiple files. A temporary Subagent can handle exploration, analysis or testing inside the Worker's scope.
 
-The workbench runs locally. Web and desktop use the same workbench protocol, client facade and UI components. OWA provides Super Agent planning and scheduling. ARCS records long-lived module relationships. Agent Runtime manages models, context and tools. The isolation layer owns workspaces, processes and resources. The microkernel keeps authorization, leases, audit and recovery in one stable boundary.
+The Web workbench and desktop App use the same workbench protocol, client facade and UI components. OWA maintains goals, plans, assignments and continuation points. ARCS records long-lived module relationships and interface assumptions. Agent Runtime manages models, context and tools. The isolation layer owns workspaces, processes and resources. The microkernel keeps identity, authorization, leases, audit, persistence and recovery in one stable boundary. Users only need to make decisions about direction, authorization, conflicts or other genuinely ambiguous points.
 
-![The workbench shows two Super assignments and a summary on the left, with an inventory Worker patch and subagent report on the right.](docs/showcase/images/workbench.png)
+![The current optimize workbench shows Main summarizing two module Workers, their reports and saved file changes](docs/showcase/images/latest/multi-worker-workspace.png)
 
-*The screenshot uses scripted model replies and a simulated executor. The two files were saved in a temporary project. It illustrates the interaction and is not evidence of a paid-model or full-platform run.*
+*The screenshots below come from the current browser regression suite. They use a local loopback model, a synthetic executor and disposable projects. They show the real UI and state transitions, but are not evidence of a paid provider, a real third-party callback or a release-signing service.*
+
+## Latest workbench screenshots
+
+The following commands generate the screenshots. Both scripts create and remove a temporary project. `OMNI_WEB_SCREENSHOTS` is the output directory. If it is omitted, the tests still run without writing images.
+
+```sh
+OMNI_WEB_SCREENSHOTS="/tmp/omni-readme-shots" \
+  node --experimental-test-module-mocks scripts/web-main-ui.test.mjs
+OMNI_WEB_SCREENSHOTS="/tmp/omni-readme-shots/external" \
+  node scripts/web-external-ui.test.mjs
+```
+
+<p align="center">
+  <img src="docs/showcase/images/latest/super-summary.png" alt="Super conversation with Main's summary and saved file changes" width="48%">
+  <img src="docs/showcase/images/latest/worker-tools.png" alt="Worker conversation with file tools, an edit and a Subagent report" width="48%">
+</p>
+<p align="center">
+  <img src="docs/showcase/images/latest/change-review.png" alt="Change review with per-file diffs and inline feedback" width="48%">
+  <img src="docs/showcase/images/latest/multi-worker-workspace.png" alt="A split workbench with two module Workers and their reports" width="48%">
+</p>
+<p align="center">
+  <img src="docs/showcase/images/latest/external-events.png" alt="External event sources and subscriptions" width="48%">
+  <img src="docs/showcase/images/latest/event-inbox.png" alt="External event history with delivery state" width="48%">
+</p>
+
+These views show the distinction between Main and Worker conversations, expandable tool calls, change receipts, parallel module work, source subscriptions and event delivery. The complete walkthrough is in [docs/showcase](docs/showcase/README.md).
 
 ## Why OmniOperatorCode
 
-### Give a complete objective to Super
+### Give one Super Agent a complete objective
 
-Main can split a large project into frontend, backend, data, tests and visualization modules. Each Worker keeps a stable identity, a full conversation and a tool record. The next task in the same project can reuse the Worker that already knows the module. Main handles interface agreements, conflicts, permissions and budget decisions.
+Main can split a large project into frontend, backend, data, tests and visualization modules. Each Worker keeps a stable identity, a complete conversation and a tool record. A later task can reuse the Worker that already understands the module. Main coordinates interface agreements, conflicts, permissions and budget decisions instead of reducing a module to a single file.
 
 ### See what actually happened
 
-Main's tool chain shows dispatch, coordination and summary. A Worker conversation shows its own reads, searches, edits, commands and tests. Every call can be expanded. Final replies support Markdown, file links, web links and image previews. The change bar shows files, added lines, deleted lines and per-file diffs. The workbench surfaces states that need user action and keeps internal bookkeeping out of the main conversation.
+Main's tool chain shows dispatch, coordination and summary. A Worker conversation shows its own reads, searches, edits, commands and tests. Every call can be expanded. Final replies support Markdown, file links, web links and image previews. The change bar reports files, added lines, deleted lines and per-file diffs. Internal bookkeeping stays out of the main conversation unless the user needs to act.
 
 ### Continue long-running work safely
 
-Tasks, messages, assignments, tools, checks, deliveries and usage are persisted separately. If a provider disconnects, an approval reply is lost, a Worker fails, a process restarts or a write is uncertain, the system queries the original record and continues from a safe checkpoint. Unknown effects are never replayed automatically. Completed modules can be written while failed modules retain a continuation point.
+Tasks, messages, assignments, tools, checks, deliveries and usage are persisted as separate records. If a provider disconnects, an approval reply is lost, a Worker fails, a process restarts or a write is uncertain, the system queries the original record and continues from a safe checkpoint. Unknown effects are never replayed automatically. Completed modules can be written while failed modules retain a continuation point.
 
 ### Build an ecosystem
 
-Models, tools, channels, plugins and desktop capabilities enter through versioned protocols or injected ports. GitHub Issues, Pull Requests, a user website, Feishu and QQ can enter the same Main chain through `webhook.v1`. Plugin authors can create signed manifests and publish requests. Project authorization, isolation, installation and revocation remain host responsibilities.
+Models, tools, channels, plugins and desktop capabilities enter through versioned protocols or injected host ports. GitHub Issues, Pull Requests, a user website, Feishu and QQ can enter the same Main chain through `webhook.v1`. Plugin authors can create signed manifests and publish requests. The host remains responsible for authorization, isolation, installation and revocation.
 
 ## Capabilities
 
@@ -52,20 +78,27 @@ Models, tools, channels, plugins and desktop capabilities enter through versione
 | Super scheduling | Main can run several complete module Workers, respect dependencies, reuse a Worker and summarize verified results |
 | Worker development | A Worker can iterate across files and directories with reads, searches, edits, commands, tests and checks |
 | Temporary Subagents | A Worker can delegate exploration, analysis, commands or tests. A Subagent cannot edit files or spawn another agent |
-| Live collaboration | Super accepts messages in real time. Work and Workers support ordered queues and next-step steering |
+| Live collaboration | Super accepts messages in real time. Work and Worker conversations support ordered queues and next-step steering |
 | Tool chain and changes | Session-owned tool traces, expandable details, Markdown replies, live status and reviewable diffs |
 | Session organization | New, pin, rename, copy ID, fork, archive, restore, reorder, group and merge Super conversations |
 | Models and context | Provider reasoning levels are preferred. Context supports four presets and exact token values. `0` follows the slider |
-| [Budget center](docs/wiki/Settings.md#预算中心) | Project token and cost limits each default to `0` (unlimited). Main can run five Workers at a time by default, with five Subagents per Worker. Main can request a one-turn concurrency increase |
+| [Budget center](docs/wiki/Settings.md) | Project token and cost limits default to `0`, which means unlimited. Main can run five Workers at a time by default, with five Subagents per Worker. Main can request a one-turn concurrency increase |
 | Shared workbench | Web, macOS, Windows and Linux reuse protocols, state selectors, design tokens and core UI |
-| [External events](docs/wiki/Webhooks.md) | Subscribe Super and Worker conversations to GitHub, Feishu, QQ, a website, or a public HTTPS feed. A scheduled Worker can send a digest back to the team. |
+| [External events](docs/wiki/Webhooks.md) | Subscribe Super and Worker conversations to GitHub, Feishu, QQ, a website or a public HTTPS feed. A scheduled Worker can send a digest back to the team |
 | Plugin ecosystem | Versioned `market/1.0.0` contracts, author SDK, local catalog, review, yank, revoke and controlled installation |
+
+## Current state and evidence
+
+- `optimize` is the active development branch for the continuing Phase 7 and Phase 8 boundary work. `dev`, `main` and historical phase snapshots remain independent.
+- The latest full local verification was completed on [`675fe238`](https://github.com/chenfengyimei/OmniOperatorCode/commit/675fe238). It passed 176 test files, 1,875 checks and skipped 42 platform or dedicated-isolation checks. Build, type checks, protocol, architecture, Web, Sandbox, OWA, ARCS, engineering and release preflight checks passed in that environment.
+- The public desktop artifact remains [GitHub Release v1.0.2](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.2). The development branch and these screenshots can be ahead of the published installer.
+- Live GitHub, Gitee, Feishu and QQ callbacks, a public plugin marketplace, CDN distribution, remote review, Apple notarization, Windows Authenticode, a distribution-grade Linux signature and a full-day run still require the relevant credentials or dedicated devices. Local loopback tests and diagnostics report those states without presenting them as completed evidence.
 
 ## Architecture
 
-Three records answer different questions. A task records what must be achieved. A collaboration record describes who owns which module and which interface assumptions are active. An execution record records the actions and their results. Keeping them separate lets a new conversation continue a Worker and lets a final reply point back to concrete evidence.
+Three records answer different questions. A task records what must be achieved. A collaboration record describes who owns a module and which interface assumptions are active. An execution record records the actions and their results. Keeping them separate lets a new conversation continue a Worker and lets a final reply point back to concrete evidence.
 
-[OWA](docs/architecture/OWA.md) maintains the project's logical Main, goals, plans, tasks, assignments, checkpoints and budgets. Main handles communication and scheduling. Workers handle development. [ARCS](docs/architecture/ARCS.md) records module roles, dependencies and contracts so independent Workers do not silently change the same assumption.
+[OWA](docs/architecture/OWA.md) maintains the logical Main, goals, plans, tasks, assignments, checkpoints and budgets. Main handles communication and scheduling. Workers handle development. [ARCS](docs/architecture/ARCS.md) records module roles, dependencies and contracts so independent Workers do not silently change the same assumption.
 
 The [microkernel](docs/specifications/MICROKERNEL.md) owns identity, authorization, leases, resources, execution, audit, persistence, recovery and extension assembly. Business sessions, models, UI, channels and plugins stay outside it and enter through public contracts or host ports.
 
@@ -89,11 +122,11 @@ User message
 4. A delivery receipt confirms the write before the workbench marks the file as saved
 5. An uncertain write stays in review with the original evidence
 
-## Bike-sharing example
+## A complete example
 
 > Build morning dispatch for a bike-sharing system. Update `balance.js` and `routes.js`. Stations below four bikes should reach six. Donors must keep eight. Prefer the largest shortages and list any remaining gap.
 
-Super assigns inventory and routing to two Workers. The user can open a Worker conversation, ask about the boundary at exactly four bikes and inspect both patches.
+Super assigns inventory rules and route allocation to two Workers. Main summarizes both reports in the original conversation. The user can open either Worker, ask whether a station with exactly four bikes should be changed and inspect both patches.
 
 | Bikes at a station | `balance.js` returns | `routes.js` response |
 | --- | --- | --- |
@@ -101,7 +134,7 @@ Super assigns inventory and routing to two Workers. The user can open a Worker c
 | 4 | `0` | Leave the station unchanged |
 | 9 | `1` | Offer one bike and keep eight |
 
-[See the illustrated walkthrough](docs/showcase/README.md) · [Open the standalone demo](docs/showcase/baycycle.html)
+[Read the dispatch, reply and diff walkthrough](docs/showcase/README.md) · [Open the standalone demo](docs/showcase/baycycle.html)
 
 Download `baycycle.html` and open it locally. The page needs no setup, network or model key.
 
@@ -119,9 +152,7 @@ Download [GitHub Release v1.0.2](https://github.com/chenfengyimei/OmniOperatorCo
 
 The Windows installer provides a standard wizard, a custom install location, Start Menu and desktop shortcuts. Drag the macOS app to Applications, then launch it from Finder, Spotlight or Launchpad. Linux uses the AppImage. The first launch creates a persistent default workspace without asking for a folder or opening a terminal.
 
-On first launch, Windows x64 sets up the bundled Node runtime, Windows PowerShell and AppContainer. Standard JavaScript and TypeScript tasks work without WSL2. See [first launch and optional WSL2 setup](docs/wiki/Getting-Started.md#windows) (Chinese).
-
-The current artifacts use a local candidate build and a manifest signature. They do not yet carry Apple notarization, Windows Authenticode or a release-grade Linux signature. Check the Release notes for the platform status of each build.
+Windows x64 prepares the bundled Node runtime, Windows PowerShell and AppContainer on first launch. Standard JavaScript and TypeScript tasks work without WSL2. See [first launch and optional WSL2 setup](docs/wiki/Getting-Started.md#windows). The current artifacts use a local candidate build and manifest signature. They do not yet carry Apple notarization, Windows Authenticode or a release-grade Linux signature.
 
 ### Source checkout
 
@@ -152,17 +183,17 @@ Coding tasks require a qualified isolation environment. Chat remains available w
 | Mode | Use it for | Behavior |
 | --- | --- | --- |
 | **Super** | Large projects, module coordination and reusable Workers | Main dispatches, coordinates, accepts follow-up messages and summarizes |
-| **Work** | Direct development with one coding conversation | Queue, reorder or steer messages while the Worker works |
-| **Chat** | Design discussion and code explanation | Conversation only, with no tools or project edits |
+| **Work** | Direct development with one coding conversation | Supports ordered queues, reordering and steering while the Worker works |
+| **Chat** | Design discussion, code explanation and requirement shaping | Conversation only, with no tools or project edits |
 
-In Super, type `@worker:<first-eight-id>` to target a known Worker. Worker tasks are module-scoped and can span multiple files. See the [Chinese settings guide](docs/wiki/Settings.md) and the [workbench manual](docs/specifications/WEB.md) for the complete interaction rules.
+In Super, type `@worker:<first-eight-id>` to target a known Worker. Worker tasks can span multiple files. See the [Chinese settings guide](docs/wiki/Settings.md) and the [workbench manual](docs/specifications/WEB.md) for complete interaction rules.
 
 ## Scope, privacy and boundaries
 
 - The workbench and project host run locally. A remote provider receives only approved messages, files and context, and may charge for requests.
 - Full permission still respects project trust, isolation, budgets, paths and protocol gates.
 - A 1M model commonly offers 300k, 600k, 800k and 1M context presets. Settings value `0` follows the slider. `55.5k` means 55,500 tokens.
-- Engineering candidates currently allow up to 16,384 files, 64 MiB per file and 512 MiB total including envelope metadata. Model, permission, isolation, memory and provider limits also apply.
+- The current WB 1.54 engineering path allows up to 65,536 files, 256 MiB per file and 2 GiB total candidate data. Frozen WB 1.39 to 1.53 clients retain their historical 16,384-file, 64 MiB and 512 MiB limits. Model, permission, isolation, memory, disk and provider limits also apply.
 - File conflicts, permission changes, failed checks and uncertain writes pause saving. The system does not replay them with a new request key.
 - The workbench does not commit, push or publish to a remote without an explicit authorized flow.
 
@@ -174,14 +205,29 @@ The repository is a TypeScript pnpm workspace. To follow one Super request, star
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm run check:docs` | Check the phase documents and core specifications |
+| `pnpm run check:docs` | Check phase documents and core specifications |
 | `pnpm run check:wiki` | Check Wiki source links and fenced code |
 | `pnpm run check:web` | Check workbench contracts, directory, tools and workspace behavior |
 | `pnpm run test:web` | Build and run workbench tests |
 | `pnpm run test:web-main` | Exercise Super, Worker, queues and Main replies |
+| `pnpm run check:marketplace` | Check plugin Registry, signatures, revocation and installation gates |
+| `pnpm run app:release-preflight` | Check macOS, Windows and Linux release-signing prerequisites |
 | `pnpm run verify` | Run the broader local checks without paid model calls |
 
 Before changing code, read [AGENTS.md](AGENTS.md), [dependencies](docs/architecture/DEPENDENCIES.md), [security](docs/architecture/SECURITY.md) and the [Developer Guide](docs/wiki/Developer-Guide.md).
+
+## Repository map
+
+| Directory | Responsibility | Start here |
+| --- | --- | --- |
+| `protocols/` | Public schemas, states and version locks | [Protocol governance](docs/protocols/GOVERNANCE.md) |
+| `kernel/`, `infrastructure/` | Microkernel, storage, platform services, diagnostics and trusted assembly | [Microkernel responsibilities](docs/specifications/MICROKERNEL.md) · [Dependencies](docs/architecture/DEPENDENCIES.md) |
+| `sandbox/`, `infrastructure/execution/` | Isolated workspaces, processes, resources, network and credentials | [Execution architecture](docs/architecture/EXECUTION.md) · [Isolation model](docs/architecture/ISOLATION.md) |
+| `runtime/`, `models/`, `coding/` | Models, context, tools and engineering execution | [Runtime](docs/architecture/RUNTIME.md) · [Engineering](docs/architecture/ENGINEERING.md) |
+| `owa/`, `arcs/`, `domains/` | Main scheduling, Worker collaboration and domain rules | [OWA](docs/architecture/OWA.md) · [ARCS](docs/architecture/ARCS.md) |
+| `product/`, `interfaces/` | Product host, sessions, SDK, gateway, Web and App | [Product architecture](docs/architecture/PRODUCT.md) · [Workbench contracts](docs/roadmap/phase7/CONTRACTS.md) |
+| `extensions/` | Extension host, plugin market and author SDK | [Marketplace specification](docs/specifications/MARKETPLACE.md) |
+| `testing/`, `tests/`, `scripts/` | Test assembly, contract tests and short-path verification | [Developer Guide](docs/wiki/Developer-Guide.md) |
 
 ## Roadmap and evidence
 
@@ -192,7 +238,7 @@ Before changing code, read [AGENTS.md](AGENTS.md), [dependencies](docs/architect
 - [App acceptance](docs/acceptance/PHASE8-APP.md)　desktop candidate evidence
 - [Ecosystem acceptance](docs/acceptance/PHASE8-ECOSYSTEM.md)　market and extension evidence
 
-Historical records describe their measured environment. They do not turn simulated or single-platform evidence into a full platform or provider certification.
+Historical records describe their measured environment. They do not turn simulated or single-platform evidence into full platform or provider certification.
 
 ## License
 

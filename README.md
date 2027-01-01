@@ -20,13 +20,39 @@
   <a href="README.en.md">English</a>
 </p>
 
-**OmniOperatorCode 让一个 Super Agent 负责完整的工程协作。** 用户在 Super 会话中描述目标，Main 负责理解需求、拆分模块、派遣 Worker、协调接口、处理失败并汇总结果。Worker 是可以复用的完整开发会话，能够在任务范围内读取、搜索、编辑、新建目录、执行命令、运行测试和持续迭代。一次性的探索、分析和测试可以交给临时 Subagent。
+**OmniOperatorCode 是一个本机优先的 Super Agent 多智能体工程工作台。** 用户在一个 Super 会话中描述目标，Main 负责理解需求、拆分模块、派遣 Worker、协调接口、处理失败和汇总结果。Worker 是可以复用的完整开发会话，能够在任务范围内读取、搜索、编辑、新建目录、执行命令、运行测试和持续迭代。一次性的探索、分析和测试可以交给临时 Subagent。
 
-工作台运行在本机，Web 和桌面 App 使用同一套工作台协议、共享客户端和 UI 组件。OWA 负责 Super Agent 的规划与调度，ARCS 记录模块之间的长期协作关系，Agent Runtime 管理模型、上下文、工具和用量，隔离执行层负责工作区、进程和资源，微内核统一授权、租约、审计和恢复。用户只在方向、授权、冲突、预算提升或确实需要决策的节点介入。
+工作台运行在本机，Web 和桌面 App 使用同一套工作台协议、共享客户端和 UI 组件。OWA 负责目标、计划、分配和续接，ARCS 记录模块之间的长期协作关系，Agent Runtime 管理模型、上下文、工具和用量，隔离执行层负责工作区、进程和资源，微内核统一身份、授权、租约、审计、持久化和恢复。用户只在方向、授权、冲突、预算提升或确实需要决策的节点介入，内部核查和重复操作留在系统链路中完成。
 
-![湾岸单车项目的工作台，左侧为 Super 的两次派工和汇总，右侧为库存 Worker 的代码差异和子代理回报](docs/showcase/images/workbench.png)
+![当前 optimize 分支的 Super 工作台，Main 汇总两个模块 Worker 的回报并显示已保存的文件变更](docs/showcase/images/latest/multi-worker-workspace.png)
 
-*本机工作台截图。示例使用预设模型回复和模拟执行器，两个文件实际保存到了临时项目。截图用于说明交互，不代表付费模型或完整平台验收。*
+*以下截图来自当前工作树的浏览器回归。测试使用本地回环模型、合成执行器和临时项目，展示真实 UI、工具链和状态流转，不代表付费模型、真实第三方账号或正式平台签名验收。*
+
+## 最新工作台截图
+
+截图由下面两套浏览器回归生成。两套脚本都会创建临时项目，跑完后清理状态，不会读取用户项目或外部密钥。`OMNI_WEB_SCREENSHOTS` 指向截图目录，未设置时脚本仍会运行但不保存图片。
+
+```sh
+OMNI_WEB_SCREENSHOTS="/tmp/omni-readme-shots" \
+  node --experimental-test-module-mocks scripts/web-main-ui.test.mjs
+OMNI_WEB_SCREENSHOTS="/tmp/omni-readme-shots/external" \
+  node scripts/web-external-ui.test.mjs
+```
+
+<p align="center">
+  <img src="docs/showcase/images/latest/super-summary.png" alt="Super 会话显示 Main 汇总和已保存的文件变更" width="48%">
+  <img src="docs/showcase/images/latest/worker-tools.png" alt="Worker 会话显示读取、编辑、测试和子代理回报" width="48%">
+</p>
+<p align="center">
+  <img src="docs/showcase/images/latest/change-review.png" alt="变更审阅界面显示逐文件差异和增删行统计" width="48%">
+  <img src="docs/showcase/images/latest/multi-worker-workspace.png" alt="工作台并排展示两个模块 Worker 的执行结果" width="48%">
+</p>
+<p align="center">
+  <img src="docs/showcase/images/latest/external-events.png" alt="外部委托事件的信息源管理界面" width="48%">
+  <img src="docs/showcase/images/latest/event-inbox.png" alt="外部委托事件的接收记录和投递状态" width="48%">
+</p>
+
+截图重点展示 Main 与 Worker 的会话归属、工具链边界、变更回执、并行分屏、信息源订阅和接收记录。完整的逐步示例见 [docs/showcase](docs/showcase/README.md)。
 
 ## 为什么是 OmniOperatorCode
 
@@ -61,6 +87,13 @@
 | 工作台与 App | Web、macOS、Windows、Linux 复用共享状态、协议、设计令牌和核心页面，按项目恢复布局 |
 | [外部委托事件](docs/wiki/Webhooks.md) | 在本机工作台接入 GitHub、飞书、QQ、自建网站或公开网址。Super 可管理订阅，Worker 可汇总留言并把日报送回指定会话 |
 | 插件生态 | 独立的 `market/1.0.0` 契约、作者 SDK、本地目录、审核、下架、撤销和受控安装计划 |
+
+## 当前状态与证据
+
+- `optimize` 是持续收口第七、八阶段边界的开发分支。`dev`、`main` 和历史阶段快照保持独立。
+- 最近一次全量本地验证在提交 [`675fe238`](https://github.com/chenfengyimei/OmniOperatorCode/commit/675fe238) 上完成，176 个测试文件通过，1,875 项通过，42 项因专用隔离引擎或平台专项跳过。构建、类型检查、协议、架构、Web、Sandbox、OWA、ARCS、工程和发行预检均通过。
+- 公开桌面工件仍以 [v1.0.2 Release](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.2) 为准。当前开发分支的代码和截图可能先于公开安装包。
+- 真实 GitHub、Gitee、飞书和 QQ 账号回调，公共插件市场、CDN、远程审核，Apple 公证、Windows Authenticode、Linux 发行签名，以及整日真实运行仍需要对应凭证或专用设备。仓库提供本地回环测试、健康诊断和未配置状态，不把这些条件伪装成已完成的实网证据。
 
 ## 架构创新
 
@@ -158,7 +191,7 @@ pnpm start --project ../omni-demo
 - 完全权限仍受项目授信、隔离、预算、路径和协议门禁约束
 - 1M 模型通常提供 300k、600k、800k 和 1M 四档上下文。设置中的 `0` 跟随滑条，`55.5k` 表示 55,500 Token
 - 上下文长度影响单次请求。预算中心的 Token 上限和费用上限各自以 `0` 表示不限。项目会持续记录用量，切换模型或重启后也能查看，实际费用以供应商账单为准
-- 当前工程候选约束为最多 16,384 个文件、单文件 64 MiB、候选总量 512 MiB。实际任务还受模型、权限、隔离、内存和供应商限制
+- 当前 optimize 工作台在 WB 1.54 扩展路径使用最多 65,536 个文件、单文件 256 MiB、候选总量 2 GiB。WB 1.39–1.53 的冻结客户端仍保留 16,384 个文件、64 MiB 单文件和 512 MiB 总量，实际任务还受模型、权限、隔离、内存、磁盘和供应商限制
 - 文件冲突、权限变化、检查失败和未知写入会暂停保存，不会用新请求键自动重放
 - Git 提交、远端推送和发布不会由工作台擅自执行
 
@@ -182,8 +215,8 @@ pnpm start --project ../omni-demo
 | 目录 | 负责内容 | 深入阅读 |
 | --- | --- | --- |
 | `protocols/` | 公共协议、Schema、状态和版本锁 | [协议治理](docs/protocols/GOVERNANCE.md) |
-| `kernel/`、`contracts/`、`core/`、`services/` | 微内核授权、租约、审计、存储和恢复 | [微内核职责](docs/specifications/MICROKERNEL.md) · [依赖表](docs/architecture/DEPENDENCIES.md) |
-| `sandbox/`、`execution/` | 隔离工作区、进程、资源、网络和凭据 | [执行架构](docs/architecture/EXECUTION.md) · [隔离模型](docs/architecture/ISOLATION.md) |
+| `kernel/`、`infrastructure/` | 微内核、存储、平台、诊断和受信装配 | [微内核职责](docs/specifications/MICROKERNEL.md) · [依赖表](docs/architecture/DEPENDENCIES.md) |
+| `sandbox/`、`infrastructure/execution/` | 隔离工作区、进程、资源、网络和凭据 | [执行架构](docs/architecture/EXECUTION.md) · [隔离模型](docs/architecture/ISOLATION.md) |
 | `runtime/`、`models/`、`coding/` | 模型、上下文、工具和工程执行 | [运行时](docs/architecture/RUNTIME.md) · [工程能力](docs/architecture/ENGINEERING.md) |
 | `owa/`、`arcs/`、`domains/` | Main 调度、Worker 协作和领域规则 | [OWA](docs/architecture/OWA.md) · [ARCS](docs/architecture/ARCS.md) |
 | `product/`、`interfaces/` | 产品宿主、会话、SDK、网关、Web 和 App | [产品架构](docs/architecture/PRODUCT.md) · [工作台协议](docs/roadmap/phase7/CONTRACTS.md) |
@@ -201,6 +234,8 @@ pnpm start --project ../omni-demo
 | `pnpm run check:web` | Web 契约、目录、工具链和工作区回归 |
 | `pnpm run test:web` | 构建工作台并运行 Web 测试 |
 | `pnpm run test:web-main` | Super、Worker、队列和主会话回归 |
+| `pnpm run check:marketplace` | 插件 Registry、签名、撤销和安装门禁检查 |
+| `pnpm run app:release-preflight` | macOS、Windows、Linux 发行签名预检 |
 | `pnpm run verify` | 仓库综合检查，不调用收费模型 |
 
 开始修改前请阅读 [AGENTS.md](AGENTS.md)、[系统分层与依赖规则](docs/architecture/DEPENDENCIES.md)、[安全模型](docs/architecture/SECURITY.md) 和 [开发指南](docs/wiki/Developer-Guide.md)。

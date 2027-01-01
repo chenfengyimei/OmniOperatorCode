@@ -6,6 +6,28 @@
 
 **如何阅读这次记录**　截图来自同一次本机 Chromium 会话。发送、审批、派工、Worker 续聊、差异查看和临时项目保存都经过工作台。为避免使用付费账号，`local-demo` 使用预设回复，工具记录和项目检查结果由[测试执行器](../../scripts/web-main-fixture.mjs)提供。截图中的用时和「测试通过」只适用于这次演示。文末另列实际运行保存代码的结果。
 
+## 当前工作台截图
+
+README 首页使用的六张截图来自当前 `optimize` 工作树的浏览器回归。主会话场景由 `scripts/web-main-ui.test.mjs` 生成，外部委托事件场景由 `scripts/web-external-ui.test.mjs` 生成。两套测试使用本地回环模型、合成执行器和临时目录，不读取用户项目或外部密钥。
+
+```sh
+OMNI_WEB_SCREENSHOTS="/tmp/omni-readme-shots" \
+  node --experimental-test-module-mocks scripts/web-main-ui.test.mjs
+OMNI_WEB_SCREENSHOTS="/tmp/omni-readme-shots/external" \
+  node scripts/web-external-ui.test.mjs
+```
+
+| 画面 | 说明 |
+| --- | --- |
+| [Super 汇总](images/latest/super-summary.png) | Main 收到两个模块 Worker 的回报并显示文件统计 |
+| [Worker 工具链](images/latest/worker-tools.png) | Worker 的读取、编辑、检查和 Subagent 回报 |
+| [变更审阅](images/latest/change-review.png) | 按文件展开差异并添加批量反馈 |
+| [并行工作台](images/latest/multi-worker-workspace.png) | Main 与两个 Worker 的分屏布局 |
+| [外部信息源](images/latest/external-events.png) | 信息源分类、订阅会话和运行状态 |
+| [接收记录](images/latest/event-inbox.png) | 事件内容、来源和投递状态 |
+
+这些图片是可重复生成的演示证据。它们展示当前 UI 的真实布局，不代表真实供应商、第三方账号回调、真机签名或整日稳定性验收。
+
 ## 1. 在 Super 里描述需求
 
 临时目录有两个现成的 JavaScript 文件。原来的 `balance.js` 直接用库存减 6，会把恰好有 4 辆车的站点也算成缺车。`routes.js` 只返回空清单。
