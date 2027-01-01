@@ -351,6 +351,10 @@ try {
   const many = Array.from({ length: 12 }, (_, i) => 'file' + i + '.js');
   assert.equal(taskGroups({ writable: many }, '开发').length, 8);
   assert.deepEqual(taskGroups({ writable: many }, '开发').flat(), many);
+  const largeModuleList = Array.from({ length: 65536 }, (_, i) => 'module-' + i + '/index.js');
+  const largeGroups = taskGroups({ writable: largeModuleList }, '开发');
+  assert.equal(largeGroups.length, 8);
+  assert.deepEqual(largeGroups.flat(), largeModuleList);
   const fragmented = Array.from({ length: 24 }, (_, i) => 'module' + i + '/file.js');
   const balanced = taskGroups({ writable: fragmented }, '开发');
   assert.deepEqual(balanced.flat(), fragmented);

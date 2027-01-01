@@ -22,13 +22,13 @@ export function ownsNewPath(
     scope.files.includes(path)
   )
     return false;
-  const depth = (m: Member) =>
-    Math.max(
-      -1,
-      ...creationRoots(m.files)
-        .filter((root) => withinRoots(path, [root]))
-        .map((root) => (root === '.' ? 0 : root.length)),
-    );
+  const depth = (m: Member) => {
+    let result = -1;
+    for (const root of creationRoots(m.files)) {
+      if (withinRoots(path, [root])) result = Math.max(result, root === '.' ? 0 : root.length);
+    }
+    return result;
+  };
   const rank = depth(member);
   if (rank < 0) return false;
   const peers = team.filter((item) => item.workerId !== member.workerId);

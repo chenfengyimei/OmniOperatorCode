@@ -75,8 +75,9 @@ export function taskGroups(
   if (buckets.length <= maxTeamSize) return buckets;
   // Find the smallest peak file count achievable with consecutive whole
   // modules. The final assignment preserves order, including dependencies.
-  let low = Math.max(...buckets.map((b) => b.length)),
-    high = files.length;
+  let low = 0;
+  for (const bucket of buckets) low = Math.max(low, bucket.length);
+  let high = files.length;
   while (low < high) {
     const cap = Math.floor((low + high) / 2);
     let used = 1,
@@ -101,7 +102,7 @@ export function taskGroups(
       result.push(current);
       current = [];
     }
-    current.push(...b);
+    for (const file of b) current.push(file);
   }
   result.push(current);
   return result;
