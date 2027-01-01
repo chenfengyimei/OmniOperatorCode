@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto';
-import { developmentLimits, must, treeDigest, type FileEntry } from '@omnioperator/cp-core';
+import {
+  candidateEntryChunks,
+  developmentLimits,
+  type FileEntry,
+  must,
+  treeDigest,
+} from '@omnioperator/cp-core';
 import { snapshots } from './staging.js';
 
 // Only the trusted assembly can opt a specific set of entries into the
@@ -12,14 +18,17 @@ export function snapshotInput(entries: FileEntry[], pageBytes = 16 * 1024) {
   const start = '{"files":[';
   let size = start.length + 2 + Math.max(0, entries.length - 1);
   for (const entry of entries) {
-    size += Buffer.byteLength(JSON.stringify(entry));
-    must(size <= developmentLimits.bytes, 'LIMIT');
+    must(Array.isArray(entry) && entry.length === 2, 'INVALID');
+    for (const part of candidateEntryChunks(entry[0], entry[1])) {
+      size += Buffer.byteLength(part);
+      must(size <= developmentLimits.bytes, 'LIMIT');
+    }
   }
   const bytes = Buffer.alloc(size);
   let offset = bytes.write(start);
   for (const [index, entry] of entries.entries()) {
     if (index) bytes[offset++] = 44;
-    offset += bytes.write(JSON.stringify(entry), offset);
+    for (const part of candidateEntryChunks(entry[0], entry[1])) offset += bytes.write(part, offset);
   }
   must(offset + 2 === size && bytes.write(']}', offset) === 2, 'CONFLICT');
   snapshots.set(entries, { tree, digest: createHash('sha256').update(bytes).digest('hex'), pageBytes });

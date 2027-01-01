@@ -1579,3 +1579,5 @@ R358 补验见[外部事件打开开发 Worker](../acceptance/OPTIMIZATION.md#�
 ### 长程演示与本地回归覆盖
 
 [O10-CH](../acceptance/OPTIMIZATION.md#o10-ch-本地基线与演示核对) 已区分历史截图、合成回执和可重复的浏览器回归。默认全仓检查不会执行所有独立工作台流程。变更工程容量后须复核 [Main 与 Worker 组合](../showcase/README.md#如何在本机验证这些操作)及 `test:web-main`，并对照[边界风险](BOUNDARY-CLOSURE.md)单列真实平台缺口。
+
+[O10-CI](../acceptance/OPTIMIZATION.md#o10-ci-工程容量与快照编码) 已复跑 Main，计量和快照编码按块处理。独立执行入口首次读取、恢复文件分隔符校验与平台输入摘要仍需核对。容量边界的计量结果不能证明三平台都能装载完整的 2 GiB 工程。

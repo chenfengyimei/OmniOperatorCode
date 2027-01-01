@@ -9,10 +9,12 @@ import { digest, openJournal } from '@omnioperator/product-store';
 import { RuntimeFault } from '@omnioperator/rt-contracts';
 import { compactArguments } from '@omnioperator/rt-contracts/observation-v1';
 import { localSession } from '@omnioperator/rt-providers/catalogue-v1';
+import { diagnosticView } from '../coding/host/dist/diagnostics.js';
 import {
   additionalChecks,
   behaviorTest,
   candidateBytes,
+  candidateFileLimit,
   checkSuite,
   companionTests,
   creationRoots,
@@ -20,15 +22,15 @@ import {
   fitsCandidate,
   groupSuite,
   insideDirectories,
+  maxBuildFileBytes,
   moduleChecks,
   nodeTest,
   withinRoots,
 } from '../product/composition/dist/build-files.js';
-import { diagnosticView } from '../coding/host/dist/diagnostics.js';
 import { diagnosticOutput, diagnostics } from '../product/composition/dist/diagnostics.js';
 import { investigationSearch } from '../product/composition/dist/investigation-search.js';
 import { workerCapabilityContext } from '../product/composition/dist/main-consultation.js';
-import { queryEvent, queryRecords, offeredQueries } from '../product/composition/dist/main-queries.js';
+import { offeredQueries, queryEvent, queryRecords } from '../product/composition/dist/main-queries.js';
 import { mainRecords, superRecords } from '../product/composition/dist/main-records.js';
 import { existingModules, independentUnits } from '../product/composition/dist/module-progress.js';
 import { moduleTools } from '../product/composition/dist/module-tools.js';
@@ -3851,7 +3853,7 @@ console.log(
     for (const path of [...nested, 'lib', 'apps/ui', 'apps/uiv2/page.js', 'root.js', '../bad.js', 'lib/.env'])
       assert.equal(check(path), withinRoots(path, roots));
   }
-  const manyDirs = Array.from({ length: 16384 }, (_, i) => 'pkg-' + i + '/a.js');
+  const manyDirs = Array.from({ length: candidateFileLimit }, (_, i) => 'pkg-' + i + '/a.js');
   const broad = creationRoots(manyDirs);
   assert.equal(broad.length, manyDirs.length);
   assert(manyDirs.every(insideDirectories(broad)));
@@ -3865,7 +3867,9 @@ console.log(
   const body = '中'.repeat(Math.floor(width / 3)) + 'x'.repeat(width % 3);
   const longer = body + 'x';
   for (let i = 0; i < boundary.length; i++) boundary[i][1] = i < remaining % boundary.length ? longer : body;
-  assert(!fitsCandidate([['big.js', 'a'.repeat(67108865)]]));
+  const fullFile = '中'.repeat(Math.floor(maxBuildFileBytes / 3)) + 'x'.repeat(maxBuildFileBytes % 3);
+  assert(fitsCandidate([['big.js', fullFile]]));
+  assert(!fitsCandidate([['big.js', fullFile + 'x']]));
   assert.equal(fitsCandidate(boundary), true);
   boundary[0][1] += 'b';
   assert.equal(fitsCandidate(boundary), false);

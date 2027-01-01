@@ -6,7 +6,9 @@
 
 ## 范围与进度
 
-[O10-CH 本地基线与演示核对](../acceptance/OPTIMIZATION.md#o10-ch-本地基线与演示核对) 复核架构清单、三模块续改、反馈和事件入口。独立 Main 回归在旧单文件容量断言处中止，待修复复跑。
+[O10-CI 工程容量与快照编码](../acceptance/OPTIMIZATION.md#o10-ci-工程容量与快照编码) 修复大文件转义时的单字符串限制。独立 Main 流程复跑通过。已复现恢复解析接受损坏分隔符的问题，下一步核对首次载入与恢复。
+
+[O10-CH 本地基线与演示核对](../acceptance/OPTIMIZATION.md#o10-ch-本地基线与演示核对) 复核架构清单、三模块续改、反馈和事件入口。
 
 O10-CA 至 O10-CG 的容量、外部事件、插件、恢复、签名和终端结果见[边界收口计划](BOUNDARY-CLOSURE.md#节点状态)与[剩余风险](../risks/BOUNDARY-CLOSURE.md)。
 

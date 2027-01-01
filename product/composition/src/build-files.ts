@@ -1,10 +1,17 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { validate as command } from '@omnioperator/cp-contracts';
-import { developmentLimits, isFixedProgram, type FileEntry, pathMatcher } from '@omnioperator/cp-core';
+import {
+  candidateEntryChunks,
+  developmentLimits,
+  type FileEntry,
+  isFixedProgram,
+  pathMatcher,
+} from '@omnioperator/cp-core';
 import type { WorkspaceItem } from '@omnioperator/pd-contracts';
 import { publicPath, requireThat } from '@omnioperator/product-core';
 import { extendedCandidateFileLimit, extendedCandidateLimits } from '@omnioperator/wb-contracts';
+import { type AgentExecutionKind, supportsDevelopmentProgram } from './agent-capabilities.js';
 import {
   type BuildTarget,
   checkable,
@@ -13,8 +20,6 @@ import {
   plainName,
   requestedLineLimit,
 } from './build-target.js';
-import type { PathClaims } from './workspace-paths.js';
-import { supportsDevelopmentProgram, type AgentExecutionKind } from './agent-capabilities.js';
 import {
   scriptCheck,
   scriptEngine,
@@ -23,6 +28,7 @@ import {
   supportsScriptCheck,
   zshSource,
 } from './script-check.js';
+import type { PathClaims } from './workspace-paths.js';
 
 // The current host speaks WB 1.54. Keep the frozen candidate limits in the
 // contract package for older clients, while all new product-side work uses the
@@ -57,10 +63,19 @@ export function fitsCandidate(files: readonly (readonly string[])[]) {
   if (files.length > candidateFileLimit) return false;
   let used = Buffer.byteLength(JSON.stringify({ format: 1, project: 'x'.repeat(96), files: [] }));
   for (const [i, entry] of files.entries()) {
-    const text = entry[1];
-    if (typeof text !== 'string' || Buffer.byteLength(text) > maxBuildFileBytes) return false;
-    used += Number(i > 0) + Buffer.byteLength(JSON.stringify(entry));
-    if (used > candidateBytes) return false;
+    const [path, text] = entry;
+    if (
+      entry.length !== 2 ||
+      typeof path !== 'string' ||
+      typeof text !== 'string' ||
+      Buffer.byteLength(text) > maxBuildFileBytes
+    )
+      return false;
+    used += Number(i > 0);
+    for (const part of candidateEntryChunks(path, text)) {
+      used += Buffer.byteLength(part);
+      if (used > candidateBytes) return false;
+    }
   }
   return true;
 }

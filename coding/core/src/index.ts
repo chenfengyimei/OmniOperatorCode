@@ -1,3 +1,4 @@
+export { candidateEntryChunks } from './candidate-json.js';
 export { developmentLimits } from './development-limits.js';
 export {
   DiagnosticArgumentFault,
@@ -5,11 +6,10 @@ export {
   diagnosticParameters,
   fitDiagnostic,
 } from './diagnostic-command.js';
-export { fixedPrograms, isFixedProgram, type FixedProgram } from './programs.js';
 export * from './operations.js';
 export { pathMatcher } from './path-matcher.js';
+export { type FixedProgram, fixedPrograms, isFixedProgram } from './programs.js';
 export * from './scope.js';
-export * from './tree.js';
 export {
   toolchainCommand,
   toolchainHeader,
@@ -24,3 +24,4 @@ export {
   toolchainProgramsV4,
   toolchainProgramsV5,
 } from './toolchain.js';
+export * from './tree.js';

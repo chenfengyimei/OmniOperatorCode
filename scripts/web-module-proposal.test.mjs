@@ -1,9 +1,38 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { replaceExact, textDigest } from '@omnioperator/cp-core';
+import { developmentLimits, replaceExact, textDigest } from '@omnioperator/cp-core';
+import { snapshotInput } from '@omnioperator/engineering-host/snapshot-v1';
+import { candidateLimits, extendedCandidateLimits } from '@omnioperator/wb-contracts';
+import {
+  candidateBytes,
+  candidateFileLimit,
+  fitsCandidate,
+  maxBuildFileBytes,
+} from '../product/composition/dist/build-files.js';
 import { proposal } from '../product/composition/dist/module-proposal.js';
 
 const file = 'src/orders.js';
+
+test('the product and engineering host agree on the negotiated candidate limits', () => {
+  const limits = { files: candidateFileLimit, fileBytes: maxBuildFileBytes, bytes: candidateBytes };
+  assert.deepEqual(limits, extendedCandidateLimits);
+  for (const [field, limit] of Object.entries(limits)) assert.equal(limit, developmentLimits[field]);
+  const entries = Array.from({ length: limits.files }, (_, i) => [i + '.js', '']);
+  assert(fitsCandidate(entries));
+  assert(!fitsCandidate([...entries, ['extra.js', '']]));
+  assert(fitsCandidate([[file, 'x'.repeat(candidateLimits.fileBytes + 1)]]));
+  assert(!fitsCandidate([[file, '', 'extra']]));
+});
+
+test('snapshot bytes preserve escapes, line endings and pairs split at the chunk boundary', () => {
+  const text = 'a'.repeat(65535) + '🌲' + '\\n"\\\r\n中文\u0001'.repeat(12000);
+  const entries = [
+    [file, text],
+    ['empty.js', ''],
+  ];
+  assert(fitsCandidate(entries));
+  assert.deepEqual(snapshotInput(entries), Buffer.from(JSON.stringify({ files: entries })));
+});
 const encode = (text) => JSON.stringify(text).slice(1, -1);
 const code = 'module.exports = {\n  count: 12,\n  render() { return "订单"; }\n};';
 
