@@ -2052,3 +2052,12 @@ Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 Power
 - **打包门禁**　`app-package.mjs --sign` 现在先运行同一预检。条件不足时不创建正式签名候选。默认本地候选仍使用 `local-test`，现有文件完整性和候选清单验签不变。
 - **回归**　`pnpm --filter '@omnioperator/app-shell...' run build` 和 `node --test scripts/app-release-preflight.test.mjs` 通过。2 项测试覆盖无凭据诊断、Windows 证书缺失和完整配置判定。
 - **未测范围**　没有真实 Apple Developer ID、Apple notarization、Windows Authenticode 证书或 Linux 发行签名服务，因此没有生成正式签名包，也没有上传 Release。三平台安装、回滚、候选校验仍可在 `local-test` 轨道运行，正式发布必须先补齐对应凭证和平台验证。
+
+## O10-CF 平台执行能力与缺失端诊断
+
+2027-01-01，在当前 `optimize` 工作树上，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。该节点复核统一能力投影和命令识别，不启动真实外部模型、WSL2、VZ 或用户终端。
+
+- **能力投影**　`agentCapabilities` 为 Main 暴露会话、Worker 和外部事件查询，为 Worker 暴露读写、测试、搜索、协调、委托和受条件控制的 Bash，为 Subagent 仅暴露测试和 Bash。Windows 原生使用 PowerShell/cmd，WSL2/Linux guest 才声明 Bash、固定编译器和 clangd。无执行端时工具为空，提示禁止声称命令、测试或语言服务已运行。
+- **默认边界**　Shell 使用项目相对 cwd、UTF-8 stdin、55 分钟上限和离线非交互管道。Linux 可以在探测到 `omni-tty` 时使用一次性 PTY，Windows 没有 PTY。命令、工具链探测和测试分别走只读观察路径，最终仍由 CP12、授信、隔离和签名回执校验。
+- **回归**　`pnpm exec vitest run tests/engineering/agent-capabilities.test.ts tests/engineering/harness-prompts.test.ts` 为 13 项通过。`node --test scripts/diagnostic-command.test.mjs scripts/web-wsl-handoff.test.mjs` 为 6 项通过，覆盖 Windows 参数字面化、Bash/PowerShell 脚本分片、损坏记录拒绝和 WSL2 交接。
+- **未测范围**　未开放交互式长期 PTY、连续联网开发、任意远端依赖安装或真实 WSL2/VZ 终端。它们是后续显式能力和授权适配，不会因为普通 Bash/PowerShell 回归通过而被暗示为已验证。

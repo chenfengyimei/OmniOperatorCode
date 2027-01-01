@@ -2773,3 +2773,13 @@ Registry 只读保存已验证快照，不下载或执行制品。`preinstall` �
 `scripts/app-package.mjs --sign` 先要求预检为 ready，条件缺失时失败关闭。未使用 `--sign` 仍可生成 `local-test` 候选，候选验签继续有效，但安装指南、候选清单和发布记录必须保留临时签名状态。该预检不改变安装、更新或回滚协议，也不自动发布包。
 
 验证见 [O10-CE](../acceptance/OPTIMIZATION.md#o10-ce-三平台发行签名预检)。
+
+## ADR-479 执行能力按平台投影且默认离线
+
+2027-01-01。不同平台的 Shell、工具链和语言服务不能只根据操作系统名称推断。Windows 原生默认使用 PowerShell 和系统 `cmd.exe`，WSL2 或 Linux guest 才能声明 Bash 及其完整固定工具。没有经过配对和能力登记的桌面不能让 Agent 误以为存在执行端。
+
+继续使用产品宿主的单一 `agentCapabilities` 投影。它按 Main、Worker、Subagent 和执行端生成工具目录，明确 Bash/PowerShell、命令探测方式、UTF-8 stdin、项目相对工作目录、55 分钟命令上限、一次性 `omni-tty` 事实、离线网络和候选写入语义。Windows 不声明 Linux 编译器或 clangd，Subagent 不获得编辑、创建和派工工具。缺少执行端时工具清单为空，提示明确禁止声称命令或测试已运行。
+
+该能力投影不是授权替身。最终命令仍经 CP12、项目授信、隔离后端和回执门禁。默认终端为非交互、离线、一次调用，交互 PTY、持续网络和远端依赖安装需要后续显式适配、授权和独立证据。
+
+验证见 [O10-CF](../acceptance/OPTIMIZATION.md#o10-cf-平台执行能力与缺失端诊断)。
