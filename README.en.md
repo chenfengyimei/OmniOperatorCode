@@ -1,49 +1,57 @@
 <h1 align="center">OmniOperatorCode</h1>
 
-<p align="center"><strong>A local-first multi-agent AI coding workbench</strong></p>
+<p align="center"><strong>A local-first Super Agent workbench for multi-agent software projects</strong></p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2563eb"></a>
   <a href="package.json"><img alt="Node.js 24.16.0" src="https://img.shields.io/badge/Node.js-24.16.0-38833d"></a>
-  <a href="docs/roadmap/phase7/PLATFORMS.md"><img alt="Target platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0078D6"></a>
-  <a href="docs/architecture/OWA.md"><img alt="Architecture: OWA + ARCS" src="https://img.shields.io/badge/architecture-OWA%20%2B%20ARCS-8250df"></a>
+  <a href="docs/wiki/Getting-Started.md"><img alt="Platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0078D6"></a>
+  <a href="docs/wiki/Architecture.md"><img alt="Architecture: OWA + ARCS" src="https://img.shields.io/badge/architecture-OWA%20%2B%20ARCS-8250df"></a>
   <a href="https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.2"><img alt="Release: v1.0.2" src="https://img.shields.io/badge/release-v1.0.2-brightgreen"></a>
 </p>
 
 <p align="center">
   <a href="README.md">简体中文</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="#why-omnioperatorcode">Why OmniOperatorCode</a> ·
-  <a href="#architecture">Architecture</a> ·
-  <a href="docs/wiki/Home.md">Wiki</a> ·
-  <a href="#development">Development</a>
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#three-working-modes">Working modes</a> ·
+  <a href="docs/wiki/Home.md">User guide</a>
 </p>
 
-**OmniOperatorCode is a local-first Super Agent workbench for multi-agent software projects.** Describe the goal in one Super conversation. Main understands the request, breaks it into complete module tasks, assigns reusable Workers, coordinates interfaces, handles failures and summarizes the evidence. A Worker is a full development conversation that can read, search, edit, create directories, run commands, test and iterate across multiple files. A temporary Subagent can handle exploration, analysis or testing inside the Worker's scope.
+**OmniOperatorCode turns one Super Agent into a workbench that can complete real software tasks on your computer.** Describe the goal and Main understands it, plans the work, assigns Workers, coordinates modules, runs checks and summarizes the result. A Worker is a reusable development conversation that can read and search code, edit multiple files, create directories, run terminal commands, execute tests and iterate within its authorized scope. A Worker can also call a temporary Subagent for exploration or analysis.
 
-The Web workbench and desktop App use the same workbench protocol, client facade and UI components. OWA maintains goals, plans, assignments and continuation points. ARCS records long-lived module relationships and interface assumptions. Agent Runtime manages models, context and tools. The isolation layer owns workspaces, processes and resources. The microkernel keeps identity, authorization, leases, audit, persistence and recovery in one stable boundary. Users only need to make decisions about direction, authorization, conflicts or other genuinely ambiguous points.
+The workbench runs on the user's machine. The Web workbench and desktop App share the same UI, sessions, permissions, tool traces and workspace state. You can see how Main schedules work, what each Worker did, which files changed, whether checks passed and whether the result was written back to the project.
 
-![The current optimize workbench shows Main summarizing frontend, backend and visualization Workers with saved file changes](docs/showcase/images/latest/project-summary.png)
+![The current workbench shows Main summarizing frontend, backend and visualization Workers](docs/showcase/images/latest/project-summary.png)
 
-*The screenshots below come from the current browser regression suite. They use a local loopback model, a synthetic executor and disposable projects. They show the real UI and state transitions, but are not evidence of a paid provider, a real third-party callback or a release-signing service.*
+*The screenshots below come from a repeatable browser demonstration of the current workbench. They use a local loopback model, a synthetic executor and disposable projects. They show the real UI and state transitions, but do not represent a live third-party callback or release-signing status.*
+
+## What it does
+
+### Give one Super Agent a complete project
+
+Describe a large goal that spans frontend, backend, data, tests and visualization. Main assigns complete module tasks to multiple Workers instead of reducing a module to a single file. Main coordinates interface dependencies, forwards decisions, handles conflicts and summarizes the finished work.
+
+### Keep the work visible
+
+The Main tool chain shows only Main's dispatch, coordination and summary. A Worker conversation shows its own reads, searches, edits, terminal commands, tests, Subagents and replies. Tool calls can be expanded. Replies support Markdown, file links, web links and images. The change view reports files, added lines, deleted lines and per-file diffs.
+
+### Continue long-running work
+
+Tasks, messages, Worker assignments, tool calls, checks and delivery records are saved. If the provider disconnects, a Worker pauses, the computer restarts or a module fails, the original record provides a continuation point. Completed modules can be written first while failed modules remain resumable. An uncertain write keeps its evidence and waits for verification instead of being replayed blindly.
+
+### Connect the project to the outside world
+
+GitHub Issues, Pull Requests, Gitee, Feishu, QQ, a user website and custom Webhooks can enter as external events. Multiple Super or Worker conversations can subscribe to the same source. Events remain in history even when nobody was subscribed at the moment they arrived.
 
 ## Latest workbench screenshots
 
-The following commands generate the screenshots. The main scenario develops frontend, backend and visualization modules from an empty directory. Both scripts create and remove a temporary project. `OMNI_WEB_SCREENSHOTS` is the output directory. If it is omitted, the tests still run without writing images.
-
-```sh
-OMNI_WEB_SCREENSHOTS="/tmp/omni-readme-shots" \
-  node --experimental-test-module-mocks scripts/web-modules.test.mjs
-OMNI_WEB_SCREENSHOTS="/tmp/omni-readme-shots/external" \
-  node scripts/web-external-ui.test.mjs
-```
-
 <p align="center">
-  <img src="docs/showcase/images/latest/project-summary.png" alt="Super conversation with three module summaries and saved files" width="48%">
+  <img src="docs/showcase/images/latest/project-summary.png" alt="Super conversation with three module Workers and saved files" width="48%">
   <img src="docs/showcase/images/latest/worker-handoff.png" alt="Main dispatching frontend, backend and visualization Workers across batches" width="48%">
 </p>
 <p align="center">
-  <img src="docs/showcase/images/latest/worker-history.png" alt="Main querying a Worker and showing its complete execution history" width="48%">
+  <img src="docs/showcase/images/latest/worker-history.png" alt="Main querying a Worker's complete execution history" width="48%">
   <img src="docs/showcase/images/latest/orders-before.png" alt="The first generated order page showing 12 orders this week" width="48%">
 </p>
 <p align="center">
@@ -54,110 +62,68 @@ OMNI_WEB_SCREENSHOTS="/tmp/omni-readme-shots/external" \
   <img src="docs/showcase/images/latest/event-inbox.png" alt="External event inbox with source, content and delivery state" width="48%">
 </p>
 
-These views show the distinction between Main and Worker conversations, expandable tool calls, change receipts, parallel module work, source subscriptions and event delivery. The complete walkthrough is in [docs/showcase](docs/showcase/README.md).
+These views show parallel module work, Worker reuse, Main follow-up queries, generated project output and external event management. See the [complete order-platform walkthrough](docs/showcase/README.md) for the full flow from an empty directory to saved module changes.
 
-## Why OmniOperatorCode
+## Three working modes
 
-### Give one Super Agent a complete objective
+| Mode | Use it for | What happens |
+| --- | --- | --- |
+| **Super** | Large projects, cross-module work and coordination | Main plans and dispatches, Workers develop, Main receives reports and replies |
+| **Work** | Direct development with one coding conversation | The Worker reads, edits, runs commands and tests. Messages can be queued, reordered or used to steer the current task |
+| **Chat** | Design discussion, code explanation and requirement shaping | Conversation only, with no project edits or development tools |
 
-Main can split a large project into frontend, backend, data, tests and visualization modules. Each Worker keeps a stable identity, a complete conversation and a tool record. A later task can reuse the Worker that already understands the module. Main coordinates interface agreements, conflicts, permissions and budget decisions instead of reducing a module to a single file.
+New conversations default to Super. You can continue talking to Main while it schedules work. Messages sent to Work or Worker conversations enter a queue by default, with an option to steer the current task. Complex follow-up work can reuse the Worker that already understands the module.
 
-### See what actually happened
+## How a task is completed
 
-Main's tool chain shows dispatch, coordination and summary. A Worker conversation shows its own reads, searches, edits, commands and tests. Every call can be expanded. Final replies support Markdown, file links, web links and image previews. The change bar reports files, added lines, deleted lines and per-file diffs. Internal bookkeeping stays out of the main conversation unless the user needs to act.
+1. Choose a project and create a Super conversation
+2. Describe the goal, scope and acceptance criteria in natural language
+3. Main identifies modules and assigns one or more Workers
+4. Workers inspect the project, edit files, run commands and test
+5. Main coordinates follow-up work and summarizes the Worker reports
+6. Inspect tool details, change counts and per-file diffs
+7. After checks pass, the result is written to the current project
+8. Ask a follow-up question, adjust direction or reuse the original Worker
 
-### Continue long-running work safely
+You only need to intervene for authorization, direction, conflicts or a decision that truly requires your input. Routine reads, checks, retries, records and summaries stay inside the system.
 
-Tasks, messages, assignments, tools, checks, deliveries and usage are persisted as separate records. If a provider disconnects, an approval reply is lost, a Worker fails, a process restarts or a write is uncertain, the system queries the original record and continues from a safe checkpoint. Unknown effects are never replayed automatically. Completed modules can be written while failed modules retain a continuation point.
+## A larger project example
 
-### Build an ecosystem
-
-Models, tools, channels, plugins and desktop capabilities enter through versioned protocols or injected host ports. GitHub Issues, Pull Requests, a user website, Feishu and QQ can enter the same Main chain through `webhook.v1`. Plugin authors can create signed manifests and publish requests. The host remains responsible for authorization, isolation, installation and revocation.
-
-## Capabilities
-
-| Capability | Current behavior |
-| --- | --- |
-| Super scheduling | Main can run several complete module Workers, respect dependencies, reuse a Worker and summarize verified results |
-| Worker development | A Worker can iterate across files and directories with reads, searches, edits, commands, tests and checks |
-| Temporary Subagents | A Worker can delegate exploration, analysis, commands or tests. A Subagent cannot edit files or spawn another agent |
-| Live collaboration | Super accepts messages in real time. Work and Worker conversations support ordered queues and next-step steering |
-| Tool chain and changes | Session-owned tool traces, expandable details, Markdown replies, live status and reviewable diffs |
-| Session organization | New, pin, rename, copy ID, fork, archive, restore, reorder, group and merge Super conversations |
-| Models and context | Provider reasoning levels are preferred. Context supports four presets and exact token values. `0` follows the slider |
-| [Budget center](docs/wiki/Settings.md) | Project token and cost limits default to `0`, which means unlimited. Main can run five Workers at a time by default, with five Subagents per Worker. Main can request a one-turn concurrency increase |
-| Shared workbench | Web, macOS, Windows and Linux reuse protocols, state selectors, design tokens and core UI |
-| [External events](docs/wiki/Webhooks.md) | Subscribe Super and Worker conversations to GitHub, Feishu, QQ, a website or a public HTTPS feed. A scheduled Worker can send a digest back to the team |
-| Plugin ecosystem | Versioned `market/1.0.0` contracts, author SDK, local catalog, review, yank, revoke and controlled installation |
-
-## Current state and evidence
-
-- `optimize` is the active development branch for the continuing Phase 7 and Phase 8 boundary work. `dev`, `main` and historical phase snapshots remain independent.
-- The latest full local verification was completed on [`675fe238`](https://github.com/chenfengyimei/OmniOperatorCode/commit/675fe238). It passed 176 test files, 1,875 checks and skipped 42 platform or dedicated-isolation checks. Build, type checks, protocol, architecture, Web, Sandbox, OWA, ARCS, engineering and release preflight checks passed in that environment.
-- The public desktop artifact remains [GitHub Release v1.0.2](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.2). The development branch and these screenshots can be ahead of the published installer.
-- Live GitHub, Gitee, Feishu and QQ callbacks, a public plugin marketplace, CDN distribution, remote review, Apple notarization, Windows Authenticode, a distribution-grade Linux signature and a full-day run still require the relevant credentials or dedicated devices. Local loopback tests and diagnostics report those states without presenting them as completed evidence.
-
-## Architecture
-
-Three records answer different questions. A task records what must be achieved. A collaboration record describes who owns a module and which interface assumptions are active. An execution record records the actions and their results. Keeping them separate lets a new conversation continue a Worker and lets a final reply point back to concrete evidence.
-
-[OWA](docs/architecture/OWA.md) maintains the logical Main, goals, plans, tasks, assignments, checkpoints and budgets. Main handles communication and scheduling. Workers handle development. [ARCS](docs/architecture/ARCS.md) records module roles, dependencies and contracts so independent Workers do not silently change the same assumption.
-
-The [microkernel](docs/specifications/MICROKERNEL.md) owns identity, authorization, leases, resources, execution, audit, persistence, recovery and extension assembly. Business sessions, models, UI, channels and plugins stay outside it and enter through public contracts or host ports.
-
-```text
-User message
-  -> shared Workbench Client in Web or Desktop
-  -> local gateway and product host
-  -> product session and PD records
-  -> OWA Main planning and dispatch
-  -> Worker session and temporary Subagent
-  -> Runtime, model, tools and isolated execution
-  -> candidate, checks and delivery receipt
-  -> Main summary and local project files
-```
-
-![Main assigns frontend, backend and visualization to separate Workers. Their batch reports and save state remain visible in the Super conversation.](docs/showcase/images/latest/worker-handoff.png)
-
-1. Workers start from a shared project snapshot and propose exact replacements
-2. The host applies proposals in an isolated copy and checks scope, versions, permissions and results
-3. A later edit invalidates earlier checks, so the final candidate is checked again
-4. A delivery receipt confirms the write before the workbench marks the file as saved
-5. An uncertain write stays in review with the original evidence
-
-## A complete example
+The repository includes an order-platform demonstration that starts from an empty directory.
 
 > Build an order platform from an empty directory. The frontend shows the order total, the backend exposes `GET /orders` and the visualization module renders a bar chart. Start with 12 orders for this week, then update every module to 76 orders for this month while retaining tests and checking that the API, page and chart agree.
 
-Super assigns the frontend page, backend API and visualization chart to three complete Workers. The first batch creates four files and runs checks. The second batch reuses the same Workers and updates all three modules to 76. Main summarizes saved files, Worker reports, test status and the follow-up query in the original conversation.
+Main assigns the frontend page, backend API and visualization chart to three complete Workers. The first batch creates the project skeleton and checks it. The second batch reuses the same Workers and updates all three modules to 76. The final conversation summarizes saved files, Worker reports, test status and the follow-up query.
 
 | Module | Responsibility | Final result |
 | --- | --- | --- |
-| frontend | Page title, style and browser preview | Shows “Orders this month” |
-| backend | `GET /orders` JSON endpoint | Returns `{ count: 76 }` |
-| visualization | SVG bar and count label | Renders the bar for 76 orders |
+| `frontend` | Page title, style and browser preview | Shows “Orders this month” |
+| `backend` | `GET /orders` JSON endpoint | Returns `{ count: 76 }` |
+| `visualization` | SVG bar and count label | Renders the bar for 76 orders |
 
-[Read the complete order-platform dispatch and continuation walkthrough](docs/showcase/README.md). The screenshots and commands come from a local Chromium regression with a disposable project, a loopback model and a synthetic executor.
+Read the [complete order-platform dispatch, continuation and report](docs/showcase/README.md).
 
 ## Quick start
 
-### Desktop packages
+### Install the desktop App
 
-Download [GitHub Release v1.0.2](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.2) and verify `SHA256SUMS.txt` first.
+Download the appropriate package from [GitHub Releases v1.0.2](https://github.com/chenfengyimei/OmniOperatorCode/releases/tag/v1.0.2) and verify `SHA256SUMS.txt` first.
 
-| Platform | Artifact |
+| Platform | Installer |
 | --- | --- |
 | macOS Apple Silicon | `OmniOperatorCode-1.0.2-darwin-arm64.dmg` |
 | Windows x64 | `OmniOperatorCode-1.0.2-win32-x64.exe` |
 | Linux x64 | `OmniOperatorCode-1.0.2-linux-x64.AppImage` |
 
-The Windows installer provides a standard wizard, a custom install location, Start Menu and desktop shortcuts. Drag the macOS app to Applications, then launch it from Finder, Spotlight or Launchpad. Linux uses the AppImage. The first launch creates a persistent default workspace without asking for a folder or opening a terminal.
+The Windows installer provides a standard wizard, a custom location, Start Menu and desktop shortcuts. Drag the macOS App to Applications and launch it from Launchpad, Spotlight or Finder. Linux uses the AppImage. The first launch creates a persistent default workspace without asking for a folder or opening a terminal window.
 
-Windows x64 prepares the bundled Node runtime, Windows PowerShell and AppContainer on first launch. Standard JavaScript and TypeScript tasks work without WSL2. See [first launch and optional WSL2 setup](docs/wiki/Getting-Started.md#windows). The current artifacts use a local candidate build and manifest signature. They do not yet carry Apple notarization, Windows Authenticode or a release-grade Linux signature.
+Windows uses the bundled runtime and system PowerShell by default. Standard JavaScript and TypeScript tasks do not require WSL2. WSL2, Bash or another terminal can be enabled from Settings when needed. The desktop App runs the local gateway as a child process, so users do not need to manage a visible terminal.
 
-### Source checkout
+The public artifacts use a local candidate build and manifest signature. Apple notarization, Windows Authenticode and a distribution-grade Linux signature still need to be completed on their respective platforms. This does not change the installation flow.
 
-Install Git, [Node.js 24.16.0](.node-version) and [pnpm 11.25.0](package.json).
+### Run from source
+
+Source checkout requires Git, [Node.js 24.16.0](.node-version) and [pnpm 11.25.0](package.json).
 
 ```sh
 git clone https://github.com/chenfengyimei/OmniOperatorCode.git
@@ -167,80 +133,87 @@ mkdir ../omni-demo
 pnpm start --project ../omni-demo
 ```
 
-Run `pnpm start` in the repository root to use the checkout itself. Developers can use `pnpm run desktop` for a desktop window or `pnpm run cli` for a terminal session. The source launch terminal is useful for diagnostics and explicit gateway shutdown. Desktop users do not need to keep a terminal open.
+You can also clone from [Gitee](https://gitee.com/chenfengloveyuri/OmniOperatorCode). Source launch is intended for development and diagnostics. Desktop App users do not need Node or pnpm.
 
 ### First task
 
-1. Open the workbench and confirm the project and model
+1. Open the workbench and confirm the project and model connection
 2. Create a conversation. Super is the default mode
 3. Send “Build a self-contained personal homepage titled Spring Bookshelf with three book recommendations”
-4. Review the file scope and choose **Allow and save** in the default approval mode
+4. Review the file scope in the permission card and choose **Allow and save**
 5. Open the Worker conversation, tool details and change view
 
-Coding tasks require a qualified isolation environment. Chat remains available when the environment is unavailable.
+If a development environment is not ready, use Chat to discuss the design first. Coding tasks need a qualified isolation environment before writing files.
 
-## Working modes
+## Workbench interaction
 
-| Mode | Use it for | Behavior |
-| --- | --- | --- |
-| **Super** | Large projects, module coordination and reusable Workers | Main dispatches, coordinates, accepts follow-up messages and summarizes |
-| **Work** | Direct development with one coding conversation | Supports ordered queues, reordering and steering while the Worker works |
-| **Chat** | Design discussion, code explanation and requirement shaping | Conversation only, with no tools or project edits |
+### Session list
 
-In Super, type `@worker:<first-eight-id>` to target a known Worker. Worker tasks can span multiple files. See the [Chinese settings guide](docs/wiki/Settings.md) and the [workbench manual](docs/specifications/WEB.md) for complete interaction rules.
+The left side shows projects and sessions. A Super conversation can expand to show its Workers, while each Worker remains an independent conversation. Sessions support new, pin, rename, copy Session ID, fork, archive, restore, reorder and merge for Super conversations. Dragging the list changes presentation order only and does not change scheduling relationships.
 
-## Scope, privacy and boundaries
+### Main and Worker conversations
 
-- The workbench and project host run locally. A remote provider receives only approved messages, files and context, and may charge for requests.
-- Full permission still respects project trust, isolation, budgets, paths and protocol gates.
-- A 1M model commonly offers 300k, 600k, 800k and 1M context presets. Settings value `0` follows the slider. `55.5k` means 55,500 tokens.
-- The current WB 1.54 engineering path allows up to 65,536 files, 256 MiB per file and 2 GiB total candidate data. Frozen WB 1.39 to 1.53 clients retain their historical 16,384-file, 64 MiB and 512 MiB limits. Model, permission, isolation, memory, disk and provider limits also apply.
-- File conflicts, permission changes, failed checks and uncertain writes pause saving. The system does not replay them with a new request key.
-- The workbench does not commit, push or publish to a remote without an explicit authorized flow.
+The Main tool chain shows Main's dispatch, queries, assignments and summaries. A Worker conversation shows its own file operations, terminal commands, tests, Subagents and replies. Main can keep talking with the user and send additional direction to a Worker that is still working.
 
-Read the [Wiki home](docs/wiki/Home.md), [User Guide](docs/wiki/User-Guide.md), [Settings](docs/wiki/Settings.md), [Troubleshooting](docs/wiki/Troubleshooting.md), [SDK Guide](docs/wiki/SDK.md), [API Guide](docs/wiki/API.md) and [Extensions](docs/wiki/Extensions.md).
+### Changes and feedback
 
-## Development
+Each completed message reports files changed, added lines and deleted lines. Open the change view to inspect per-file diffs, add batch code feedback and send the next iteration to a Worker. Every write passes permission, scope, version, checks and a delivery receipt.
 
-The repository is a TypeScript pnpm workspace. To follow one Super request, start with [message routing](product/composition/src/work-queue.ts), [team scheduling](product/composition/src/team-tasks.ts) and [project saving](product/composition/src/project-save.ts). The [Developer Guide](docs/wiki/Developer-Guide.md) covers package boundaries, protocol changes, tests and contribution flow.
+### Workbench overview
 
-| Command | Purpose |
+The workbench brings together project overview, parallel tasks, activity, Worker roles, workflow and results. It helps you see what is complete, what is running and when your decision is needed.
+
+## Models, context and budget
+
+- Choose a provider, model and reasoning level in the conversation. Provider-defined levels take priority, with general levels used when a model does not publish its own levels
+- Context has four slider presets and an exact token value in Settings. `0` follows the conversation slider. `55.5k` means 55,500 tokens
+- Project token and cost limits both default to `0`, which means unlimited. Users who need cost control can set either limit separately
+- Main defaults to five concurrent Workers, and each Worker defaults to five concurrent Subagents. Main can request a temporary concurrency increase from the workbench for a complex task
+- The current engineering path supports up to 65,536 files, 256 MiB per file and 2 GiB of candidate data. Actual work is also limited by the model, permissions, isolation environment, memory, disk and provider
+
+## External events
+
+External events are the unified entry point for information arriving from outside the workbench. They can receive community collaboration, chat messages, website feedback, scheduled reports and custom Webhooks.
+
+| Source | Examples |
 | --- | --- |
-| `pnpm run check:docs` | Check phase documents and core specifications |
-| `pnpm run check:wiki` | Check Wiki source links and fenced code |
-| `pnpm run check:web` | Check workbench contracts, directory, tools and workspace behavior |
-| `pnpm run test:web` | Build and run workbench tests |
-| `pnpm run test:web-main` | Exercise Super, Worker, queues and Main replies |
-| `pnpm run check:marketplace` | Check plugin Registry, signatures, revocation and installation gates |
-| `pnpm run app:release-preflight` | Check macOS, Windows and Linux release-signing prerequisites |
-| `pnpm run verify` | Run the broader local checks without paid model calls |
+| GitHub and Gitee | Issues, Pull Requests, comments, status changes and repository events |
+| Feishu, QQ and other chat channels | Messages, replies and conversations that need action |
+| Websites and custom Webhooks | Feedback, business notifications, custom JSON or text events |
+| Agent reports | A scheduled Worker queries information and sends the result back as an event |
 
-Before changing code, read [AGENTS.md](AGENTS.md), [dependencies](docs/architecture/DEPENDENCIES.md), [security](docs/architecture/SECURITY.md) and the [Developer Guide](docs/wiki/Developer-Guide.md).
+Each source can have multiple subscribed conversations. The event view shows the source, trigger time, complete content, processing state and delivery targets. Super and Workers can read event history, create or edit sources, pause subscriptions and schedule follow-up work.
 
-## Repository map
+See the [external channels guide](docs/wiki/Webhooks.md).
 
-| Directory | Responsibility | Start here |
-| --- | --- | --- |
-| `protocols/` | Public schemas, states and version locks | [Protocol governance](docs/protocols/GOVERNANCE.md) |
-| `kernel/`, `infrastructure/` | Microkernel, storage, platform services, diagnostics and trusted assembly | [Microkernel responsibilities](docs/specifications/MICROKERNEL.md) · [Dependencies](docs/architecture/DEPENDENCIES.md) |
-| `sandbox/`, `infrastructure/execution/` | Isolated workspaces, processes, resources, network and credentials | [Execution architecture](docs/architecture/EXECUTION.md) · [Isolation model](docs/architecture/ISOLATION.md) |
-| `runtime/`, `models/`, `coding/` | Models, context, tools and engineering execution | [Runtime](docs/architecture/RUNTIME.md) · [Engineering](docs/architecture/ENGINEERING.md) |
-| `owa/`, `arcs/`, `domains/` | Main scheduling, Worker collaboration and domain rules | [OWA](docs/architecture/OWA.md) · [ARCS](docs/architecture/ARCS.md) |
-| `product/`, `interfaces/` | Product host, sessions, SDK, gateway, Web and App | [Product architecture](docs/architecture/PRODUCT.md) · [Workbench contracts](docs/roadmap/phase7/CONTRACTS.md) |
-| `extensions/` | Extension host, plugin market and author SDK | [Marketplace specification](docs/specifications/MARKETPLACE.md) |
-| `testing/`, `tests/`, `scripts/` | Test assembly, contract tests and short-path verification | [Developer Guide](docs/wiki/Developer-Guide.md) |
+## Plugins and extensions
 
-## Roadmap and evidence
+Models, tools, external channels, desktop capabilities and plugins enter through shared extension interfaces. Users can install controlled plugins or ask an Agent to create one. Plugins declare manifests, permissions, versions and signatures. The host scans before installation and can pause, revoke, roll back or uninstall an extension.
 
-- [Phase 7](docs/roadmap/PHASE7.md)　local Web workbench
-- [Phase 8](docs/roadmap/PHASE8.md)　shared workbench, ecosystem and desktop shell
-- [Optimization branch](docs/roadmap/OPTIMIZATION.md)　cross-layer review and follow-up
-- [Web acceptance](docs/acceptance/WEB.md)　workbench evidence and open platform boundaries
-- [App acceptance](docs/acceptance/PHASE8-APP.md)　desktop candidate evidence
-- [Ecosystem acceptance](docs/acceptance/PHASE8-ECOSYSTEM.md)　market and extension evidence
+- [Extensions and plugin market](docs/wiki/Extensions.md)
+- [SDK Guide](docs/wiki/SDK.md)
+- [Local API](docs/wiki/API.md)
 
-Historical records describe their measured environment. They do not turn simulated or single-platform evidence into full platform or provider certification.
+## Permissions, privacy and safety
+
+- The workbench and project services run locally by default
+- Remote providers receive only approved messages, files and context
+- Full permission still respects project trust, paths, isolation and protocol gates
+- File conflicts, permission changes, failed checks and uncertain writes pause saving and preserve evidence
+- Git commits, remote pushes and publication do not happen without an explicit authorized flow
+- Keys and private project contents are not written into the README, screenshots or test records
+
+## Help and deeper use
+
+- [User Guide](docs/wiki/User-Guide.md)
+- [Installation and first launch](docs/wiki/Getting-Started.md)
+- [Settings](docs/wiki/Settings.md)
+- [Troubleshooting](docs/wiki/Troubleshooting.md)
+- [Workbench manual](docs/specifications/WEB.md)
+- [Product architecture overview](docs/wiki/Architecture.md)
+
+Report issues through [GitHub Issues](https://github.com/chenfengyimei/OmniOperatorCode/issues). Include the operating system, launch method, session mode, reproduction steps and expected result. Remove keys, private paths and project contents from reports.
 
 ## License
 
-[MIT License](LICENSE). You may use, modify, distribute and sell the software while retaining the copyright and permission notices. Third-party dependencies keep their own licenses.
+OmniOperatorCode is released under the [MIT License](LICENSE). You may use, modify, distribute and sell the software while retaining the copyright and permission notices. Third-party dependencies keep their own licenses.

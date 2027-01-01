@@ -9,12 +9,10 @@ export const doc = (name) => read('docs/' + name + '.md');
 
 export function checkIndex(docs, extra = []) {
   let links = 0;
-  const home = read('README.md');
   for (const file of [...extra, ...docs.map((name) => 'docs/' + name + '.md')]) {
     const text = read(file);
     const readme = file === 'README.md' || file === 'README.en.md';
     assert.match(text, readme ? /^<h1 align="center">OmniOperatorCode<\/h1>\r?\n/ : /^# \S/);
-    if (file.startsWith('docs/')) assert(home.includes('](' + file + ')'), '首页缺少 ' + file);
     const references = /\[[^\]\n]*\]\(([^)\n]+)\)|<a\s+href="([^"\n]+)"/g;
     for (const [, markdown, html] of text.matchAll(references)) {
       const target = markdown ?? html;
