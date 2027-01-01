@@ -2763,3 +2763,13 @@ Registry 只读保存已验证快照，不下载或执行制品。`preinstall` �
 这只是短时本地证据。未把模拟时钟、10 毫秒睡眠或测试替身标成整日运行、物理断电、真实供应商长连接或三平台资源曲线。长程接续仍需专用主机专项，用户可以在本地继续运行已保存的任务，不会因缺少专项主机阻塞普通开发。
 
 验证见 [O10-CD](../acceptance/OPTIMIZATION.md#o10-cd-短时关闭重启与资源释放)。
+
+## ADR-478 发行签名预检与 local-test 降级
+
+2027-01-01。桌面包可以使用本地临时密钥生成候选，但如果打包脚本只检查某一个证书变量，容易把未公证的 macOS 包、未做 Authenticode 的 Windows 包或未做发行签名的 Linux AppImage 误认为正式版本。
+
+新增 `releaseSigningPreflight` 纯只读检查和 `pnpm run app:release-preflight` 命令。它只读取环境变量，不读取密钥内容、不执行签名、不连接网络。每个平台分别返回候选 Ed25519 密钥、原生签名条件、阻断码和 `releaseReady`。macOS 只有 Developer ID 但没有接入公证时仍阻断。Windows 需要 `WIN_CSC_LINK` 或 `CSC_LINK`。Linux 当前明确返回发行签名未接入。
+
+`scripts/app-package.mjs --sign` 先要求预检为 ready，条件缺失时失败关闭。未使用 `--sign` 仍可生成 `local-test` 候选，候选验签继续有效，但安装指南、候选清单和发布记录必须保留临时签名状态。该预检不改变安装、更新或回滚协议，也不自动发布包。
+
+验证见 [O10-CE](../acceptance/OPTIMIZATION.md#o10-ce-三平台发行签名预检)。

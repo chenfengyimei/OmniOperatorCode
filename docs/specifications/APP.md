@@ -64,7 +64,7 @@ pnpm run app:verify --directory "$CANDIDATE_DIR" --platform darwin-arm64 --pin "
 node scripts/app-smoke.mjs "$CANDIDATE_DIR/mac-arm64/OmniOperatorCode.app/Contents/MacOS/OmniOperatorCode"
 ```
 
-`--sign` 仅允许原生构建。用 `OMNI_CANDIDATE_KEY` 指向受保护的 Ed25519 私钥文件，Mac 另需 Developer ID 身份 `CSC_NAME`，Windows 另需签名证书。不得把这些文件放入工作树。脚本不公证、不上传、不发布。测试版本保留主进程调试以验证窗口，正式签名时关闭该入口。正式发行须独立完成平台签名、公证与安装后检查。
+`--sign` 仅允许原生构建，并先通过 `pnpm run app:release-preflight -- --strict`。用 `OMNI_CANDIDATE_KEY` 指向受保护的 Ed25519 私钥文件，Windows 另需 `WIN_CSC_LINK` 或 `CSC_LINK`。当前 Mac 路径即使看见 `CSC_NAME` 也会拒绝正式标记，因为 Apple 公证尚未接入。Linux AppImage 的发行级签名也尚未接入。不得把这些文件放入工作树。缺少平台凭证时仍可生成 `local-test` 候选，但候选不能标记为 Apple 公证、Windows Authenticode 或 Linux 正式签名。脚本不上传、不发布。测试版本保留主进程调试以验证窗口，正式签名时关闭该入口。正式发行须通过平台签名、公证与安装后检查。
 
 ## 检查更新与回退
 

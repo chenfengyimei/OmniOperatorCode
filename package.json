@@ -118,6 +118,7 @@
     "product:doctor": "node interfaces/cli/dist/index.js doctor",
     "app:package": "pnpm run app:build && node scripts/app-package.mjs",
     "app:verify": "node scripts/app-verify.mjs",
+    "app:release-preflight": "node scripts/app-release-preflight.mjs",
     "app:setup": "node scripts/app-setup.mjs",
     "app:build": "pnpm run web:build && pnpm --filter @omnioperator/app-shell run build",
     "test:app-default": "pnpm --filter @omnioperator/web-gateway run build && node scripts/app-default-workspace.test.mjs",

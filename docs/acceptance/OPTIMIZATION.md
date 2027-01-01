@@ -2043,3 +2043,12 @@ Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 Power
 - **生命周期**　Feed 停止订阅后不再接收晚到的增量，关闭后拒绝新订阅并清空监听器。SQLite 写入会话后短暂等待 10 ms，再次打开仍可读取相同的会话代次、修订和事件游标，关闭后读操作返回 `CLOSED`。Runner 在模型流等待时关闭会中止请求并结束在途任务，不重新派发未知请求。
 - **恢复组合**　同时复跑 `tests/runtime/recovery.test.ts`、`tests/runtime/continuation.test.ts` 和 `tests/runtime/attempt-recovery.test.ts`，覆盖检查点损坏拒绝、未知用量保留、分段预算接续、晚到回报、重启后的 settled segment、拒绝重发和步骤超时。运行时生命周期四份测试文件共 29 项通过。
 - **未测范围**　没有进行整日真实运行、物理断电、休眠唤醒、真实供应商长连接、专用隔离主机或三平台资源曲线测试。10 ms 睡眠仅验证重开路径，不代表系统在整日负载下没有资源泄漏。上述专项不阻塞本地普通开发，失败或缺失时仍保留原任务和未知回报保护。
+
+## O10-CE 三平台发行签名预检
+
+2027-01-01，在当前 `optimize` 工作树上，Node.js 24.16.0。该节点增加 `interfaces/app/src/release-signing.ts`、`scripts/app-release-preflight.mjs` 和无凭据回归，不读取真实私钥、不接触钥匙串或远程发行服务。
+
+- **预检**　`pnpm run app:release-preflight -- --platform linux-x64` 明确返回 `OMNI_CANDIDATE_KEY_MISSING` 与 `LINUX_DISTRIBUTION_SIGNING_UNAVAILABLE`。macOS 缺少 Developer ID 或公证时返回对应阻断。Windows 只有同时提供候选密钥和 `WIN_CSC_LINK`/`CSC_LINK` 才返回 `releaseReady: true`。`--strict` 可用于 CI 或发布前阻断。
+- **打包门禁**　`app-package.mjs --sign` 现在先运行同一预检。条件不足时不创建正式签名候选。默认本地候选仍使用 `local-test`，现有文件完整性和候选清单验签不变。
+- **回归**　`pnpm --filter '@omnioperator/app-shell...' run build` 和 `node --test scripts/app-release-preflight.test.mjs` 通过。2 项测试覆盖无凭据诊断、Windows 证书缺失和完整配置判定。
+- **未测范围**　没有真实 Apple Developer ID、Apple notarization、Windows Authenticode 证书或 Linux 发行签名服务，因此没有生成正式签名包，也没有上传 Release。三平台安装、回滚、候选校验仍可在 `local-test` 轨道运行，正式发布必须先补齐对应凭证和平台验证。

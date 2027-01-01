@@ -26,6 +26,7 @@ import {
   updateFeed,
   checkFile,
 } from '../interfaces/app/src/candidate.ts';
+import { releaseSigningPreflight } from '../interfaces/app/src/release-signing.ts';
 import { verifyPackagedKit } from './product-integrity.mjs';
 
 const { values } = parseArgs({
@@ -37,6 +38,7 @@ assert(supported.includes(target));
 assert.equal(process.versions.node, '24.16.0');
 const [os, cpu] = target.split('-');
 const signed = !!values.sign;
+const signing = releaseSigningPreflight(target);
 const feed = signed && process.env.OMNI_UPDATE_FEED ? updateFeed(process.env.OMNI_UPDATE_FEED) : undefined;
 const mac = os === 'darwin',
   win = os === 'win32';
@@ -53,6 +55,11 @@ if (!signed) {
 if (signed && mac) assert(process.env.CSC_NAME, 'An explicit Developer ID identity is required');
 if (signed && win)
   assert(process.env.WIN_CSC_LINK || process.env.CSC_LINK, 'Windows signing certificate required');
+if (signed)
+  assert(
+    signing.releaseReady,
+    'Formal release signing is unavailable for ' + target + ': ' + signing.blockers.join(', '),
+  );
 const key = signed
   ? createPrivateKey(readFileSync(process.env.OMNI_CANDIDATE_KEY))
   : generateKeyPairSync('ed25519').privateKey;
