@@ -135,10 +135,14 @@ test('registry rejects rollback, expiry, stale key sets and revoked signers', ()
 test('registry validates chunk order and total bytes before accepting a snapshot', () => {
   const { registry } = setup();
   const wrongTotal = snapshot(1);
-  wrongTotal.entries[0]!.chunks[1]!.size = 5;
+  const wrongTotalChunk = wrongTotal.entries[0]?.chunks[1];
+  if (!wrongTotalChunk) throw Error('fixture');
+  wrongTotalChunk.size = 5;
   expect(() => registry.sync(wrongTotal)).toThrow('INVALID');
   const wrongOrder = snapshot(1);
-  wrongOrder.entries[0]!.chunks.reverse();
+  const wrongOrderEntry = wrongOrder.entries[0];
+  if (!wrongOrderEntry) throw Error('fixture');
+  wrongOrderEntry.chunks = [...wrongOrderEntry.chunks].reverse();
   expect(() => registry.sync(wrongOrder)).toThrow('INVALID');
 });
 

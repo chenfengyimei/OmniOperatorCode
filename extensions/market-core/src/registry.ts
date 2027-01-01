@@ -183,7 +183,7 @@ function validateEntry(input: unknown): RegistryEntry {
       record.release.requested.every((permission) => record.manifest.permissions.includes(permission)),
   );
   const chunks = entry.chunks.map(validateChunk);
-  chunks.forEach((chunk, index) => requireThat(chunk.index === index, 'INVALID'));
+  for (const [index, chunk] of chunks.entries()) requireThat(chunk.index === index, 'INVALID');
   const total = chunks.reduce((sum, chunk) => sum + chunk.size, 0);
   requireThat(Number.isSafeInteger(total) && total === record.release.artifact.size, 'INVALID');
   if (record.release.artifact.size === 0) requireThat(chunks.length === 0, 'INVALID');

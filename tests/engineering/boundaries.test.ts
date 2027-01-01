@@ -94,10 +94,10 @@ test('large path scopes use a bounded hierarchical binding', () => {
     revision: 1,
     generation: 1,
     read: paths,
-    write: [],
+    write: [] as string[],
     policy: 'x',
     expires: 40,
-    tools: ['inspect'],
+    tools: ['inspect'] as string[],
   } as const;
   const h = bindScope(
     scope,
