@@ -52,7 +52,18 @@ function pathPages(paths: string[]) {
   const pages: string[] = [];
   for (let i = 0; i < paths.length; i += 128)
     pages.push(hash(paths.slice(i, i + 128).map((path) => hash(path))));
-  return { count: paths.length, pages };
+  // Preserve the v2 shape and identity while the page list fits P01. For
+  // larger scopes, fold pages with the same deterministic fan-out used by
+  // candidate trees so authorization never fails merely because a project
+  // contains more than 32,768 paths.
+  if (pages.length <= 256) return { count: paths.length, pages };
+  let level = pages;
+  while (level.length > 256) {
+    const next: string[] = [];
+    for (let i = 0; i < level.length; i += 128) next.push(hash(level.slice(i, i + 128)));
+    level = next;
+  }
+  return { version: 'candidate.scope.pages.v3', count: paths.length, pages: level };
 }
 function scopeBinding(scope: Scope & { create?: string[] }) {
   const single = digest('engineering.v1', scope);

@@ -83,6 +83,39 @@ test('task binding checks components, approval and revocation', () => {
   expect(() => h.authorize(req)).toThrow('STALE');
 });
 
+test('large path scopes use a bounded hierarchical binding', () => {
+  const paths = Array.from({ length: 65536 }, (_, index) => `src/u${index}.js`);
+  let active = '';
+  const scope = {
+    project: 'p',
+    workspace: 'w',
+    assignment: 'a',
+    actor: 'b',
+    revision: 1,
+    generation: 1,
+    read: paths,
+    write: [],
+    policy: 'x',
+    expires: 40,
+    tools: ['inspect'],
+  } as const;
+  const h = bindScope(
+    scope,
+    () => 1,
+    () => active,
+  );
+  active = h.binding;
+  expect(
+    h.authorize({ tool: 'inspect', mode: 'read', paths: ['src/u65535.js'], inputDigest: hash('data') }),
+  ).toEqual(expect.objectContaining({ binding: h.binding, approval: false }));
+  const altered = bindScope(
+    { ...scope, read: paths.toSpliced(65535, 1, 'src/other.js') },
+    () => 1,
+    () => '',
+  );
+  expect(altered.binding).not.toBe(h.binding);
+});
+
 function packageGraph() {
   let revoked = '';
   const h = createExtensionHost(

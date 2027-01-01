@@ -49,16 +49,16 @@ import {
   budgetCenterSchema,
   budgetPolicySchema,
   buildDefaultsSchema,
-  buildOptionsSchema45,
+  buildOptionsSchema54,
   type catalogue,
-  catalogue53,
+  catalogue54,
   latestWebVersion,
   sessionDirectorySchema,
   sessionDirectorySchema40,
   mergedHistorySchema,
   protocolCatalogues,
   clearPreviewSchema,
-  developmentTeamSchema52,
+  developmentTeamSchema54,
   executionSchema,
   layoutSchema,
   layoutViewSchema,
@@ -74,7 +74,7 @@ import {
   personalProfileSchema,
   preferencesSchema,
   preferencesSchema25,
-  readinessSchema39,
+  readinessSchema54,
   replyFileSchema,
   replySchema,
   routed,
@@ -87,7 +87,7 @@ import {
   toolTraceSchema37,
   tracePageSize,
   turnPointSchema,
-  turnPreviewSchema43,
+  turnPreviewSchema54,
   wire,
   workerSessionSchema,
   workerStepSchema35,
@@ -95,6 +95,7 @@ import {
   workerThreadSchema36,
   workerThreadSchema39,
   workerThreadSchema46,
+  workerThreadSchema54,
   workerStepSchema37,
   workerPageSize,
 } from './schema.js';
@@ -252,14 +253,16 @@ export {
   pendingRunLimit,
   candidateLimits,
   candidateFileLimit,
+  extendedCandidateLimits,
+  extendedCandidateFileLimit,
   maxRequests,
   maxTeamSize,
   minRequests,
 } from './schema.js';
 export const budgetPolicy = checker<BudgetPolicy>(budgetPolicySchema);
 export const budgetCenter = checker<BudgetCenter>(budgetCenterSchema);
-export const developmentTeam = checker<DevelopmentTeam>(developmentTeamSchema52);
-export const turnPreview = checker<TurnPreview>(turnPreviewSchema43);
+export const developmentTeam = checker<DevelopmentTeam>(developmentTeamSchema54);
+export const turnPreview = checker<TurnPreview>(turnPreviewSchema54);
 
 // WB 1.19 reserves these prefixes only at the start of an engineering turn.
 // The gateway checks client capability. The project host alone selects files.
@@ -277,6 +280,7 @@ export { workerPageSize, tracePageSize };
 export const workerStep37 = checker<WorkerStep>(workerStepSchema37);
 const thread37 = checker<WorkerThread>(workerThreadSchema39);
 const thread46 = checker<WorkerThread>(workerThreadSchema46);
+const thread54 = checker<WorkerThread>(workerThreadSchema54);
 function pageLength(offset: number, total: number, width: number) {
   return Math.min(width, Math.max(0, total - offset));
 }
@@ -285,6 +289,11 @@ export function workerThread37(value: unknown) {
 }
 export function workerThread46(value: unknown) {
   const result = thread46(value);
+  if (result.calls.some((call) => call.shell !== undefined && call.name !== 'other')) throw Error('INVALID');
+  return checkThreadPage(result);
+}
+export function workerThread54(value: unknown) {
+  const result = thread54(value);
   if (result.calls.some((call) => call.shell !== undefined && call.name !== 'other')) throw Error('INVALID');
   return checkThreadPage(result);
 }
@@ -309,7 +318,7 @@ export const layoutView32 = checker<LayoutView>(layoutViewSchema32);
 export const layoutView = checker<LayoutView>(layoutViewSchema);
 export const personalProfile = checker<PersonalProfile>(personalProfileSchema);
 export const buildDefaults = checker<BuildDefaults>(buildDefaultsSchema);
-export const buildOptions = checker<BuildOptions>(buildOptionsSchema45);
+export const buildOptions = checker<BuildOptions>(buildOptionsSchema54);
 export const legacyPreferences = checker<Preferences>(preferencesSchema);
 export const preferences = checker<Preferences>(preferencesSchema25);
 const point = checker<TurnPoint>(turnPointSchema);
@@ -333,7 +342,7 @@ export const boardPages = {
   execution: checker<ExecutionPage>(executionSchema),
 };
 export const clearPreview = checker<ClearPreview>(clearPreviewSchema);
-const declaration = checker<Readiness>(readinessSchema39);
+const declaration = checker<Readiness>(readinessSchema54);
 const trace = checker<ToolTrace>(toolTraceSchema);
 const trace37 = checker<ToolTrace>(toolTraceSchema37);
 export function readiness(value: unknown) {
@@ -384,7 +393,7 @@ export function modelScope(value: unknown) {
     throw Error('INVALID');
   return result;
 }
-export const workbenchRequest = byAction<WorkbenchRequest>(catalogue53.filter(routed));
+export const workbenchRequest = byAction<WorkbenchRequest>(catalogue54.filter(routed));
 export const reply = checker<unknown>(replySchema);
 export function descriptions() {
   return structuredClone(protocolCatalogues[latestWebVersion]);

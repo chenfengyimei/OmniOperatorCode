@@ -48,7 +48,11 @@ function headers(res: ServerResponse) {
 }
 // Enough for a fully escaped turn plus 32 feedback notes. Keep launcher
 // form limits independent of the signed workbench protocol.
-const maxRequest = 512 * 1024;
+// A WB 1.54 configureBuild request may contain two 65,536-entry index lists.
+// Keep the signed request bounded, while leaving enough room for the complete
+// JSON envelope and future optional fields without rejecting a valid large
+// project before the host sees it.
+const maxRequest = 4 * 1024 * 1024;
 async function body(req: IncomingMessage, limit = 65536) {
   const chunks: Buffer[] = [];
   let size = 0;

@@ -77,6 +77,20 @@ export const limits = {
 // A Gradle JVM opens hundreds of dependency JARs at startup. Only a
 // byte-verified development manifest can request the larger task budget.
 const openFiles = (budget: Budget) => (budget.processes && budget.processes > limits.processes ? 4096 : 256);
+export function fileSizeLimit(budget: Budget) {
+  const scratch = budget.scratchBytes ?? limits.scratchBytes;
+  return scratch >= 4 * 1024 * 1024 * 1024
+    ? 4 * 1024 * 1024 * 1024
+    : scratch >= 2 * 1024 * 1024 * 1024
+      ? 2 * 1024 * 1024 * 1024
+      : scratch >= 512 * 1024 * 1024
+        ? 512 * 1024 * 1024
+        : scratch >= 128 * 1024 * 1024
+          ? 128 * 1024 * 1024
+          : scratch >= 32 * 1024 * 1024
+            ? 32 * 1024 * 1024
+            : 16 * 1024 * 1024;
+}
 
 export function createArgs(
   image: string,
@@ -113,13 +127,7 @@ export function createArgs(
     '--memory-swap=' + (budget.memoryBytes ?? limits.memoryBytes),
     '--cpu-period=100000',
     '--cpu-quota=' + (budget.cpuMs ?? limits.cpuMs) * 100,
-    budget.scratchBytes && budget.scratchBytes >= 512 * 1024 * 1024
-      ? '--ulimit=fsize=536870912:536870912'
-      : budget.scratchBytes && budget.scratchBytes >= 128 * 1024 * 1024
-        ? '--ulimit=fsize=134217728:134217728'
-        : budget.scratchBytes && budget.scratchBytes >= 33554432
-          ? '--ulimit=fsize=33554432:33554432'
-          : '--ulimit=fsize=16777216:16777216',
+    '--ulimit=fsize=' + fileSizeLimit(budget) + ':' + fileSizeLimit(budget),
     '--tmpfs=/tmp:rw,nosuid,nodev,noexec,mode=1777,size=' + (budget.scratchBytes ?? limits.scratchBytes),
     '--mount=type=bind,src=' + root + ',dst=/work,readonly,bind-recursive=disabled',
   ];
@@ -185,6 +193,9 @@ export function verifyBudget(c: ReturnType<typeof inspect>['HostConfig'], b: Bud
     c.CpuPeriod === 100000 &&
     c.CpuQuota === (b.cpuMs ?? limits.cpuMs) * 100 &&
     c.PidsLimit === (b.processes ?? limits.processes) &&
+    c.Ulimits?.filter((entry) => entry.Name === 'fsize').length === 1 &&
+    c.Ulimits.find((entry) => entry.Name === 'fsize')?.Hard === fileSizeLimit(b) &&
+    c.Ulimits.find((entry) => entry.Name === 'fsize')?.Soft === fileSizeLimit(b) &&
     c.Tmpfs['/tmp'] === 'rw,nosuid,nodev,noexec,mode=1777,size=' + (b.scratchBytes ?? limits.scratchBytes)
   );
 }

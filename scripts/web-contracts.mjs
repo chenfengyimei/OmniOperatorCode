@@ -96,6 +96,7 @@ const {
   developmentTeamSchema38,
   developmentTeamSchema39,
   developmentTeamSchema52,
+  developmentTeamSchema54,
   twentyFifth,
   twentyFifthRequest,
   twentyFifthIPC,
@@ -121,6 +122,7 @@ const {
   turnPreviewSchema38,
   turnPreviewSchema39,
   turnPreviewSchema43,
+  turnPreviewSchema54,
   eighteenthIPC,
   eighteenthRequest,
   seventeenth,
@@ -140,6 +142,7 @@ const {
   workerThreadSchema38,
   workerThreadSchema39,
   workerThreadSchema46,
+  workerThreadSchema54,
   priorProjection,
   thirteenth,
   thirteenthIPC,
@@ -153,6 +156,7 @@ const {
   buildOptionsSchema39,
   buildOptionsSchema42,
   buildOptionsSchema45,
+  buildOptionsSchema54,
   preferencesSchema,
   preferencesSchema18,
   eleventh,
@@ -180,6 +184,7 @@ const {
   catalogue50,
   catalogue51,
   catalogue53,
+  catalogue54,
   externalRegistrySchema48,
   externalHistorySchema48,
   externalHistorySchema50,
@@ -220,6 +225,7 @@ const {
   readinessSchema,
   readinessSchema38,
   readinessSchema39,
+  readinessSchema54,
   replySchema,
   requestSchema,
   routed,
@@ -302,7 +308,8 @@ await check('1.49.0', catalogue49, wire('1.49.0', catalogue49), local(catalogue4
 await check('1.50.0', catalogue50, wire('1.50.0', catalogue50), local(catalogue50));
 await check('1.51.0', catalogue51, wire('1.51.0', catalogue51), local(catalogue51));
 await check('1.52.0', catalogue51, wire('1.52.0', catalogue51), local(catalogue51));
-await check(latest, catalogue53, requestSchema, ipcSchema);
+await check('1.53.0', catalogue53, wire('1.53.0', catalogue53), local(catalogue53));
+await check(latest, catalogue54, requestSchema, ipcSchema);
 assert.deepEqual(checked, Object.keys(protocolCatalogues));
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(version, '1.' + checked.length + '.0');
@@ -373,15 +380,17 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     }),
     ...(minor >= 24 && {
       DevelopmentTeam:
-        minor >= 52
-          ? developmentTeamSchema52
-          : minor >= 39
-            ? developmentTeamSchema39
-            : minor >= 38
-              ? developmentTeamSchema38
-              : minor >= 27
-                ? developmentTeamSchema27
-                : developmentTeamSchema,
+        minor >= 54
+          ? developmentTeamSchema54
+          : minor >= 52
+            ? developmentTeamSchema52
+            : minor >= 39
+              ? developmentTeamSchema39
+              : minor >= 38
+                ? developmentTeamSchema38
+                : minor >= 27
+                  ? developmentTeamSchema27
+                  : developmentTeamSchema,
     }),
     ...(minor >= 23 && { ReplyFile: replyFileSchema }),
     ...(minor >= 22 && {
@@ -390,29 +399,33 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     ...(minor >= 20 && { WorkerSession: workerSessionSchema }),
     ...(minor >= 19 && {
       TurnPreview:
-        minor >= 43
-          ? turnPreviewSchema43
-          : minor >= 39
-            ? turnPreviewSchema39
-            : minor >= 38
-              ? turnPreviewSchema38
-              : turnPreviewSchema,
+        minor >= 54
+          ? turnPreviewSchema54
+          : minor >= 43
+            ? turnPreviewSchema43
+            : minor >= 39
+              ? turnPreviewSchema39
+              : minor >= 38
+                ? turnPreviewSchema38
+                : turnPreviewSchema,
     }),
     ...(minor >= 15 && {
       WorkerThread:
-        minor >= 46
-          ? workerThreadSchema46
-          : minor >= 39
-            ? workerThreadSchema39
-            : minor >= 38
-              ? workerThreadSchema38
-              : minor >= 37
-                ? workerThreadSchema37
-                : minor >= 36
-                  ? workerThreadSchema36
-                  : minor >= 35
-                    ? workerThreadSchema35
-                    : workerThreadSchema,
+        minor >= 54
+          ? workerThreadSchema54
+          : minor >= 46
+            ? workerThreadSchema46
+            : minor >= 39
+              ? workerThreadSchema39
+              : minor >= 38
+                ? workerThreadSchema38
+                : minor >= 37
+                  ? workerThreadSchema37
+                  : minor >= 36
+                    ? workerThreadSchema36
+                    : minor >= 35
+                      ? workerThreadSchema35
+                      : workerThreadSchema,
     }),
     ...(expandedModels && {
       ModelBinding: minor >= 47 ? modelBindingSchema47 : modelBindingSchema,
@@ -459,7 +472,14 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
       BranchPage: minor >= 36 ? branchPageSchema36 : branchPageSchema,
     }),
     ...(minor >= 5 && {
-      Readiness: minor >= 39 ? readinessSchema39 : minor >= 38 ? readinessSchema38 : readinessSchema,
+      Readiness:
+        minor >= 54
+          ? readinessSchema54
+          : minor >= 39
+            ? readinessSchema39
+            : minor >= 38
+              ? readinessSchema38
+              : readinessSchema,
       ToolTrace: minor >= 37 ? toolTraceSchema37 : toolTraceSchema,
     }),
     ...(minor >= 6 && { ClearPreview: clearPreviewSchema }),
@@ -468,15 +488,17 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     ...(minor >= 12 && { BuildDefaults: buildDefaultsSchema }),
     ...(minor >= 11 && {
       BuildOptions:
-        minor >= 45
-          ? buildOptionsSchema45
-          : minor >= 42
-            ? buildOptionsSchema42
-            : minor >= 39
-              ? buildOptionsSchema39
-              : minor >= 38
-                ? buildOptionsSchema38
-                : buildOptionsSchema,
+        minor >= 54
+          ? buildOptionsSchema54
+          : minor >= 45
+            ? buildOptionsSchema45
+            : minor >= 42
+              ? buildOptionsSchema42
+              : minor >= 39
+                ? buildOptionsSchema39
+                : minor >= 38
+                  ? buildOptionsSchema38
+                  : buildOptionsSchema,
       Preferences: minor >= 25 ? preferencesSchema25 : minor >= 18 ? preferencesSchema18 : preferencesSchema,
     }),
   });

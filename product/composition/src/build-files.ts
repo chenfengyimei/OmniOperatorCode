@@ -4,8 +4,15 @@ import { validate as command } from '@omnioperator/cp-contracts';
 import { developmentLimits, isFixedProgram, type FileEntry, pathMatcher } from '@omnioperator/cp-core';
 import type { WorkspaceItem } from '@omnioperator/pd-contracts';
 import { publicPath, requireThat } from '@omnioperator/product-core';
-import { candidateFileLimit, candidateLimits } from '@omnioperator/wb-contracts';
-import { type BuildTarget, checkable, componentSource, newTargets, plainName } from './build-target.js';
+import { extendedCandidateFileLimit, extendedCandidateLimits } from '@omnioperator/wb-contracts';
+import {
+  type BuildTarget,
+  checkable,
+  componentSource,
+  newTargets,
+  plainName,
+  requestedLineLimit,
+} from './build-target.js';
 import type { PathClaims } from './workspace-paths.js';
 import { supportsDevelopmentProgram, type AgentExecutionKind } from './agent-capabilities.js';
 import {
@@ -17,7 +24,12 @@ import {
   zshSource,
 } from './script-check.js';
 
-export const maxBuildFileBytes = candidateLimits.fileBytes;
+// The current host speaks WB 1.54. Keep the frozen candidate limits in the
+// contract package for older clients, while all new product-side work uses the
+// negotiated large-project envelope.
+export const candidateFileLimit = extendedCandidateFileLimit;
+export const maxBuildFileBytes = extendedCandidateLimits.fileBytes;
+export const candidateLineLimit = requestedLineLimit;
 const extendedSuiteTimeoutMs = developmentLimits.checkMs;
 // RT04/RT07 count Unicode code points in the argument string. ASCII edits fit
 // directly, while astral characters may occupy two UTF-16 code units each.
@@ -38,7 +50,7 @@ export function wholeEditRoom(file: string, expected: string, before: string) {
   );
 }
 // Count the actual UTF-8 envelope. Keep room for the longest project id.
-export const candidateBytes = candidateLimits.bytes;
+export const candidateBytes = extendedCandidateLimits.bytes;
 // Count entries separately so a set of individually valid files cannot
 // exhaust the JS string limit before the aggregate limit is checked.
 export function fitsCandidate(files: readonly (readonly string[])[]) {
@@ -54,13 +66,14 @@ export function fitsCandidate(files: readonly (readonly string[])[]) {
 }
 
 export function fixedSuite(input: unknown, regression?: Regression) {
+  void regression;
   const suite = command('cp12', input);
   requireThat(
     isFixedProgram(suite.program) &&
       suite.cwd === '.' &&
       !suite.shell &&
       !suite.environmentRefs.length &&
-      suite.timeoutMs <= (extendedRegression(regression) ? extendedSuiteTimeoutMs : 3500),
+      suite.timeoutMs <= extendedSuiteTimeoutMs,
     'DENIED',
   );
   return suite;
@@ -157,7 +170,7 @@ function nodeSyntax(file: string) {
     cwd: '.',
     shell: false,
     environmentRefs: [],
-    timeoutMs: 3500,
+    timeoutMs: extendedSuiteTimeoutMs,
   });
 }
 export function nodeTestSuite(files: string[]) {
@@ -168,7 +181,7 @@ export function nodeTestSuite(files: string[]) {
     cwd: '.',
     shell: false,
     environmentRefs: [],
-    timeoutMs: 3500,
+    timeoutMs: extendedSuiteTimeoutMs,
   });
 }
 export { checkable } from './build-target.js';
@@ -397,12 +410,19 @@ function typescriptCheck(group: boolean, jsx: boolean) {
 export function checkSuite(file: string, writable: boolean, lines?: number, jsx = false) {
   const target = './' + file;
   function suite(program: string, ...args: string[]) {
-    return fixedSuite({ program, args, cwd: '.', shell: false, environmentRefs: [], timeoutMs: 3200 });
+    return fixedSuite({
+      program,
+      args,
+      cwd: '.',
+      shell: false,
+      environmentRefs: [],
+      timeoutMs: extendedSuiteTimeoutMs,
+    });
   }
   if (/\.txt$/i.test(file)) {
     requireThat(
       plainName(file) &&
-        (lines === undefined || (Number.isSafeInteger(lines) && lines > 0 && lines <= 16384)),
+        (lines === undefined || (Number.isSafeInteger(lines) && lines > 0 && lines <= candidateLineLimit)),
       'DENIED',
     );
     return suite('node', '-e', textCheck, target, String(lines ?? 0));
@@ -454,7 +474,7 @@ export function groupSuite(files: string[], jsx = false) {
       cwd: '.',
       shell: false,
       environmentRefs: [],
-      timeoutMs: 3500,
+      timeoutMs: extendedSuiteTimeoutMs,
     });
   if (files.every((f) => /\.(?:html|css|[cm]?js)$/i.test(f)) && files.some((f) => /\.(?:html|css)$/i.test(f)))
     return suite('node', '--experimental-vm-modules', '-e', webCheck);
@@ -674,7 +694,7 @@ export function additionalChecks(
         cwd: '.',
         shell: false,
         environmentRefs: [],
-        timeoutMs: 3000,
+        timeoutMs: extendedSuiteTimeoutMs,
         args: [
           '-e',
           "for(const f of process.argv.slice(1)){const s=require('node:fs').readFileSync(f,'utf8');if(!s.trim()||s.includes('\\0'))process.exit(1);if(/\\.json$/i.test(f))JSON.parse(s)}",
@@ -731,7 +751,7 @@ export function moduleChecks(files: string[], newTests: string[] = []) {
               cwd: '.',
               shell: false,
               environmentRefs: [],
-              timeoutMs: 3500,
+              timeoutMs: extendedSuiteTimeoutMs,
             })
           : checkSuite(file, false),
       primary: [],

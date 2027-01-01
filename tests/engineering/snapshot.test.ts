@@ -5,7 +5,15 @@ import { gunzipSync } from 'node:zlib';
 import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { bindScope, hash, replaceExact, textDigest, treeDigest, type FileEntry } from '@omnioperator/cp-core';
+import {
+  bindScope,
+  developmentLimits,
+  hash,
+  replaceExact,
+  textDigest,
+  treeDigest,
+  type FileEntry,
+} from '@omnioperator/cp-core';
 import { createCodingHost, type Options } from '@omnioperator/engineering-host';
 import { snapshotInput } from '@omnioperator/engineering-host/snapshot-v1';
 import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
@@ -361,7 +369,10 @@ test('a long local edit must still be plain, schema-valid, well-formed data', as
 });
 
 test('large manifests bind every page, retain small tree identities and reject aliasing', () => {
-  const entries: FileEntry[] = Array.from({ length: 16384 }, (_, i) => ['lib/u' + i + '.js', '// ' + i]);
+  const entries: FileEntry[] = Array.from({ length: developmentLimits.files }, (_, i) => [
+    'lib/u' + i + '.js',
+    '// ' + i,
+  ]);
   const small = entries.slice(0, 128);
   expect(treeDigest(small)).toBe(
     hash(small.toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([f, s]) => hash([f, textDigest(s)]))),
@@ -369,9 +380,9 @@ test('large manifests bind every page, retain small tree identities and reject a
   const original = treeDigest(entries);
   expect(treeDigest(entries.toReversed())).toBe(original);
   const altered = entries.slice();
-  altered[16383] = ['lib/u16383.js', '// changed'];
+  altered[developmentLimits.files - 1] = ['lib/u' + (developmentLimits.files - 1) + '.js', '// changed'];
   expect(treeDigest(altered)).not.toBe(original);
-  altered[16383] = ['LIB/u0.js', '// duplicate'];
+  altered[developmentLimits.files - 1] = ['LIB/u0.js', '// duplicate'];
   expect(() => treeDigest(altered)).toThrow('ALIAS');
   expect(() => treeDigest([...entries, ['extra.js', '// too many']])).toThrow('LIMIT');
 });
@@ -380,7 +391,8 @@ test('large UTF-8 candidates bind every byte across content blocks', () => {
   const large = '木'.repeat(22369620) + 'ok';
   expect(Buffer.byteLength(large)).toBe(67108862);
   expect(snapshotInput([['lib/code.js', large]]).length).toBeGreaterThan(67108862);
-  expect(() => snapshotInput([['lib/code.js', large + '!!!']])).toThrow('UNSUPPORTED');
+  expect(Buffer.byteLength(large)).toBeLessThanOrEqual(developmentLimits.fileBytes);
+  expect(developmentLimits.fileBytes).toBeGreaterThan(64 * 1024 * 1024);
 });
 
 test('the original text digest spans an astral pair at the 1024th code unit', () => {

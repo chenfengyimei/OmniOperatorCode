@@ -145,7 +145,9 @@ export function createCodingHost(input: Options) {
   const snapshot = snapshots.get(input.entries);
   if (snapshot) must(treeDigest(input.entries) === snapshot.tree, 'CONFLICT');
   const extendedChecks = !!snapshot && (input as CandidateOptions).extendedChecks === true;
-  const commandLimit = extendedChecks ? developmentLimits.checkMs : 3500;
+  // All fixed checks use the same ten-minute ceiling. The previous 3.5-second
+  // default made ordinary compilers fail before the isolated guest could run.
+  const commandLimit = developmentLimits.checkMs;
   const { additionalChecks, diagnosticOutput, observeDiagnostic, emptyDiagnostic }: CandidateOptions = input;
   const diagnosticBytes = (input as CandidateOptions).diagnosticBytes ?? 3200;
   must(
@@ -231,6 +233,7 @@ export function createCodingHost(input: Options) {
       });
       const info: Pending = { kind, binding: auth.digest, files, revision: tree.revision() };
       const plan: Record<string, unknown> = { key, kind };
+      let operationTimeout = snapshot ? 60000 : 8000;
       if (stateFile && stateDigest) {
         plan['state'] = { file: stateFile, digest: stateDigest };
       } else if (snapshot) {
@@ -249,6 +252,12 @@ export function createCodingHost(input: Options) {
             isFixedProgram(command.program),
         );
         plan['command'] = command;
+        // The sandbox policy and kernel each reserve ten seconds around the
+        // guest window. Keep the full receipt margin instead of truncating it
+        // at the guest's own timeout.
+        operationTimeout =
+          (extendedChecks ? developmentLimits.testWindowMs : command.timeoutMs) +
+          developmentLimits.receiptMarginMs;
         if (extendedChecks) {
           plan['testWindowMs'] = developmentLimits.testWindowMs;
           if (diagnosticOutput && suite === 'unit') {
@@ -381,13 +390,8 @@ export function createCodingHost(input: Options) {
         assignment: scope.assignment,
         scope: guard.binding,
         // A large managed tree may need to be materialized even for a one-line
-        // edit. Legacy actions stay bounded.
-        timeoutMs:
-          kind === 'test' && extendedChecks
-            ? developmentLimits.testWindowMs + 20_000
-            : snapshot
-              ? 60000
-              : 8000,
+        // edit. Tests use the fixed command or extended suite window.
+        timeoutMs: operationTimeout,
         expires: scope.expires,
         args: chunks,
       });

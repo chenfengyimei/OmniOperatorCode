@@ -24,7 +24,7 @@ import { gunzipSync } from 'node:zlib';
 
 // This file is copied as a standalone guest entry point. Keep these limits
 // inline so the copied script never depends on a host-side module path.
-const inputLimits = { count: 16384, file: 64 * 1024 * 1024, total: 512 * 1024 * 1024 } as const;
+const inputLimits = { count: 65536, file: 256 * 1024 * 1024, total: 2 * 1024 * 1024 * 1024 } as const;
 const maxDiagnosticBytes = 16 * 1024;
 const diagnosticTimeoutMs = 55 * 60_000;
 const extendedTestWindowMs = 30 * 60_000;
@@ -388,6 +388,122 @@ function writeState(key: string, files: [string, string][]) {
     closeSync(fd);
   }
   renameSync(temp, join(outputRoot, 'candidate-state.json'));
+}
+
+// Read the state envelope incrementally. The host authenticates the complete
+// file digest, while this scanner avoids materializing the complete JSON text
+// before the guest can start its next operation.
+function readStateFile(path: string, expected: string): [string, string][] {
+  const fd = openSync(path, 'r');
+  try {
+    const size = fstatSync(fd).size;
+    if (!Number.isSafeInteger(size) || size <= 0 || size > inputLimits.total) throw Error();
+    const digest = createHash('sha256');
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    const files: unknown[] = [];
+    const chunk = Buffer.alloc(64 * 1024);
+    const prefix = Buffer.from('{"files":[');
+    let offset = 0,
+      prefixOffset = 0,
+      mode: 'prefix' | 'entries' | 'tail' = 'prefix',
+      tailClosed = false,
+      started = false,
+      depth = 0,
+      quoted = false,
+      escaped = false,
+      parts: Buffer[] = [],
+      partBytes = 0;
+    const whitespace = (byte: number) => byte === 0x20 || byte === 0x09 || byte === 0x0a || byte === 0x0d;
+    const append = (view: Buffer, start: number, end: number) => {
+      if (end <= start) return;
+      const part = view.subarray(start, end);
+      partBytes += part.length;
+      if (partBytes > inputLimits.total) throw Error();
+      // The fixed read buffer is reused for every chunk.
+      parts.push(Buffer.from(part));
+    };
+    while (offset < size) {
+      const count = readSync(fd, chunk, 0, Math.min(chunk.length, size - offset), offset);
+      if (count <= 0) throw Error();
+      const view = chunk.subarray(0, count);
+      digest.update(view);
+      let segment = started ? 0 : -1;
+      for (let i = 0; i < view.length; i++) {
+        const byte = view[i] ?? 0;
+        if (mode === 'prefix') {
+          if (byte !== prefix[prefixOffset]) throw Error();
+          prefixOffset++;
+          if (prefixOffset === prefix.length) mode = 'entries';
+          continue;
+        }
+        if (mode === 'tail') {
+          if (tailClosed) {
+            if (!whitespace(byte)) throw Error();
+          } else if (whitespace(byte)) continue;
+          else {
+            if (byte !== 0x7d) throw Error();
+            tailClosed = true;
+          }
+          continue;
+        }
+        if (!started) {
+          if (whitespace(byte) || byte === 0x2c) continue;
+          if (byte === 0x5d) {
+            mode = 'tail';
+            continue;
+          }
+          if (byte !== 0x5b) throw Error();
+          started = true;
+          depth = 1;
+          quoted = false;
+          escaped = false;
+          parts = [];
+          partBytes = 0;
+          segment = i;
+          continue;
+        }
+        if (quoted) {
+          if (escaped) escaped = false;
+          else if (byte === 0x5c) escaped = true;
+          else if (byte === 0x22) quoted = false;
+        } else if (byte === 0x22) quoted = true;
+        else if (byte === 0x5b) depth++;
+        else if (byte === 0x5d) {
+          depth--;
+          if (depth === 0) {
+            append(view, segment, i + 1);
+            const value = JSON.parse(decoder.decode(Buffer.concat(parts))) as unknown;
+            if (!Array.isArray(value) || value.length !== 2) throw Error();
+            files.push(value);
+            started = false;
+            segment = -1;
+            parts = [];
+            partBytes = 0;
+          }
+        }
+      }
+      if (started && segment >= 0) append(view, segment, view.length);
+      offset += count;
+    }
+    if (prefixOffset !== prefix.length || started || mode !== 'tail' || !tailClosed) throw Error();
+    if (digest.digest('hex') !== expected || files.length > inputLimits.count) throw Error();
+    for (const entry of files) {
+      if (
+        !Array.isArray(entry) ||
+        entry.length !== 2 ||
+        typeof entry[0] !== 'string' ||
+        typeof entry[1] !== 'string' ||
+        !entry[0].isWellFormed() ||
+        !entry[1].isWellFormed() ||
+        entry[1].includes('\0') ||
+        Buffer.byteLength(entry[1]) > inputLimits.file
+      )
+        throw Error();
+    }
+    return files as [string, string][];
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function candidateFiles(value: unknown): [string, string][] {
@@ -820,7 +936,7 @@ async function execute() {
   let plan = JSON.parse(process.argv.slice(2).join(''));
   if (plan.kind === 'test' && typeof plan.checksGzip === 'string') {
     const decoded = JSON.parse(
-      gunzipSync(Buffer.from(plan.checksGzip, 'base64'), { maxOutputLength: 64 * 1024 * 1024 }).toString(
+      gunzipSync(Buffer.from(plan.checksGzip, 'base64'), { maxOutputLength: 256 * 1024 * 1024 }).toString(
         'utf8',
       ),
     );
@@ -850,9 +966,7 @@ async function execute() {
   if (!files && plan.state) {
     if (plan.state.file !== 'candidate-state.json' || !/^[a-f0-9]{64}$/.test(plan.state.digest))
       throw Error();
-    const source = readFileSync(join(outputRoot, 'candidate-state.json'));
-    if (createHash('sha256').update(source).digest('hex') !== plan.state.digest) throw Error();
-    files = candidateFiles(JSON.parse(source.toString('utf8')));
+    files = readStateFile(join(outputRoot, 'candidate-state.json'), plan.state.digest);
   } else if (!files && plan.snapshot) {
     if (plan.snapshot.file !== 'candidate.json' || !/^[a-f0-9]{64}$/.test(plan.snapshot.digest))
       throw Error();

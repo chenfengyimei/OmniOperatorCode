@@ -1,4 +1,10 @@
 import { caps, publicPath } from '@omnioperator/product-core';
+import { extendedCandidateFileLimit } from '@omnioperator/wb-contracts';
+
+// A text file's requested line count is an independent workload limit. It is
+// larger than the manifest file count and still bounded by the 256 MiB file
+// envelope and the isolated check timeout.
+export const requestedLineLimit = 1_000_000;
 
 // Detect explicit file instructions only in this turn. Neither an attached
 // excerpt nor a previous user's message may select a new writable path.
@@ -111,7 +117,7 @@ function lineCount(text: string) {
       continue;
     const raw = m[1]?.normalize('NFKC').replaceAll('两', '二') ?? '';
     const n = exactCount(raw);
-    if (!Number.isSafeInteger(n) || n < 1 || n > 16384) throw new TargetError('TARGET_LIMIT');
+    if (!Number.isSafeInteger(n) || n < 1 || n > requestedLineLimit) throw new TargetError('TARGET_LIMIT');
     counts.add(n);
   }
   if (counts.size > 1) throw new TargetError('TARGET_AMBIGUOUS');

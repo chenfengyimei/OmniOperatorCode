@@ -1,7 +1,7 @@
 import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { caps, cleanText, publicPath, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { candidateFileLimit, inspectionPrefix } from '@omnioperator/wb-contracts';
+import { extendedCandidateFileLimit, inspectionPrefix } from '@omnioperator/wb-contracts';
 import { TargetError, requestBody } from './build-target.js';
 import { captureSource, maximumEdge, inspectionPrompt } from './inspection-prompt.js';
 import { readSource } from './workspace.js';
@@ -23,7 +23,7 @@ function selection(input: string) {
     const file = /^[\p{L}\p{N}_./-]+/u.exec(rest)?.[0];
     if (!file || file.length > 512 || !publicPath(file) || seen.has(file))
       throw new TargetError('TARGET_SCOPE');
-    if (files.length >= candidateFileLimit) throw new TargetError('TARGET_LIMIT');
+    if (files.length >= extendedCandidateFileLimit) throw new TargetError('TARGET_LIMIT');
     files.push(file);
     seen.add(file);
     rest = rest.slice(file.length);

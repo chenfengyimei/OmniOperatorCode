@@ -140,7 +140,7 @@ export function sandboxPolicy(
         ? diagnosticWallMs
         : extendedRegression(spec.regression)
           ? developmentLimits.testWindowMs + 10_000
-          : 55000,
+          : developmentLimits.checkMs + 10_000,
       outputBytes: diagnostics(spec).length ? developmentLimits.diagnosticEnvelopeBytes : 4096,
       concurrent: 1,
       memoryBytes: developmentResources.memoryBytes,

@@ -3,13 +3,13 @@
 // deliberately generous safety ceilings for large repositories. They are
 // shared by the host, container and copied guest entry point.
 export const inputLimits = Object.freeze({
-  count: 16384,
-  file: 64 * 1024 * 1024,
-  total: 512 * 1024 * 1024,
+  count: 65536,
+  file: 256 * 1024 * 1024,
+  total: 2 * 1024 * 1024 * 1024,
 });
 export const developmentResources = Object.freeze({
-  memoryBytes: 2048 * 1024 * 1024,
-  scratchBytes: 768 * 1024 * 1024,
+  memoryBytes: 8 * 1024 * 1024 * 1024,
+  scratchBytes: 4 * 1024 * 1024 * 1024,
   // Linux cgroups count JVM threads as well as the launcher and supervisor.
-  linuxTasks: 256,
+  linuxTasks: 512,
 });

@@ -2009,3 +2009,13 @@ Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 Power
 - [专用 Ubuntu x64](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/53020039299) 在 `41ade21c` 通过。全仓 1,841 项通过、66 项跳过，迁移和签名队列分别耗时 9,957 ms 和 15,833 ms。另行执行安装与回滚、Super 和 Work 浏览器命令、真实本地容器、日志重开及工具检查。覆盖 Bash、Zsh、一次性终端、标准输入、子目录、非零退出、超时与测试成败。工程审批、Worker 修复、回归和停止证据 9 项通过，覆盖 JavaScript、TypeScript、Shell、Python、Go、Rust、C 和 C++。另有 clangd、Skill、MCP 和撤权组合 1 项通过。使用本机回环模型，容器和测试镜像已释放。
 - 本机 macOS ARM64 在 `a055fce7` 初跑 `pnpm run verify` 时 I13 派发和 I14 撤权在 `openNative` 初始化返回 `UNAVAILABLE`，耗时 2,590 ms 和 2,564 ms。原始异常未保留到接口，无法仅凭耗时判断根因。原提交上 `pnpm exec vitest run tests/integration/isolated.test.ts --reporter=verbose` 通过 12 项、跳过 2 项。原样重跑全仓通过 1,865 项、跳过 42 项，I13 和 I14 分别为 784 ms 和 527 ms，独立 Mock 结算一次、无残留。macOS 26 CI 也通过上述两项。未更改隔离策略、执行时限或失败处理。原始失败和两次复验均留在忽略目录 `temp/o10-by/`。
 - 当前节点收尾，长期目标按用户设置暂停。原生消费者桌面三端安装、当前本机 VZ 客机、实际 WSL2、实网模型自主开发与第三方账号、整日运行、物理断电及 N222 剩余项仍未由本轮验证。未创建发布包、标签或新快照，未改动 `dev`、`main` 及历史快照。
+
+## O10-CA BCL-01 大型候选容量与恢复收口
+
+2027-01-01 UTC。基于当前 `optimize` 工作树，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。对应计划见[边界收口计划](../roadmap/BOUNDARY-CLOSURE.md)，决策见 [ADR-474](../decisions/README.md#adr-474-边界收口按可验证能力分轨)。
+
+- **容量一致性**　WB 1.54、产品宿主、Coding Host、Sandbox 和 Windows 输入校验共用 65,536 文件、256 MiB 单文件和 2 GiB 候选总量。WB 1.39–1.53 的冻结常量与锁未改写。文本文件的请求行数改为独立的 1,000,000 行上限，仍受单文件字节和隔离检查时限约束。
+- **摘要与授权**　65,536 文件树和 65,536 路径授权在超过 P01 单数组容量时使用固定 fan-out 的分层摘要，绑定总数、顺序和每一页。256 页以内仍保持原 `candidate.tree.v2` 与 scope v2 身份。容量、页边界、变更、别名、UTF-8 和授权路径回归通过。
+- **恢复传输**　`candidate-state.json` 保持原 envelope 和 SHA-256 身份，Host 与独立 guest 改用分块扫描，避免恢复时先复制整份 JSON 字符串。跨 64 KiB 分块、中文、转义、连续编辑、状态篡改和 stale 回执场景通过。每个条目仍逐项验证路径、字符串、NUL、文件大小、文件数和总字节。
+- **实测命令**　`pnpm run check:engineering`、`pnpm run check:web`、`pnpm run format:check`、`node --experimental-test-module-mocks scripts/web-main.test.mjs` 通过。`pnpm exec vitest run tests/engineering/{jobs,actions,worker,snapshot,boundaries}.test.ts tests/web/{contracts,direct}.test.ts` 为 239 项通过、10 项平台/专用容器跳过。`tests/engineering/snapshot.test.ts` 的 65,536 文件清单和完整编译计划通过。
+- **范围与未测**　本节点没有虚构 2 GiB 实机分配或三平台大候选证据。实际资源仍受磁盘、内存、隔离后端和传输帧限制影响。单个 256 MiB 文件和整日持续运行留待 BCL-05 的专用主机专项，真实供应商、外部账号、公共插件 Registry、平台签名和 N222 阶段确认仍未完成。

@@ -5,7 +5,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFile
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { validate } from '@omnioperator/pd-contracts';
-import { candidateFileLimit } from '@omnioperator/wb-contracts';
+import { extendedCandidateFileLimit } from '@omnioperator/wb-contracts';
 import { candidateBytes, maxBuildFileBytes } from './build-files.js';
 import { caps, requireThat } from '@omnioperator/product-core';
 import { digest, openJournal } from '@omnioperator/product-store';
@@ -144,7 +144,7 @@ async function run() {
       binding === digest([ticket.digest, info, request['generation']]) &&
       Array.isArray(content) &&
       content.length === spec.files.length &&
-      content.length <= candidateFileLimit &&
+      content.length <= extendedCandidateFileLimit &&
       content.reduce((n, f) => n + f.size, 0) <= candidateBytes,
     'DENIED',
   );

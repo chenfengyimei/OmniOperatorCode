@@ -149,7 +149,7 @@ export function externalWindowCases(test, { fixture, source, subscribe, execute,
           const read = { ...inbox, event: row.id };
           const single = await web(read);
           const { project, trust, generation } = single;
-          const requestScope = { project, trust, generation, version: '1.53.0', body };
+          const requestScope = { project, trust, generation, version: '1.54.0', body };
           assert.equal(single.next, null);
           assert.equal(single.items.length, 1);
           assert.equal(single.items[0].content, long);
@@ -175,7 +175,7 @@ export function externalWindowCases(test, { fixture, source, subscribe, execute,
           assert.deepEqual(projectReply(requestScope, thread, true), thread);
           for (const [version, direct] of [
             ['1.52.0', true],
-            ['1.53.0', false],
+            ['1.54.0', false],
           ]) {
             const view = projectReply({ ...requestScope, version }, thread, direct);
             assert(view.items.every((m) => !m.externalEvent));

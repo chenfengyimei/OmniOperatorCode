@@ -32,7 +32,7 @@ export function prepareCommand(
   if (c.cwd !== '.') pathOf(c.cwd);
   must(
     c.args.every((v) => !v.includes('\0')) &&
-      c.timeoutMs <= (c.program === 'bash' ? developmentLimits.bashMs : 60000),
+      c.timeoutMs <= (c.shell ? developmentLimits.bashMs : developmentLimits.checkMs),
     'LIMIT',
   );
   const interpreter = ['sh', 'bash', 'cmd', 'powershell', 'pwsh'].includes(c.program);

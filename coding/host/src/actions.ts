@@ -1,6 +1,7 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import {
   bindScope,
+  developmentLimits,
   hash,
   must,
   pathOf,
@@ -59,6 +60,7 @@ export function prepareIsolatedAction(
   const before = treeDigest(entries);
   const kind = plan.kind;
   const packet: Record<string, unknown> = { kind, files: entries, key };
+  let operationTimeout = 8000;
   must(entries.length > 0);
   if (kind === 'worktree') {
     const old = new Map(entries),
@@ -95,8 +97,14 @@ export function prepareIsolatedAction(
       [],
       scope.tools.includes('shell'),
     ).command;
-    must(c.timeoutMs <= 3500 && (!c.shell || (c.args.length === 2 && c.args[0] === '-c')));
+    must(
+      c.timeoutMs <= (c.shell ? developmentLimits.bashMs : developmentLimits.checkMs) &&
+        (!c.shell || (c.args.length === 2 && c.args[0] === '-c')),
+    );
     packet['command'] = c;
+    // The kernel budget already includes the command window plus the same
+    // receipt margin. Do not clamp the margin back to the command ceiling.
+    operationTimeout = c.timeoutMs + developmentLimits.receiptMarginMs;
   }
   const text = JSON.stringify(packet);
   must(Buffer.byteLength(text) <= 60000, 'LIMIT');
@@ -109,6 +117,9 @@ export function prepareIsolatedAction(
     inputDigest: hash([key, before, textDigest(text)]),
   });
   const approval = hash([guard.binding, grantId, targetId, auth.digest]);
+  // The kernel operation must outlive the command itself long enough to
+  // collect its receipt. Keep the margin inside the host's negotiated
+  // development timeout instead of the old eight-second intent window.
   function valid() {
     must(now() < scope.expires && current() === guard.binding && allow(approval), 'STALE');
   }
@@ -123,7 +134,7 @@ export function prepareIsolatedAction(
       generation: scope.generation,
       assignment: scope.assignment,
       scope: guard.binding,
-      timeoutMs: 8000,
+      timeoutMs: operationTimeout,
       expires: scope.expires,
       args: args as string[],
     });

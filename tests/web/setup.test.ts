@@ -990,7 +990,7 @@ test.each(['fresh', 'indexed', 'README'])(
       const longApproval = (await p.approvals()).find((a) => a.id === longText.id);
       if (!longApproval) throw Error('missing long-text approval');
       await p.decide(longText.id, longApproval.revision, 'reject');
-      await refused('创建 qwq.txt 写 16385 行', 'TARGET_LIMIT');
+      await refused('创建 qwq.txt 写 1000001 行', 'TARGET_LIMIT');
       await refused('修改 index.js', 'TARGET_SCOPE');
       const request = '创建一个qwq.txt文件，然后写10行文本，随意内容';
       const named = async () => {

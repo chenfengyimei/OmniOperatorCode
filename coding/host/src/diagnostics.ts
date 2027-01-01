@@ -162,7 +162,9 @@ export function diagnosticBinding(
           generation: scope.generation,
           assignment: scope.assignment,
           scope: guard.binding,
-          timeoutMs: timeoutMs + 20000,
+          // The diagnostic sandbox reserves 10 seconds for the guest and the
+          // kernel reserves another 10 seconds for receipt collection.
+          timeoutMs: timeoutMs + developmentLimits.receiptMarginMs,
           expires: scope.expires,
           args: chunks,
         });

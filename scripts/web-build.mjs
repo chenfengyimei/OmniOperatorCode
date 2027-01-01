@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import { candidateLimits, catalogue, latestWebVersion } from '../product/web/src/schema.ts';
+import { catalogue, extendedCandidateLimits, latestWebVersion } from '../product/web/src/schema.ts';
 
 const root = fileURLToPath(new URL('../interfaces/web/', import.meta.url));
 const require = createRequire(join(root, '../workbench-ui/package.json'));
@@ -39,7 +39,7 @@ const result = await build({
   publicDir: false,
   envDir: false,
   configFile: false,
-  define: { __FORMS__: browserForms, __CANDIDATE__: JSON.stringify(candidateLimits) },
+  define: { __FORMS__: browserForms, __CANDIDATE__: JSON.stringify(extendedCandidateLimits) },
   build: {
     target: ['chrome110', 'safari17', 'firefox115', 'edge110'],
     outDir,

@@ -1807,11 +1807,19 @@ export const workerThreadSchema38 = workerManifest(previousLimit);
 export const catalogue38 = manifestCatalogue(previousLimit);
 
 // WB 1.39. Use the same limits in the compiled settings panel and the host.
+// WB 1.39–1.53 keep the original candidate limit in their frozen schemas.
+// Newer hosts may use the extended capacity after capability negotiation.
 export const candidateFileLimit = 16384;
 export const candidateLimits = {
   files: candidateFileLimit,
   fileBytes: 64 * 1024 * 1024,
   bytes: 512 * 1024 * 1024,
+} as const;
+export const extendedCandidateFileLimit = 65536;
+export const extendedCandidateLimits = {
+  files: extendedCandidateFileLimit,
+  fileBytes: 256 * 1024 * 1024,
+  bytes: 2 * 1024 * 1024 * 1024,
 } as const;
 export const readinessSchema39 = readinessView(candidateFileLimit);
 const duration39 = choice('hour', 'day', 'week', 'hourTask');
@@ -1854,6 +1862,23 @@ export const catalogue39 = manifestCatalogue(candidateFileLimit).map((command) =
     };
   return command;
 });
+
+// WB 1.54 negotiates the expanded large-project envelope. Older wires keep
+// their frozen 1.39–1.53 candidate limits so an older client cannot silently
+// receive a manifest it cannot validate.
+export const readinessSchema54 = readinessView(extendedCandidateFileLimit);
+export const buildOptionsSchema54 = record(
+  {
+    ...buildOptionsView42(extendedCandidateFileLimit).properties,
+    files: list(nat, extendedCandidateFileLimit),
+    writable: list(nat, extendedCandidateFileLimit),
+    duration: duration39,
+    terminal: yes,
+  },
+  ['duration', 'terminal'],
+);
+export const developmentTeamSchema54 = developmentTeamView(maxTeamSize, extendedCandidateFileLimit, true);
+export const turnPreviewSchema54 = turnPreviewView(extendedCandidateFileLimit, ['superRequired']);
 // WB08 directory keys identify a presentation row only. The project host
 // resolves immutable sources and permissions independently for every read.
 const directoryPage = {
@@ -2246,6 +2271,13 @@ export const workerThreadSchema46 = {
     calls: workerCalls(workerPageSize, true),
   },
 };
+export const workerThreadSchema54 = {
+  ...workerThreadSchema46,
+  properties: {
+    ...workerThreadSchema46.properties,
+    files: list(file, extendedCandidateFileLimit),
+  },
+};
 // WB 1.49. The order is the complete optimistic concurrency check, including
 // off-screen messages. Only preview text may shrink to fit a history frame.
 export const pendingRunLimit = 1024;
@@ -2345,9 +2377,24 @@ export const catalogue53 = catalogue51.map((command) =>
       }
     : command,
 );
+export const catalogue54 = catalogue53.map((command) => {
+  if (command.action !== 'configureBuild') return command;
+  const fields = command.schema.properties;
+  return {
+    ...command,
+    schema: record(
+      {
+        ...fields,
+        files: list(nat, extendedCandidateFileLimit, 1),
+        writable: list(nat, extendedCandidateFileLimit, 1),
+      },
+      Object.keys(fields).filter((field) => !command.schema.required.includes(field)),
+    ),
+  };
+});
 // Each public wire version has a pinned command catalogue. Only these exact
 // keys can be negotiated, accepted or used for capability checks.
-export const latestWebVersion = '1.53.0';
+export const latestWebVersion = '1.54.0';
 export const protocolCatalogues = Object.freeze({
   '1.0.0': original,
   '1.1.0': second,
@@ -2402,10 +2449,11 @@ export const protocolCatalogues = Object.freeze({
   '1.50.0': catalogue50,
   '1.51.0': catalogue51,
   '1.52.0': catalogue51,
-  [latestWebVersion]: catalogue53,
+  '1.53.0': catalogue53,
+  [latestWebVersion]: catalogue54,
 });
-export const requestSchema = wire(latestWebVersion, catalogue53);
-export const ipcSchema = local(catalogue53);
+export const requestSchema = wire(latestWebVersion, catalogue54);
+export const ipcSchema = local(catalogue54);
 export const replySchema = {
   oneOf: [
     record({ ok: { const: true }, request: uuid, result: { type: 'object', maxProperties: 64 } }),

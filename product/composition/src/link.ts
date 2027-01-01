@@ -216,7 +216,7 @@ export async function channel(input: Readable, output: Writable, key: Buffer, si
 type ReceiptWire = Awaited<ReturnType<typeof channel>>;
 export const receiptLimit = 256 * 1024 * 1024;
 const partSize = 512 * 1024;
-const manifestLimit = 64 * 1024 * 1024;
+const manifestLimit = 256 * 1024 * 1024;
 
 // An execution manifest contains only metadata. Transfer it completely
 // before the guest claims the run or asks for any source bytes.

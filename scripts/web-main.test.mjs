@@ -75,18 +75,7 @@ for (const [count, expected] of [
   ['１６３８４', 16384],
 ])
   assert.equal(requestedTarget('创建 a.txt 写' + count + '行').lines, expected);
-for (const bad of [
-  '一百二',
-  '一万三',
-  '零一百',
-  '十零',
-  '一千零一百',
-  '一万六千三百八十五',
-  '16385',
-  '百',
-  '十百',
-  '四5',
-])
+for (const bad of ['一百二', '一万三', '零一百', '十零', '一千零一百', '1000001', '百', '十百', '四5'])
   assert.throws(() => requestedTarget('创建 a.txt 写' + bad + '行'), /TARGET_LIMIT/);
 assert.throws(() => requestedTarget('创建 qwq.txt，10行，9行'), /TARGET_AMBIGUOUS/);
 assert.deepEqual(requestedTarget('创建一个“报告.txt”'), { file: '报告.txt', create: true });

@@ -1,7 +1,7 @@
 import type { ProductInput, ProductProject, ProductRun } from '@omnioperator/pd-contracts';
 import { cleanText, publicPath, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { candidateFileLimit } from '@omnioperator/wb-contracts';
+import { extendedCandidateFileLimit } from '@omnioperator/wb-contracts';
 import { observationReport } from './execution-receipts.js';
 import { sensitiveFragment } from './external-records.js';
 import { taskPrompt, taskRecipient } from './external-task.js';
@@ -50,7 +50,7 @@ function checkout(p: ProductProject, directory: string, sha: string, base: strin
   // No raw patch may leave the host if even one affected path is private.
   if (
     !files.length ||
-    files.length > candidateFileLimit ||
+    files.length > extendedCandidateFileLimit ||
     files.some(
       (file) =>
         !publicPath(file) ||

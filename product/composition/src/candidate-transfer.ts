@@ -1,6 +1,6 @@
 import type { FileEntry } from '@omnioperator/cp-core';
 import { requireThat } from '@omnioperator/product-core';
-import { candidateFileLimit } from '@omnioperator/wb-contracts';
+import { extendedCandidateFileLimit } from '@omnioperator/wb-contracts';
 import { candidateBytes, maxBuildFileBytes, fitsCandidate } from './build-files.js';
 import { checksum, type channel } from './link.js';
 
@@ -55,7 +55,7 @@ export async function receiveDelta(wire: Wire, delta: Delta, base: Base): Promis
     delta?.format === 'delta-v1' &&
       Array.isArray(delta.items) &&
       delta.items.length >= base.size &&
-      delta.items.length <= candidateFileLimit,
+      delta.items.length <= extendedCandidateFileLimit,
     'DENIED',
   );
   const files: FileEntry[] = [];

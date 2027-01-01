@@ -4,7 +4,7 @@ import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { type Journal, digest as storedDigest } from '@omnioperator/product-store';
 import { digest as frameDigest } from '@omnioperator/protocols';
-import { candidateFileLimit } from '@omnioperator/wb-contracts';
+import { extendedCandidateFileLimit } from '@omnioperator/wb-contracts';
 import {
   absentFile,
   candidateBytes,
@@ -81,7 +81,7 @@ function sourceIndex({ project, index, identities }: Source) {
     return !!item && item.size > 0 && item.size <= maxBuildFileBytes;
   }
   function load(files: string[], creates: Set<string>, discoverFor?: string[]) {
-    requireThat(files.length <= candidateFileLimit, 'BUDGET');
+    requireThat(files.length <= extendedCandidateFileLimit, 'BUDGET');
     let remaining: number = candidateBytes;
     const entries: FileEntry[] = files.map((file) => {
       if (creates.has(file)) {
@@ -109,7 +109,7 @@ function sourceIndex({ project, index, identities }: Source) {
         const text = readCompanion(project.path, item, identities[i]);
         if (!text || !declaredTest(file, text)) continue;
         remaining -= item.size;
-        requireThat(remaining >= 0 && entries.length < candidateFileLimit, 'BUDGET');
+        requireThat(remaining >= 0 && entries.length < extendedCandidateFileLimit, 'BUDGET');
         entries.push([file, text]);
       }
     }

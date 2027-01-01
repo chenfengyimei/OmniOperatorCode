@@ -10,6 +10,7 @@ import {
   branchPage36,
   budgetCenter,
   candidateFileLimit,
+  extendedCandidateFileLimit,
   buildDefaults,
   buildOptions,
   developmentTeam,
@@ -38,6 +39,7 @@ import {
   workerThread36,
   workerThread37,
   workerThread46,
+  workerThread54,
   workerStep37,
   toolTrace37,
 } from '@omnioperator/wb-contracts';
@@ -51,7 +53,8 @@ function legacyInput(row: { input: string }) {
   row.input = legacyText(row.input, 8000);
 }
 function projection(body: WebCommand, value: unknown, minor: number, eventLinks: boolean) {
-  const fileLimit = minor >= 39 ? candidateFileLimit : minor === 38 ? 1024 : 128;
+  const fileLimit =
+    minor >= 54 ? extendedCandidateFileLimit : minor >= 39 ? candidateFileLimit : minor === 38 ? 1024 : 128;
   switch (body.action) {
     case 'externalSources': {
       const registry = externalRegistry(value);
@@ -178,7 +181,7 @@ function projection(body: WebCommand, value: unknown, minor: number, eventLinks:
       return result;
     }
     case 'workerThread': {
-      const result = workerThread46(value);
+      const result = minor >= 54 ? workerThread54(value) : workerThread46(value);
       if (minor < 46) {
         for (const call of result.calls) delete call.shell;
         workerThread37(result);

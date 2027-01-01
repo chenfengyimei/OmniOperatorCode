@@ -3,6 +3,10 @@ import {
   branchPage,
   buildOptions,
   clearPreview,
+  candidateFileLimit,
+  candidateLimits,
+  extendedCandidateFileLimit,
+  extendedCandidateLimits,
   developmentTeam,
   descriptions,
   type Envelope,
@@ -105,6 +109,31 @@ test('WB advertises only registered wire versions, and the shared client chooses
     expect(() => envelope({ ...command({ action: 'open' }), version })).toThrow('INVALID');
     expect(() => negotiate([version])).toThrow('VERSION');
   }
+});
+
+test('WB 1.54 expands candidate capacity without changing the frozen 1.53 wire', () => {
+  expect(candidateFileLimit).toBe(16384);
+  expect(candidateLimits).toEqual({ files: 16384, fileBytes: 64 * 1024 * 1024, bytes: 512 * 1024 * 1024 });
+  expect(extendedCandidateFileLimit).toBe(65536);
+  expect(extendedCandidateLimits).toEqual({
+    files: 65536,
+    fileBytes: 256 * 1024 * 1024,
+    bytes: 2 * 1024 * 1024 * 1024,
+  });
+  const files = Array.from({ length: candidateFileLimit + 1 }, (_, index) => index);
+  const base = {
+    action: 'configureBuild' as const,
+    key: randomUUID(),
+    stamp: build,
+    files,
+    writable: [0],
+    check: 0,
+    duration: 'hour' as const,
+    terminal: true,
+  };
+  const request = { ...command(base), version: '1.54.0' };
+  expect(envelope(request)).toEqual(request);
+  expect(() => envelope({ ...request, version: '1.53.0' })).toThrow('INVALID');
 });
 
 test.each(descriptions())(

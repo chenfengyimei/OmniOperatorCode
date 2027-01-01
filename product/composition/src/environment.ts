@@ -5,7 +5,12 @@ import { validate as checkRecord } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
-import { candidateFileLimit, type Readiness, readiness } from '@omnioperator/wb-contracts';
+import {
+  extendedCandidateFileLimit,
+  extendedCandidateLimits,
+  type Readiness,
+  readiness,
+} from '@omnioperator/wb-contracts';
 import { type AgentExecutionKind, executionKind, supportsLanguageService } from './agent-capabilities.js';
 import { checkSuite, fixedSuite, starterContent } from './build-files.js';
 import type { DiagnosticShell } from './diagnostics.js';
@@ -47,7 +52,11 @@ const bindingFields = [
 // A declaration contains one entry for every approved source file. Keep a
 // generous host-side envelope so a real multi-file project does not fail just
 // because its manifest is larger than the old 8 KiB transport hint.
-export const environmentLimit = 32 * 1024 * 1024;
+// The declaration contains two path lists and their authenticated metadata.
+// Keep a separate envelope allowance so a large candidate is not rejected
+// before its file-byte budget is considered. The cap remains below the full
+// candidate payload and is large enough for the maximum supported path list.
+export const environmentLimit = Math.min(512 * 1024 * 1024, extendedCandidateLimits.bytes);
 const creationFields = new Set([...bindingFields, 'starter']);
 const indexedFields = new Set([...bindingFields, 'files', 'writable', 'checkFile', 'suite']);
 export function managedDeclaration(cfg: Record<string, unknown>) {
@@ -92,7 +101,7 @@ export function parseDeclaration(raw: Buffer, projectId: string, target = 'index
   requireThat(
     Array.isArray(files) &&
       files.length > 0 &&
-      files.length <= candidateFileLimit &&
+      files.length <= extendedCandidateFileLimit &&
       Array.isArray(writable) &&
       writable.length > 0 &&
       writable.every((f) => names.has(f)) &&

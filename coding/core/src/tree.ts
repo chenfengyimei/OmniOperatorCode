@@ -79,7 +79,18 @@ export function treeDigest(raw: readonly FileEntry[]) {
   if (leaves.length <= 256) return hash(leaves);
   const pages: string[] = [];
   for (let i = 0; i < leaves.length; i += 128) pages.push(hash(leaves.slice(i, i + 128)));
-  return hash(['candidate.tree.v2', leaves.length, pages]);
+  // Keep the v2 identity for every tree that fits in one P01 array. Larger
+  // candidates use a fixed fan-out hierarchy so the digest itself never
+  // creates an oversized protocol value. The count and deterministic grouping
+  // bind both omissions and reordering without weakening P01.
+  if (pages.length <= 256) return hash(['candidate.tree.v2', leaves.length, pages]);
+  let level = pages;
+  while (level.length > 256) {
+    const next: string[] = [];
+    for (let i = 0; i < level.length; i += 128) next.push(hash(level.slice(i, i + 128)));
+    level = next;
+  }
+  return hash(['candidate.tree.v3', leaves.length, level]);
 }
 export function newline(text: string) {
   const lf = text.includes('\n'),
