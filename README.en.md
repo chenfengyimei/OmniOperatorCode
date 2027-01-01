@@ -64,6 +64,8 @@ GitHub Issues, Pull Requests, Gitee, Feishu, QQ, a user website and custom Webho
 
 These views show parallel module work, Worker reuse, Main follow-up queries, a complete operations console and external event management. See the [complete order-platform walkthrough](docs/showcase/README.md) for the full flow from an empty directory to a rich product result.
 
+Note: `project-summary`, `worker-handoff`, `worker-history`, `external-events` and `event-inbox` are real workbench UI screenshots from browser regressions. `commerce-overview` and `commerce-orchestration` come from the repository's [OmniCommerce showcase page](docs/showcase/commerce-control-center.html). They use demonstration data to show the product shape that can follow a multi-module build. They are not an external project and are not presented as a model-generated result from a live provider session.
+
 ## Three working modes
 
 | Mode | Use it for | What happens |

@@ -65,6 +65,8 @@ GitHub Issue、Pull Request、Gitee、飞书、QQ、自建网站和自定义 Web
 
 这些画面展示了三模块并行开发、Worker 复用、Main 追问、完整运营控制台和外部事件管理。可以在 [订单平台完整演示](docs/showcase/README.md) 中查看从空目录到多模块写回，再到丰富产品页面的全过程。
 
+说明：`project-summary`、`worker-handoff`、`worker-history`、`external-events` 和 `event-inbox` 是当前工作台浏览器回归生成的真实界面截图。`commerce-overview` 和 `commerce-orchestration` 来自仓库内的 [OmniCommerce 展示页面](docs/showcase/commerce-control-center.html)，使用演示数据，用来展示多模块开发完成后可以交付的产品界面形态。它们不是外部项目，也不冒充一次真实供应商会话的模型生成结果。
+
 ## 三种工作模式
 
 | 模式 | 适合场景 | 会做什么 |

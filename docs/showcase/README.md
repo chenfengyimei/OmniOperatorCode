@@ -14,7 +14,7 @@ OMNI_WEB_SCREENSHOTS="/tmp/omni-large-demo-shots" \
   node --experimental-test-module-mocks scripts/web-modules.test.mjs
 ```
 
-测试输出的工作台截图已经复制到 [`images/latest`](images/latest/)。订单运营控制中心是基于这次多模块结果制作的自包含产品演示页面，截图由 `scripts/showcase-screenshots.mjs` 通过 Chromium 实际打开生成。外部委托事件截图由 `scripts/web-external-ui.test.mjs` 生成。
+测试输出的工作台截图已经复制到 [`images/latest`](images/latest/)。订单运营控制中心是基于这次多模块结果制作的自包含产品演示页面，截图由 `scripts/showcase-screenshots.mjs` 通过 Chromium 实际打开生成。它是 README 的产品形态展示，不是一次真实供应商会话自动生成的业务页面。外部委托事件截图由 `scripts/web-external-ui.test.mjs` 生成。
 
 ## 1. Main 识别跨模块目标
 
