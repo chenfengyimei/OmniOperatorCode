@@ -17,6 +17,7 @@ import {
   approvedExternal,
   externalCapabilities,
 } from '../product/composition/dist/external-tools.js';
+import { routeKey } from '../product/composition/dist/external-history.js';
 import { createConversation } from '../product/composition/dist/history.js';
 import { queryRecords } from '../product/composition/dist/main-queries.js';
 import { externalHttp } from '../services/daemon/dist/external-http.js';
@@ -170,12 +171,26 @@ test('active signed routes survive restart, preserve delivery identity and stop 
       }),
       /DENIED/,
     );
-    await web(source('hmac', { secret, source: 'other' }));
+    // Deletion leaves a deny-by-default tombstone. Recreating the same
+    // provider/source pair clears that tombstone, gets a fresh identity and
+    // can receive a new delivery immediately.
+    const recreatedSecret = secret + '-3';
+    const recreated = await web(source('hmac', { name: '留言板重建', secret: recreatedSecret }));
+    assert.notEqual(recreated.id, rotated.id);
+    const replacement = (await web(directory)).sources.find((row) => row.id === recreated.id);
+    assert.equal(replacement?.endpoint, endpoint);
+    assert.equal((await send(endpoint, '003', 'after recreation', secret)).status, 401);
+    assert.equal((await send(endpoint, '003', 'after recreation', recreatedSecret)).status, 200);
+    assert.equal((await web(inbox)).items.length, 3);
+    await web(source('hmac', { secret, source: 'other', path: '/hooks/other' }));
     await request('projects.trust', { revision: trust, trusted: false, key: randomUUID() });
     await assert.rejects(send(endpoint, '005', 'revoked'));
     await assert.rejects(web(inbox), /DENIED/);
-    for (const file of ['product.sqlite', 'product.sqlite-wal'])
-      assert(!readFileSync(join(root, file)).includes(Buffer.from(secret)));
+    for (const file of ['product.sqlite', 'product.sqlite-wal']) {
+      const bytes = readFileSync(join(root, file));
+      assert(!bytes.includes(Buffer.from(secret)));
+      assert(!bytes.includes(Buffer.from(recreatedSecret)));
+    }
   });
 });
 
@@ -433,6 +448,15 @@ test('Main management validates arguments and revisions, freezes credentials, an
     const created = act(create);
     assert.deepEqual(act(create), created);
     assert.equal(db.list('external-source').length, 1);
+    db.atomic(() => db.put('external-route', routeKey('digest', 'daily'), 'missing-source'));
+    assert.throws(
+      () =>
+        changeExternal(db, p, {
+          ...source('agent', { source: 'daily', kind: 'digest', task: 'Write a report' }),
+        }),
+      /CONFLICT/,
+    );
+    db.atomic(() => db.remove('external-route', routeKey('digest', 'daily')));
     const resume = command({ operation: 'resume', source: created.id, revision: 1 });
     assert.throws(() => act(resume), /DENIED/);
     const approved = changeExternal(db, p, change(created, 'resume'));

@@ -38,6 +38,8 @@ O10-CR [全仓审计基线与持续目标](../acceptance/OPTIMIZATION.md#o10-cr-
 
 O10-CT [Worker 模型流职责拆分](../acceptance/OPTIMIZATION.md#o10-ct-worker-模型流职责拆分) 已完成。完整响应收集和 Markdown JSON 展示投影移到独立纯模块，原 Worker 入口保持兼容，新增完整/拒绝帧回归。下一步继续按职责审计 `runs.ts`、`workbench.tsx` 和 Sandbox 入口，不扩大协议或安全边界。
 
+O10-CX [外部渠道删除与重建](../acceptance/OPTIMIZATION.md#o10-cx-外部渠道删除与重建) 已完成。删除来源保留拒绝墓碑，避免旧 SDK 回退到默认 Webhook。创建同一 `kind + source` 时只清理同授信的删除墓碑，重新分配路径并验证新身份、签名和收件历史。下一项继续审计运行中事件的跨进程恢复与长期分页，不扩大协议或安全边界。
+
 [O10-BZ](../acceptance/OPTIMIZATION.md#o10-bz-三平台与专用执行端复验) 三平台与专用执行端复验。`a055fce7` 的 macOS 26 ARM64、Windows Server 2025 x64、Ubuntu 24.04 x64 均通过全仓检查。专用 Ubuntu 和 Windows 安装另有实测。保留本机隔离初始化偶发失败记录。
 
 [O10-BY](../acceptance/OPTIMIZATION.md#o10-by-当前桌面包的交互与权限复验) 当前桌面包的交互与权限复验。扫描、隐私审批、消息内容、键盘、焦点、ARCS 登记、草稿回执和启动撤权在源码及当前包上通过。复验包内组件的本地升级、回滚与卸载。

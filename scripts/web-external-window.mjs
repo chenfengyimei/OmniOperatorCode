@@ -212,6 +212,10 @@ export function externalWindowCases(test, { fixture, source, subscribe, execute,
             // A deleted source, pre-index database and decoy text do not
             // redirect or erase the original link. Damage removes only the link.
             await web({ ...command('externalSourceChange'), ...board, state: 'delete' });
+            // Reusing the provider/source pair installs a new route. The old
+            // message must keep pointing at the original immutable source.
+            const recreated = await web(source('custom', { name: '网站重建' }));
+            assert.notEqual(recreated.id, board.id);
             let saved, stored, seq;
             await restart((db) => {
               seq = String(db.deliverySequence(trust, row.id));

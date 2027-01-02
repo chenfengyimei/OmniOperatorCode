@@ -228,6 +228,7 @@ export function deliverEvent(
             requestKey: key,
             kind: d.kind,
             source: d.source,
+            sourceId: s.id,
             deliveryId: d.deliveryId,
             receivedAt: d.receivedAt,
           });

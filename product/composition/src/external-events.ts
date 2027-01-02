@@ -171,8 +171,20 @@ function save(db: Journal, p: ProductProject, b: Save, agent: boolean, slot?: st
   );
   const key = routeKey(b.kind, b.source);
   const reserved = db.get<string>('external-route', key);
+  const reservedSource = reserved ? db.get<Source>('external-source', reserved) : undefined;
+  // A deleted source no longer owns its ingress route. Older versions left
+  // the pointer behind, which made a route permanently unavailable even
+  // though the listener had already stopped accepting it. Remove only an
+  // exact same-trust tombstone, never a live route from another source.
+  if (reserved && reservedSource?.trust === trust && reservedSource.state === 'deleted') {
+    db.remove('external-route', key);
+  }
+  const currentRouteOwner = db.get<string>('external-route', key);
+  const currentSource = currentRouteOwner ? db.get<Source>('external-source', currentRouteOwner) : undefined;
   requireThat(
-    !reserved || reserved === id || db.get<Source>('external-source', reserved)?.trust !== trust,
+    !currentRouteOwner ||
+      currentRouteOwner === id ||
+      (currentSource !== undefined && currentSource.trust !== trust),
     'CONFLICT',
   );
   const next: Source = {

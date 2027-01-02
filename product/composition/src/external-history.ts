@@ -127,6 +127,10 @@ type Receipt = Pick<Row, 'kind' | 'deliveryId' | 'receivedAt'> & {
   trust: number;
   requestKey: string;
   source: string;
+  // Managed external deliveries keep the immutable source identity here.
+  // The provider/source text can be reused after a source is deleted, so a
+  // live route is not sufficient to resolve an old conversation link.
+  sourceId?: string;
 };
 
 // Shared by the read-only link and task admission. A legacy webhook uses
@@ -150,6 +154,7 @@ export function verifyDelivery(
       receipt.requestKey === run.key &&
       receipt.kind === row.kind &&
       receipt.source === row.provider &&
+      (receipt.sourceId === undefined || receipt.sourceId === row.source) &&
       receipt.deliveryId === row.deliveryId &&
       receipt.receivedAt === row.receivedAt &&
       Array.isArray(row.targets) &&
@@ -167,10 +172,13 @@ export function linkedEvent(db: Journal, trust: number, run: ProductRun) {
     !receipt ||
     typeof receipt.kind !== 'string' ||
     typeof receipt.source !== 'string' ||
-    typeof receipt.deliveryId !== 'string'
+    typeof receipt.deliveryId !== 'string' ||
+    (receipt.sourceId !== undefined && typeof receipt.sourceId !== 'string')
   )
     return;
-  const source = db.get<string>('external-route', routeKey(receipt.kind, receipt.source));
+  // New managed receipts are pinned to the source that admitted them. Legacy
+  // generic webhook receipts have no sourceId and still use the route lookup.
+  const source = receipt.sourceId ?? db.get<string>('external-route', routeKey(receipt.kind, receipt.source));
   if (!source) return;
   const id = deliveryKey(db, trust, source, receipt.deliveryId);
   if (run.key !== digest([id, run.session])) return;
