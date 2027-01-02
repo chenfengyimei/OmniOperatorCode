@@ -12,6 +12,8 @@
 
 [O10-CP 生产组合专项回归](../acceptance/OPTIMIZATION.md#o10-cp-生产组合专项回归) 已补跑默认 `verify` 之外的工程、Worker、插件、恢复、外部事件、OWA 与大型工作台组合，并明确离线/回环证据不能替代实网和三平台专项。
 
+[O10-CQ 产品声明基线与公开门禁同步](../acceptance/OPTIMIZATION.md#o10-cq-产品声明基线与公开门禁同步) 已补齐守护进程 Node 门禁导出后的产品声明指纹，避免干净构建与历史生成物不一致时把完整验证卡在产品 API 检查。
+
 [O10-CL 持久化大文件分页与恢复](../acceptance/OPTIMIZATION.md#o10-cl-持久化大文件分页与恢复) 候选、交付意图和撤销记录按编码字节分页，完整恢复和缺页核查通过。
 
 [O10-CM 大工程 Worker 分组安全](../acceptance/OPTIMIZATION.md#o10-cm-大工程-worker-分组安全) 以循环方式完成模块分组和所有权深度计算。65,536 文件的分组保持保序，避免展开参数造成调用栈错误。

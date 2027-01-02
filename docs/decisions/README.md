@@ -2831,3 +2831,11 @@ Registry 只读保存已验证快照，不下载或执行制品。`preinstall` �
 源码入口统一接受规范 SemVer 的 `>=24.16.0 <25`，拒绝前导零和附加前缀，并为 Web 与守护进程各自保留纯函数回归。候选清单、产品包和离线 kit 的固定 Node 版本不变，因为它们需要绑定可复现的二进制和许可证清单。该决定不放宽 Electron、安装包或正式发行签名要求。
 
 验证见 [O10-CO](../acceptance/OPTIMIZATION.md#o10-co-全仓回归与-node-版本门禁)。
+
+## ADR-486 公开守护进程声明与产品基线同步
+
+2027-01-02。守护进程为 Web 和产品 doctor 共用的 Node 版本门禁导出了 `supportedNode` 纯函数，便于两个入口和各自测试使用同一判定。该导出属于产品客户端公开声明的一部分。近期干净构建已经生成新声明，但 `clients-1.0.0.json` 仍保留旧摘要，导致没有旧构建缓存的验证环境在产品 API 检查处失败。
+
+保留 `supportedNode` 导出和严格的声明指纹门禁，更新 `services/daemon/dist/index.d.ts` 的基线摘要到当前生成物。该变更只记录既有的纯函数导出，不修改 PD05 字段、HTTP API、授权、隔离或桌面运行时。以后新增公开导出必须在同一节点更新声明基线并运行 `pnpm run check:product`、产品架构测试和完整验证，禁止通过删除指纹检查或依赖旧 `dist` 绕过漂移。
+
+验证见 [O10-CQ](../acceptance/OPTIMIZATION.md#o10-cq-产品声明基线与公开门禁同步)。

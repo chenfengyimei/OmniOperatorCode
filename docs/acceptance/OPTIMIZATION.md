@@ -2147,3 +2147,12 @@ Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 Power
 - **产品、OWA 与外部事件**　`test:web-external` 通过 42 项，覆盖签名回调、凭据失效、PR 审查、无人订阅留存、分页、重启和 Worker 投递。产品故障/恢复通过 33 项，OWA 恢复、协调、项目、介入和自治通过 45 项。
 - **大型工作台组合**　`pnpm run test:web-main` 通过。回归覆盖 42 次 Super 发送、长上下文分页、多个 Worker 并行和续改、临时子代理搜索/测试/命令、终端工具路由、预算续接、外部事件订阅、丢回执恢复和桌面/移动窗口。
 - **未测范围**　上述均为本机离线或回环模型与合成隔离回执。没有把它们标成真实 DeepSeek、真实 GitHub/Gitee/飞书/QQ、三平台原生桌面、WSL2/VZ、整日运行或正式签名发行证据。专用平台和实网条件继续由 BCL-02、BCL-03、BCL-05、BCL-06 的专项负责。
+
+## O10-CQ 产品声明基线与公开门禁同步
+
+2027-01-02 UTC，在当前 `optimize` 工作树上，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。该节点修复产品声明指纹基线没有随着公开守护进程 Node 门禁导出同步的问题，不改变协议字段、授权或运行时限制。
+
+- **问题**　`services/daemon` 为 Web 与守护进程共用的 Node 版本门禁增加了公开的 `supportedNode` 纯函数。干净构建后 `services/daemon/dist/index.d.ts` 的公开声明已经变化，但 `product/contracts/baselines/clients-1.0.0.json` 仍保留旧摘要，导致 `check-product.mjs` 在全量验证中报告产品 API 漂移。旧缓存恰好相同的机器无法暴露这个缺口。
+- **修复**　将客户端声明基线更新为当前生成声明的 SHA-256，并保留 `check-product.mjs` 的严格指纹比较。公开导出继续由 `tests/product/node-version.test.ts` 覆盖，不通过删除导出或放宽漂移检查来消除失败。
+- **回归**　`pnpm run check:product`、`pnpm run check:product-architecture` 和完整 `pnpm run verify` 通过。全量 Vitest 为 178 个测试文件通过、7 个跳过，1,904 项通过、42 项跳过。后续运行时、OWA、ARCS、工程、产品、Web、桌面和边界冒烟也全部完成。跳过项仍是专用隔离引擎或平台专项。
+- **未测范围**　没有新增真实供应商、外部账号、三平台原生安装、整日运行或正式签名证据。该节点只补齐本地公开声明与构建基线的一致性。
