@@ -51,6 +51,7 @@ function managedRun(
   const runId = hash([session.id, grant.assignmentId]);
   let attempt = 0;
   const deadlines: number[] = [];
+  const submitted: string[] = [];
   let decision = 0;
   const clock = {
     now: () => now,
@@ -95,7 +96,8 @@ function managedRun(
         identity: 'test',
         mode: 'read',
         port: {
-          async submit(_key, id) {
+          async submit(key, id) {
+            submitted.push(key);
             now = batches[decision - 1]?.settledAt ?? now;
             return settled(id);
           },
@@ -116,6 +118,7 @@ function managedRun(
     }),
   });
   return {
+    submitted,
     deadlines,
     runner,
     book,
@@ -271,6 +274,7 @@ test('managed continuation crosses many segments without replaying settled tools
     const run = f.run();
     expect(run.view.state).toBe('completed');
     expect(run.intents).toHaveLength(count);
+    expect(f.submitted).toEqual(run.intents.map((item) => item.key));
     expect(new Set(run.intents.map((item) => item.key)).size).toBe(count);
     expect(run.attempts.length).toBe(count + 1);
     expect(run.charges.every((charge) => charge.status === 'known')).toBe(true);

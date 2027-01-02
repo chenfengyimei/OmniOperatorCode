@@ -62,23 +62,28 @@ export function decode(body: string, meta: string, id: string): Journal {
     throw new RuntimeFault('CORRUPT');
   }
 }
-function audit(data: Journal) {
+// Storage never exposes its previous tree. Only the snapshot walk can
+// establish shared identity, after comparing all fields at the same path.
+// Re-evaluate relationships (run IDs, usage, receipts) on every revision.
+function audit(data: Journal, previous?: Journal) {
   validate('rt03', data.session);
   if (data.assignment) validate('rt14', data.assignment);
   if (data.summary) validate('rt09', data.summary);
   const ids = new Set<string>();
   const inputs = new Map<string, Journal['inputs'][number]>();
   let active = 0;
-  for (const r of data.runs) {
+  for (const [index, r] of data.runs.entries()) {
+    const old = previous?.runs[index];
     const v = validate('rt05', r.view);
     ensure(!ids.has(v.id) && v.sessionId === data.session.id);
     ids.add(v.id);
     if (v.state !== 'queued' && !terminal(v.state)) active++;
     validate('rt10', r.limits);
     check('Price', r.price);
-    for (const a of r.attempts) check('ModelAttempt', a);
-    for (const a of r.charges) check('Charge', a);
-    for (const t of r.intents) {
+    for (const [i, a] of r.attempts.entries()) if (!old || a !== old.attempts[i]) check('ModelAttempt', a);
+    for (const [i, a] of r.charges.entries()) if (!old || a !== old.charges[i]) check('Charge', a);
+    for (const [i, t] of r.intents.entries()) {
+      if (old && t === old.intents[i]) continue;
       check('ToolIntent', t);
       ensure((t.state === 'settled') === !!t.result);
       if (t.result) ensure(t.result.callId === t.call.id);
@@ -87,8 +92,9 @@ function audit(data: Journal) {
     verifyFacts(r);
   }
   ensure(active <= 1);
-  for (const m of data.history) {
+  for (const [index, m] of data.history.entries()) {
     ensure(ids.has(m.runId));
+    if (previous && m === previous.history[index]) continue;
     validate('rt04', m.message);
   }
   for (const i of data.inputs) {
@@ -126,8 +132,9 @@ function audit(data: Journal) {
       }
     }
   }
-  for (const a of data.audit) validate('rt15', a);
-  for (const c of data.checkpoints) validate('rt13', c);
+  for (const [i, a] of data.audit.entries()) if (!previous || a !== previous.audit[i]) validate('rt15', a);
+  for (const [i, c] of data.checkpoints.entries())
+    if (!previous || c !== previous.checkpoints[i]) validate('rt13', c);
 }
 export function verify(
   next: Journal,
@@ -135,10 +142,14 @@ export function verify(
   expected: number | undefined,
   events: RuntimeEvent[],
 ) {
-  audit(next);
+  audit(next, previous);
   if (expected === undefined) {
     ensure(
-      !previous && next.seq === 0 && next.session.revision === 0 && next.session.generation === 1,
+      !previous &&
+        !events.length &&
+        next.seq === 0 &&
+        next.session.revision === 0 &&
+        next.session.generation === 1,
       'CONFLICT',
     );
     return;

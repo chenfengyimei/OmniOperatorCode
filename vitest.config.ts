@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
 const measurements = 'tests/performance/**/*.test.ts';
+const continuation = 'tests/runtime/continuation.test.ts';
 const collaboration = 'tests/product/collaboration.test.ts';
 const storageTrials = ['tests/web/budget.test.ts', 'tests/web/long-queue.test.ts'];
 // On Windows runners the archive, terminal and signed web suites compete
@@ -21,7 +22,7 @@ export default defineConfig({
         test: {
           name: 'checks',
           include: ['tests/**/*.test.ts'],
-          exclude: [measurements, collaboration, ...storageTrials],
+          exclude: [measurements, continuation, collaboration, ...storageTrials],
         },
       },
       {
@@ -35,8 +36,14 @@ export default defineConfig({
         test: { name: 'collaboration', include: [collaboration], sequence: { groupOrder: 2 } },
       },
       {
+        // Run the 513-tool replay fixture away from timing-sensitive provider
+        // and IPC suites. Keep its full workload and original deadline.
         extends: true,
-        test: { name: 'performance', include: [measurements], sequence: { groupOrder: 3 }, maxWorkers: 1 },
+        test: { name: 'continuation', include: [continuation], sequence: { groupOrder: 3 } },
+      },
+      {
+        extends: true,
+        test: { name: 'performance', include: [measurements], sequence: { groupOrder: 4 }, maxWorkers: 1 },
       },
     ],
     // The Windows suite opens several independent project hosts in one

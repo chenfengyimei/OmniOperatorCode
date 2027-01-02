@@ -1,5 +1,6 @@
 import { type Store, type Journal, type RuntimeEvent, ensure } from '@omnioperator/rt-contracts';
 import { verify, page } from './records.js';
+import { detached, sessionId, snapshot } from './snapshot.js';
 export { sqlite } from './sqlite.js';
 
 export function memory(): Store {
@@ -9,19 +10,22 @@ export function memory(): Store {
   const open = () => ensure(!closed, 'CLOSED');
   function write(data: Journal, revision?: number, events: RuntimeEvent[] = []) {
     open();
-    const id = data.session.id;
-    verify(data, records.get(id), revision, events);
-    const next = structuredClone(data),
-      tail = structuredClone(events);
+    const id = sessionId(data);
+    const previous = records.get(id);
+    const { next, tail } = snapshot(data, events, previous);
+    verify(next, previous, revision, tail);
+    const entries = log.get(id) ?? [];
+    for (const event of tail) entries.push(event);
     records.set(id, next);
-    log.set(id, [...(log.get(id) ?? []), ...tail]);
+    log.set(id, entries);
   }
   return {
     create: (d) => write(d),
     commit: write,
     read(id) {
       open();
-      return structuredClone(records.get(id));
+      const data = records.get(id);
+      return data && detached(data);
     },
     list() {
       open();

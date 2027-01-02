@@ -10,6 +10,7 @@ import {
   validate,
 } from '@omnioperator/rt-contracts';
 import { encode, decode, verify, page } from './records.js';
+import { detached, sessionId, snapshot } from './snapshot.js';
 
 /** A host-private directory with one exclusive writer. Refuse databases owned by other systems. */
 export function sqlite(directory: string): Store {
@@ -54,13 +55,22 @@ export function sqlite(directory: string): Store {
   }
   const one = db.prepare('SELECT rev,meta,body FROM sessions WHERE id=?');
   const count = db.prepare('SELECT coalesce(max(seq),0) as tail FROM events WHERE session=?');
-  function read(id: string) {
+  // Keep at most one private projection. Always read SQLite and compare the
+  // entire row, even on a cache hit. Never cache a speculative transaction.
+  let recent: { data: Journal; body: string; meta: string } | undefined;
+  function current(id: string) {
     open();
     const row = one.get(id);
     if (!row) return undefined;
-    const d = decode(String(row['body']), String(row['meta']), id);
-    ensure(row['rev'] === d.session.revision && count.get(id)?.['tail'] === d.seq, 'CORRUPT');
-    return d;
+    const body = String(row['body']),
+      meta = String(row['meta']);
+    const data =
+      recent?.data.session.id === id && recent.body === body && recent.meta === meta
+        ? recent.data
+        : decode(body, meta, id);
+    ensure(row['rev'] === data.session.revision && count.get(id)?.['tail'] === data.seq, 'CORRUPT');
+    recent = { data, body, meta };
+    return data;
   }
   const add = db.prepare('INSERT INTO sessions VALUES (?,?,?,?)');
   const update = db.prepare('UPDATE sessions SET rev=?,meta=?,body=? WHERE id=? AND rev=?');
@@ -68,18 +78,21 @@ export function sqlite(directory: string): Store {
   const query = db.prepare('SELECT seq,body FROM events WHERE session=? AND seq>? ORDER BY seq LIMIT ?');
   function write(data: Journal, expected?: number, events: RuntimeEvent[] = []) {
     open();
-    const { id, revision } = data.session;
+    const id = sessionId(data);
     db.exec('BEGIN IMMEDIATE');
     try {
-      const previous = read(id);
-      verify(data, previous, expected, events);
-      const { meta, body } = encode(data, previous);
+      const previous = current(id);
+      const { next, tail } = snapshot(data, events, previous);
+      verify(next, previous, expected, tail);
+      const revision = next.session.revision;
+      const { meta, body } = encode(next, previous);
       if (expected === undefined) add.run(id, revision, meta, body);
       else ensure(update.run(revision, meta, body, id, expected).changes === 1, 'CONFLICT');
-      for (const e of events) append.run(id, e.seq, JSON.stringify(e));
+      for (const e of tail) append.run(id, e.seq, JSON.stringify(e));
       db.exec('COMMIT');
+      recent = { data: next, body, meta };
     } catch (e) {
-      db.exec('ROLLBACK');
+      if (db.isTransaction) db.exec('ROLLBACK');
       if (e instanceof RuntimeFault) throw e;
       throw new RuntimeFault('CORRUPT');
     }
@@ -91,12 +104,15 @@ export function sqlite(directory: string): Store {
         .prepare('SELECT id FROM sessions ORDER BY id')
         .all()
         .map((row) => {
-          const d = read(String(row['id']));
+          const d = current(String(row['id']));
           ensure(d, 'CORRUPT');
-          return d.session;
+          return structuredClone(d.session);
         });
     },
-    read,
+    read(id) {
+      const data = current(id);
+      return data && detached(data);
+    },
     create: (d) => write(d),
     commit: write,
     events(id, after, limit) {
@@ -111,6 +127,7 @@ export function sqlite(directory: string): Store {
     close() {
       if (!closed) {
         closed = true;
+        recent = undefined;
         db.close();
       }
     },

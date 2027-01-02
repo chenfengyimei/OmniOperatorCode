@@ -127,6 +127,20 @@ const fields = new Set([
   'limit',
   'cleanup',
 ]);
+// A persistence snapshot can retain an unchanged Call for many revisions.
+// Cache only the derived key and its exact primitive inputs. Call objects
+// from other consumers are mutable, so identity alone never proves a key.
+const keys = new WeakMap<Call, { run: string; step: number; index: number; id: string; key: string }>();
+function derivedKey(call: Call, run: string, step: number, index: number) {
+  const { id } = call;
+  const prior = keys.get(call);
+  if (prior && prior.run === run && prior.step === step && prior.index === index && prior.id === id)
+    return prior.key;
+  const key = hash([run, step, index, id]);
+  keys.set(call, { run, step, index, id, key });
+  return key;
+}
+
 export function verifyFacts(run: Measured) {
   const attempts = new Map(run.attempts.map((a) => [a.id, a]));
   const charges = new Map(run.charges.map((c) => [c.id, c.status]));
@@ -182,7 +196,7 @@ export function verifyFacts(run: Measured) {
         t &&
           t.call.name === f.name &&
           (cleared || new TextEncoder().encode(t.call.arguments).byteLength === f.argumentBytes) &&
-          hash([run.view.id, f.step, f.index, t.call.id]) === f.key &&
+          derivedKey(t.call, run.view.id, f.step, f.index) === f.key &&
           f.rejected === undefined &&
           f.rule === undefined &&
           f.length === undefined &&
