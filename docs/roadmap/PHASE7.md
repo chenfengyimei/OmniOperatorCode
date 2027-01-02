@@ -8,6 +8,8 @@
 
 ## 当前阶段状态 · 基本验收通过
 
+N182、N183、N189 补验 [O10-CV](../acceptance/OPTIMIZATION.md#o10-cv-暂停与恢复并发提额)。并发提额随任务暂停和恢复，保留截止时间。回环工作台核实旧决定被拒、同意与拒绝两种执行方式均保存两个模块。
+
 N177、N189、N197、N200、N201 补验 [O10-CU](../acceptance/OPTIMIZATION.md#o10-cu-已有空文件的首次写入)。已有空源码可被选中和编辑。临时磁盘验证重启后核对写回与撤销保留空文件，开发执行端另有纯函数对照。
 
 N177、N182、N189 补验 [O10-BZ](../acceptance/OPTIMIZATION.md#o10-bz-三平台与专用执行端复验) 三平台与专用执行端复验。`a055fce7` 的 macOS 26 ARM64、Windows Server 2025 x64、Ubuntu 24.04 x64 均通过全仓检查。专用 Ubuntu 和 Windows 安装另有实测。保留本机隔离初始化偶发失败记录。

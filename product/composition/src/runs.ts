@@ -28,7 +28,13 @@ import {
   turnTuning,
   type Vault,
 } from './connections.js';
-import { budgetCenter, expireBudget, pendingBudget, requestWorkers } from './dispatch-budget.js';
+import {
+  budgetCenter,
+  budgetStatus,
+  pendingBudget,
+  requestWorkers,
+  resumeBudget,
+} from './dispatch-budget.js';
 import type { prepareBuild } from './engineering.js';
 import { environmentLimit, environmentSnapshot } from './environment.js';
 import { observationReport } from './execution-receipts.js';
@@ -405,7 +411,9 @@ export function coordinator(
     requireThat(r.revision === revision, 'CONFLICT');
     if (action === 'cancel') return cancel(r);
     requireThat(action === 'pause' ? r.state === 'queued' : r.state === 'paused', 'CONFLICT');
-    return change(r, action === 'pause' ? 'paused' : 'queued').id;
+    const next = change(r, action === 'pause' ? 'paused' : 'queued');
+    if (action === 'resume') resumeBudget(db, r, next);
+    return next.id;
   }
   function revoke() {
     for (const r of queue()) cancel(r);
@@ -1043,7 +1051,6 @@ export function coordinator(
       finish(undefined, e);
     }
   }
-  const awaitingBudget = new Set<string>();
   function wake() {
     if (closed || scheduled) return;
     scheduled = true;
@@ -1064,8 +1071,7 @@ export function coordinator(
         if (slots.size >= 2) break;
         const build = run.mode === 'build';
         const lane = (build ? 'work:' : 'talk:') + run.session;
-        if (pendingBudget(db, run)) {
-          awaitingBudget.add(run.id);
+        if (budgetStatus(db, run) === 'waiting') {
           seen.add(lane);
           continue;
         }
@@ -1141,12 +1147,10 @@ export function coordinator(
     });
   }
   function expire() {
-    for (const id of awaitingBudget) {
-      const run = get(id);
-      if (pendingBudget(db, run)) continue;
-      awaitingBudget.delete(id);
-      if (expireBudget(db, run)) wake();
-    }
+    // A restart or a pause can precede the first wake. The durable queue is
+    // the source of truth even while both execution slots are occupied.
+    for (const run of db.runsInStates(['queued', 'paused']))
+      if (budgetStatus(db, run) === 'expired' && run.state === 'queued') wake();
     for (const a of approvals())
       if (a.state === 'pending' && a.expires <= db.now()) {
         db.atomic(() => decide(a.id, a.revision, false));

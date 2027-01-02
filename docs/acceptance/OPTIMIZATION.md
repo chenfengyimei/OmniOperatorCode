@@ -2195,3 +2195,12 @@ Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 Power
 - **工作台**　`pnpm run web:setup` 在 Chromium 149 中使用临时档案、真实网关与产品宿主，勾选空源码和验证入口成功，空测试保持禁用。未调用模型。小组回归 `pnpm run test:web-main` 与 `pnpm run test:web-modules` 通过。临时磁盘和 SQLite 上的零字节用例在物理替换后中断，重启核对同一票据，重复取得相同回执，撤销后原路径仍存在且长度为零。同一 Super 的回环项目完成 3 次保存、跨模块续改及 HTTP、DOM、SVG 结果 12 → 76，沿用原 Worker，使用合成隔离回执。
 - **边界**　`pnpm run test:integration` 在 macOS 上通过 52 项、跳过 4 项，包含原生隔离的授权、撤销、停止与物理副作用。该套件没有在专用 VZ、WSL2、Windows 或 Linux 开发环境执行本次空文件编辑。未新增真实供应商、外部账号、三平台安装、整日运行或发行签名证据。
 - **全仓复核**　`pnpm run verify` 退出 0，179 个测试文件通过、7 个跳过，1,911 项通过、42 项跳过。Sandbox、恢复、Web、工程和产品契约、声明及架构门禁均通过。另跑 `pnpm run check:web`、`pnpm run check:docs`、`pnpm run audit:scope` 与 `git diff --check` 通过。
+
+## O10-CV 暂停与恢复并发提额
+
+2027-01-02 UTC，基于 `c3dfa340`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。按路径排序后的 10 份变更代码和测试文件 Git 对象 ID 逐行连接，SHA-256 为 `3405e7e42430bd917140717337e8ba549e6a3f683fcd3287df12bb38c5f2039c`。
+
+- **修复前**　临时 SQLite 上申请版本 1，任务暂停再恢复后版本 3。界面无申请，也没有过期事件。另复现停机到期漏记、开工期限提前但提额仍在等待、保存回执失败后留下孤立同意记录。首轮新增的四组用例均失败。
+- **修复后**　[ADR-490](../decisions/README.md#adr-490-暂停与恢复并发提额) 下，`node --test scripts/web-scheduling.test.mjs` 共 7 项通过。两次恢复后版本 5，申请内容和截止时刻不变。取消不复活，过期只登记一次，暂停期间到期保持暂停。预算策略和单轮决定分别在写回执失败时整体回滚，重开后按原键查询。篡改申请和调换拒绝回执均未增加并发。开工前保留环境有效期余量、一次调度检查和一秒余量。
+- **链路**　`pnpm run web:build` 通过。Chromium、真实本机网关与产品宿主、回环模型和合成执行端运行 `pnpm run test:web-main`。工作台通过 SDK 暂停、恢复，界面隐藏再显示提额卡。刷新后同意并发峰值 2，拒绝峰值 1，两次均保存两个模块。完全权限下 5 提至 6，等待中 Main 可答复，丢回执只发送一次决定。另有 `pnpm run test:web-modules` 同一 Super、三次保存、跨模块续改、两处重启与 HTTP、DOM、SVG 结果 12 → 76。
+- **回归范围**　产品集成与恢复，Web 的 board、budget、setup、host、turn-recovery 共 105 项通过，跳过 1 项 Windows 专项。宿主与共用 UI 类型、Web 契约、架构、格式、lint、文档及范围检查通过。未调用实网供应商、未接入真实外部账号，未在三端打包 App、专用开发客机或物理断电条件下重测。

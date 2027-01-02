@@ -20,7 +20,7 @@ import { buildReviewRequiresInspection, checkpointHasRecovery } from './build-re
 import { configureBuild, defaultsView, prepareDefaults, setupView } from './build-setup.js';
 import { type Connections, runModel, type Selection, VaultUnavailable } from './connections.js';
 import { currentDraft, operate, reviewDelivery } from './control.js';
-import { budgetCenter, decideBudget, setBudgetPolicy } from './dispatch-budget.js';
+import { budgetCenter, commitBudget } from './dispatch-budget.js';
 import type { Plan } from './engineering.js';
 import { environmentView } from './environment.js';
 import { changeExternal } from './external-events.js';
@@ -262,10 +262,6 @@ export async function dispatch(
         return profile(directory, b);
       case 'budgetCenter':
         return budgetCenter(db);
-      case 'setBudgetPolicy':
-        return setBudgetPolicy(db, b);
-      case 'decideBudget':
-        return decideBudget(db, trust, b);
       case 'setBudget':
         return models.budget(b, trust);
       case 'externalSources':
@@ -908,20 +904,20 @@ export async function dispatch(
   function save() {
     db.atomic(() => db.put('web-intent', entry.key, entry));
   }
-  // A local task has no external effect until the scheduler wakes. Its
-  // accepted intent is part of the admission transaction, with no gap in
-  // which a restart can leave an accepted run behind a checking receipt.
-  if (b.action === 'externalTask') {
+  // Local admission and budget changes commit their own WB receipt before
+  // the scheduler can start work. An interrupted transaction rolls back both.
+  if (b.action === 'externalTask' || b.action === 'setBudgetPolicy' || b.action === 'decideBudget') {
     verify();
     let receipt: ReturnType<typeof startTask>;
     try {
-      receipt = startTask(b, entry);
+      receipt = b.action === 'externalTask' ? startTask(b, entry) : commitBudget(db, trust, b, entry);
     } catch (error) {
       entry.reason = fault(error);
       entry.state = 'declined';
       save();
       throw error;
     }
+    if (b.action === 'decideBudget') wake();
     return projectReply(receipt);
   }
   save();
@@ -957,13 +953,7 @@ export async function dispatch(
     throw Error('REVIEW');
   }
   try {
-    if (
-      'saveToProject' in b ||
-      b.action === 'decideBudget' ||
-      b.action === 'routeMessage' ||
-      b.action === 'moveMessage'
-    )
-      wake();
+    if ('saveToProject' in b || b.action === 'routeMessage' || b.action === 'moveMessage') wake();
     return projectReply(out);
   } catch (e) {
     if (e instanceof Error && e.message === 'BUDGET') throw Error('REVIEW');

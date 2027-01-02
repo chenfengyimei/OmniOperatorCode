@@ -2,6 +2,11 @@ import type { ProductRun } from '@omnioperator/pd-contracts';
 import { digest } from '@omnioperator/product-store';
 import type { ModelBinding } from '@omnioperator/wb-contracts';
 
+// The scheduler must be able to re-enter a declared environment on the
+// first poll after a Worker offer times out, without extending the grant.
+export const admissionMarginMs = 15_000;
+export const decisionPollMs = 5_000;
+
 // Pending approval displays must use the last time a decision is valid.
 // Execution is separately bounded by the signed scope and the ticket.
 export function decisionDeadline(expires: number, spec?: { startBefore?: number }) {

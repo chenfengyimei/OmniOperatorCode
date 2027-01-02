@@ -245,7 +245,7 @@ export function Composer({
         headPage.budgetRequest &&
         headPage.budgetRequest.run === headPage.activeWork && (
           <BudgetRequest
-            key={headPage.budgetRequest.run}
+            key={headPage.budgetRequest.run + ':' + headPage.budgetRequest.revision}
             session={session}
             offer={headPage.budgetRequest}
             tools={tools}

@@ -2986,13 +2986,24 @@ console.log('Separate per-owner investigation caps and reserved module calls pas
 
 import {
   budgetCenter,
-  decideBudget,
+  budgetStatus,
+  commitBudget,
   dispatchLimits,
-  expireBudget,
   parentRequests,
   pendingBudget,
   requestWorkers,
 } from '../product/composition/dist/dispatch-budget.js';
+
+function decideBudget(db, trust, command) {
+  return commitBudget(db, trust, command, {
+    action: command.action,
+    key: command.key,
+    trust,
+    at: db.now(),
+    state: 'checking',
+    hash: digest([db.project, trust, command]),
+  });
+}
 
 const target = { file: 'a.js', additional: ['b.js', 'c.js', 'd.js'] };
 assert.equal(parentRequests({ target }, 1), 10);
@@ -3044,7 +3055,7 @@ for (const choice of ['approve', 'decline', 'timeout', 'disabled', 'ordered', 'l
       now += 120001;
       assert.equal(pendingBudget(db, job), undefined);
       assert.throws(() => decideBudget(db, 1, { ...command, decision: 'approve' }));
-      assert(expireBudget(db, job));
+      assert.equal(budgetStatus(db, job), 'expired');
     } else {
       const offer = db.need('budget-offer', job.id);
       db.atomic(() =>
@@ -3053,16 +3064,15 @@ for (const choice of ['approve', 'decline', 'timeout', 'disabled', 'ordered', 'l
       assert.throws(() => decideBudget(db, 1, command));
       db.atomic(() => db.put('budget-offer', job.id, offer));
       const result = decideBudget(db, 1, command);
-      if (choice === 'approve') assert.throws(() => dispatchLimits(db, job.id));
-      db.atomic(() =>
-        db.put('web-intent', command.key, {
-          state: 'accepted',
-          action: command.action,
-          reference: result.id,
-          revision: result.revision,
-          trust: 1,
-        }),
-      );
+      const receipt = db.need('web-intent', command.key);
+      assert.equal(receipt.state, 'accepted');
+      assert.equal(receipt.reference, result.id);
+      assert.equal(receipt.revision, result.revision);
+      if (choice === 'approve') {
+        db.atomic(() => db.remove('web-intent', command.key));
+        assert.throws(() => dispatchLimits(db, job.id));
+        db.atomic(() => db.put('web-intent', command.key, receipt));
+      }
     }
     assert.throws(() => decideBudget(db, 1, { ...command, decision: 'approve' }));
   }

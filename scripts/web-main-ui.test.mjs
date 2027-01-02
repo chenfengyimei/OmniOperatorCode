@@ -1588,6 +1588,37 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await offer.getByText('1 → 2 个 Worker').waitFor();
     assert.equal(moduleCalls, 0);
     assert.equal(await button('允许并保存', groupJob.turn).count(), 0);
+    const pendingOffer = async () =>
+      (
+        await call({
+          action: 'thread',
+          session: groupJob.job.session,
+          after: 0,
+          watermark: 0,
+        })
+      ).budgetRequest;
+    const originalOffer = await pendingOffer();
+    const controlGroup = (command, revision) =>
+      call({ action: 'control', run: groupJob.job.id, revision, command, key: crypto.randomUUID() });
+    const pausedGroup = await controlGroup('pause', originalOffer.revision);
+    await offer.waitFor({ state: 'hidden' });
+    assert.equal(await pendingOffer(), undefined);
+    const resumedGroup = await controlGroup('resume', pausedGroup.revision);
+    assert.equal(resumedGroup.revision, originalOffer.revision + 2);
+    await offer.getByText('1 → 2 个 Worker').waitFor();
+    assert.deepEqual(await pendingOffer(), { ...originalOffer, revision: resumedGroup.revision });
+    await assert.rejects(
+      call({
+        action: 'decideBudget',
+        run: groupJob.job.id,
+        session: groupJob.job.session,
+        key: crypto.randomUUID(),
+        decision: 'approve',
+        revision: originalOffer.revision,
+      }),
+      /CONFLICT/,
+    );
+    assert.equal(moduleCalls, 0);
     await page.reload();
     await offer.getByText('1 → 2 个 Worker').waitFor();
     assert.match(await offer.textContent(), /auth.js.*payment.js/);
@@ -1595,6 +1626,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await capture('budget-request');
     const approved = await click('decideBudget', button('同意本轮提额', offer));
     assert.equal(approved.id, groupJob.job.id);
+    assert.equal(approved.revision, resumedGroup.revision + 1);
     await offer.waitFor({ state: 'hidden' });
     const badge = (session) => page.locator('.sessions [data-session="' + session + '"] .session-signal');
     const olderDecision = badge(submitted.session).and(page.locator('[title*="核查"]'));
@@ -1991,7 +2023,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     );
     await page.keyboard.press('Escape');
     console.log(
-      'Budget center: reload retained the offer, approve peaked at 2, decline at 1, both tasks saved both modules.',
+      'Budget center: pause, resume and reload retained the deadline, stale decisions failed, approve peaked at 2, decline at 1, both tasks saved both modules.',
     );
     await newSession();
     await button('Work', page.locator('main .composer .seg')).click();

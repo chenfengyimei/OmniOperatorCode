@@ -18,6 +18,7 @@ import { checksum, pins, restricted } from './link.js';
 import { httpsSettings } from './mcp.js';
 import { registeredEngine } from './profile.js';
 import { terminalSuite } from './terminal.js';
+import { admissionMarginMs } from './turn-approval.js';
 
 // Shared declaration checks. Never open the bridge credentials or resolve,
 // probe, execute or connect to a declared service from a Web observation.
@@ -245,7 +246,7 @@ export function validForModel({ cfg, extensions }: Declaration, model: ModelSett
 }
 export function validity(expires: number, now: number) {
   if (expires <= now) return 'expired';
-  return expires <= now + 15000 ? 'expiring' : 'declared';
+  return expires <= now + admissionMarginMs ? 'expiring' : 'declared';
 }
 // Only readiness crosses WB. The optional shell hint stays inside the
 // product host and does not grant a tool or connect to a bridge.

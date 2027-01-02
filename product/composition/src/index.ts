@@ -26,6 +26,7 @@ import { interventions } from './interventions.js';
 import { closeNtfs } from './ntfs.js';
 import { recentReviews } from './review.js';
 import { coordinator } from './runs.js';
+import { decisionPollMs } from './turn-approval.js';
 import { clearProofs } from './verification.js';
 
 export type { ExternalPort } from './external-runtime.js';
@@ -541,7 +542,7 @@ export function projectHost(
     return result;
   };
   const webhooks = projectWebhooks(db, project, submitWebhook);
-  const timer = setInterval(() => runs.expire(), 5000);
+  const timer = setInterval(() => runs.expire(), decisionPollMs);
   timer.unref();
   runs.wake();
   return {

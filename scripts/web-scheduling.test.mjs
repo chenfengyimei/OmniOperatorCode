@@ -7,7 +7,17 @@ import { StatementSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { openJournal } from '@omnioperator/product-store';
+import {
+  budgetCenter,
+  dispatchLimits,
+  pendingBudget,
+  requestWorkers,
+} from '../product/composition/dist/dispatch-budget.js';
+import { dispatch } from '../product/composition/dist/workbench.js';
+import { chooseWorkers, saveRoster } from '../product/composition/dist/worker-directory.js';
 import { coordinator } from '../product/composition/dist/runs.js';
+import { validity } from '../product/composition/dist/environment.js';
+import { decisionPollMs } from '../product/composition/dist/turn-approval.js';
 
 test('reopening the scheduler recovers pending charges independently of run state, exactly once', async (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'scheduler-restart-'));
@@ -181,4 +191,223 @@ test('starting the scheduler and answering a new Super do not load unrelated rep
     await runs?.close();
     db.close();
   }
+});
+
+function budgetFixture(t, options = {}) {
+  const directory = mkdtempSync(join(tmpdir(), 'worker-offer-'));
+  const path = join(directory, 'project.sqlite');
+  let now = Date.now();
+  const project = randomUUID(),
+    session = randomUUID(),
+    id = randomUUID();
+  const grant = { id: project, trusted: true, revision: 1 };
+  const job = {
+    id,
+    project,
+    session,
+    mode: 'build',
+    revision: 1,
+    state: 'queued',
+    key: randomUUID(),
+    created: now,
+  };
+  const open = () => openJournal(path, project, () => now);
+  let db = open();
+  const start = () =>
+    coordinator(db, () => grant, directory, { bind: () => assert.fail('unexpected grant') });
+  let runs = start();
+  t.after(async () => {
+    await runs.close();
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const policy = { ...budgetCenter(db).policy, workers: 1 };
+  db.atomic(() => {
+    db.put('project', project, grant);
+    db.put('conversation', session, { id: session, project, state: 'open' });
+    db.put('run', id, job);
+    db.put('binding', id, { trust: 1, policy, budgetPrompt: true });
+    saveRoster(db, chooseWorkers(db, 1, job, 'change', [['frontend/a.js'], ['backend/b.js']]));
+  });
+  const spec = { mainReport: true, expires: now + 300000, ...options };
+  const request = () => requestWorkers(db, runs.get(id), 'change', spec);
+  const control = (op) => db.atomic(() => runs.control(id, runs.get(id).revision, op));
+  const send = (body, journal = db) =>
+    dispatch(
+      journal,
+      () => grant,
+      undefined,
+      { project, trust: 1, generation: db.generation, body },
+      directory,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => {},
+    );
+  return {
+    id,
+    session,
+    request,
+    control,
+    send,
+    get db() {
+      return db;
+    },
+    get runs() {
+      return runs;
+    },
+    decision: (decision = 'approve') => ({
+      action: 'decideBudget',
+      key: randomUUID(),
+      session,
+      run: id,
+      revision: runs.get(id).revision,
+      decision,
+    }),
+    pending: () => pendingBudget(db, runs.get(id)),
+    events: () =>
+      db
+        .page(0)
+        .events.map((e) => e.kind)
+        .filter((kind) => kind.startsWith('budget.')),
+    time: (value) => {
+      now = value;
+    },
+    async reopen() {
+      await runs.close();
+      db.close();
+      db = open();
+      runs = start();
+    },
+  };
+}
+
+test('a paused Worker offer survives reopening with one deadline and rejects stale decisions', async (t) => {
+  const f = budgetFixture(t);
+  assert(f.request());
+  const first = f.pending();
+  const old = f.decision();
+  f.control('pause');
+  assert.equal(f.pending(), undefined);
+  await assert.rejects(f.send(f.decision()), /CONFLICT/);
+  f.time(first.expires - 10000);
+  await f.reopen();
+  f.runs.wake();
+  await nextTurn();
+  assert.equal(f.runs.get(f.id).state, 'paused');
+  f.control('resume');
+  assert.deepEqual(f.pending(), { ...first, revision: 3 });
+  await assert.rejects(f.send(old), /CONFLICT/);
+  assert.equal((await f.send({ action: 'lookup', intent: old.key })).intent.state, 'declined');
+  assert.equal(f.request(), false);
+  f.control('pause');
+  f.control('resume');
+  assert.deepEqual(f.pending(), { ...first, revision: 5 });
+  const current = f.decision();
+  const receipt = await f.send(current);
+  assert.deepEqual(receipt, { id: f.id, revision: 6 });
+  await f.reopen();
+  assert.deepEqual(await f.send(current), { ...receipt, duplicate: true });
+  await assert.rejects(f.send({ ...current, decision: 'decline' }), /CONFLICT/);
+  assert.equal(dispatchLimits(f.db, f.id).workers, 2);
+  assert.deepEqual(f.events(), ['budget.requested', 'budget.approve']);
+  assert.equal(f.db.get('charge', f.id), undefined);
+});
+
+test('expiry while paused or offline is recorded exactly once and never unpauses work', async (t) => {
+  for (const mode of ['paused', 'restart-paused', 'restart-queued', 'cancelled']) {
+    const f = budgetFixture(t);
+    assert(f.request());
+    const first = f.pending();
+    if (mode !== 'restart-queued') f.control('pause');
+    if (mode === 'cancelled') f.control('cancel');
+    if (mode.startsWith('restart')) await f.reopen();
+    f.time(first.expires);
+    if (mode.startsWith('restart')) {
+      f.runs.wake();
+      await nextTurn();
+      assert.deepEqual(f.events(), ['budget.requested', 'budget.expired']);
+    }
+    f.runs.expire();
+    f.runs.expire();
+    if (mode === 'cancelled') {
+      assert.deepEqual(f.events(), ['budget.requested']);
+      assert.equal(f.runs.get(f.id).state, 'cancelled');
+      continue;
+    }
+    assert.deepEqual(f.events(), ['budget.requested', 'budget.expired']);
+    if (mode !== 'restart-queued') {
+      assert.equal(f.runs.get(f.id).state, 'paused');
+      f.control('resume');
+      assert.equal(f.pending(), undefined);
+      assert.equal(f.request(), false);
+    }
+    await assert.rejects(f.send(f.decision()), /CONFLICT/);
+    assert.equal(dispatchLimits(f.db, f.id).workers, 1);
+    assert.equal(f.db.get('charge', f.id), undefined);
+  }
+});
+
+test('the budget prompt closes before hourTask admission even with a longer execution lease', (t) => {
+  const startBefore = Date.now() + 40000;
+  const f = budgetFixture(t, { startBefore });
+  assert(f.request());
+  assert.equal(validity(startBefore, f.pending().expires + decisionPollMs), 'declared');
+  const late = budgetFixture(t, { startBefore: Date.now() + 18000 });
+  assert.equal(late.request(), false);
+});
+
+test('an interrupted WB receipt rolls back the budget decision and event with it', async (t) => {
+  const f = budgetFixture(t);
+  assert(f.request());
+  const first = f.pending(),
+    command = f.decision();
+  const interrupted = {
+    ...f.db,
+    put(kind, id, row) {
+      if (kind === 'web-intent' && row.state === 'accepted') throw Error('DISK_FAILURE');
+      f.db.put(kind, id, row);
+    },
+  };
+  const policy = budgetCenter(f.db).policy;
+  const update = { ...policy, key: randomUUID(), action: 'setBudgetPolicy', workers: 3 };
+  await assert.rejects(f.send(update, interrupted), /DISK_FAILURE/);
+  await assert.rejects(f.send(command, interrupted), /DISK_FAILURE/);
+  await f.reopen();
+  assert.deepEqual(budgetCenter(f.db).policy, policy);
+  assert.deepEqual(f.pending(), first);
+  assert.deepEqual(f.events(), ['budget.requested']);
+  assert.equal(dispatchLimits(f.db, f.id).workers, 1);
+  assert.notEqual((await f.send({ action: 'lookup', intent: command.key })).intent?.state, 'accepted');
+  await assert.rejects(f.send(command), /REVIEW/);
+  const decline = f.decision('decline');
+  await f.send(decline);
+  assert.equal(dispatchLimits(f.db, f.id).workers, 1);
+  const offer = f.db.need('budget-offer', f.id);
+  f.db.atomic(() => f.db.put('budget-offer', f.id, { ...offer, decision: 'approve' }));
+  assert.throws(() => dispatchLimits(f.db, f.id), /CONFLICT/);
+});
+
+test('resuming cannot reseal a changed Worker request or resurrect a decision', async (t) => {
+  const f = budgetFixture(t);
+  assert(f.request());
+  const original = f.db.need('budget-offer', f.id);
+  f.control('pause');
+  const bad = { ...original, request: { ...original.request, expires: original.request.expires + 120000 } };
+  f.db.atomic(() => f.db.put('budget-offer', f.id, bad));
+  assert.throws(() => f.control('resume'), /CONFLICT/);
+  assert.equal(f.runs.get(f.id).state, 'paused');
+  assert.equal(f.runs.get(f.id).revision, 2);
+  f.db.atomic(() => f.db.put('budget-offer', f.id, original));
+  f.control('resume');
+  await f.send(f.decision('decline'));
+  f.control('pause');
+  f.control('resume');
+  assert.equal(f.pending(), undefined);
+  assert.equal(f.request(), false);
+  assert.deepEqual(f.events(), ['budget.requested', 'budget.decline']);
+  assert.equal(dispatchLimits(f.db, f.id).workers, 1);
 });
