@@ -2156,3 +2156,13 @@ Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 Power
 - **修复**　将客户端声明基线更新为当前生成声明的 SHA-256，并保留 `check-product.mjs` 的严格指纹比较。公开导出继续由 `tests/product/node-version.test.ts` 覆盖，不通过删除导出或放宽漂移检查来消除失败。
 - **回归**　`pnpm run check:product`、`pnpm run check:product-architecture` 和完整 `pnpm run verify` 通过。全量 Vitest 为 178 个测试文件通过、7 个跳过，1,904 项通过、42 项跳过。后续运行时、OWA、ARCS、工程、产品、Web、桌面和边界冒烟也全部完成。跳过项仍是专用隔离引擎或平台专项。
 - **未测范围**　没有新增真实供应商、外部账号、三平台原生安装、整日运行或正式签名证据。该节点只补齐本地公开声明与构建基线的一致性。
+
+## O10-CR 全仓审计基线与持续目标
+
+2027-01-02 UTC，在 `optimize` 的 `03bc29203c6cf4ce2cd5d90af79be6d454cb2621` 上完成一次从微内核到 App/Web 工作台的续接审计。审计没有改变 `dev`、历史快照或公开协议，只把可复现结果和下一步目标固定下来。
+
+- **范围**　`pnpm run audit:scope` 统计 82 层、81 个包、783 个源码/入口文件、130,943 行、163 个 Schema、79 个锁或基线文件和 261 份 Markdown。`check:arch` 复核 82 层、81 包和 825 个归档文件。源码、协议、存储、隔离、运行时、OWA/ARCS、工程/插件、产品宿主、渠道以及共用 Web/App 入口均在职责表中有归属。
+- **本地证据**　`pnpm run verify` 以真实退出码 0 通过，Vitest 为 178 个测试文件通过、7 个跳过，1,904 项通过、42 项跳过。`pnpm run check:clean --fresh-store` 在新鲜依赖缓存和干净 Git 导出中再次完成相同验证，三项注入错误分别被类型、架构和测试门禁拒绝，锁文件保持不变。`audit:scope`、`check:wiki`、`check:docs`、`format:check`、`lint` 和架构检查均通过。
+- **发现与处理**　没有发现新的可复现断链、重复写入、未知回执误重放或授权/预算偏差。产品声明基线漂移和 OWA 测试临时目录泄漏已在本轮前一节点修复并提交。范围审计列出的 8 个千行以上手写或生成文件保留为拆分线索，当前没有证据支持一次性重构，后续按职责提取并逐个回归。
+- **下一轮目标**　CR-1 先拆分 `workbench.tsx`、`settings.tsx`、`development-guest.ts`、`runs.ts`、`engineering.ts`、`worker-model.ts` 与 Web Schema 的独立纯投影，保持协议指纹不变并为每个提取模块增加允许/拒绝测试。CR-2 补三平台真实安装、升级、卸载和窗口恢复记录。CR-3 在有真实凭证时联测供应商和 GitHub/Gitee/飞书/QQ 回调，继续保持无凭证时的结构化未配置状态。CR-4 增加整日运行、睡眠唤醒和物理断电专项，分别记录资源曲线和恢复事实。
+- **未测范围**　本节点未新增真实模型、真实外部账号、原生 Linux 图形桌面、真实 WSL2/VZ、整日持续运行、物理断电、Apple 公证、Windows Authenticode、Linux 发行签名或公共插件市场证据。它们仍是后续专项目标，不能由本地全量测试替代。
