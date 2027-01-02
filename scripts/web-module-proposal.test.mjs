@@ -10,6 +10,7 @@ import {
   maxBuildFileBytes,
 } from '../product/composition/dist/build-files.js';
 import { proposal } from '../product/composition/dist/module-proposal.js';
+import { moduleAction, moduleTools } from '../product/composition/dist/module-tools.js';
 
 const file = 'src/orders.js';
 
@@ -50,6 +51,48 @@ function patch(text, before, after, local = true, path = file, max = 4096) {
     local,
   ).edits.get(file);
 }
+
+test('a module can initialize only a complete, observed and assigned empty source', () => {
+  const member = { files: [file] };
+  const seen = { file, callId: 'read', text: '', digest: textDigest('') };
+  const args = { file, before: '', after: code, expected: 'observed' };
+  const command = moduleAction('edit', args, member, seen, []);
+  assert.deepEqual(command, { name: 'edit', args: patch('', '', code) });
+  const field = { type: 'string', maxLength: 4096 };
+  const cursor = { type: 'integer', maximum: 4096 };
+  const request = {
+    tools: ['read', 'edit'].map((name) => ({
+      name,
+      parameters: JSON.stringify({
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          file: field,
+          before: field,
+          after: field,
+          expected: field,
+          limit: cursor,
+          offset: cursor,
+        },
+      }),
+    })),
+  };
+  const schema = (page) =>
+    JSON.parse(moduleTools(request, member, page, [], []).find((t) => t.name === 'edit').parameters)
+      .properties.before;
+  assert.deepEqual(schema(seen).enum, ['']);
+  for (const page of [
+    { ...seen, digest: textDigest('x') },
+    { ...seen, offset: 1, next: 1, total: 1 },
+    { ...seen, text: 'x' },
+  ]) {
+    assert.equal(schema(page).minLength, 1);
+    assert.throws(() => moduleAction('edit', args, member, page, []), /DENIED/);
+  }
+  assert.throws(() => moduleAction('edit', args, member, undefined, []), /DENIED/);
+  assert.throws(() => moduleAction('edit', args, { files: [] }, seen, [file]), /DENIED/);
+  assert.throws(() => patch('x', '', code), /INVALID/);
+});
 
 test('a complete JSON spelling preserves line endings, literal backslashes and the pinned digest', () => {
   for (const eol of ['\n', '\r\n']) {

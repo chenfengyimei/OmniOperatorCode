@@ -239,6 +239,13 @@ export function reviewFilesCurrent(db: Journal, p: ProductProject, run: string, 
     return false;
   }
 }
+function originalBytes(encoded: string | undefined) {
+  requireThat(typeof encoded === 'string', 'REVIEW');
+  const bytes = Buffer.from(encoded, 'base64');
+  // The decoder also returns zero bytes for some malformed encodings.
+  requireThat(bytes.length || encoded === '', 'REVIEW');
+  return bytes;
+}
 // Feedback on a saved change may use only the retained, still-current
 // delivery. The caller verifies the reconstructed source tree against the
 // original decision before it reads any range.
@@ -250,7 +257,7 @@ export function appliedOriginals(db: Journal, p: ProductProject, run: string, ca
     'CONFLICT',
   );
   const undo = db.need<Undo>('undo', run);
-  return new Map(undo.original.map(([file, bytes]) => [file, sourceText(Buffer.from(bytes, 'base64'))]));
+  return new Map(undo.original.map(([file, bytes]) => [file, sourceText(originalBytes(bytes))]));
 }
 function snapshot(db: Journal, p: ProductProject, directory: string, run: string, kind: Kind) {
   const review = recentBuilds(db, p.revision).find((r) => r.decision.id === run);
@@ -390,7 +397,7 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
         'DENIED',
       );
     const current = creating ? Buffer.alloc(0) : readFileSync(path);
-    const raw = kind === 'apply' ? current : Buffer.from(original.get(file) ?? '', 'base64');
+    const raw = kind === 'apply' ? current : originalBytes(original.get(file));
     const text = raw.toString('utf8'),
       next = output.get(file);
     requireThat(

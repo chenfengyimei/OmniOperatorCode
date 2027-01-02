@@ -41,6 +41,7 @@ import {
   workerContinuationPrompt,
 } from './harness-prompts.js';
 import { fileOutline } from './model-context.js';
+import { emptyRead } from './module-read.js';
 import { projectCheckProgress } from './project-check.js';
 import { delegationTool, parseDelegate } from './subagent.js';
 import type { TeamRuntime } from './team-tasks.js';
@@ -701,6 +702,11 @@ export function workerModel({
         tool.description =
           'Replace a unique exact substring of the last writable file read. Include enough surrounding text to disambiguate. Set expected to "observed".';
         const parameters = JSON.parse(tool.parameters);
+        if (emptyRead(observed)) {
+          parameters.properties.before = { type: 'string', enum: [''] };
+          tool.description =
+            'Initialize this empty file. Set expected to "observed", before to "" and after to the new content.';
+        } else if (parameters.properties.before) parameters.properties.before.minLength = 1;
         // A complete page rewrite should not depend on the model copying
         // the old HTML perfectly. Bind the shorthand to a successful, exact
         // read and only when the entire page is an explicit target.

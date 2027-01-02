@@ -62,7 +62,8 @@ function verificationLabel(file: string, en: boolean) {
 declare const __CANDIDATE__: { files: number; fileBytes: number; bytes: number };
 const maxFileMiB = __CANDIDATE__.fileBytes / 1048576;
 const maxTotalMiB = __CANDIDATE__.bytes / 1048576;
-const usable = (item: Entry) => item.size > 0 && item.size <= __CANDIDATE__.fileBytes;
+const usable = (item: Entry) =>
+  item.size <= __CANDIDATE__.fileBytes && (item.size > 0 || !readOnlyTest(item.file));
 const sizes = (list: Entry[]) => list.reduce((n, item) => n + item.size, 0);
 
 async function files(request: Request, index: number, after: number) {
@@ -84,6 +85,7 @@ function recommend(entries: Entry[], platform: BuildOptions['platform'] | undefi
     .filter((item) => !readOnlyTest(item.file))
     .sort(
       (a, b) =>
+        Number(a.size === 0) - Number(b.size === 0) ||
         Number(scriptFile.test(a.file)) - Number(scriptFile.test(b.file)) ||
         Number(/\.txt$/i.test(a.file)) - Number(/\.txt$/i.test(b.file)) ||
         Number(b.file.startsWith('src/')) - Number(a.file.startsWith('src/')),
@@ -610,18 +612,18 @@ export function EnvironmentSettings({
                     {en
                       ? 'Choose up to ' +
                         __CANDIDATE__.files +
-                        ' nonempty files, each up to ' +
+                        ' files, each up to ' +
                         maxFileMiB +
                         ' MiB. The encoded snapshot must fit within ' +
                         maxTotalMiB +
-                        ' MiB. Tests stay read-only.'
+                        ' MiB. Empty sources can be edited. Tests stay read-only.'
                       : '最多选择 ' +
                         __CANDIDATE__.files +
-                        ' 个非空文件，单文件不超过 ' +
+                        ' 个文件，单文件不超过 ' +
                         maxFileMiB +
                         ' MiB，编码后快照合计不超过 ' +
                         maxTotalMiB +
-                        ' MiB。测试入口保持只读。'}
+                        ' MiB。空源文件可编辑，测试入口保持只读。'}
                   </p>
                   <input
                     autoComplete="off"

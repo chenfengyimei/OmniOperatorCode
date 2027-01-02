@@ -252,7 +252,8 @@ function indexedSource(root: string, old: WorkspaceItem, expected: string | unde
 }
 export function readSource(root: string, old: WorkspaceItem, expected: string | undefined) {
   const item = indexedSource(root, old, expected);
-  cleanText(item.text);
+  // Only zero physical bytes qualify. A BOM or whitespace is still text.
+  if (item.size !== 0) cleanText(item.text);
   return item;
 }
 // Even a placeholder may have been replaced since indexing. Only the

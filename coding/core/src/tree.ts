@@ -107,9 +107,11 @@ export function newline(text: string) {
 // A single CP10 wire string is also subject to P01's 16 KiB byte limit.
 // Validate long local replacements as a sequence of bounded CP10 fragments.
 // Apply their concatenation once against the original unique observation.
-function localEdit(raw: Edit) {
+function localEdit(raw: Edit, empty: boolean) {
   const field = raw && Object.getOwnPropertyDescriptor(raw, 'after');
-  if (!field?.enumerable || typeof field.value !== 'string' || field.value.length <= 4096)
+  const prior = empty && raw ? Object.getOwnPropertyDescriptor(raw, 'before') : undefined;
+  const initialize = prior?.enumerable && prior.value === '';
+  if (!field?.enumerable || typeof field.value !== 'string' || (!initialize && field.value.length <= 4096))
     return validate('cp10', raw);
   const body: string = field.value;
   must(
@@ -123,18 +125,23 @@ function localEdit(raw: Edit) {
   must(parts?.length, 'INVALID');
   // Preserve property descriptors so getters, hidden keys and extra fields
   // receive the same rejection as a small edit. Never invoke them by spread.
+  // CP10 wire edits always have a nonempty match. For local initialization
+  // validate the inverse (deleting each supplied fragment) without inventing
+  // source bytes. Only the actual empty observation is used for the edit.
+  const fragment = (part: string) => (initialize ? { before: part, after: '' } : { after: part });
   const first = validate(
     'cp10',
     Object.create(Object.getPrototypeOf(raw), {
       ...Object.getOwnPropertyDescriptors(raw),
-      after: { enumerable: true, value: parts[0] },
+      ...(initialize && { before: { enumerable: true, value: parts[0] } }),
+      after: { enumerable: true, value: initialize ? '' : parts[0] },
     }),
   );
-  for (const after of parts.slice(1)) validate('cp10', { ...first, after });
-  return { ...first, after: body };
+  for (const part of parts.slice(1)) validate('cp10', { ...first, ...fragment(part) });
+  return { ...first, before: initialize ? '' : first.before, after: body };
 }
 export function replaceExact(text: string, raw: Edit) {
-  const op = localEdit(raw);
+  const op = localEdit(raw, text === '');
   must(op.expected === textDigest(text), 'STALE');
   const bom = text.startsWith('\uFEFF');
   const style = newline(text);
@@ -143,6 +150,11 @@ export function replaceExact(text: string, raw: Edit) {
   const from = normal(op.before),
     to = normal(op.after);
   must(!to.includes('\r') && !from.includes('\r') && from !== to, 'INVALID');
+  if (from === '') {
+    must(text === '' && to.trim() && !to.startsWith('\uFEFF'), 'INVALID');
+    pathOf(op.path);
+    return valid(to);
+  }
   const body = normal(bom ? text.slice(1) : text);
   const start = body.indexOf(from);
   must(start >= 0 && body.indexOf(from, start + 1) === -1, 'AMBIGUOUS');

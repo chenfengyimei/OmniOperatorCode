@@ -27,7 +27,6 @@ function entry(items: WorkspaceItem[], platform: BuildOptions['platform']) {
   for (const [i, item] of items.entries()) {
     const name = item.file;
     if (
-      !item.size ||
       item.size > maxBuildFileBytes ||
       !checkable.test(name) ||
       !supportedEntry(name, platform) ||
@@ -37,6 +36,7 @@ function entry(items: WorkspaceItem[], platform: BuildOptions['platform']) {
     )
       continue;
     const rank =
+      Number(item.size > 0) * 32 +
       (scriptEngine(name) ? 0 : /\.txt$/i.test(name) ? 8 : 16) +
       Number(/(?:^|\/)src\//.test(name)) * 4 +
       Number(/(?:^|\/)(?:index|main|app|server|lib)\.[^/]+$/i.test(name)) * 2 +

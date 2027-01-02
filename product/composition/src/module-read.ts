@@ -15,6 +15,19 @@ export type ModuleRead = {
   partDigest?: string;
 };
 
+// A zero-byte page at EOF is not an empty file. CP omits all cursors for a
+// full read and binds the text digest to the complete file, not the page.
+export function emptyRead(page: ModuleRead) {
+  return (
+    page.text === '' &&
+    page.offset === undefined &&
+    page.next === undefined &&
+    page.total === undefined &&
+    page.partDigest === undefined &&
+    page.digest === textDigest('')
+  );
+}
+
 // CP normalizes an offset inside a UTF-8 character back to its first byte.
 // A tiny limit can still return that one complete character. A short page
 // caused by the model's window must not authorize the rest of the file.

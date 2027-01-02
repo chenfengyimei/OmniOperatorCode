@@ -104,6 +104,9 @@ export function moduleViews({
       tools.push(searchTool);
     const instructions = () =>
       moduleDeveloperPrompt(!!follow, tools, spec.diagnostic) +
+      (assigned.some(([, text]) => text === '')
+        ? ' For an existing empty file use before:"" with nonempty after.'
+        : '') +
       (moduleGoal ? ' Follow the latest user request if it differs from moduleGoal.' : '') +
       (spec.regression ? ' ' + regressionHint(member.files, tools) : '') +
       (repair

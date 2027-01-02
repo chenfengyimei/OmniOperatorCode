@@ -3,7 +3,7 @@ import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { fitsEditArguments } from './build-files.js';
 import { commandInput } from './diagnostics.js';
-import type { ModuleRead } from './module-read.js';
+import { emptyRead, type ModuleRead } from './module-read.js';
 import { usableTool } from './subagent.js';
 import type { Motion } from './team-tasks.js';
 import type { Member } from './worker-directory.js';
@@ -80,13 +80,21 @@ export function moduleTools(
     ['file'],
   );
   const edit = fileFields(request, 'edit');
-  if (observed && member.files.includes(observed.file) && edit)
-    add('edit', 'Replace unique text. Fit 16384 JSON characters including escaping and bound digest.', {
-      file: { ...edit.file, enum: [observed.file] },
-      expected: { type: 'string', enum: ['observed'] },
-      before: edit.before,
-      after: edit.after,
-    });
+  if (observed && member.files.includes(observed.file) && edit) {
+    const empty = emptyRead(observed);
+    add(
+      'edit',
+      empty
+        ? 'Initialize this empty file. Use "" for before and supply its content in after.'
+        : 'Replace unique text. Fit 16384 JSON characters including escaping and bound digest.',
+      {
+        file: { ...edit.file, enum: [observed.file] },
+        expected: { type: 'string', enum: ['observed'] },
+        before: empty ? { type: 'string', enum: [''] } : { ...edit.before, minLength: 1 },
+        after: edit.after,
+      },
+    );
+  }
   const command = request.tools.find((t) => usableTool(t, 'bash'));
   if (command) tools.push(command);
   // A module Worker may need to reproduce an existing failure before making
@@ -176,8 +184,8 @@ export function moduleAction(
       observed?.file === file &&
       args['expected'] === 'observed' &&
       typeof before === 'string' &&
-      !!before &&
       typeof after === 'string' &&
+      (before !== '' || (emptyRead(observed) && after.trim())) &&
       lf(before) !== lf(after) &&
       !lf(before).includes('\r') &&
       !lf(after).includes('\r') &&

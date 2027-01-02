@@ -28,6 +28,28 @@ test('workspace reads bind the exact scanned path and raw bytes before UTF-8 dis
     await expect(read('中文 目录/Sample.ts:stream')).rejects.toThrow('DENIED');
   }));
 
+test('empty UTF-8 source files remain readable after indexing', () =>
+  lab(async ({ client, p, path }) => {
+    const project = p.id,
+      file = 'empty.js',
+      digest = sha('');
+    const read = () => client.call('workspace.read', { project, file, digest });
+    writeFileSync(join(path, file), '');
+    expect(await client.call('workspace.scan', { project })).toMatchObject({ files: 1, bytes: 0 });
+    expect(await client.call('workspace.list', { project, after: 0 })).toEqual([{ file, digest, size: 0 }]);
+    expect(await read()).toMatchObject({ file, digest, text: '' });
+    renameSync(join(path, file), join(path, 'previous.js'));
+    writeFileSync(join(path, file), '');
+    await expect(read()).rejects.toThrow();
+    for (const text of ['\ufeff', ' \n\t', 'x\u0001', 'token = fixture']) {
+      writeFileSync(join(path, file), text);
+      await client.call('workspace.scan', { project });
+      await expect(client.call('workspace.read', { project, file, digest: sha(text) })).rejects.toThrow(
+        'DENIED',
+      );
+    }
+  }));
+
 test('a directory link cannot substitute an indexed parent, even if the target bytes match', () =>
   lab(async ({ client, p, path }) => {
     const project = p.id;

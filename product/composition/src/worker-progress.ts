@@ -1,6 +1,6 @@
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { checkArguments, isDigest, validCheck } from './diagnostics.js';
-import type { ModuleRead } from './module-read.js';
+import { emptyRead, type ModuleRead } from './module-read.js';
 
 export function siblingReference(
   file: string,
@@ -184,12 +184,13 @@ export function wholePageRequested(text: string) {
     'i',
   ).test(text);
 }
-export function expandObservation(raw: string, observed: { file: string; digest: string }, whole?: string) {
+export function expandObservation(raw: string, observed: ModuleRead, whole?: string) {
   try {
     const args = JSON.parse(raw);
     if (
       args.file === observed.file &&
       args.expected === 'observed' &&
+      (args.before !== '' || emptyRead(observed)) &&
       (raw.match(/"expected"\s*:/g) ?? []).length === 1
     ) {
       // Preserve the raw JSON for the strict argument decoder. Duplicate,

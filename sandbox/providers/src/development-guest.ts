@@ -322,7 +322,7 @@ function localCandidate(root: string, files: [string, string][]) {
   return { base, candidate, tree, clean: !git(root, 'status', '--porcelain') };
 }
 
-function applyExactEdit(original: string, before: string, after: string) {
+export function applyExactEdit(original: string, before: string, after: string) {
   const bom = original.startsWith('\uFEFF');
   const normal = (value: string) => value.replaceAll('\r\n', '\n');
   const rawBody = bom ? original.slice(1) : original;
@@ -332,8 +332,12 @@ function applyExactEdit(original: string, before: string, after: string) {
   const body = normal(rawBody);
   const from = normal(before);
   const to = normal(after);
-  if (!from || from === to || to.includes('\r') || from.includes('\r') || body.indexOf(from) < 0)
-    throw Error();
+  if (from === to || to.includes('\r') || from.includes('\r') || body.indexOf(from) < 0) throw Error();
+  if (!from) {
+    if (original !== '' || !to.trim() || to.startsWith('\uFEFF') || !to.isWellFormed() || to.includes('\0'))
+      throw Error();
+    return to;
+  }
   const start = body.indexOf(from);
   // Match coding/core's exact replacement semantics, including overlapping
   // occurrences such as "aa" in "aaa".

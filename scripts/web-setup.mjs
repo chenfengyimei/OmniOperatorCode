@@ -50,6 +50,8 @@ try {
   save(join(first, 'main.js'), 'export const a = 2;\n' + '// 功能模块🌲\n'.repeat(1250));
   if (!empty) save(join(second, 'index.js'), 'export const b = 3;');
   save(join(first, 'check.mjs'), 'import "./main.js";');
+  save(join(first, 'blank.js'), '');
+  save(join(first, 'blank.test.js'), '');
   save(join(first, 'widget.tsx'), 'export const Widget = () => <div/>;');
   save(join(first, 'widget.spec.jsx'), 'export const sample = <div/>;');
   save(join(first, 'orders.bash'), 'echo 42');
@@ -212,6 +214,12 @@ try {
   await dialog.getByLabel('读取 widget.spec.jsx').check();
   await dialog.getByLabel('可写 widget.tsx').check();
   const verification = dialog.getByRole('combobox', { name: /验证入口/ });
+  assert(await dialog.getByLabel('读取 blank.test.js').isDisabled());
+  assert(await dialog.getByLabel('可写 blank.test.js').isDisabled());
+  await dialog.getByLabel('可写 blank.js').check();
+  assert(await dialog.getByLabel('读取 blank.js').isChecked());
+  await verification.selectOption({ label: '检查 · blank.js' });
+  await dialog.getByLabel('读取 blank.js').uncheck();
   await verification.selectOption({ label: '检查语法 · widget.tsx' });
   assert.equal(await verification.locator('option').filter({ hasText: 'widget.spec.jsx' }).count(), 0);
   await verification.selectOption({ label: '运行测试 · check.mjs' });

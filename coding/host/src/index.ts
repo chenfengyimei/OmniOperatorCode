@@ -106,7 +106,7 @@ function spec(name: Name, pinned: boolean) {
     name,
     description: {
       read: 'Read a UTF-8 file and its digest. Use next as the byte offset of the next page, until next reaches total.',
-      edit: 'Replace unique text after a read. Supply its expected digest.',
+      edit: 'Replace unique text after a read. Supply its expected digest. Use empty before only for an empty file.',
       create: 'Create a new UTF-8 file inside the worker module root.',
       test: 'Run a named test suite against the current candidate.',
     }[name],
@@ -126,7 +126,7 @@ function spec(name: Name, pinned: boolean) {
             // path, digest and old fragment. Check the complete call too.
             maxLength:
               k === 'expected' ? 64 : k === 'after' ? (pinned ? 14000 : 12000) : k === 'text' ? 12000 : 4096,
-            minLength: k === 'expected' ? 64 : k === 'after' ? 0 : 1,
+            minLength: k === 'expected' ? 64 : k === 'after' || k === 'before' ? 0 : 1,
           },
         ]),
         ...(name === 'read'

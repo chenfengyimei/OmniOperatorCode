@@ -964,6 +964,24 @@ try {
       ['first', 'second'],
     );
   }
+  for (const data of [
+    { file, text: '', digest: textDigest('') },
+    { file, text: '', digest: textDigest('x'), offset: 1, next: 1, total: 1 },
+    { file, text: '', digest: textDigest('other') },
+  ]) {
+    receipt('read', { file }, data);
+    const args = { file, expected: 'observed', before: '', after: 'export const value = 1;' };
+    const [reply] = await step(data.total ? ['read', 'edit'] : ['edit'], call('edit', args));
+    const before = body.tools.find((t) => t.function.name === 'edit').function.parameters.properties.before;
+    if (data.digest === textDigest('')) {
+      assert.deepEqual(before.enum, ['']);
+      assert.equal(JSON.parse(reply.arguments).expected, data.digest);
+    } else {
+      assert.equal(before.minLength, 1);
+      assert.equal(JSON.parse(reply.arguments).expected, 'observed');
+    }
+    messages.splice(2);
+  }
   // DeepSeek must see its own private fields again after the host admits
   // one read, binds an edit to that receipt and plans the final test.
   {

@@ -44,6 +44,17 @@ const open = (files: FileEntry[]) => {
     },
   };
 };
+test('only one initialization can target an observed zero-byte project input', () => {
+  const path = 'lib/main.ts';
+  const { view, stale } = open([[path, '']]);
+  const { reference, digest } = view.read(path);
+  const edit = { path, reference, expected: digest, before: '', after: 'export const x=1;' };
+  expect(view.preview([edit]).entries).toEqual([[path, edit.after]]);
+  expect(() => view.preview([edit, { ...edit, after: 'other' }])).toThrow('CONFLICT');
+  stale();
+  expect(() => view.preview([edit])).toThrow('STALE');
+});
+
 test('bounded JSON pages round trip escaped Unicode and two far apart edits use one prior version', () => {
   const text = '\uFEFFconst first = 1;\r\n' + '/*"\\中文🌲*/\r\n'.repeat(5000) + 'const last = 2;\r\n';
   const { view, stale } = open([

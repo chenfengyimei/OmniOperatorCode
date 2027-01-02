@@ -42,7 +42,7 @@ export function fileTools({ before = 4096, after = 14000, text = 12000, limit = 
       offset: { type: 'integer', minimum: 0, maximum: 64 * 1024 * 1024 },
       limit: { type: 'integer', minimum: 1, maximum: limit },
     }),
-    tool('edit', { file, expected: string(64, 64), before: string(before), after: string(after, 0) }),
+    tool('edit', { file, expected: string(64, 64), before: string(before, 0), after: string(after, 0) }),
     tool('create', { file, text: string(text) }),
   ];
 }

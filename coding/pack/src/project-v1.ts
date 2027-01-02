@@ -46,6 +46,8 @@ const normal = (s: string) => s.replaceAll('\r\n', '\n');
 
 /** Resolve every CP10 context against the original bytes, including the last edit. */
 function compose(text: string, edits: Edit[]) {
+  // Two initializations overlap at byte zero even though both spans have zero length.
+  must(text !== '' || edits.length === 1, 'CONFLICT');
   const bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
   const source = normal(text.slice(bom.length));
   const spans = edits

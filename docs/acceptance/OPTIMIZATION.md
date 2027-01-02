@@ -2184,3 +2184,14 @@ Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 Power
 - **回归**　`pnpm --filter @omnioperator/product-host run typecheck`、`pnpm --filter @omnioperator/product-host run build`、`pnpm exec vitest run tests/engineering/worker-model-stream.test.ts tests/engineering/harness-prompts.test.ts tests/engineering/agent-capabilities.test.ts`、`pnpm run check:engineering`、`pnpm run check:arch`、格式、lint 和 `git diff --check` 通过。随后 `pnpm run verify` 真实退出 0，179 个测试文件通过、7 个跳过，1,907 项通过、42 项跳过。新增 3 项回归覆盖完整 JSON 围栏、调用/畸形/未结束响应保留和超长响应保留。
 - **行为保持**　没有新增第二个模型入口，没有把模型文本当作工具事实，没有改变下游的原始帧校验和未知回执恢复。公开 product-host 入口只增加既有纯投影的可测导出，协议 Schema 和兼容锁不变。
 - **未测范围**　本节点未新增真实供应商、真实外部账号、三平台原生桌面、真实隔离、整日运行、物理断电或正式签名证据。测试使用本机 TypeScript 构建和合成帧，不能替代实网长连接专项。
+
+## O10-CU 已有空文件的首次写入
+
+2027-01-02 UTC，基于 `87a23838`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。按路径排序后的 25 份变更代码与测试文件 Git 对象 ID 逐行连接，SHA-256 为 `04e10be8be07b393c24ec0464f5c5ce4e041dea3e9587004d0e7d7aaff63dcf1`。
+
+- **发现**　已索引的零字节文件可以列出，却不能读取、自动选作开发入口或由 Worker 编辑。单独放开读取又会误收空白测试与不相关的终端输入。撤销读取曾把缺失的原始记录当作空文件。
+- **改动**　自动配置优先可用的非空入口，只有空源码时仍可进入 Super 和 Work。直接开发、模块提案、受管候选和独立执行端统一核对原始空内容。首次写入计作编辑，撤销恢复零字节文件。见 [ADR-489](../decisions/README.md#adr-489-已有空文件的首次写入)。
+- **正反例**　路径与设置专项 32 项通过、1 项 Windows 专项跳过。工程快照和模块输入 17 项通过。真实 Catalog、授权范围、持久化候选与合成执行回执验证先读后改、错误摘要、过期、重复编辑和候选恢复。独立执行端与宿主对照、模块提案等 9 项通过。空白与控制字符、敏感内容、替换同字节文件、空分页、重复初始化、缺失或错误的撤销记录均未获得写入权限。
+- **工作台**　`pnpm run web:setup` 在 Chromium 149 中使用临时档案、真实网关与产品宿主，勾选空源码和验证入口成功，空测试保持禁用。未调用模型。小组回归 `pnpm run test:web-main` 与 `pnpm run test:web-modules` 通过。临时磁盘和 SQLite 上的零字节用例在物理替换后中断，重启核对同一票据，重复取得相同回执，撤销后原路径仍存在且长度为零。同一 Super 的回环项目完成 3 次保存、跨模块续改及 HTTP、DOM、SVG 结果 12 → 76，沿用原 Worker，使用合成隔离回执。
+- **边界**　`pnpm run test:integration` 在 macOS 上通过 52 项、跳过 4 项，包含原生隔离的授权、撤销、停止与物理副作用。该套件没有在专用 VZ、WSL2、Windows 或 Linux 开发环境执行本次空文件编辑。未新增真实供应商、外部账号、三平台安装、整日运行或发行签名证据。
+- **全仓复核**　`pnpm run verify` 退出 0，179 个测试文件通过、7 个跳过，1,911 项通过、42 项跳过。Sandbox、恢复、Web、工程和产品契约、声明及架构门禁均通过。另跑 `pnpm run check:web`、`pnpm run check:docs`、`pnpm run audit:scope` 与 `git diff --check` 通过。

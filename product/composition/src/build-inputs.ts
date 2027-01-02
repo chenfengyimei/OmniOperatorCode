@@ -19,6 +19,7 @@ import {
   starterBase,
   starterModules,
   starterProject,
+  testEntry,
 } from './build-files.js';
 import {
   type BuildTarget,
@@ -76,10 +77,12 @@ type Source = {
 function sourceIndex({ project, index, identities }: Source) {
   const occupied = occupiedPaths(index);
   const positions = new Map(index.map((item, i) => [item.file, i]));
-  function readable(file: string) {
+  function readable(file: string, allowEmpty = true) {
     const item = index[positions.get(file) ?? -1];
-    return !!item && item.size > 0 && item.size <= maxBuildFileBytes;
+    return !!item && item.size <= maxBuildFileBytes && (allowEmpty || item.size > 0);
   }
+  // Do not add empty sources to inferred terminal or script inputs.
+  const commandReadable = (file: string) => readable(file, false);
   function load(files: string[], creates: Set<string>, discoverFor?: string[]) {
     requireThat(files.length <= extendedCandidateFileLimit, 'BUDGET');
     let remaining: number = candidateBytes;
@@ -94,6 +97,7 @@ function sourceIndex({ project, index, identities }: Source) {
       const i = positions.get(file) ?? -1;
       const item = index[i];
       requireThat(item && item.size <= maxBuildFileBytes, 'CONFLICT');
+      requireThat(item.size > 0 || !testEntry.test(file), 'DENIED');
       remaining -= item.size;
       requireThat(remaining >= 0, 'BUDGET');
       return [file, readSource(project.path, item, identities[i]).text];
@@ -115,7 +119,7 @@ function sourceIndex({ project, index, identities }: Source) {
     }
     return entries;
   }
-  return { occupied, readable, load };
+  return { occupied, readable, commandReadable, load };
 }
 
 type Selection = {
@@ -146,7 +150,7 @@ export function selectInputs(
   },
 ): Selection {
   const { automatic, development, requested, target, config, link, message, commandOnly } = options;
-  const { occupied, readable, load } = sourceIndex(source);
+  const { occupied, readable, commandReadable, load } = sourceIndex(source);
   if (commandOnly) {
     // Never select new targets or fabricate a passing starter test. P15
     // authenticates an empty project with a control entry, omitted by CP.
@@ -154,7 +158,13 @@ export function selectInputs(
     const defaults = config.starter ? [] : config.files;
     const files =
       commandOnly === 'command'
-        ? commandInputs(message, defaults, automatic, source.index, readable)
+        ? commandInputs(
+            message,
+            automatic ? defaults.filter(commandReadable) : defaults,
+            automatic,
+            source.index,
+            commandReadable,
+          )
         : defaults.slice();
     const regression = commandOnly === 'test' && automatic ? 'behavior-v3' : undefined;
     const entries: FileEntry[] = files.length
@@ -245,7 +255,8 @@ export function selectInputs(
     if (requestedFiles.some((file) => !allowed.has(file))) throw new TargetError('TARGET_SCOPE');
   }
   const regression = development && permitted.length ? 'behavior-v3' : undefined;
-  const drivers = regression && automatic && !link ? scriptInputs(message, source.index, readable) : [];
+  const drivers =
+    regression && automatic && !link ? scriptInputs(message, source.index, commandReadable) : [];
   const inputs = drivers.length ? [...new Set([...files, ...drivers])] : files;
   const entries = load(inputs, creates, regression ? permitted : undefined);
   requireThat(fitsCandidate(entries), 'BUDGET');

@@ -4,11 +4,11 @@ import { lstatSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { developmentLimits } from '@omnioperator/cp-core';
+import { developmentLimits, replaceExact, textDigest } from '@omnioperator/cp-core';
 import { snapshotInput } from '@omnioperator/engineering-host/snapshot-v1';
 import { verifyCandidateState } from '../coding/host/dist/candidate-state.js';
-// Pure codec only. No project, guest entry point or child process is run.
-import { readStateFile, stateChunks } from '../sandbox/providers/dist/development-guest.js';
+// Pure codec and edit semantics only. No project or guest process is run.
+import { applyExactEdit, readStateFile, stateChunks } from '../sandbox/providers/dist/development-guest.js';
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 function fixture(t) {
@@ -18,6 +18,30 @@ function fixture(t) {
   const id = dev + '/' + ino;
   return { root, id, input: join(root, 'candidate.json'), state: join(root, 'candidate-state.json') };
 }
+
+test('standalone guest and host agree on initialization and exact replacement', () => {
+  for (const [original, before, after, expected] of [
+    ['', '', 'export const name = "🌱";\r\n', 'export const name = "🌱";\n'],
+    ['\uFEFFx\r\n', 'x', 'a\nb', '\uFEFFa\r\nb\r\n'],
+    ['', '', ''],
+    ['', '', '\r\n '],
+    ['', '', '\uFEFFdata'],
+    ['', '', '\ud800'],
+    ['', '', 'x\0'],
+    ['x', '', 'y'],
+    ['\uFEFF', '', 'y'],
+    ['aaa', 'aa', 'y'],
+    ['', 'x', 'y'],
+  ]) {
+    for (const edit of [
+      () => applyExactEdit(original, before, after),
+      () => replaceExact(original, { path: 'app.js', expected: textDigest(original), before, after }),
+    ]) {
+      if (expected === undefined) assert.throws(edit);
+      else assert.equal(edit(), expected);
+    }
+  }
+});
 
 test('pinned input and subsequent states preserve exact bytes across 64 KiB boundaries', (t) => {
   const { root, id, input, state } = fixture(t);

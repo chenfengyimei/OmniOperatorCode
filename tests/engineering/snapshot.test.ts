@@ -31,12 +31,14 @@ test.skipIf(process.platform === 'win32').each(['stale', 'unapproved-output', 'm
   async (attack) => {
     await withTempDirectory(async (directory) => {
       const root = realpathSync(directory),
-        file = 'src/main.js';
+        file = 'src/main.js',
+        empty = 'src/empty.js';
       const original =
         '\uFEFFconst first = 1;\r\n' + '/*"\\中文🌲*/\r\n'.repeat(4500) + 'const last = 2;\r\n';
       const originalTree: FileEntry[] = [
         [file, original],
         ['src/other.js', 'const x = 2;'],
+        [empty, ''],
       ];
       const scope = {
         project: 'demo',
@@ -46,9 +48,9 @@ test.skipIf(process.platform === 'win32').each(['stale', 'unapproved-output', 'm
         revision: 1,
         actor: 'worker',
         tools: ['read', 'edit', 'create', 'test'],
-        read: [file, 'src/other.js'],
+        read: [file, 'src/other.js', empty],
         create: ['src'],
-        write: [file],
+        write: [file, empty],
         expires: Date.now() + 60000,
         policy: 'demo',
       };
@@ -61,6 +63,7 @@ test.skipIf(process.platform === 'win32').each(['stale', 'unapproved-output', 'm
       expect(pinned.length).toBeGreaterThan(65536);
       let state = pinned.toString('utf8'),
         edited = original,
+        initialized = '',
         stale = false,
         forged = false;
       const extra = 'src/nested/helper.js';
@@ -154,13 +157,19 @@ test.skipIf(process.platform === 'win32').each(['stale', 'unapproved-output', 'm
             if (packet.kind === 'create') additions.set(packet.file, packet.text);
             if (packet.kind === 'edit') {
               if (packet.file === file) edited = edited.replace(packet.before, packet.after);
-              else
+              else if (packet.file === empty) {
+                expect(packet.before).toBe('');
+                expect(initialized).toBe('');
+                initialized = packet.after;
+              } else
                 additions.set(
                   packet.file,
                   (additions.get(packet.file) ?? '').replace(packet.before, packet.after),
                 );
             }
-            const bytes = Buffer.from(additions.get(packet.file) ?? edited);
+            const bytes = Buffer.from(
+              packet.file === empty ? initialized : (additions.get(packet.file) ?? edited),
+            );
             let end = Math.min(bytes.length, packet.offset + packet.limit);
             if (packet.kind === 'read')
               while (end < bytes.length && ((bytes[end] ?? 0) & 0xc0) === 0x80) end--;
@@ -173,7 +182,9 @@ test.skipIf(process.platform === 'win32').each(['stale', 'unapproved-output', 'm
                 : packet.receipt
                   ? { file: packet.file, bytes: part.length, sha256: sha(part) }
                   : { file: packet.file, text: part.toString() };
-            state = JSON.stringify({ files: [[file, edited], originalTree[1], ...additions] });
+            state = JSON.stringify({
+              files: [[file, edited], originalTree[1], [empty, initialized], ...additions],
+            });
             const output = forged && attack === 'malformed-edit' ? state.replace('[[', '[,[') : state;
             writeFileSync(join(root, 'candidate-state.json'), stale ? pinned : output);
             const raw = JSON.stringify({ key, result });
@@ -219,6 +230,26 @@ test.skipIf(process.platform === 'win32').each(['stale', 'unapproved-output', 'm
           const data = JSON.parse(view?.message.content ?? '{}').untrustedData;
           return JSON.parse(data);
         }
+        const init = {
+          file: empty,
+          expected: textDigest(''),
+          before: '',
+          after: 'export const value = 1;\n',
+        };
+        expect(await perform('edit', init, 'denied')).toMatchObject({ code: 'CONFLICT' });
+        expect(submitted).toBe(0);
+        expect(await perform('read', { file: empty })).toEqual({
+          file: empty,
+          text: '',
+          digest: init.expected,
+        });
+        expect(await perform('edit', { ...init, after: '' }, 'denied')).toMatchObject({ code: 'INVALID' });
+        expect(submitted).toBe(1);
+        expect(await perform('edit', init)).toMatchObject({ digest: textDigest(init.after) });
+        expect(new Map(storage.restore(key, scope).files).get(empty)).toBe(init.after);
+        expect(observedActions(job).map((a) => a.kind)).toEqual(['read', 'edit']);
+        expect(await perform('edit', init, 'denied')).toMatchObject({ code: 'CONFLICT' });
+        expect(submitted).toBe(2);
         let full = '',
           offset = 0;
         do {
@@ -351,6 +382,37 @@ test.skipIf(process.platform === 'win32').each(['stale', 'unapproved-output', 'm
     });
   },
 );
+
+test('local initialization binds empty bytes and does not relax CP10', async () => {
+  const { validate } = await import('@omnioperator/cp-contracts');
+  const value = { path: 'main.js', expected: textDigest(''), before: '', after: '🌱'.repeat(8200) + '\r\n' };
+  expect(() => validate('cp10', value)).toThrow('INVALID');
+  expect(replaceExact('', value)).toBe(value.after.replace('\r\n', '\n'));
+  expect(() => replaceExact('', { ...value, expected: textDigest('old') })).toThrow('STALE');
+  expect(() => replaceExact('\ufeff', { ...value, expected: textDigest('\ufeff') })).toThrow('INVALID');
+  let called = false;
+  const accessor = {
+    enumerable: true,
+    get() {
+      called = true;
+      return '';
+    },
+  };
+  for (const invalid of [
+    ...['before', 'after', 'path', 'expected'].map((key) =>
+      Object.defineProperty({ ...value }, key, accessor),
+    ),
+    Object.defineProperty({ ...value }, 'before', { enumerable: false }),
+    { ...value, extra: true },
+    { ...value, path: '../main.js' },
+    ...['', '  \n', '\uFEFFnew', 'x\r', 'x\u0000', '\ud800', 'x'.repeat(65537)].map((after) => ({
+      ...value,
+      after,
+    })),
+  ])
+    expect(() => replaceExact('', invalid)).toThrow();
+  expect(called).toBe(false);
+});
 
 test('a long local edit must still be plain, schema-valid, well-formed data', async () => {
   const { validate } = await import('@omnioperator/cp-contracts');

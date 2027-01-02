@@ -148,7 +148,7 @@ export function configureBuild(
   const identities = db.need<string[]>('workspace', 'identities');
   const file = (i: number) => {
     const row = items[i];
-    requireThat(row && row.size > 0 && row.size <= maxBuildFileBytes, 'CONFLICT');
+    requireThat(row && row.size <= maxBuildFileBytes, 'CONFLICT');
     return row.file;
   };
   requireThat(!b.writable.some((i) => testEntry.test(file(i))), 'DENIED');
@@ -156,6 +156,7 @@ export function configureBuild(
   const entries = b.files.map((i) => {
     const name = file(i);
     const item = items[i] as WorkspaceItem;
+    requireThat(item.size > 0 || !testEntry.test(name), 'DENIED');
     remaining -= item.size;
     requireThat(remaining >= 0, 'BUDGET');
     return [name, readSource(p.path, item, identities[i]).text];

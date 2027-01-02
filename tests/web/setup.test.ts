@@ -742,7 +742,7 @@ test('automatic build setup scans once, binds a source check and renews only its
       environment: process.platform === 'linux' ? 'container' : 'bridge',
     });
     for (const mode of ['build', 'work'] as const) {
-      for (const name of ['a.js', 'lib.py']) {
+      for (const name of ['a.js', 'lib.py', 'empty.js']) {
         const text = '修改 ' + name;
         expect(await call({ ...group, mode, text })).toMatchObject({
           issue: 'none',
@@ -774,7 +774,7 @@ test('automatic build setup scans once, binds a source check and renews only its
               files: [name],
               writable: [name],
               suite: {
-                program: name === 'a.js' ? 'node' : 'python',
+                program: name === 'lib.py' ? 'python' : 'node',
                 args: expect.arrayContaining(['./' + name]),
                 shell: false,
               },
@@ -795,14 +795,7 @@ test('automatic build setup scans once, binds a source check and renews only its
       issue: 'none',
       writable: ['a.js与lib.js'],
     });
-    for (const other of [
-      'src/index.test.js',
-      'missing.js',
-      'check.mjs',
-      'empty.js',
-      'data.json',
-      '../a.js',
-    ]) {
+    for (const other of ['src/index.test.js', 'missing.js', 'check.mjs', 'data.json', '../a.js']) {
       expect(await call({ ...group, text: '修改 ' + other })).toMatchObject({ issue: 'scope' });
     }
     for (const other of ['src/index.test.js', 'missing.js', 'check.mjs']) {
@@ -811,6 +804,7 @@ test('automatic build setup scans once, binds a source check and renews only its
     expect(read().files).toEqual(['src/index.js']);
     expect(await p.approvals()).toEqual([]);
     write(join(path, 'src', 'index.spec.js'), '');
+    write(join(path, 'blank.test.js'), '');
     write(join(path, 'src', 'index.test.mjs'), '\uFEFF \t\r\n');
     write(join(path, 'src', 'index.spec.cjs'), "const { test } = require('node:test');");
     write(join(path, 'src', 'other.test.mjs'), "import test from 'node:test';");
@@ -862,6 +856,70 @@ test('automatic build setup scans once, binds a source check and renews only its
     });
     expect(await call({ ...group, text: '修改 a.js' })).toMatchObject({ issue: 'scope' });
     expect(await call(group)).toMatchObject({ issue: 'scope' });
+    const listed = await call<{ items: { file: string }[] }>({
+      action: 'files',
+      index: manualOptions.index,
+      after: 0,
+    });
+    const empty = listed.items.findIndex((item) => item.file === 'empty.js');
+    expect(empty).toBeGreaterThanOrEqual(0);
+    const emptyConfig = await call<BuildOptions>({ action: 'buildOptions' });
+    const blankTest = listed.items.findIndex((item) => item.file === 'blank.test.js');
+    expect(blankTest).toBeGreaterThanOrEqual(0);
+    await expect(
+      call({
+        action: 'configureBuild',
+        key: randomUUID(),
+        stamp: emptyConfig.stamp,
+        duration: 'day',
+        files: [empty, blankTest],
+        writable: [empty],
+        check: blankTest,
+      }),
+    ).rejects.toThrow('DENIED');
+    await call({
+      action: 'configureBuild',
+      key: randomUUID(),
+      stamp: emptyConfig.stamp,
+      duration: 'day',
+      files: [empty],
+      writable: [empty],
+      check: empty,
+    });
+    expect(await call({ ...group, text: '修改 empty.js' })).toMatchObject({
+      issue: 'none',
+      files: ['empty.js'],
+      writable: ['empty.js'],
+    });
+    expect(await call({ ...group, text: '修改 a.js' })).toMatchObject({ issue: 'scope' });
+    expect(await call(group)).toMatchObject({ issue: 'scope' });
+  }));
+
+test('an existing empty source is a writable fallback, never a starter or a creation', () =>
+  lab(async ({ root, path, p }) => {
+    const call = await open(root, p.id, p.info.revision);
+    const status = () => call<{ state: string; stamp: string }>({ action: 'buildDefaults' });
+    if ((await status()).state === 'unsupported') return;
+    const guest = path + '-dedicated';
+    mkdirSync(guest, { mode: 0o700 });
+    syntheticEngine(root, guest);
+    await call(local());
+    writeFileSync(join(path, 'main.js'), '');
+    await call({ action: 'prepareBuild', stamp: (await status()).stamp, key: randomUUID() });
+    expect((await status()).state).toBe('ready');
+    expect(await call({ action: 'buildOptions' })).toMatchObject({ files: [0], writable: [0], check: 0 });
+    for (const mode of ['build', 'work'] as const) {
+      expect(await call({ action: 'turnPreview', mode, text: '修改 main.js' })).toMatchObject({
+        issue: 'none',
+        files: ['main.js'],
+        writable: ['main.js'],
+        required: ['main.js'],
+      });
+      expect(await call({ action: 'turnPreview', mode, text: '新建 main.js' })).toMatchObject({
+        issue: 'exists',
+      });
+    }
+    expect(readFileSync(join(path, 'main.js'), 'utf8')).toBe('');
   }));
 
 test.each(['fresh', 'indexed', 'README'])(

@@ -228,13 +228,16 @@ async function exercise(name, creating = true) {
             : creating
               ? web
               : edit;
-    const base = mixed
-      ? [web[2], ['lib/chart.js', starterContent('lib/chart.js')]]
-      : dynamic
-        ? starter.map((f) => [f, starterContent(f)])
-        : creating
-          ? final.map(([f]) => [f, starterContent(f)])
-          : [web[2]];
+    const base =
+      name === 'empty-rename'
+        ? [['app.js', '']]
+        : mixed
+          ? [web[2], ['lib/chart.js', starterContent('lib/chart.js')]]
+          : dynamic
+            ? starter.map((f) => [f, starterContent(f)])
+            : creating
+              ? final.map(([f]) => [f, starterContent(f)])
+              : [web[2]];
     scenario = { base, final, reads: mixed ? 520 : 0 };
     const readme = bulk ? 'X'.repeat(1024 * 1024) : 'keep this intact';
     change('README.md', readme);
@@ -522,7 +525,10 @@ async function exercise(name, creating = true) {
       }
       if (name === 'foreign-file' || name === 'foreign-rename') replace('app.js');
       if (name === 'foreign-untouched') replace('README.md');
-      if (!legacy && !['complete-create', 'complete-rename', 'mixed-restart'].includes(name)) {
+      if (
+        !legacy &&
+        !['complete-create', 'complete-rename', 'empty-rename', 'mixed-restart'].includes(name)
+      ) {
         assert.throws(() => action(resolve), /REVIEW/);
         assert(!db.get('undo', job));
         assert.equal(apply().state, 'review');
@@ -603,6 +609,17 @@ async function exercise(name, creating = true) {
         Object.keys(db.need('undo', job).creationIdentity).sort(),
         final.map(([f]) => f).sort(),
       );
+    if (name === 'empty-rename') {
+      const saved = db.need('undo', job);
+      assert.deepEqual(saved.original, [['app.js', '']]);
+      assert(!saved.created && !saved.createdFiles);
+      for (const original of [[], [['app.js', '!!']]]) {
+        db.atomic(() => db.put('undo', job, { ...saved, original }));
+        assert.throws(() => prepare('undo'), /REVIEW/);
+        assert.equal(disk('app.js'), edit[0][1]);
+      }
+      db.atomic(() => db.put('undo', job, saved));
+    }
     const undo = prepare('undo');
     const revert = { action: 'approve', key: randomUUID(), ticket: undo.id, digest: undo.digest };
     const restored = bulk ? measure(() => action(revert)) : action(revert);
@@ -658,6 +675,7 @@ try {
     'mixed-conflict',
     'mixed-restart',
     'complete-rename',
+    'empty-rename',
     'foreign-rename',
     'source-replaced',
     'source-changed',
