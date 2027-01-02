@@ -34,7 +34,7 @@ import {
   type useOperationReceipt,
 } from './receipt.js';
 import type { SessionMenuState } from './session-menu.js';
-import { ProviderSettings } from './settings.js';
+import { ProviderSettings } from './settings-providers.js';
 import { EnvironmentSettings } from './settings-build.js';
 import { describe, Icon } from './ui.js';
 import { workerBinding } from './worker-routing.js';

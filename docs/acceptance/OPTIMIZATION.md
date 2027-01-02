@@ -2166,3 +2166,12 @@ Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 Power
 - **发现与处理**　没有发现新的可复现断链、重复写入、未知回执误重放或授权/预算偏差。产品声明基线漂移和 OWA 测试临时目录泄漏已在本轮前一节点修复并提交。范围审计列出的 8 个千行以上手写或生成文件保留为拆分线索，当前没有证据支持一次性重构，后续按职责提取并逐个回归。
 - **下一轮目标**　CR-1 先拆分 `workbench.tsx`、`settings.tsx`、`development-guest.ts`、`runs.ts`、`engineering.ts`、`worker-model.ts` 与 Web Schema 的独立纯投影，保持协议指纹不变并为每个提取模块增加允许/拒绝测试。CR-2 补三平台真实安装、升级、卸载和窗口恢复记录。CR-3 在有真实凭证时联测供应商和 GitHub/Gitee/飞书/QQ 回调，继续保持无凭证时的结构化未配置状态。CR-4 增加整日运行、睡眠唤醒和物理断电专项，分别记录资源曲线和恢复事实。
 - **未测范围**　本节点未新增真实模型、真实外部账号、原生 Linux 图形桌面、真实 WSL2/VZ、整日持续运行、物理断电、Apple 公证、Windows Authenticode、Linux 发行签名或公共插件市场证据。它们仍是后续专项目标，不能由本地全量测试替代。
+
+## O10-CS 共享供应商配置职责拆分
+
+2027-01-02 UTC，在当前 `optimize` 工作树上，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。该节点延续 CR-1 的按职责拆分，只移动共用 Web 设置的供应商配置，不改变公开协议、凭证存储、模型路由或授权边界。
+
+- **拆分**　将 `ProviderSettings` 连同模型发现、连接编辑、凭证清除、默认模型和表单错误投影从 `interfaces/workbench-ui/src/settings.tsx` 移到 `settings-providers.tsx`。供应商目录仍使用 ADR-400 的纯投影。设置宿主保留导航、个人资料、预算、环境和项目配置，检查页直接从职责模块导入供应商设置，避免通过设置宿主形成反向依赖。
+- **行为保持**　保留 API Key 只写入宿主的行为、系统/临时存储选择、冲突版本检查、最多 64 个模型的校验、上游模型只读发现、全局默认模型设置和卸载时的密码清除。未新增第二套连接或授权状态。
+- **回归**　`pnpm --filter @omnioperator/workbench-ui run typecheck`、`pnpm run web:build`、`pnpm run check:web`、`pnpm exec vitest run tests/web/form-privacy.test.ts tests/web/models.test.ts tests/web/setup.test.ts`、`pnpm run test:web-main`、`pnpm run format:check`、`pnpm run lint`、`pnpm run check:arch` 和 `git diff --check` 均通过。Web bundle 使用本次拆分后的源码重新生成。
+- **未测范围**　本节点没有新增真实供应商、外部账号、三平台原生桌面、真实隔离、整日运行或正式签名证据。供应商实网联测仍按 BCL-03 另行取证。

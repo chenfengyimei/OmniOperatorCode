@@ -2839,3 +2839,13 @@ Registry 只读保存已验证快照，不下载或执行制品。`preinstall` �
 保留 `supportedNode` 导出和严格的声明指纹门禁，更新 `services/daemon/dist/index.d.ts` 的基线摘要到当前生成物。该变更只记录既有的纯函数导出，不修改 PD05 字段、HTTP API、授权、隔离或桌面运行时。以后新增公开导出必须在同一节点更新声明基线并运行 `pnpm run check:product`、产品架构测试和完整验证，禁止通过删除指纹检查或依赖旧 `dist` 绕过漂移。
 
 验证见 [O10-CQ](../acceptance/OPTIMIZATION.md#o10-cq-产品声明基线与公开门禁同步)。
+
+## ADR-487 共享供应商配置职责拆分
+
+2027-01-02。`settings.tsx` 同时承载个人设置、项目设置、预算、环境和供应商凭证表单，导致设置页改动需要加载整份页面并让检查页反向依赖设置宿主。供应商目录已经在 ADR-400 中拆为纯投影，但连接配置和模型发现仍留在宿主文件，职责边界还不完整。
+
+将 `ProviderSettings`、供应商配置表单、模型发现和凭证清除逻辑移入 `interfaces/workbench-ui/src/settings-providers.tsx`。该模块只依赖模型控制器、供应商目录投影和共享设置字段，不创建新的授权、预算或连接状态。`settings.tsx` 继续只负责设置导航和其他设置区，`inspector-pages.tsx` 直接依赖供应商职责模块，避免通过设置宿主形成反向耦合。
+
+保留已有表单校验、密钥清除、版本冲突、上游模型发现和全局默认模型行为。该提取不修改 WB 协议、模型请求、凭证存储或权限边界。类型检查、完整 Web 构建、`check:web`、模型/设置测试、主工作台回归、格式、lint 和架构检查均通过。
+
+验证见 [O10-CS](../acceptance/OPTIMIZATION.md#o10-cs-共享供应商配置职责拆分)。

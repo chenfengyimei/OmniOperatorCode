@@ -28,7 +28,7 @@
 
 O10-CA 至 O10-CG 的容量、外部事件、插件、恢复、签名和终端结果见[边界收口计划](BOUNDARY-CLOSURE.md#节点状态)与[剩余风险](../risks/BOUNDARY-CLOSURE.md)。
 
-O10-CR [全仓审计基线与持续目标](../acceptance/OPTIMIZATION.md#o10-cr-全仓审计基线与持续目标) 已完成。该节点只记录当前可复现证据和下一轮的优先顺序，不把离线、回环或模拟结果写成真实平台完成。
+O10-CR [全仓审计基线与持续目标](../acceptance/OPTIMIZATION.md#o10-cr-全仓审计基线与持续目标) 已完成。O10-CS [共享供应商配置职责拆分](../acceptance/OPTIMIZATION.md#o10-cs-共享供应商配置职责拆分) 已完成，继续按 CR-1 逐个提取高耦合宿主职责。该节点只记录当前可复现证据和下一轮的优先顺序，不把离线、回环或模拟结果写成真实平台完成。
 
 [O10-BZ](../acceptance/OPTIMIZATION.md#o10-bz-三平台与专用执行端复验) 三平台与专用执行端复验。`a055fce7` 的 macOS 26 ARM64、Windows Server 2025 x64、Ubuntu 24.04 x64 均通过全仓检查。专用 Ubuntu 和 Windows 安装另有实测。保留本机隔离初始化偶发失败记录。
 
