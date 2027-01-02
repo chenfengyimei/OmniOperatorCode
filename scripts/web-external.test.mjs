@@ -195,6 +195,103 @@ test('active signed routes survive restart, preserve delivery identity and stop 
   });
 });
 
+test('recreating a signed source does not dispatch old deliveries to new subscribers', async () => {
+  await fixture(async ({ web, request, restart, trust }) => {
+    const create = async (title) => (await request('conversations.create', { key: randomUUID(), title })).id;
+    const first = await web(source('hmac', { secret }));
+    const session = await create('Subscriber');
+    await web(subscribe(first, session));
+    const { endpoint } = (await web(directory)).sources[0];
+    assert.equal((await send(endpoint, 'old-id', 'original')).status, 200);
+    const [old] = (await web(inbox)).items;
+    const original = old.targets[0].run;
+    assert(original);
+    await web(change(first, 'delete'));
+    await restart((db) => {
+      // A deployed version wrote the same delivery without a source ID or index.
+      const { sourceId, ...legacy } = db.need('webhook-source', original);
+      assert.equal(sourceId, first.id);
+      db.put('webhook-source', original, legacy);
+      db.remove('external-index:' + trust, old.id);
+    });
+    const replacement = await web(source('hmac', { secret, name: '新留言板' }));
+    assert.deepEqual((await web(directory)).subscriptions, []);
+    const later = await create('New subscriber');
+    for (const id of [session, later]) await web(subscribe(replacement, id));
+    await restart();
+    assert.equal((await send(endpoint, 'old-id', 'original')).status, 200);
+    assert.equal((await web(inbox)).items.length, 1);
+    assert.equal((await request('runs.list', {})).length, 1);
+    assert.equal((await send(endpoint, 'new-id', 'new message')).status, 200);
+    const [current, prior] = (await web(inbox)).items;
+    assert.equal(current.source, replacement.id);
+    assert.equal(prior.id, old.id);
+    assert.equal(current.targets.length, 2);
+    await restart();
+    const thread = await web({ action: 'thread', session, after: 0, watermark: 0 });
+    assert.equal(thread.items.find((item) => item.id === original).externalEvent?.id, old.id);
+    const second = current.targets.find((target) => target.session === session).run;
+    assert.equal(thread.items.find((item) => item.id === second).externalEvent?.id, current.id);
+  });
+});
+test('a legacy receipt keeps its own event when another source uses the same delivery number', async () => {
+  await fixture(async ({ web, request, restart, trust }) => {
+    const { id: session } = await request('conversations.create', { key: randomUUID(), title: 'History' });
+    const deliver = async (text) => {
+      const saved = await web(source('custom', { name: text }));
+      await web(subscribe(saved, session));
+      await request('webhook.v1', {
+        key: randomUUID(),
+        delivery: { kind: 'website', source: 'site', deliveryId: 'same', event: { text }, receivedAt: 88 },
+      });
+      return saved;
+    };
+    const first = await deliver('old');
+    const [old] = (await web(inbox)).items;
+    const run = old.targets[0].run;
+    await web(change(first, 'delete'));
+    const next = await deliver('new');
+    const [latest] = (await web(inbox)).items;
+    assert.notEqual(latest.id, old.id);
+    await restart((db) => {
+      const receipt = db.need('webhook-source', run);
+      delete receipt.sourceId;
+      db.put('webhook-source', run, receipt);
+      db.remove('external-index:' + trust, old.id);
+    });
+    const links = async () => {
+      const thread = await web({ action: 'thread', session, after: 0, watermark: 0 });
+      return thread.items.map((item) => item.externalEvent?.id);
+    };
+    assert.deepEqual(await links(), [latest.id, old.id]);
+    await restart((db) =>
+      db.put('webhook-source', run, { ...db.need('webhook-source', run), sourceId: next.id }),
+    );
+    assert.deepEqual(await links(), [latest.id, undefined]);
+  });
+});
+test('reclaiming an external route validates the exact prior owner and trust generation', (t) => {
+  const p = { id: randomUUID(), trusted: true, revision: 3 };
+  const db = openJournal(':memory:', p.id);
+  t.after(() => db.close());
+  const key = routeKey('website', 'site');
+  const old = changeExternal(db, p, source('custom'));
+  const save = () => changeExternal(db, p, source('custom'));
+  assert.throws(save, /CONFLICT/);
+  changeExternal(db, p, change(old, 'delete'));
+  const removed = db.need('external-source', old.id);
+  for (const patch of [{ id: 'other' }, { kind: 'other' }, { source: 'other' }, { trust: 4 }, { trust: 0 }]) {
+    db.atomic(() => db.put('external-source', old.id, { ...removed, ...patch }));
+    assert.throws(save, /CONFLICT/);
+    assert.equal(db.need('external-route', key), old.id);
+  }
+  db.atomic(() => db.remove('external-source', old.id));
+  assert.throws(save, /CONFLICT/);
+  db.atomic(() => db.put('external-source', old.id, { ...removed, state: 'active', trust: 1 }));
+  const current = save();
+  assert.equal(db.need('external-route', key), current.id);
+  assert.equal(db.need('external-source', old.id).trust, 1);
+});
 test('an unreadable secret is projected as unavailable and does not open a listener', async () => {
   await fixture(async ({ web, restart, vault }) => {
     await web(source('hmac', { secret }));
@@ -557,15 +654,6 @@ test('Main management validates arguments and revisions, freezes credentials, an
     const created = act(create);
     assert.deepEqual(act(create), created);
     assert.equal(db.list('external-source').length, 1);
-    db.atomic(() => db.put('external-route', routeKey('digest', 'daily'), 'missing-source'));
-    assert.throws(
-      () =>
-        changeExternal(db, p, {
-          ...source('agent', { source: 'daily', kind: 'digest', task: 'Write a report' }),
-        }),
-      /CONFLICT/,
-    );
-    db.atomic(() => db.remove('external-route', routeKey('digest', 'daily')));
     const resume = command({ operation: 'resume', source: created.id, revision: 1 });
     assert.throws(() => act(resume), /DENIED/);
     const approved = changeExternal(db, p, change(created, 'resume'));
@@ -738,24 +826,28 @@ test('the HTTP listener recognizes the exact legacy issue receipt but SDK caller
     await restart();
     const session = await request('conversations.create', { key: randomUUID(), title: 'Later' });
     await web(subscribe(saved, session.id));
-    assert.equal(
-      (
-        await post(
-          endpoint,
-          {
-            'x-github-event': 'issues',
-            'x-hub-signature-256': 'sha256=' + createHmac('sha256', secret).update(body).digest('hex'),
-          },
-          body,
-        )
-      ).status,
-      200,
-    );
+    const redeliver = () =>
+      post(
+        endpoint,
+        {
+          'x-github-event': 'issues',
+          'x-hub-signature-256': 'sha256=' + createHmac('sha256', secret).update(body).digest('hex'),
+        },
+        body,
+      );
+    assert.equal((await redeliver()).status, 200);
     await assert.rejects(
       dispatch({ ...delivery.event, community: { type: 'issue', repository: 'org/repo' } }),
       /CONFLICT/,
     );
     await assert.rejects(dispatch({ ...delivery.event, title: 'Changed' }), /CONFLICT/);
+    await web(change(saved, 'delete'));
+    const replacement = await web(source('github', { kind: 'github', secret }));
+    await web(subscribe(replacement, session.id));
+    await assert.rejects(dispatch(delivery.event), /DENIED/);
+    assert.equal((await redeliver()).status, 200);
+    await restart();
+    assert.equal((await redeliver()).status, 200);
     const rows = (await web(inbox)).items;
     assert.equal(rows.length, 1);
     assert.equal(rows[0].community, undefined);

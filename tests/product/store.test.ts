@@ -400,6 +400,63 @@ test('project scheduling preserves journal order and v1 seals across rollback an
     }
   }));
 
+test('indexed delivery origins survive a v1 reopen and only return matching identities and hashes', () =>
+  withTempDirectory((dir) => {
+    const path = join(dir, 'events.sqlite');
+    const db = openJournal(path, 'lab');
+    const item = {
+      kind: 'website',
+      provider: 'site',
+      deliveryId: '42',
+      source: 'first',
+      id: 'original',
+      content: 'omitted',
+    };
+    const origins = (journal: typeof db) =>
+      journal.deliveryOrigins(3, item.kind, item.provider, item.deliveryId);
+    const expected = [{ id: item.id, source: item.source, hash: digest('payload') }];
+    let seal: string;
+    try {
+      db.command('external:' + item.id, 'payload', () => {
+        db.put('external-page:3', '1', { item, previous: 0 });
+        db.put('external-page:4', '1', { item, previous: 0 });
+        for (let i = 2; i <= 512; i++)
+          db.put('external-page:3', String(i), {
+            item: { ...item, deliveryId: 'other-' + i },
+            previous: i - 1,
+          });
+        db.put('external-page:3', '513', { item: { ...item, provider: 'different' }, previous: 512 });
+        db.put('external-page:3', '514', { item: { ...item, kind: 'github' }, previous: 513 });
+        return { private: 'never shown' };
+      });
+      expect(origins(db)).toEqual(expected);
+      expect(() =>
+        db.atomic(() => {
+          db.remove('external-page:3', '1');
+          expect(origins(db)).toEqual([]);
+          throw Error('rollback');
+        }),
+      ).toThrow('rollback');
+      expect(origins(db)).toEqual(expected);
+      seal = db.checkpoint().digest;
+    } finally {
+      db.close();
+    }
+    const legacy = new DatabaseSync(path);
+    try {
+      legacy.exec('DROP INDEX external_delivery');
+    } finally {
+      legacy.close();
+    }
+    const reopened = openJournal(path, 'lab');
+    try {
+      expect(origins(reopened)).toEqual(expected);
+      expect(reopened.checkpoint().digest).toBe(seal);
+    } finally {
+      reopened.close();
+    }
+  }));
+
 test('recheck worker runs stay out of conversation windows', () => {
   const db = openJournal(':memory:', 'lab');
   try {

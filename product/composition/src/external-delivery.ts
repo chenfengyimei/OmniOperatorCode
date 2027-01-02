@@ -123,10 +123,11 @@ function contentOf(event: WebhookDelivery['event'], community?: Row['community']
 
 export function managedRoute(db: Journal, p: ProductProject, d: WebhookDelivery, rule?: string) {
   const id = db.get<string>('external-route', routeKey(d.kind, d.source));
-  if (!id) {
+  if (id === undefined) {
     requireThat(!rule?.startsWith('external-'), 'DENIED');
     return;
   }
+  requireThat(typeof id === 'string' && id, 'DENIED');
   const s = sourceRow(db, p, id);
   requireThat(
     s.state === 'active' &&
@@ -154,36 +155,54 @@ export function acceptVerified(
   d: WebhookDelivery,
   enqueue: Enqueue,
 ) {
+  const legacy = legacyEnvelope(s, d);
   try {
-    return deliverEvent(db, p, s, d, enqueue);
+    return admitDelivery(db, p, s, d, enqueue, legacy);
   } catch (error) {
-    if (
-      fault(error) !== 'CONFLICT' ||
-      !s.slot ||
-      s.adapter !== d.kind ||
-      !/^body-[0-9a-f]{64}$/.test(d.deliveryId) ||
-      !communityOf(d) ||
-      !d.event ||
-      typeof d.event !== 'object' ||
-      Array.isArray(d.event)
-    )
-      throw error;
-    const { community: _, ...event } = d.event;
+    if (fault(error) !== 'CONFLICT' || !legacy) throw error;
     const id = deliveryKey(db, p.revision, s.id, d.deliveryId);
-    return db.command<WebhookDispatchReceipt>('external:' + id, { ...d, event, receivedAt: 0 }, () => {
+    return db.command<WebhookDispatchReceipt>('external:' + id, legacy, () => {
       throw error;
     });
   }
 }
 
-// One command stores the content, original target set and all run IDs. The
-// canonical digest omits transport time, never the signed payload or thread.
+function legacyEnvelope(s: Source, d: WebhookDelivery) {
+  if (
+    !s.slot ||
+    s.adapter !== d.kind ||
+    !/^body-[0-9a-f]{64}$/.test(d.deliveryId) ||
+    !d.event ||
+    typeof d.event !== 'object' ||
+    Array.isArray(d.event) ||
+    !communityOf(d)
+  )
+    return;
+  const { community: _, ...event } = d.event;
+  return { ...d, event, receivedAt: 0 };
+}
+
 export function deliverEvent(
   db: Journal,
   p: ProductProject,
   s: Source,
   raw: WebhookDelivery,
   enqueue: Enqueue,
+  producer?: string,
+  document?: string,
+): WebhookDispatchReceipt {
+  return admitDelivery(db, p, s, raw, enqueue, undefined, producer, document);
+}
+
+// One command stores the content, original target set and all run IDs. The
+// canonical digest omits transport time, never the signed payload or thread.
+function admitDelivery(
+  db: Journal,
+  p: ProductProject,
+  s: Source,
+  raw: WebhookDelivery,
+  enqueue: Enqueue,
+  legacy?: WebhookDelivery,
   producer?: string,
   document?: string,
 ): WebhookDispatchReceipt {
@@ -197,6 +216,24 @@ export function deliverEvent(
   const id = deliveryKey(db, trust, s.id, d.deliveryId);
   const stable = { ...d, receivedAt: 0 };
   return db.command('external:' + id, stable, () => {
+    // A provider can retry a signed delivery after deletion and recreation,
+    // including when the operator reused the secret. Do not fan it out to
+    // new recipients or reveal the previous owner's submission list.
+    const earlier = db.deliveryOrigins(trust, d.kind, d.source, d.deliveryId);
+    if (earlier.length) {
+      const hash = digest(stable);
+      const oldHash = legacy && digest(legacy);
+      for (const prior of earlier) {
+        requireThat(
+          prior.source !== s.id &&
+            prior.hash &&
+            prior.id === deliveryKey(db, trust, prior.source, d.deliveryId),
+          'REVIEW',
+        );
+        if (prior.hash === hash || prior.hash === oldHash)
+          return { accepted: true, matched: 0, deliveryId: d.deliveryId, submissions: [] };
+      }
+    }
     const community = s.adapter === d.kind ? communityOf(d) : undefined;
     const { content, truncated } = contentOf(d.event, community);
     const prompt = {

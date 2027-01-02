@@ -176,13 +176,16 @@ export function linkedEvent(db: Journal, trust: number, run: ProductRun) {
     (receipt.sourceId !== undefined && typeof receipt.sourceId !== 'string')
   )
     return;
-  // New managed receipts are pinned to the source that admitted them. Legacy
-  // generic webhook receipts have no sourceId and still use the route lookup.
-  const source = receipt.sourceId ?? db.get<string>('external-route', routeKey(receipt.kind, receipt.source));
-  if (!source) return;
-  const id = deliveryKey(db, trust, source, receipt.deliveryId);
-  if (run.key !== digest([id, run.session])) return;
   try {
+    // A pre-sourceId receipt is identified by its original run key, never by
+    // who currently owns this path. The target list is still checked below.
+    const id =
+      receipt.sourceId === undefined
+        ? db
+            .deliveryOrigins(trust, receipt.kind, receipt.source, receipt.deliveryId)
+            .find((record) => run.key === digest([record.id, run.session]))?.id
+        : deliveryKey(db, trust, receipt.sourceId, receipt.deliveryId);
+    if (!id || run.key !== digest([id, run.session])) return;
     const row = eventById(db, trust, id);
     verifyDelivery(db, trust, row, run, receipt);
     externalHistory({

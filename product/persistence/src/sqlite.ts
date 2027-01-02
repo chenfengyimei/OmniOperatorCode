@@ -219,6 +219,22 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       )
     );
   }
+  // The route may have changed owners. Look up only the immutable identities
+  // and command hashes, including deliveries written before the ID index.
+  function deliveryOrigins(trust: number, kind: string, provider: string, delivery: string) {
+    return prepare(`SELECT json_extract(p.body,'$.item.id') AS event,
+        json_extract(p.body,'$.item.source') AS source,c.hash
+      FROM records p LEFT JOIN commands c ON c.key='external:'||json_extract(p.body,'$.item.id')
+      WHERE p.kind GLOB 'external-page:*' AND p.kind=?
+        AND json_extract(p.body,'$.item.kind')=? AND json_extract(p.body,'$.item.provider')=?
+        AND json_extract(p.body,'$.item.deliveryId')=?`)
+      .all('external-page:' + trust, kind, provider, delivery)
+      .map((r) => ({
+        id: String(r['event']),
+        source: String(r['source']),
+        hash: typeof r['hash'] === 'string' ? r['hash'] : undefined,
+      }));
+  }
   // Project only the run state from actual delivery targets. Neither the
   // external payload nor the conversation history leaves SQLite. A Worker
   // snapshot is restricted to that session and its granted sources here,
@@ -623,7 +639,10 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       // through normal SQLite writes without a new record format.
       db.exec(`CREATE INDEX IF NOT EXISTS run_state ON records(kind,json_extract(body,'$.state')) WHERE kind='run';
         CREATE INDEX IF NOT EXISTS run_mode ON records(json_extract(body,'$.mode')) WHERE kind='run';
-        CREATE INDEX IF NOT EXISTS run_session ON records(json_extract(body,'$.session')) WHERE kind='run'`);
+        CREATE INDEX IF NOT EXISTS run_session ON records(json_extract(body,'$.session')) WHERE kind='run';
+        CREATE INDEX IF NOT EXISTS external_delivery ON records(kind,json_extract(body,'$.item.kind'),
+          json_extract(body,'$.item.provider'),json_extract(body,'$.item.deliveryId'))
+          WHERE kind GLOB 'external-page:*'`);
       const next = (old?.generation ?? 0) + 1;
       put('system', 'identity', { project, generation: next });
       return next;
@@ -674,6 +693,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     runHeaders,
     deliveryProgress,
     deliverySequence,
+    deliveryOrigins,
     reviewIds,
     sessionTurnIds,
     latestRecheck,
