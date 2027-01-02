@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseLocal } from '@omnioperator/product-core';
 import { identify, projectHost } from '@omnioperator/product-host';
-import { openJournal } from '@omnioperator/product-store';
+import { digest, openJournal } from '@omnioperator/product-store';
 import { deliverEvent } from '../product/composition/dist/external-delivery.js';
 import { changeExternal, nextTime } from '../product/composition/dist/external-events.js';
 import {
@@ -82,6 +82,10 @@ async function fixture(
     host.handle(
       parseLocal({ method, params: { project: initial.id, ...params }, id: randomUUID(), jsonrpc: '2.0' }),
     );
+  const stop = async () => {
+    await host?.close();
+    host = undefined;
+  };
   const web = async (body) => request('workbench.v1', { body, trust, generation });
   async function restart(edit) {
     await host?.close();
@@ -111,7 +115,7 @@ async function fixture(
   }
   try {
     await restart();
-    await fn({ web, request, restart, vault, trust, root, path });
+    await fn({ web, request, restart, stop, vault, trust, root, path, project: initial.id });
   } finally {
     await host?.close();
     rmSync(base, { recursive: true, force: true });
@@ -571,6 +575,46 @@ test('HTTPS pulls deduplicate documents and discard stale reads across pause and
   const now = new Date(2026, 2, 1, 9, 0).getTime();
   assert.equal(nextTime(now, 'every:10'), now + 600000);
   assert.equal(new Date(nextTime(now, '09:00')).getDate(), 2);
+});
+test('a committed URL delivery is recovered when the completion marker was lost', async () => {
+  await fixture(
+    async ({ web, stop, restart, project, root }) => {
+      const sourceRow = await web(source('url', { url: 'https://example.com/recovery' }));
+      await web(execute(sourceRow));
+      await stop();
+      const db = openJournal(join(root, 'product.sqlite'), project);
+      try {
+        const saved = db.need('external-source', sourceRow.id);
+        const job = db.need('external-job', sourceRow.id);
+        const deliveryId = 'url-' + digest([saved.id, saved.revision, job.slot]);
+        deliverEvent(
+          db,
+          { id: project, trusted: true, revision: saved.trust },
+          saved,
+          {
+            kind: saved.kind,
+            source: saved.source,
+            deliveryId,
+            receivedAt: db.now(),
+            event: { text: 'already published' },
+          },
+          () => {
+            throw Error('no subscribers');
+          },
+        );
+        db.atomic(() => db.put('external-job', sourceRow.id, { ...job, issue: 'READING' }));
+      } finally {
+        db.close();
+      }
+      await restart();
+      assert.equal((await web(directory)).sources[0].issue, undefined);
+      assert.deepEqual(
+        (await web(inbox)).items.map((item) => item.content),
+        ['already published'],
+      );
+    },
+    async () => new Promise(() => {}),
+  );
 });
 test('a restored website is an update, and nested JSON credentials never enter the inbox', async () => {
   const values = ['one', 'two', 'two', 'one', JSON.stringify([{ api_key: secret }])];

@@ -6,6 +6,7 @@ import { externalRegistry, type ExternalRegistry } from '@omnioperator/wb-contra
 import { sourceCategory, type Job, type Source } from './external-records.js';
 import type { Vault } from './connections.js';
 import { acceptVerified, deliverEvent, excerpt, reportInputs, type Enqueue } from './external-delivery.js';
+import { committedDelivery } from './external-history.js';
 import {
   nextTime,
   updateActivity,
@@ -294,6 +295,15 @@ export function externalRuntime(
       } else if (!s.url) start(s, item);
       else if (!pendingReads.has(key)) {
         requireThat(port, 'UNAVAILABLE');
+        const deliveryId = 'url-' + digest([s.id, s.revision, item.slot]);
+        // Publishing and marking the job complete are separate journal
+        // transactions. If the host exits after publishing, recover the
+        // durable delivery instead of reporting a false interruption or
+        // starting another network read.
+        if (committedDelivery(db, s.trust, s.id, deliveryId)) {
+          finish(item);
+          return;
+        }
         // Claim the read durably. A lost response never automatically repeats a
         // fetch or a charged model request in the same schedule slot.
         if (item.issue === 'READING') {

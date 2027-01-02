@@ -107,6 +107,20 @@ export function deliveryKey(db: Journal, trust: number, source: string, delivery
   return digest(['external-event.v1', db.project, trust, source, deliveryId]);
 }
 
+// A delivery and its external-job completion are committed in separate
+// transactions. On a process exit between them, the next scheduler pass must
+// recognize the already committed event and finish the original job instead
+// of marking a successful delivery as interrupted. This remains a read-only
+// check against the immutable page and delivery key.
+export function committedDelivery(db: Journal, trust: number, source: string, deliveryId: string) {
+  const id = deliveryKey(db, trust, source, deliveryId);
+  const sequence = db.deliverySequence(trust, id);
+  const head = db.get<number>('external-head', String(trust)) ?? 0;
+  if (!Number.isSafeInteger(sequence) || sequence <= 0 || sequence > head) return false;
+  const stored = db.get<Stored>('external-page:' + trust, String(sequence));
+  return stored?.item?.id === id && stored.item.source === source && stored.item.deliveryId === deliveryId;
+}
+
 export function eventById(
   db: Journal,
   trust: number,
