@@ -44,17 +44,20 @@ export function externalRuntime(
   let retryAt = 0;
   const stopped = new AbortController();
   const pendingReads = new Map<string, AbortController>();
-  const secrets = new Map<string, string>();
   function readSecret(slot: string | undefined) {
     if (!slot || !vault) return;
-    const cached = secrets.get(slot);
-    if (cached && cached.length >= 16) return cached;
     try {
       const value = vault.read(slot);
-      if (typeof value !== 'string' || value.length < 16 || !value.isWellFormed()) return;
-      secrets.set(slot, value);
+      if (
+        typeof value !== 'string' ||
+        value.trim() !== value ||
+        !value.isWellFormed() ||
+        Array.from(value).length < 16
+      )
+        return;
       return value;
     } catch {
+      // A read failure cannot fall back to an earlier credential.
       return;
     }
   }
@@ -64,8 +67,12 @@ export function externalRuntime(
     return (
       !stopped.signal.aborted &&
       p.trusted &&
+      p.id === db.project &&
       p.revision === s.trust &&
-      row?.state === 'active' &&
+      row?.id === s.id &&
+      row.trust === s.trust &&
+      row.slot === s.slot &&
+      row.state === 'active' &&
       row.revision === s.revision
     );
   }
@@ -81,7 +88,9 @@ export function externalRuntime(
       kind: s.kind,
       secret,
       accept(d: WebhookDelivery) {
-        requireThat(current(s), 'DENIED');
+        // Adapter verification may yield. An in-place Vault rotation does not
+        // necessarily change the source revision.
+        requireThat(current(s) && readSecret(s.slot) === secret, 'DENIED');
         sync(s.trust);
         acceptVerified(db, p, s, d, enqueue);
         wake();
@@ -97,14 +106,12 @@ export function externalRuntime(
     } catch {
       // Missing or moved project roots cannot keep a listener alive.
     }
-    // Do not open a listener for a slot that cannot be read. This keeps an
-    // unreachable callback from looking healthy and gives the UI a concrete
-    // secret diagnostic instead of a generic delivery failure.
-    const slots = new Set(rows.map((s) => s.slot).filter((slot): slot is string => !!readSecret(slot)));
-    for (const slot of secrets.keys()) if (!slots.has(slot)) secrets.delete(slot);
+    // A port is shared. Stop at the first usable route instead of calling
+    // the system keyring for every configured source on every clock tick.
+    const usable = (s: Source) => !scheduled(s) && !!readSecret(s.slot);
     for (const [key, ctrl] of pendingReads)
       if (!rows.some((s) => key === s.id + ':' + s.revision)) ctrl.abort();
-    if (!slots.size) {
+    if (!rows.some(usable)) {
       const old = listener;
       listener = undefined;
       await old?.close();
@@ -116,7 +123,7 @@ export function externalRuntime(
       let next: Listener | undefined;
       try {
         next = await port.listen(db.get<number>('external-runtime', 'port') ?? 0, route);
-        if (stopped.signal.aborted || !rows.some((s) => s.slot && current(s))) {
+        if (stopped.signal.aborted || !rows.some((s) => s.slot && current(s) && usable(s))) {
           await next.close();
           return;
         }
@@ -139,9 +146,11 @@ export function externalRuntime(
       if (state === 'deleted') continue;
       const job = db.get<Job>('external-job', s.id);
       const run = job?.run && job.revision === s.revision ? db.get<ProductRun>('run', job.run) : undefined;
-      const endpoint =
-        state === 'active' && slot && listener ? 'http://127.0.0.1:' + listener.port + s.path : undefined;
       const secretReady = !!readSecret(slot);
+      const endpoint =
+        state === 'active' && !scheduled(row) && secretReady && listener
+          ? 'http://127.0.0.1:' + listener.port + s.path
+          : undefined;
       const issue =
         (state === 'paused' && db.get('external-activation', s.id) ? 'ACTIVATION_REQUIRED' : undefined) ??
         (job?.revision === s.revision ? job.issue : undefined) ??
@@ -330,7 +339,6 @@ export function externalRuntime(
     async close() {
       stopped.abort();
       clearInterval(timer);
-      secrets.clear();
       await opening;
       await listener?.close();
     },

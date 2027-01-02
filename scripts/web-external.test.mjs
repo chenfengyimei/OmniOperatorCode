@@ -18,6 +18,7 @@ import {
   externalCapabilities,
 } from '../product/composition/dist/external-tools.js';
 import { routeKey } from '../product/composition/dist/external-history.js';
+import { externalRuntime } from '../product/composition/dist/external-runtime.js';
 import { createConversation } from '../product/composition/dist/history.js';
 import { queryRecords } from '../product/composition/dist/main-queries.js';
 import { externalHttp } from '../services/daemon/dist/external-http.js';
@@ -206,6 +207,114 @@ test('an unreadable secret is projected as unavailable and does not open a liste
     assert.equal(row.issue, 'SECRET_UNAVAILABLE');
     assert.equal(row.endpoint, undefined);
   });
+});
+test('an online Vault revoke closes the listener and a later rotation uses only the new secret', async () => {
+  await fixture(async ({ web, vault }) => {
+    await web(source('hmac', { secret }));
+    const before = (await web(directory)).sources[0];
+    assert(before.endpoint);
+    const slot = vault.keys().next().value;
+    assert.equal(typeof slot, 'string');
+    vault.delete(slot);
+    const revoked = (await web(directory)).sources[0];
+    assert.equal(revoked.endpoint, undefined);
+    assert.equal(revoked.issue, 'SECRET_UNAVAILABLE');
+    await assert.rejects(send(before.endpoint, 'online-revoked', 'revoked'));
+    const rotatedSecret = secret + '-online-rotation';
+    vault.set(slot, rotatedSecret);
+    const restored = (await web(directory)).sources[0];
+    assert(restored.endpoint);
+    assert.equal((await send(restored.endpoint, 'online-rotated', 'new message', secret)).status, 401);
+    assert.equal((await send(restored.endpoint, 'online-rotated', 'new message', rotatedSecret)).status, 200);
+    assert.equal((await web(inbox)).items.length, 1);
+  });
+});
+test('a shared port reports and accepts only readable routes without waiting for a refresh', async () => {
+  await fixture(async ({ web, vault }) => {
+    const a = await web(source('hmac', { secret }));
+    const [slot] = vault.keys();
+    const b = await web(source('custom', { secret, source: 'b', path: '/hooks/b' }));
+    const lookup = async (s) => (await web(directory)).sources.find((row) => row.id === s.id);
+    const first = (await lookup(a)).endpoint;
+    const second = (await lookup(b)).endpoint;
+    assert.equal(new URL(first).origin, new URL(second).origin);
+    vault.delete(slot);
+    assert.equal((await send(first, 'one', 'ignored')).status, 503);
+    const unavailable = await lookup(a);
+    assert.equal(unavailable.secretConfigured, false);
+    assert.equal(unavailable.endpoint, undefined);
+    assert.equal(unavailable.issue, 'SECRET_UNAVAILABLE');
+    assert.equal((await lookup(b)).endpoint, second);
+    assert.equal((await send(second, 'one', 'second')).status, 200);
+    vault.set(slot, secret + '-restored');
+    assert.equal((await send(first, 'one', 'first', secret + '-restored')).status, 200);
+    vault.set(slot, secret + '-changed');
+    assert.equal((await send(first, 'two', 'changed', secret + '-restored')).status, 401);
+    assert.equal((await send(first, 'two', 'changed', secret + '-changed')).status, 200);
+    assert.deepEqual(
+      (await web(inbox)).items.map((r) => r.content),
+      ['changed', 'first', 'second'],
+    );
+  });
+});
+test('a credential change during bind or verification cannot admit an obsolete callback', async (t) => {
+  const project = { id: randomUUID(), trusted: true, revision: 3 };
+  const db = openJournal(':memory:', project.id);
+  let current = secret;
+  let route,
+    closes = 0;
+  const vault = {
+    read: () => {
+      if (current === null) throw Error('UNAVAILABLE');
+      return current;
+    },
+    store: () => {},
+  };
+  changeExternal(db, project, source('hmac', { secret }), false, vault);
+  const gate = Promise.withResolvers();
+  const port = {
+    async listen(_, resolve) {
+      route = resolve;
+      await gate.promise;
+      return {
+        port: 32456,
+        close: async () => {
+          closes++;
+        },
+      };
+    },
+  };
+  const runtime = externalRuntime(
+    db,
+    () => project,
+    assert.fail,
+    () => {},
+    () => {},
+    vault,
+    port,
+  );
+  t.after(async () => {
+    await runtime.close();
+    db.close();
+  });
+  current = null;
+  gate.resolve();
+  await runtime.reconcile();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(closes, 1);
+  assert.equal(db.get('external-runtime', 'port'), undefined);
+  current = secret;
+  await runtime.reconcile();
+  const captured = route('/hooks/posts');
+  const delivery = { kind: 'website', source: 'site', deliveryId: 'held', event: 'held', receivedAt: 42 };
+  for (const value of [null, '', 'short', ' '.repeat(16), '🚀'.repeat(8), secret + '-replacement']) {
+    current = value;
+    assert.throws(() => captured.accept(delivery), /DENIED|UNAVAILABLE/);
+    if (value !== secret + '-replacement') assert.throws(() => route('/hooks/posts'), /UNAVAILABLE/);
+  }
+  assert.equal(db.get('external-head', '3'), undefined);
+  route('/hooks/posts').accept(delivery);
+  assert(db.get('external-head', '3'));
 });
 test('a closed target is recorded separately and cannot block another session or duplicate a run', async () => {
   await fixture(async ({ web, request }) => {
