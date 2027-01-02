@@ -24,6 +24,7 @@ import { queryRecords } from '../product/composition/dist/main-queries.js';
 import { externalHttp } from '../services/daemon/dist/external-http.js';
 import { registerPullRequestCases } from './web-pr-support.mjs';
 import { externalPrompt } from '../product/composition/dist/external-prompt.js';
+import { externalJobCases } from './web-external-jobs.mjs';
 import { externalWindowCases, promptCases } from './web-external-window.mjs';
 import { projectReply } from '../services/web/dist/projection.js';
 import {
@@ -616,6 +617,9 @@ test('a committed URL delivery is recovered when the completion marker was lost'
     async () => new Promise(() => {}),
   );
 });
+
+externalJobCases(test, { source, execute });
+
 test('a restored website is an update, and nested JSON credentials never enter the inbox', async () => {
   const values = ['one', 'two', 'two', 'one', JSON.stringify([{ api_key: secret }])];
   await fixture(

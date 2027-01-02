@@ -62,24 +62,6 @@ export function approvedExternal(
   };
 }
 
-export function producerFor(db: Journal, run: ProductRun, trust: number) {
-  const producer = db.get<{ source: string; revision: number; trust: number; attached: boolean }>(
-    'external-producer',
-    run.id,
-  );
-  if (!producer) return;
-  const source = db.need<Source>('external-source', producer.source);
-  requireThat(
-    producer.trust === trust &&
-      source.trust === trust &&
-      source.state === 'active' &&
-      source.revision === producer.revision &&
-      source.producer === run.session,
-    'DENIED',
-  );
-  return { attached: producer.attached };
-}
-
 export function externalCapabilities(
   db: Journal,
   p: ProductProject,

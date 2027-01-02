@@ -117,8 +117,8 @@ export function committedDelivery(db: Journal, trust: number, source: string, de
   const sequence = db.deliverySequence(trust, id);
   const head = db.get<number>('external-head', String(trust)) ?? 0;
   if (!Number.isSafeInteger(sequence) || sequence <= 0 || sequence > head) return false;
-  const stored = db.get<Stored>('external-page:' + trust, String(sequence));
-  return stored?.item?.id === id && stored.item.source === source && stored.item.deliveryId === deliveryId;
+  const { item } = historicalRow(db, trust, sequence);
+  return item.id === id && item.source === source && item.deliveryId === deliveryId;
 }
 
 export function eventById(

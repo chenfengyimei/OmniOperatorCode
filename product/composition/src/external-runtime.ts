@@ -6,6 +6,7 @@ import { externalRegistry, type ExternalRegistry } from '@omnioperator/wb-contra
 import { sourceCategory, type Job, type Source } from './external-records.js';
 import type { Vault } from './connections.js';
 import { acceptVerified, deliverEvent, excerpt, reportInputs, type Enqueue } from './external-delivery.js';
+import { outstanding, reportKey, reportRun } from './external-jobs.js';
 import { committedDelivery } from './external-history.js';
 import {
   nextTime,
@@ -146,7 +147,17 @@ export function externalRuntime(
       const { slot, trust: _, state, ...s } = row;
       if (state === 'deleted') continue;
       const job = db.get<Job>('external-job', s.id);
-      const run = job?.run && job.revision === s.revision ? db.get<ProductRun>('run', job.run) : undefined;
+      let run: ProductRun | undefined;
+      let issueFromJob: string | undefined;
+      if (job?.revision === s.revision) {
+        try {
+          requireThat(job.id === s.id, 'DENIED');
+          if (job.run) run = reportRun(db, row, job);
+          issueFromJob = job.issue;
+        } catch (error) {
+          issueFromJob = externalFault(error);
+        }
+      }
       const secretReady = !!readSecret(slot);
       const endpoint =
         state === 'active' && !scheduled(row) && secretReady && listener
@@ -154,7 +165,7 @@ export function externalRuntime(
           : undefined;
       const issue =
         (state === 'paused' && db.get('external-activation', s.id) ? 'ACTIVATION_REQUIRED' : undefined) ??
-        (job?.revision === s.revision ? job.issue : undefined) ??
+        issueFromJob ??
         (state === 'active' && !scheduled(row) && !endpoint
           ? slot
             ? secretReady
@@ -182,8 +193,8 @@ export function externalRuntime(
   }
   function finish(job: Job, issue?: string) {
     db.atomic(() => {
-      const saved = db.need<Job>('external-job', job.id);
-      if (saved.slot !== job.slot || saved.done) return;
+      const saved = outstanding(db, job);
+      if (!saved) return;
       const { issue: _, ...completed } = saved;
       db.put('external-job', job.id, { ...completed, done: true, ...(issue && { issue }) });
       const source = db.need<Source>('external-source', job.id);
@@ -196,7 +207,7 @@ export function externalRuntime(
     });
   }
   function publish(s: Source, job: Job, text: string) {
-    requireThat(current(s), 'DENIED');
+    requireThat(current(s) && outstanding(db, job), 'DENIED');
     sync(s.trust);
     // Compare only to the last committed document. A -> B -> A is a real
     // change. The slot, rather than the content, identifies a delivery.
@@ -226,12 +237,13 @@ export function externalRuntime(
     wake();
   }
   function start(s: Source, job: Job, data?: string) {
-    requireThat(current(s), 'DENIED');
+    requireThat(current(s) && outstanding(db, job), 'DENIED');
     if (s.adapter === 'url') {
       requireThat(data, 'UNAVAILABLE');
       publish(s, job, data);
       return;
     }
+    requireThat(!s.url || data, 'UNAVAILABLE');
     requireThat(s.task && s.producer, 'INVALID');
     if (s.worker) validateRecipient(db, s.trust, { session: s.producer, worker: s.worker });
     else {
@@ -247,8 +259,9 @@ export function externalRuntime(
     };
     sync(s.trust);
     db.atomic(() => {
+      requireThat(outstanding(db, job), 'DENIED');
       const run = enqueue(
-        { project: db.project, session: producer, key: digest([job.id, job.slot]), mode: 'ask', prompt },
+        { project: db.project, session: producer, key: reportKey(job), mode: 'ask', prompt },
         true,
       );
       db.put('external-producer', run, {
@@ -264,6 +277,7 @@ export function externalRuntime(
   function tickSource(s: Source) {
     const key = s.id + ':' + s.revision;
     let job = db.get<Job>('external-job', s.id);
+    if (job && job.id !== s.id) return;
     if (job && !job.done && job.revision !== s.revision) {
       finish(job, 'STALE');
       return;
@@ -280,13 +294,8 @@ export function externalRuntime(
     const item = job;
     try {
       if (item.run) {
-        const run = db.need<ProductRun>('run', item.run);
+        const run = reportRun(db, s, item);
         if (pending(run)) return;
-        requireThat(
-          run.session === s.producer &&
-            db.need<{ source: string }>('external-producer', run.id).source === s.id,
-          'DENIED',
-        );
         if (run.state !== 'completed' || !run.answer) {
           finish(item, run.state.toUpperCase());
           return;
@@ -294,29 +303,22 @@ export function externalRuntime(
         publish(s, item, run.answer);
       } else if (!s.url) start(s, item);
       else if (!pendingReads.has(key)) {
-        requireThat(port, 'UNAVAILABLE');
-        const deliveryId = 'url-' + digest([s.id, s.revision, item.slot]);
-        // Publishing and marking the job complete are separate journal
-        // transactions. If the host exits after publishing, recover the
-        // durable delivery instead of reporting a false interruption or
-        // starting another network read.
-        if (committedDelivery(db, s.trust, s.id, deliveryId)) {
-          finish(item);
-          return;
-        }
-        // Claim the read durably. A lost response never automatically repeats a
-        // fetch or a charged model request in the same schedule slot.
+        // Only a claimed read needs recovery. A committed delivery can be
+        // reconciled without a network adapter, even in an offline host.
         if (item.issue === 'READING') {
-          finish(item, 'INTERRUPTED');
+          const id = 'url-' + digest([s.id, s.revision, item.slot]);
+          finish(item, committedDelivery(db, s.trust, s.id, id) ? undefined : 'INTERRUPTED');
           return;
         }
+        requireThat(port, 'UNAVAILABLE');
         db.atomic(() => db.put('external-job', s.id, { ...item, issue: 'READING' }));
         const ctrl = new AbortController();
         pendingReads.set(key, ctrl);
-        void port
-          .read(s.url, AbortSignal.any([ctrl.signal, stopped.signal, AbortSignal.timeout(15000)]))
+        const signal = AbortSignal.any([ctrl.signal, stopped.signal, AbortSignal.timeout(15000)]);
+        void readDocument(port, s.url, signal)
           .then((value) => {
-            if (!stopped.signal.aborted) start(s, item, value);
+            signal.throwIfAborted();
+            start(s, item, value);
           })
           .catch((e) => {
             if (!stopped.signal.aborted) finish(item, externalFault(e));
@@ -353,6 +355,20 @@ export function externalRuntime(
       await listener?.close();
     },
   };
+}
+
+// An adapter may ignore the abort request or throw synchronously. Release
+// the scheduler slot in either case and ignore any later response.
+async function readDocument(port: ExternalPort, url: string, signal: AbortSignal) {
+  const aborted = Promise.withResolvers<never>();
+  const cancel = () => aborted.reject(signal.reason);
+  signal.addEventListener('abort', cancel, { once: true });
+  try {
+    signal.throwIfAborted();
+    return await Promise.race([port.read(url, signal), aborted.promise]);
+  } finally {
+    signal.removeEventListener('abort', cancel);
+  }
 }
 
 function externalFault(error: unknown) {
