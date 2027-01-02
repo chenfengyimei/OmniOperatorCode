@@ -56,60 +56,11 @@ import { checkKey, checkReceipt, existingCreate, proposedCheck } from './worker-
 import type { ObserveWorker } from './worker-thread.js';
 import { toolchainTurn } from './toolchain.js';
 import { engineeringOutputLimit } from './turn-budget.js';
+import { collectFrames, reportFrames } from './worker-model-stream.js';
 
-// A single closed Markdown JSON fence is presentation, not part of the
-// contract. Keep the original inner bytes (including duplicate keys) for
-// strictJson and the downstream schema. Never repair calls or a partial stream.
-export function reportFrames<T extends { kind: string; text?: string; finish?: string }>(frames: T[]) {
-  if (
-    frames.at(-1)?.kind !== 'done' ||
-    frames.some((f) => f.kind === 'call') ||
-    frames.filter((f) => f.kind === 'end').length !== 1 ||
-    !frames.some((f) => f.kind === 'end' && f.finish === 'stop')
-  )
-    return frames;
-  const text = frames
-    .filter((f) => f.kind === 'text')
-    .map((f) => f.text ?? '')
-    .join('');
-  const body = /^\s*\x60{3}(?:json)?[ \t]*\r?\n([\s\S]+?)\r?\n\x60{3}\s*$/i.exec(text)?.[1];
-  if (!body || body.includes('\x60\x60\x60') || body.length > 65536) return frames;
-  try {
-    JSON.parse(body);
-  } catch {
-    return frames;
-  }
-  let emitted = false;
-  return frames.map((f) => {
-    if (f.kind !== 'text') return f;
-    const chunk = { ...f, text: emitted ? '' : body };
-    emitted = true;
-    return chunk;
-  });
-}
-// Count transport fragments independently of model tokens. Buffer enough
-// for one RT07 response, including the finish, usage and done frames.
-async function collectFrames(stream: ReturnType<ModelSource['stream']>, stopped?: (reason: string) => void) {
-  const frames = [];
-  for await (const frame of stream) {
-    requireThat(frames.length < 32768, 'BUDGET');
-    frames.push(frame);
-  }
-  // Diagnose only a closed response for this request. A prefix that merely
-  // contains a finish reason is not evidence of a completed model response.
-  // RT still receives the original frames and decides whether to accept them.
-  if (stopped && frames.at(-1)?.kind === 'done') {
-    const end = frames.length - (frames.at(-2)?.kind === 'usage' ? 3 : 2);
-    const frame = frames[end];
-    if (
-      frame?.kind === 'end' &&
-      (frame.finish === 'length' || frame.finish === 'content_filter') &&
-      frames.every((item, i) => i >= end || item.kind === 'text' || item.kind === 'call')
-    )
-      stopped(frame.finish === 'length' ? 'MODEL_LIMIT' : 'MODEL_BLOCKED');
-  }
-  return frames;
-}
+// Keep the existing product-host entry point stable while the stream
+// projection lives in its own low-coupling module.
+export { collectFrames, reportFrames } from './worker-model-stream.js';
 export type WorkerScope = {
   files: string[];
   writable: string[];

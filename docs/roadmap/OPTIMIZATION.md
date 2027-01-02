@@ -1,6 +1,6 @@
 # 全链路优化与重构
 
-**当前进度 · 2027-01-02（UTC）**　已恢复持续审计。开发在 `optimize` 进行，每个节点同步两端的 `optimize`、`main`。`dev` 和历史快照保留原指向。上一组生产修复已提交为 `03bc2920`，并已同步到 GitHub、Gitee 的两个分支。本轮全仓基线与后续目标见 [O10-CR](../acceptance/OPTIMIZATION.md#o10-cr-全仓审计基线与持续目标)。[按组件查看](#组件与组合用例) · [接续检查](#如何续接) · [长期子节点](#o10-长期推进子节点)
+**当前进度 · 2027-01-02（UTC）**　已恢复持续审计。开发在 `optimize` 进行，每个节点同步两端的 `optimize`、`main`。`dev` 和历史快照保留原指向。上一组生产修复已提交为 `03bc2920`，并已同步到 GitHub、Gitee 的两个分支。本轮全仓基线与后续目标见 [O10-CR](../acceptance/OPTIMIZATION.md#o10-cr-全仓审计基线与持续目标)。最新职责拆分见 [O10-CT](../acceptance/OPTIMIZATION.md#o10-ct-worker-模型流职责拆分)。[按组件查看](#组件与组合用例) · [接续检查](#如何续接) · [长期子节点](#o10-长期推进子节点)
 
 起点为 `snapshot/pre-optimize-81acf23`，工作分支为 `optimize`。范围依据[架构依赖表](../architecture/DEPENDENCIES.md)、[第八阶段](PHASE8.md)和 [ADR-319](../decisions/README.md#adr-319-全链路优化分支与证据)。[逐项验证记录](../acceptance/OPTIMIZATION.md)区分当前实测、历史结果和待测项。各阶段原验收结论保持原样。
 
@@ -29,6 +29,8 @@
 O10-CA 至 O10-CG 的容量、外部事件、插件、恢复、签名和终端结果见[边界收口计划](BOUNDARY-CLOSURE.md#节点状态)与[剩余风险](../risks/BOUNDARY-CLOSURE.md)。
 
 O10-CR [全仓审计基线与持续目标](../acceptance/OPTIMIZATION.md#o10-cr-全仓审计基线与持续目标) 已完成。O10-CS [共享供应商配置职责拆分](../acceptance/OPTIMIZATION.md#o10-cs-共享供应商配置职责拆分) 已完成，继续按 CR-1 逐个提取高耦合宿主职责。该节点只记录当前可复现证据和下一轮的优先顺序，不把离线、回环或模拟结果写成真实平台完成。
+
+O10-CT [Worker 模型流职责拆分](../acceptance/OPTIMIZATION.md#o10-ct-worker-模型流职责拆分) 已完成。完整响应收集和 Markdown JSON 展示投影移到独立纯模块，原 Worker 入口保持兼容，新增完整/拒绝帧回归。下一步继续按职责审计 `runs.ts`、`workbench.tsx` 和 Sandbox 入口，不扩大协议或安全边界。
 
 [O10-BZ](../acceptance/OPTIMIZATION.md#o10-bz-三平台与专用执行端复验) 三平台与专用执行端复验。`a055fce7` 的 macOS 26 ARM64、Windows Server 2025 x64、Ubuntu 24.04 x64 均通过全仓检查。专用 Ubuntu 和 Windows 安装另有实测。保留本机隔离初始化偶发失败记录。
 

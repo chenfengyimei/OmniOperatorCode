@@ -2849,3 +2849,11 @@ Registry 只读保存已验证快照，不下载或执行制品。`preinstall` �
 保留已有表单校验、密钥清除、版本冲突、上游模型发现和全局默认模型行为。该提取不修改 WB 协议、模型请求、凭证存储或权限边界。类型检查、完整 Web 构建、`check:web`、模型/设置测试、主工作台回归、格式、lint 和架构检查均通过。
 
 验证见 [O10-CS](../acceptance/OPTIMIZATION.md#o10-cs-共享供应商配置职责拆分)。
+
+## ADR-488 Worker 模型流职责拆分
+
+2027-01-02。`worker-model.ts` 同时负责 Worker 工具编排、模型上下文绑定和供应商响应帧处理。流处理本身是纯的边界职责，混在执行编排中会让断流、长度结束和 Markdown JSON 回执的回归必须加载整套 Worker 状态机，也增加后续供应商适配的耦合面。
+
+将完整响应帧收集和已关闭 JSON 围栏的展示投影移到 `worker-model-stream.ts`。收集器继续保留 32,768 帧门禁，只有带 `done` 的完整响应才报告 `MODEL_LIMIT` 或 `MODEL_BLOCKED`。`reportFrames` 只在完整、无工具调用、单一 `stop` 结束且 JSON 可解析时移除围栏，部分流、工具调用、畸形或超长内容保持原帧，交由下游协议按原事实拒绝或继续恢复。Worker 模型保留原入口再导出，避免调用方改变。
+
+该提取不新增授权、预算、重试或写入路径，也不把供应商文本当作执行事实。验证见 [O10-CT](../acceptance/OPTIMIZATION.md#o10-ct-worker-模型流职责拆分)。

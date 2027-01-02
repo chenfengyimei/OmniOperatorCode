@@ -2175,3 +2175,12 @@ Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 Power
 - **行为保持**　保留 API Key 只写入宿主的行为、系统/临时存储选择、冲突版本检查、最多 64 个模型的校验、上游模型只读发现、全局默认模型设置和卸载时的密码清除。未新增第二套连接或授权状态。
 - **回归**　`pnpm --filter @omnioperator/workbench-ui run typecheck`、`pnpm run web:build`、`pnpm run check:web`、`pnpm exec vitest run tests/web/form-privacy.test.ts tests/web/models.test.ts tests/web/setup.test.ts`、`pnpm run test:web-main`、`pnpm run format:check`、`pnpm run lint`、`pnpm run check:arch` 和 `git diff --check` 均通过。Web bundle 使用本次拆分后的源码重新生成。
 - **未测范围**　本节点没有新增真实供应商、外部账号、三平台原生桌面、真实隔离、整日运行或正式签名证据。供应商实网联测仍按 BCL-03 另行取证。
+
+## O10-CT Worker 模型流职责拆分
+
+2027-01-02 UTC，在当前 `optimize` 工作树上，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。该节点延续 CR-1 的低风险职责提取，只移动纯响应帧处理，不改变 Worker 工具、授权、预算、写入或恢复协议。
+
+- **拆分**　将 `worker-model.ts` 中的完整流收集和 Markdown JSON 围栏投影移到 `product/composition/src/worker-model-stream.ts`。原模块继续从同一入口再导出 `collectFrames` 与 `reportFrames`，现有 `main.ts` 调用无需迁移。收集器保留 32,768 帧上限，并只在响应带 `done` 时报告 `MODEL_LIMIT` 或 `MODEL_BLOCKED`。投影只处理完整、无调用、单一 `stop` 结束且可解析的 JSON，部分响应、调用帧、畸形 JSON 和超过 65,536 字符的内容都返回原帧。
+- **回归**　`pnpm --filter @omnioperator/product-host run typecheck`、`pnpm --filter @omnioperator/product-host run build`、`pnpm exec vitest run tests/engineering/worker-model-stream.test.ts tests/engineering/harness-prompts.test.ts tests/engineering/agent-capabilities.test.ts`、`pnpm run check:engineering`、`pnpm run check:arch`、格式、lint 和 `git diff --check` 通过。新增 3 项回归覆盖完整 JSON 围栏、调用/畸形/未结束响应保留和超长响应保留。
+- **行为保持**　没有新增第二个模型入口，没有把模型文本当作工具事实，没有改变下游的原始帧校验和未知回执恢复。公开 product-host 入口只增加既有纯投影的可测导出，协议 Schema 和兼容锁不变。
+- **未测范围**　本节点未新增真实供应商、真实外部账号、三平台原生桌面、真实隔离、整日运行、物理断电或正式签名证据。测试使用本机 TypeScript 构建和合成帧，不能替代实网长连接专项。

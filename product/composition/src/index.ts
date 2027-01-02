@@ -71,6 +71,9 @@ export {
   workerRepairPrompt,
 } from './harness-prompts.js';
 export { fitQueryBatch } from './main-query-context.js';
+// Expose the presentation-only frame projection for host integrations and
+// direct regression tests. Execution still validates the original frames.
+export { reportFrames } from './worker-model-stream.js';
 export { installationPath, reservedInstallation } from './profile.js';
 export {
   admitAssignments,
