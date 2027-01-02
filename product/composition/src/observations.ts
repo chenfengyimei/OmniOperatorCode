@@ -6,7 +6,7 @@ import {
 } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
-import { approvalDigest } from './turn-approval.js';
+import { approvalDigest, decisionDeadline } from './turn-approval.js';
 import { type ToolTrace, toolTrace37 as toolTrace, tracePageSize } from '@omnioperator/wb-contracts';
 import { runModel } from './connections.js';
 import type { Plan } from './engineering.js';
@@ -43,7 +43,7 @@ function originalScope(
     return unavailable;
   const { extras, extensions } = d.spec;
   return {
-    approval: a.state === 'pending' && a.expires <= db.now() ? 'expired' : a.state,
+    approval: a.state === 'pending' && decisionDeadline(a.expires, d.spec) <= db.now() ? 'expired' : a.state,
     scope: {
       skill: extras.includes('skill'),
       mcp: extras.includes('mcp_query') ? mcpKind(extensions) : 'none',

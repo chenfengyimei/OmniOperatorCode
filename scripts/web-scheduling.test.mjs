@@ -17,7 +17,10 @@ import { dispatch } from '../product/composition/dist/workbench.js';
 import { chooseWorkers, saveRoster } from '../product/composition/dist/worker-directory.js';
 import { coordinator } from '../product/composition/dist/runs.js';
 import { validity } from '../product/composition/dist/environment.js';
-import { decisionPollMs } from '../product/composition/dist/turn-approval.js';
+import { mainRecords } from '../product/composition/dist/main-records.js';
+import { interventions } from '../product/composition/dist/interventions.js';
+import { traceView } from '../product/composition/dist/observations.js';
+import { approvalDigest, decisionPollMs } from '../product/composition/dist/turn-approval.js';
 
 test('reopening the scheduler recovers pending charges independently of run state, exactly once', async (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'scheduler-restart-'));
@@ -410,4 +413,193 @@ test('resuming cannot reseal a changed Worker request or resurrect a decision', 
   assert.equal(f.request(), false);
   assert.deepEqual(f.events(), ['budget.requested', 'budget.decline']);
   assert.equal(dispatchLimits(f.db, f.id).workers, 1);
+});
+
+test('hourTask pending views agree at the start cutoff before the timer runs', async (t) => {
+  const f = budgetFixture(t);
+  const db = f.db;
+  const project = db.project;
+  const job = { ...f.runs.get(f.id), state: 'approval', revision: 2 };
+  const model = {
+    project,
+    revision: 1,
+    provider: 'local',
+    model: 'offline',
+    endpoint: 'http://127.0.0.1:1/v1',
+  };
+  const prompt = 'update both modules';
+  const spec = {
+    files: ['frontend/a.js', 'backend/b.js'],
+    writable: ['frontend/a.js'],
+    extras: [],
+    project,
+    suite: { program: 'node' },
+    base: 'source',
+    startBefore: db.now() + 60000,
+  };
+  const ticket = {
+    id: job.id,
+    run: job.id,
+    action: 'execute',
+    project,
+    state: 'pending',
+    revision: 1,
+    digest: approvalDigest(job, prompt, model, 1, spec),
+    expires: spec.startBefore + 23 * 3600000,
+  };
+  db.atomic(() => {
+    db.put('run', f.id, job);
+    db.put('turn-model', f.id, model);
+    db.put('binding', f.id, { ...db.need('binding', f.id), model: 1 });
+    db.put('approval', f.id, ticket);
+    db.put('disclosure', f.id, { prompt, model: model.model, endpoint: model.endpoint, spec });
+  });
+  const summary = async () => {
+    const page = { after: 0, watermark: 0 };
+    const inbox = await f.send({ action: 'inbox', ...page });
+    const overview = await f.send({ action: 'overview', scope: 'attention', ...page });
+    const intervention = interventions(db, 1, [job]).alerts[0];
+    return {
+      inbox: inbox.items.map((a) => a.expires),
+      board: overview.items.map((row) => row.approval),
+      approvals: f.runs.approvals().map((a) => a.expires),
+      inspect: intervention.actions.includes('inspect-approval'),
+      expires: intervention.approval.expires,
+      status: intervention.approval.state,
+      trace: traceView(db, job, { id: project, revision: 1 }).approval,
+      main: mainRecords(db, job.session, 1, [job], () => undefined).map((row) => !!row.needsUserDecision),
+    };
+  };
+  const open = [spec.startBefore];
+  assert.deepEqual(await summary(), {
+    inbox: open,
+    board: [0],
+    approvals: open,
+    inspect: true,
+    expires: spec.startBefore,
+    status: 'pending',
+    trace: 'pending',
+    main: [true, true],
+  });
+  const cursor = db.cursor();
+  f.time(spec.startBefore);
+  assert.deepEqual(await summary(), {
+    inbox: [],
+    board: [],
+    approvals: [],
+    inspect: false,
+    expires: spec.startBefore,
+    status: 'expired',
+    trace: 'expired',
+    main: [false, false],
+  });
+  assert.equal(db.cursor(), cursor);
+  assert.deepEqual(db.need('approval', f.id), ticket);
+  f.runs.expire();
+  f.runs.expire();
+  assert.equal(db.need('approval', f.id).state, 'expired');
+  assert.equal(f.runs.get(f.id).state, 'cancelled');
+  assert.deepEqual(
+    db.page(cursor).events.map((e) => e.kind),
+    ['approval.expired', 'run.cancelled'],
+  );
+});
+
+test('scheduler and inbox preserve ticket order without fetching settled approvals or other prompts', async (t) => {
+  const f = budgetFixture(t);
+  const db = f.db,
+    project = db.project;
+  const first = f.runs.get(f.id);
+  const [second, retired, stale] = [randomUUID(), randomUUID(), randomUUID()];
+  const marker = 'historical-approval-';
+  const unread = 'private-unselected-prompt-';
+  db.atomic(() => {
+    for (let i = 0; i < 512; i++) {
+      const id = randomUUID();
+      db.put('approval', id, { id, project, run: id, state: 'approved', digest: marker + i });
+    }
+    for (const id of [first.id, second, retired, stale]) {
+      db.put('run', id, { ...first, id, state: id === stale ? 'cancelled' : 'approval', revision: 2 });
+      db.put('binding', id, { trust: id === retired ? 2 : 1 });
+    }
+    for (const id of [second, retired, first.id, stale]) {
+      db.put('approval', id, {
+        id,
+        project,
+        run: id,
+        action: 'disclose',
+        state: 'pending',
+        revision: 1,
+        expires: db.now() + 60000,
+      });
+      db.put('disclosure', id, {
+        model: 'offline',
+        prompt: id === second ? 'selected' : unread.repeat(1024),
+      });
+    }
+  });
+  const seen = { history: 0, prompts: 0 };
+  for (const method of ['get', 'all']) {
+    const original = StatementSync.prototype[method];
+    t.mock.method(StatementSync.prototype, method, function (...args) {
+      const result = original.apply(this, args);
+      for (const row of method === 'all' ? result : [result]) {
+        if (row?.body?.includes(marker)) seen.history++;
+        if (row?.body?.includes(unread)) seen.prompts++;
+      }
+      return result;
+    });
+  }
+  f.runs.expire();
+  const approvals = f.runs.approvals().map((a) => a.id);
+  const page = { after: 0, watermark: 0 };
+  const inbox = await f.send({ action: 'inbox', ...page });
+  const board = await f.send({ action: 'overview', scope: 'attention', ...page });
+  assert.deepEqual(seen, { history: 0, prompts: 0 });
+  assert.deepEqual(approvals, [second, first.id]);
+  assert.equal(inbox.total, 2);
+  assert.equal(inbox.items[0].id, second);
+  assert.equal(board.items.find((r) => r.run === first.id).approval, 1);
+  assert.equal(board.items.find((r) => r.run === second).approval, 0);
+  assert.equal(board.items.length, 2);
+  assert.equal(
+    (await f.send({ action: 'inbox', ...page, after: 1, watermark: inbox.cursor })).items[0].id,
+    first.id,
+  );
+});
+
+test('a stale or cross-wired approval cannot transition either owner or acquire an execution lease', async (t) => {
+  const f = budgetFixture(t);
+  const db = f.db;
+  const original = f.runs.get(f.id);
+  const other = randomUUID();
+  const ticket = {
+    id: f.id,
+    project: db.project,
+    run: f.id,
+    action: 'execute',
+    revision: 1,
+    state: 'pending',
+    expires: db.now() + 60000,
+  };
+  db.atomic(() => {
+    db.put('run', f.id, { ...original, state: 'approval' });
+    db.put('run', other, { ...original, id: other, state: 'approval' });
+    db.put('approval', f.id, { ...ticket, run: other });
+  });
+  const approve = () => db.atomic(() => f.runs.decide(f.id, 1, true));
+  assert.throws(approve, /CONFLICT/);
+  assert.equal(f.runs.get(other).state, 'approval');
+  db.atomic(() => {
+    db.put('approval', f.id, ticket);
+    db.put('binding', f.id, { trust: 2 });
+  });
+  assert.throws(approve, /DENIED/);
+  assert.deepEqual(f.runs.approvals(), []);
+  assert.equal(f.runs.get(f.id).state, 'approval');
+  assert.equal(db.get('terminal', f.id), undefined);
+  assert.equal(db.cursor(), 0);
+  assert.deepEqual(db.need('approval', f.id), ticket);
+  f.control('cancel');
+  assert.equal(f.runs.get(f.id).state, 'cancelled');
 });

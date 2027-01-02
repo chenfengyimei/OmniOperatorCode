@@ -4,6 +4,7 @@ import { lstatSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import {
   type EventPage,
+  type ProductApproval,
   type ProductEvent,
   type ProductProject,
   type ProductRun,
@@ -128,6 +129,30 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       AND json_extract(body,'$.state') IN (SELECT value FROM json_each(?)) ORDER BY rowid`)
       .all(JSON.stringify(states))
       .map((r) => decodeRecord<ProductRun>(db, 'run', String(r['id']), r['body']));
+  }
+  // Use the active run index but retain PD12 insertion order. A later
+  // submission can reach approval before an earlier one in another lane.
+  function pendingApprovals() {
+    return prepare(`SELECT a.id,a.body FROM records r
+      JOIN records a ON a.kind='approval' AND a.id=r.id
+      WHERE r.kind='run' AND json_extract(r.body,'$.state')='approval'
+        AND json_extract(r.body,'$.project')=? AND json_extract(r.body,'$.id')=r.id
+        AND json_extract(a.body,'$.state')='pending' ORDER BY a.rowid`)
+      .all(project)
+      .map((row) => ({
+        id: String(row['id']),
+        approval: JSON.parse(String(row['body'])) as ProductApproval,
+      }));
+  }
+  // Prompts, manifests and query snapshots may be large. The clock, board
+  // and Main directory only need the optional intake deadline.
+  function approvalStartBefore(id: string) {
+    const value = row(
+      "SELECT json_extract(body,'$.spec.startBefore') AS cutoff FROM records WHERE kind='disclosure' AND id=?",
+      id,
+    )?.['cutoff'];
+    if (value === undefined || value === null) return;
+    return typeof value === 'number' && Number.isSafeInteger(value) ? value : 0;
   }
   // Native history and the first-turn permission gate include every grant
   // and internal run, unlike the trust-filtered WB08 projection.
@@ -638,6 +663,8 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     need,
     list,
     runsInStates,
+    pendingApprovals,
+    approvalStartBefore,
     hasSessionRuns,
     sessionHistory,
     reservedRuns,

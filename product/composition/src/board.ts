@@ -1,4 +1,4 @@
-import type { Conversation, ProductApproval, ProductProject, ProductRun } from '@omnioperator/pd-contracts';
+import type { Conversation, ProductProject, ProductRun } from '@omnioperator/pd-contracts';
 import { pending, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import {
@@ -16,6 +16,7 @@ import { interventions } from './interventions.js';
 import { saveInstruction, saveResult } from './project-save.js';
 import { buildResult, candidateFacts, recentBuilds, recentReviews } from './review.js';
 import { conversationMode } from './session-mode.js';
+import { approvalView, pendingApprovals } from './turn-approval.js';
 import { buildEvidence, type Recheck, verification } from './verification.js';
 import type { WebIntent } from './web-intent.js';
 
@@ -222,16 +223,8 @@ export function board(db: Journal, p: ProductProject, q: Query) {
     });
   }
   const alerts = new Map(interventions(db, trust, relevant).alerts.map((x) => [x.run, x]));
-  const approvals = db
-    .list<ProductApproval>('approval')
-    .filter((a) => a.project === p.id && a.state === 'pending' && runs.has(a.run));
+  const approvals = pendingApprovals(db, trust);
   const positions = new Map(approvals.map((a, i) => [a.run, i]));
-  const approvalsById = new Map(
-    db
-      .list<ProductApproval>('approval')
-      .filter((a) => a.project === p.id && runs.has(a.run))
-      .map((a) => [a.id, a]),
-  );
   const intents = db.list<WebIntent>('web-intent').filter((i) => i.trust === trust && i.state === 'checking');
   // A browser may lose the response after the host has already accepted a
   // submission or approval. Those records are settled by the authoritative
@@ -240,7 +233,8 @@ export function board(db: Journal, p: ProductProject, q: Query) {
   const needsIntentCheck = (i: WebIntent) => {
     if (i.action === 'submit' || i.action === 'feedback') return !i.reference || !runs.has(i.reference);
     if (i.action === 'create') return !i.reference || !sessions.has(i.reference);
-    if (i.action === 'decide') return !i.reference || !approvalsById.has(i.reference);
+    if (i.action === 'decide')
+      return !i.reference || !runs.has(i.reference) || !approvalView(db, i.reference);
     return true;
   };
   const pendingIntents = intents.filter(needsIntentCheck);
@@ -526,7 +520,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
     block: summary.block,
     proof: summary.proofs ? 'observed' : 'missing',
   });
-  const approval = db.get<ProductApproval>('approval', run.id);
+  const approval = approvalView(db, run.id);
   if (info) {
     const requester = sourceTask ? 'main' : 'user';
     const context = node('context', run.session, 'observed', requester);

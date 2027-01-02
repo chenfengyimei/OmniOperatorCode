@@ -1,4 +1,4 @@
-import type { Conversation, ProductApproval, ProductRun } from '@omnioperator/pd-contracts';
+import type { Conversation, ProductRun } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import { batchHandoff } from './batch-handoff.js';
@@ -6,6 +6,7 @@ import { buildReviewRequiresInspection } from './build-recovery.js';
 import { pendingBudget } from './dispatch-budget.js';
 import { sessionFamily } from './session-mode.js';
 import { readSteps, reportedMembers } from './team-records.js';
+import { approvalView } from './turn-approval.js';
 import { roster } from './worker-directory.js';
 import { storedMessages } from './worker-pages.js';
 import { workerActivity } from './worker-steps.js';
@@ -116,16 +117,10 @@ export function mainRecords(
     const members = reportedMembers(team, steps);
     const live = run.state === 'running';
     const closed = run.state === 'cancelled' || delivery === 'saved' || delivery === 'undone';
-    const approval = run.state === 'approval' && db.get<ProductApproval>('approval', run.id);
+    const approval = run.state === 'approval' && approvalView(db, run.id);
     const needsUserDecision =
       !closed &&
-      ((approval &&
-        approval.id === run.id &&
-        approval.project === db.project &&
-        approval.run === run.id &&
-        approval.action === 'execute' &&
-        approval.state === 'pending' &&
-        approval.expires > db.now()) ||
+      ((approval && approval.action === 'execute' && approval.state === 'pending') ||
         !!pendingBudget(db, run));
     const inspect = !closed && (delivery === 'uncertain' || buildReviewRequiresInspection(db, run));
     let events: Activity = [];

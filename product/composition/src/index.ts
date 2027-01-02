@@ -345,10 +345,7 @@ export function projectHost(
       return runs.get(command(a.key, () => runs.control(a.run, a.revision, a.action)));
     }
     if (m === 'approvals.list')
-      return runs
-        .approvals()
-        .filter((a) => a.state === 'pending')
-        .map((a) => ({ ...a, scope: db.get('disclosure', a.id) }));
+      return runs.approvals().map((a) => ({ ...a, scope: db.get('disclosure', a.id) }));
     if (m === 'approvals.decide') {
       const a = params(r, m);
       requireThat(p.trusted, 'DENIED');

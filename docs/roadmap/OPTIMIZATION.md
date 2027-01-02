@@ -1,10 +1,12 @@
 # 全链路优化与重构
 
-**当前进度 · 2027-01-02（UTC）**　已恢复持续审计。开发在 `optimize` 进行，每个节点同步两端的 `optimize`、`main`。`dev` 和历史快照保留原指向。上一组生产修复已提交为 `c3dfa340`，并已同步到 GitHub、Gitee 的两个分支。本轮全仓基线与后续目标见 [O10-CR](../acceptance/OPTIMIZATION.md#o10-cr-全仓审计基线与持续目标)。最新职责拆分见 [O10-CT](../acceptance/OPTIMIZATION.md#o10-ct-worker-模型流职责拆分)。[按组件查看](#组件与组合用例) · [接续检查](#如何续接) · [长期子节点](#o10-长期推进子节点)
+**当前进度 · 2027-01-02（UTC）**　已恢复持续审计。开发在 `optimize` 进行，每个节点同步两端的 `optimize`、`main`。`dev` 和历史快照保留原指向。上一组生产修复已提交为 `a7d5a593`，并已同步到 GitHub、Gitee 的两个分支。本轮全仓基线与后续目标见 [O10-CR](../acceptance/OPTIMIZATION.md#o10-cr-全仓审计基线与持续目标)。最新职责拆分见 [O10-CT](../acceptance/OPTIMIZATION.md#o10-ct-worker-模型流职责拆分)。[按组件查看](#组件与组合用例) · [接续检查](#如何续接) · [长期子节点](#o10-长期推进子节点)
 
 起点为 `snapshot/pre-optimize-81acf23`，工作分支为 `optimize`。范围依据[架构依赖表](../architecture/DEPENDENCIES.md)、[第八阶段](PHASE8.md)和 [ADR-319](../decisions/README.md#adr-319-全链路优化分支与证据)。[逐项验证记录](../acceptance/OPTIMIZATION.md)区分当前实测、历史结果和待测项。各阶段原验收结论保持原样。
 
 ## 范围与进度
+
+[O10-CW 审批截止与投影统一](../acceptance/OPTIMIZATION.md#o10-cw-审批截止与投影统一) 已统一 Main、工作台、看板、工具轨迹和原生 approvals API 的实际决定截止时间，并用 SQLite 运行索引读取未决审批。过期前隐藏待办，调度器按持久化顺序一次结算。下一项继续检查长期事件和外部渠道投影的分页开销。
 
 [O10-CV 暂停与恢复并发提额](../acceptance/OPTIMIZATION.md#o10-cv-暂停与恢复并发提额) 已核对原截止时间、恢复版本、过期回退和决定回执。下一项核对待审批查询的顺序、开工期限、待办提醒与长历史开销。
 

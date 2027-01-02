@@ -5,7 +5,6 @@ import {
   type ProductInput,
   type ProductProject,
   type ProductRun,
-  transition,
   validate,
 } from '@omnioperator/pd-contracts';
 import {
@@ -18,6 +17,7 @@ import {
 } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import { type ModelBinding as ModelSettings, pendingRunLimit } from '@omnioperator/wb-contracts';
+import { approvalQueue } from './approval-queue.js';
 import { blocksNewBuild } from './build-recovery.js';
 import { hasTurnReference, requestedTarget, TargetError, targetFiles } from './build-target.js';
 import {
@@ -73,9 +73,8 @@ import {
 import { candidateFacts } from './review.js';
 import { changeRun, saveRun } from './run-lifecycle.js';
 import { bindFamily, type Family } from './session-mode.js';
-import { issueLease } from './terminal.js';
 import { containsQuery, type QueryDisclosure, resumeQuery, queryDisclosure } from './query-disclosure.js';
-import { approvalDigest, decisionDeadline } from './turn-approval.js';
+import { approvalDigest } from './turn-approval.js';
 import { availableInput, engineeringExpiry, turnBudget } from './turn-budget.js';
 import { interruptCharge, projectUsage, turnMeter } from './turn-meter.js';
 import { finishTurn } from './turn-outcome.js';
@@ -103,10 +102,7 @@ export function coordinator(
   const all = (session?: string) =>
     session === undefined ? db.list<ProductRun>('run') : db.sessionHistory(session);
   const queue = () => db.runsInStates(pendingStates);
-  const approvals = () =>
-    db
-      .list<ProductApproval>('approval')
-      .map((a) => (a.state === 'pending' ? { ...a, expires: approvalDeadline(a) } : a));
+  const { approvals, decide, expireApprovals } = approvalQueue(db, project);
   const settings = () => db.get<ModelSettings>('settings', 'model');
   const get = (id: string) => db.need<ProductRun>('run', id);
   const context = (session: string) => {
@@ -362,33 +358,6 @@ export function coordinator(
       }
     });
     return false;
-  }
-  function approvalDeadline(a: ProductApproval) {
-    const scope = db.get<{ spec?: { startBefore?: number } }>('disclosure', a.run)?.spec;
-    return decisionDeadline(a.expires, scope);
-  }
-  function decide(id: string, revision: number, ok: boolean, decision?: string) {
-    const a = db.need<ProductApproval>('approval', id);
-    requireThat(a.state === 'pending' && a.revision === revision, 'CONFLICT');
-    const state = approvalDeadline(a) <= db.now() ? 'expired' : ok ? 'approved' : 'rejected';
-    if (state === 'approved' && a.action === 'execute') pendingRecheck(db, a.run, project().revision);
-    if (decision) {
-      const request = saveInstruction(db, id);
-      requireThat(
-        request && !request.full && !request.approved && a.action === 'execute' && state === 'approved',
-        'DENIED',
-      );
-      db.put('save-request', id, { ...request, approved: a.digest, decision });
-    } else if (state === 'approved' && saveInstruction(db, id)?.full === 0) {
-      // A legacy approval covers execution only.
-      db.remove('save-request', id);
-    }
-    transition('DecisionStatus', a.state, state);
-    db.put('approval', id, { ...a, state, revision: revision + 1 });
-    db.event({ kind: 'approval.' + state, subject: id, run: a.run, revision: revision + 1 });
-    if (state === 'approved') issueLease(db, get(a.run), a.expires);
-    change(get(a.run), state === 'approved' ? 'queued' : 'cancelled');
-    return id;
   }
   const slots = new Map<
     string,
@@ -1151,11 +1120,7 @@ export function coordinator(
     // the source of truth even while both execution slots are occupied.
     for (const run of db.runsInStates(['queued', 'paused']))
       if (budgetStatus(db, run) === 'expired' && run.state === 'queued') wake();
-    for (const a of approvals())
-      if (a.state === 'pending' && a.expires <= db.now()) {
-        db.atomic(() => decide(a.id, a.revision, false));
-        wake();
-      }
+    if (expireApprovals()) wake();
   }
   return {
     submit,

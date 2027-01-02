@@ -2204,3 +2204,13 @@ Windows 在 Edge 159.0.4402.55 完成默认工作区 Super 消息，读回 Power
 - **修复后**　[ADR-490](../decisions/README.md#adr-490-暂停与恢复并发提额) 下，`node --test scripts/web-scheduling.test.mjs` 共 7 项通过。两次恢复后版本 5，申请内容和截止时刻不变。取消不复活，过期只登记一次，暂停期间到期保持暂停。预算策略和单轮决定分别在写回执失败时整体回滚，重开后按原键查询。篡改申请和调换拒绝回执均未增加并发。开工前保留环境有效期余量、一次调度检查和一秒余量。
 - **链路**　`pnpm run web:build` 通过。Chromium、真实本机网关与产品宿主、回环模型和合成执行端运行 `pnpm run test:web-main`。工作台通过 SDK 暂停、恢复，界面隐藏再显示提额卡。刷新后同意并发峰值 2，拒绝峰值 1，两次均保存两个模块。完全权限下 5 提至 6，等待中 Main 可答复，丢回执只发送一次决定。另有 `pnpm run test:web-modules` 同一 Super、三次保存、跨模块续改、两处重启与 HTTP、DOM、SVG 结果 12 → 76。
 - **回归范围**　产品集成与恢复，Web 的 board、budget、setup、host、turn-recovery 共 105 项通过，跳过 1 项 Windows 专项。宿主与共用 UI 类型、Web 契约、架构、格式、lint、文档及范围检查通过。未调用实网供应商、未接入真实外部账号，未在三端打包 App、专用开发客机或物理断电条件下重测。
+
+## O10-CW 审批截止与投影统一
+
+2027-01-02 UTC，基于 `a7d5a593`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0。按路径排序后的 13 份生产代码与测试文件 Git 对象 ID 逐行连接，SHA-256 为 `514043e25f68fc4f5e50a8aa5278fa7c982cec43572961e4fc9bca3517e67a3c`。
+
+- **发现**　工程授权的 `expires` 晚于 `startBefore` 时，部分 Main 记录、看板、原生审批 API 和工具轨迹仍把任务显示为可决定。调度器和工作台分别扫描全量审批，长历史中会读回已结束审批以及不属于当前页面的大提示词。
+- **改动**　存储层新增按运行状态和审批状态的只读查询，保持 PD12 的插入顺序。统一 `approvalDeadline`、`approvalView` 和 `pendingApprovals`，所有用户投影在实际开工截止时停止提供决定。协调器只处理持久化的未决项，过期决定、运行取消和事件仍在同一事务。执行租约保留原始授权期限。旧或不完整记录不会进入待办。
+- **实测**　`node --test scripts/web-scheduling.test.mjs` 10 项通过。新增回归覆盖截止前后 inbox、overview、Main 记录、interventions、tool trace、原生 approvals API 和调度器的一致结果，过期只记一次。另用 512 条已结束审批与 4 条当前审批核对顺序，历史正文读取计数为 0，大提示词读取计数为 0。损坏审批、错绑运行、撤权和租约获取均被拒绝。
+- **组合回归**　`pnpm run check:web` 通过。`pnpm run test:web-main` 通过，包含 Chromium 主会话、并发提额、外部事件和消息恢复。模块回归包含同一 Super 的跨模块续改、两次重启、HTTP、DOM、SVG 结果 12 → 76。产品集成、恢复、API、SQLite 存储和 Web board、budget、setup、host、turn-recovery、build-recovery 共 126 项通过，跳过 1 项 Windows 专项。架构、格式和类型检查通过。
+- **未测范围**　没有调用真实供应商或外部账号，没有进行三平台原生包、长时间休眠、跨进程高并发数据库压力和物理断电专项。该节点不改变这些边界。

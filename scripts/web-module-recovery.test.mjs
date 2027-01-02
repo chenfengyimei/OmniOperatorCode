@@ -341,6 +341,9 @@ async function exercise(name) {
           db.need('disclosure', id).spec.startBefore,
         );
         elapsed += 3600000;
+        assert.deepEqual(host.approvals(), []);
+        assert.equal(db.need('approval', id).state, 'pending');
+        assert(db.need('approval', id).expires > db.now());
         host.expire();
         assert.equal(db.need('approval', id).state, 'expired');
         assert.equal(host.get(id).state, 'cancelled');

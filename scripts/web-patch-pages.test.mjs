@@ -28,14 +28,22 @@ try {
   // An approval must carry the same complete manifest as the preview.
   // The old 256 KiB general projection ceiling blocked the user before dispatch.
   const pending = randomUUID();
+  const startBefore = db.now() + 60_000;
   const paths = Array.from({ length: 4608 }, (_, i) => 'src/' + 'x'.repeat(60) + i + '.js');
   db.atomic(() => {
     db.put('binding', pending, { trust: 1 });
-    db.put('approval', pending, { id: pending, run: pending, state: 'pending', expires: 1000 });
+    db.put('run', pending, { id: pending, project, state: 'approval' });
+    db.put('approval', pending, {
+      id: pending,
+      project,
+      run: pending,
+      state: 'pending',
+      expires: startBefore + 10000,
+    });
     db.put('disclosure', pending, {
       prompt: 'change',
       model: 'local',
-      spec: { files: paths, writable: paths, suite: { program: 'node' }, startBefore: 900 },
+      spec: { files: paths, writable: paths, suite: { program: 'node' }, startBefore },
     });
   });
   const inbox = (trust) =>
@@ -46,7 +54,7 @@ try {
       body: { action: 'inbox', after: 0, watermark: 0 },
     });
   const { items } = await inbox(1);
-  assert.equal(items[0].expires, 900);
+  assert.equal(items[0].expires, startBefore);
   assert.deepEqual(items[0].scope.files, paths);
   assert.deepEqual(items[0].scope.writable, paths);
   assert.equal((await inbox(2)).items.length, 0);

@@ -42,7 +42,7 @@ import { conversationMode, type Family } from './session-mode.js';
 import { modelCheck } from './settings.js';
 import { requestRetry, viewTeam } from './team-records.js';
 import { containsQuery, type QueryDisclosure, resumeQuery } from './query-disclosure.js';
-import { approvalDigest, decisionDeadline } from './turn-approval.js';
+import { approvalDeadline, approvalDigest, pendingApprovals } from './turn-approval.js';
 import { buildEvidence, verification, verifyCandidate } from './verification.js';
 import type { WebIntent as Intent } from './web-intent.js';
 import type { FollowUp } from './work-queue.js';
@@ -238,9 +238,7 @@ export async function dispatch(
           if (pins.size) rows.sort((a, b) => Number(pins.has(b.id)) - Number(pins.has(a.id)));
         }
         const visiblePage = page(rows, b.after);
-        const approvals = db
-          .list<ProductApproval>('approval')
-          .filter((a) => a.state === 'pending' && bound(a.run));
+        const approvals = pendingApprovals(db, trust);
         return {
           cursor,
           index: db.get('workspace', 'index') ? index : 0,
@@ -373,7 +371,7 @@ export async function dispatch(
               a.run === id &&
               a.revision === revision &&
               a.state === 'pending' &&
-              decisionDeadline(a.expires, d.spec) > db.now() &&
+              approvalDeadline(db, a) > db.now() &&
               a.digest === expected &&
               db.need<{ model: number }>('binding', id).model === setting.revision &&
               ((d.spec?.direct ?? d.inspection?.direct) === true) ===
@@ -393,7 +391,7 @@ export async function dispatch(
             revision,
             digest: expected,
             mode: conversationMode(db, run),
-            expires: decisionDeadline(a.expires, d.spec),
+            expires: approvalDeadline(db, a),
             promptUnits: d.prompt.length,
             contextUnits: d.prompt.endsWith(latest) ? d.prompt.length - latest.length : null,
           };
@@ -498,11 +496,7 @@ export async function dispatch(
       }
       case 'inbox': {
         matches(b.watermark, b.after);
-        const rows = page(
-          db.list<ProductApproval>('approval').filter((a) => a.state === 'pending' && bound(a.run)),
-          b.after,
-          1,
-        );
+        const rows = page(pendingApprovals(db, trust), b.after, 1);
         return {
           ...rows,
           cursor,
@@ -517,7 +511,6 @@ export async function dispatch(
             const create = s && creationTarget(s);
             return {
               ...a,
-              expires: decisionDeadline(a.expires, s),
               prompt: d.prompt,
               model: d.model,
               provider: runModel(db, a.id)?.provider,
@@ -553,8 +546,7 @@ export async function dispatch(
         requireThat(
           a.digest === b.digest &&
             ['execute', 'disclose'].includes(a.action) &&
-            decisionDeadline(a.expires, db.get<{ spec?: Plan['spec'] }>('disclosure', a.run)?.spec) >
-              db.now(),
+            approvalDeadline(db, a) > db.now(),
           'CONFLICT',
         );
         const { action: _, digest: __, automatic, saveToProject, ...fields } = b;

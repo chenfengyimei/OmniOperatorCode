@@ -1,7 +1,8 @@
-import type { ProductApproval, ProductRun, TerminalLease } from '@omnioperator/pd-contracts';
+import type { ProductRun, TerminalLease } from '@omnioperator/pd-contracts';
 import { pending } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import { interruptedBuild } from './build-recovery.js';
+import { approvalView } from './turn-approval.js';
 import { type CaseView, readCases } from './cases.js';
 
 type Related = { id: string; run: string; state: string; generation: number };
@@ -28,7 +29,7 @@ export function interventions(db: Journal, trust: number, runs: ProductRun[]) {
   for (const run of runs) {
     const { id, mode, state, revision, reason } = run;
     if (db.get<{ trust: number }>('binding', id)?.trust !== trust) continue;
-    const a = db.get<ProductApproval>('approval', id);
+    const a = approvalView(db, id);
     const terminal = db.get<TerminalLease>('terminal', id);
     const charge = db.get<{ state: string; tokens: number; requests: number }>('charge', id);
     const evidence = db.get<{ proofs: unknown[] }>('execution-evidence', id);
@@ -49,8 +50,7 @@ export function interventions(db: Journal, trust: number, runs: ProductRun[]) {
     if (!unresolved) {
       if (state === 'paused') actions.push('resume');
       if (state === 'queued') actions.push('pause');
-      if (state === 'approval' && a?.state === 'pending' && a.expires > db.now())
-        actions.push('inspect-approval');
+      if (state === 'approval' && a?.state === 'pending') actions.push('inspect-approval');
       if (pending(run)) actions.push('cancel');
       if (decisions.some((d) => ['proposed', 'pending'].includes(d.state))) actions.push('inspect-delivery');
     } else actions.push('inspect-only');
